@@ -1,0 +1,347 @@
+{
+  "version": "2.263",
+  "baselineMain": "30a517e55ae35e59f2d493e603444772ed70781d",
+  "syntheticOnly": true,
+  "operatingReads": 0,
+  "operatingWrites": 0,
+  "unitTests": {
+    "total": 73,
+    "passCounts": [
+      16,
+      16,
+      3,
+      17,
+      9
+    ],
+    "customPassCounts": [
+      12
+    ],
+    "syntheticOnly": true,
+    "operatingReads": 0,
+    "operatingWrites": 0,
+    "logBytes": 8473
+  },
+  "browser": {
+    "ok": true,
+    "syntheticOnly": true,
+    "operatingReads": 0,
+    "operatingWrites": 0,
+    "runtimeFileCount": 454,
+    "sourceBeforeAfterExact": true,
+    "results": [
+      {
+        "name": "dealer dashboard layout 1366",
+        "cards": [
+          {
+            "kind": "long-inventory",
+            "state": "ready",
+            "count": "1"
+          }
+        ],
+        "geometry": {
+          "viewport": 1366,
+          "viewportHeight": 900,
+          "page": 1366,
+          "long": {
+            "x": 965.859375,
+            "y": 231.484375,
+            "right": 1149.6875,
+            "bottom": 395.484375,
+            "width": 183.828125
+          },
+          "agenda": {
+            "x": 965.859375,
+            "y": 92.484375,
+            "right": 1345.515625,
+            "bottom": 217.484375,
+            "width": 379.65625
+          },
+          "chart": {
+            "x": 965.859375,
+            "y": 409.484375,
+            "right": 1345.515625,
+            "bottom": 638.78125,
+            "width": 379.65625
+          },
+          "weather": {
+            "x": 1161.6875,
+            "y": 231.484375,
+            "right": 1345.515625,
+            "bottom": 395.484375,
+            "width": 183.828125
+          },
+          "summary": {
+            "x": 965.859375,
+            "y": 231.484375,
+            "right": 1345.515625,
+            "bottom": 395.484375,
+            "width": 379.65625
+          },
+          "inWorkSlot": true,
+          "agendaBeforeLong": true,
+          "longBeforeChart": true,
+          "cardOverflow": false
+        }
+      },
+      {
+        "name": "dealer weather scope 1366",
+        "requests": 1,
+        "newsRequests": 0
+      },
+      {
+        "name": "Dealer exact 90-day cohort and clear 1366",
+        "cohort": [
+          "same-car"
+        ],
+        "restored": [
+          "unsigned-a",
+          "same-car"
+        ],
+        "rowDetailClicked": true,
+        "mobileCompactRowsPreserved": false
+      },
+      {
+        "name": "admin dashboard layout 1366",
+        "cards": [
+          {
+            "kind": "customer-input",
+            "state": "unavailable",
+            "count": "—"
+          },
+          {
+            "kind": "contract-progress",
+            "state": "ready",
+            "count": "0"
+          },
+          {
+            "kind": "long-inventory",
+            "state": "ready",
+            "count": "0"
+          }
+        ]
+      },
+      {
+        "name": "admin weather scope 1366",
+        "requests": 1,
+        "newsRequests": 0
+      },
+      {
+        "name": "accountant dashboard layout 1366",
+        "cards": [
+          {
+            "kind": "transfer-registration",
+            "state": "unavailable",
+            "count": "—"
+          },
+          {
+            "kind": "missing-documents",
+            "state": "unavailable",
+            "count": "—"
+          },
+          {
+            "kind": "settlement-review",
+            "state": "ready",
+            "count": "2"
+          }
+        ]
+      },
+      {
+        "name": "accountant weather scope 1366",
+        "requests": 1,
+        "newsRequests": 0
+      },
+      {
+        "name": "dealer dashboard layout 390",
+        "cards": [
+          {
+            "kind": "long-inventory",
+            "state": "ready",
+            "count": "1"
+          }
+        ],
+        "geometry": {
+          "viewport": 390,
+          "viewportHeight": 844,
+          "page": 390,
+          "long": {
+            "x": 14,
+            "y": 868.390625,
+            "right": 189,
+            "bottom": 1024.390625,
+            "width": 175
+          },
+          "agenda": {
+            "x": 14,
+            "y": 629,
+            "right": 376,
+            "bottom": 854.390625,
+            "width": 362
+          },
+          "chart": {
+            "x": 14,
+            "y": 1037.390625,
+            "right": 376,
+            "bottom": 1278.484375,
+            "width": 362
+          },
+          "weather": {
+            "x": 201,
+            "y": 868.390625,
+            "right": 376,
+            "bottom": 1024.390625,
+            "width": 175
+          },
+          "summary": {
+            "x": 14,
+            "y": 868.390625,
+            "right": 376,
+            "bottom": 1024.390625,
+            "width": 362
+          },
+          "inWorkSlot": true,
+          "agendaBeforeLong": true,
+          "longBeforeChart": true,
+          "cardOverflow": false
+        }
+      },
+      {
+        "name": "dealer weather scope 390",
+        "requests": 1,
+        "newsRequests": 0
+      },
+      {
+        "name": "Dealer exact 90-day cohort and clear 390",
+        "cohort": [
+          "same-car"
+        ],
+        "restored": [
+          "unsigned-a",
+          "same-car"
+        ],
+        "rowDetailClicked": false,
+        "mobileCompactRowsPreserved": true
+      },
+      {
+        "name": "admin dashboard layout 390",
+        "cards": [
+          {
+            "kind": "customer-input",
+            "state": "unavailable",
+            "count": "—"
+          },
+          {
+            "kind": "contract-progress",
+            "state": "ready",
+            "count": "0"
+          },
+          {
+            "kind": "long-inventory",
+            "state": "ready",
+            "count": "0"
+          }
+        ]
+      },
+      {
+        "name": "admin weather scope 390",
+        "requests": 1,
+        "newsRequests": 0
+      },
+      {
+        "name": "accountant dashboard layout 390",
+        "cards": [
+          {
+            "kind": "transfer-registration",
+            "state": "unavailable",
+            "count": "—"
+          },
+          {
+            "kind": "missing-documents",
+            "state": "unavailable",
+            "count": "—"
+          },
+          {
+            "kind": "settlement-review",
+            "state": "ready",
+            "count": "2"
+          }
+        ]
+      },
+      {
+        "name": "accountant weather scope 390",
+        "requests": 1,
+        "newsRequests": 0
+      },
+      {
+        "name": "Existing long-inventory unknown/loading remains emdash and verified empty remains zero",
+        "projectionFixture": true
+      },
+      {
+        "name": "Detached dealer card and late weather cannot act after confirmed logout or accountant relogin"
+      },
+      {
+        "name": "IntersectionObserver-unavailable dealer fallback activates authenticated card immediately",
+        "requests": 1
+      },
+      {
+        "name": "Dealer320 stacks long inventory and weather without overflow",
+        "geometry": {
+          "viewport": 320,
+          "viewportHeight": 844,
+          "page": 320,
+          "long": {
+            "x": 14,
+            "y": 833.390625,
+            "right": 306,
+            "bottom": 951.390625,
+            "width": 292
+          },
+          "agenda": {
+            "x": 14,
+            "y": 594,
+            "right": 306,
+            "bottom": 819.390625,
+            "width": 292
+          },
+          "chart": {
+            "x": 14,
+            "y": 1132.390625,
+            "right": 306,
+            "bottom": 1403.484375,
+            "width": 292
+          },
+          "weather": {
+            "x": 14,
+            "y": 963.390625,
+            "right": 306,
+            "bottom": 1119.390625,
+            "width": 292
+          },
+          "summary": {
+            "x": 14,
+            "y": 833.390625,
+            "right": 306,
+            "bottom": 1119.390625,
+            "width": 292
+          },
+          "inWorkSlot": true,
+          "agendaBeforeLong": true,
+          "longBeforeChart": true,
+          "cardOverflow": false
+        }
+      }
+    ]
+  },
+  "inlineClassicScriptsParsed": 9,
+  "newsStylesheetLinks": 0,
+  "changedRuntimeSha256": {
+    "index.html": "a8011c93f5132b2ea83520e6c0f1eb9640e507af4fe452e8b6e5bc095b26bc31",
+    "assets/home-dashboard.js": "e9a12373941f69b9e9868936b6cebe3b3f59974d0ba6acfa08b9737caa64edd8",
+    "assets/home-dashboard.css": "a0908602721f2a0138c6c5cc380429eff2e8b2a933e53d1cb7dd4ae22a36db59",
+    "assets/workspace-refine.js": "5fcb20959bf1ef1e04814836cd1a00d4db74b4469bf045bb7b51076c3279df54"
+  },
+  "liveProductionAuthenticationVerified": false,
+  "limitations": [
+    "Browser authentication and weather use synthetic responses. No production customer data or live SMS used.",
+    "Production public-domain HTTP checks are unavailable under this environment network destination policy."
+  ]
+}
