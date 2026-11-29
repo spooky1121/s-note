@@ -1,12 +1,12 @@
 (()=>{'use strict';if(window.snote247Refine)return;window.snote247Refine=true;
 const weather=document.getElementById('snote-weather');if(!weather)return;
 const maximumAge=10800000,refreshInterval=300000,retryDelays=[30000,60000,120000,240000,300000];
-let latest=null,checkedAt=null,request=null,timer=null,away=false,lastStartedAt=-Infinity,resumePending=false,failed=false,retryCount=0,nextAt=Date.now(),hasRequested=false;
+let latest=null,checkedAt=null,request=null,timer=null,away=false,lastStartedAt=-Infinity,resumePending=false,failed=false,retryCount=0,nextAt=Date.now(),hasRequested=false,scope=null,auxiliaryOpen=false;
 const shapes={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',cloud:'<path d="M6.5 18a4.5 4.5 0 1 1 .8-8.9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 18.2 18Z"/>',rain:'<path d="M6.5 14.5a4 4 0 1 1 .8-7.9 5.4 5.4 0 0 1 10.3 1.3 3.4 3.4 0 0 1 .6 6.6M8 18l-1 3m6-3-1 3m6-3-1 3"/>',snow:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3.6 10.5l4.1-1.1-1.1-4.1m10.8 13.4-1.1-4.1 4.1-1.1M3.6 13.5l4.1 1.1-1.1 4.1M17.4 5.3l-1.1 4.1 4.1 1.1"/>',fog:'<path d="M4 8h16M2 12h20M4 16h16M7 20h10"/>',storm:'<path d="M6.5 14.5a4 4 0 1 1 .8-7.9 5.4 5.4 0 0 1 10.3 1.3 3.4 3.4 0 0 1 .6 6.6M13 12l-4 6h4l-2 5 6-8h-4l2-3"/>',unknown:'<circle cx="12" cy="12" r="8" stroke-dasharray="2 4"/>'};
 const categories=code=>code===100?['관측값','unknown']:code===0?['맑음','sun']:code<=3?['구름','cloud']:code<=48?['안개','fog']:code>=95?['뇌우','storm']:code>=71&&code<=77||code===85||code===86?['눈','snow']:['비','rain'];
 weather.removeAttribute('href');weather.removeAttribute('target');weather.removeAttribute('rel');weather.removeAttribute('role');
 if(weather.tagName==='A'){weather.setAttribute('role','button');weather.tabIndex=0;}
-const status=document.createElement('span');status.className='snote-weather-live';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');weather.insertAdjacentElement('afterend',status);
+const priorStatus=weather.nextElementSibling,status=priorStatus?.classList?.contains('snote-weather-live')?priorStatus:document.createElement('span');status.className='snote-weather-live';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');if(status!==priorStatus)weather.insertAdjacentElement('afterend',status);
 function valid(data){const time=Date.parse(data?.observedAt),age=Date.now()-time;return data?.ok===true&&(data.stale===undefined||typeof data.stale==='boolean')&&data.source==='기상청'&&Number.isFinite(data.temperature)&&data.temperature>=-80&&data.temperature<=60&&Number.isInteger(data.code)&&data.code>=0&&data.code<=100&&typeof data.region==='string'&&data.region.trim()!==''&&data.region.length<=40&&Number.isFinite(time)&&age>=-1200000&&age<=maximumAge;}
 function label(text){weather.title=text;weather.dataset.tooltip=text;weather.setAttribute('aria-label',text);}
 function icon(kind){weather.dataset.condition=kind;weather.querySelector('[data-weather-icon]').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[kind]+'</svg>';}
@@ -15,7 +15,9 @@ function render(data,stale=false){const[summary,kind]=categories(data.code);icon
 function unavailable(){delete weather.dataset.region;icon('unknown');weather.querySelector('[data-weather-temp]').textContent='—°';weather.dataset.state='unavailable';const text='기상청 날씨를 불러오지 못했습니다. 눌러서 다시 확인하세요.';label(text);status.textContent=text;}
 // One timer handles the next visible refresh/retry and the observation's expiry.
 // Hidden pages and BFCache entries do not keep polling in the background.
-function visible(){return !away&&document.visibilityState!=='hidden';}
+function current(value){try{return !!value&&typeof currentUser!=='undefined'&&currentUser===value.actor&&currentUser?.role===value.role&&typeof route==='string'&&route==='dashboard'&&window.snoteWorkspaceVisible?.()===true&&window.snoteHomeDashboardBridge===value.bridge&&value.bridge.current(value.key)===true;}catch{return false;}}
+function openHost(){const panel=document.getElementById('snote-home-auxiliary'),host=document.getElementById('snote-home-weather');return !!panel?.isConnected&&panel.open===true&&!!host?.isConnected&&!host.hidden&&host.contains(weather)&&panel.contains(host);}
+function visible(){return !away&&document.visibilityState!=='hidden'&&auxiliaryOpen&&current(scope)&&openHost();}
 function connected(){return navigator.onLine!==false;}
 function clearTimer(){if(timer!==null){clearTimeout(timer);timer=null;}}
 function expire(){
@@ -37,7 +39,7 @@ async function refresh(manual=false){
  if(request||!visible()||!connected()){expire();schedule();return;}
  const now=Date.now();if(manual&&now>=lastStartedAt&&now-lastStartedAt<750)return;
  clearTimer();expire();lastStartedAt=now;
- const active={controller:new AbortController(),cancelled:false};request=active;
+ const active={controller:new AbortController(),cancelled:false,scope};request=active;
  const url=manual||!hasRequested?'/api/weather?refresh=1':'/api/weather';hasRequested=true;
  weather.setAttribute('aria-busy','true');weather.setAttribute('aria-disabled','true');weather.dataset.state=latest?'refreshing':'loading';status.textContent='기상청 날씨를 새로 확인하고 있습니다.';label('기상청 날씨를 새로 확인하고 있습니다.');
  const signal=active.controller.signal;let rejectAbort;
@@ -48,7 +50,7 @@ async function refresh(manual=false){
   // Race the entire response/JSON read against cancellation, including a BFCache
   // suspension after HTTP has completed but before the response is consumed.
   const {response,data}=await Promise.race([fetch(url,{cache:'no-store',credentials:'omit',signal,headers:{Accept:'application/json'}}).then(async response=>({response,data:await response.json()})),aborted]);
-  if(active.cancelled||signal.aborted||!visible()||!connected())return;
+  if(active.cancelled||signal.aborted||scope!==active.scope||!visible()||!connected())return;
   if(!response.ok||!valid(data))throw Error('WEATHER_UNAVAILABLE');
   if(latest&&Date.parse(data.observedAt)<Date.parse(latest.observedAt))throw Error('WEATHER_OBSERVATION_REGRESSED');
   latest=data;
@@ -75,12 +77,24 @@ function resume(){
  if(request){if(request.cancelled)resumePending=true;return;}
  if(!latest||failed||checkedAt===null||Date.now()-checkedAt>=refreshInterval){nextAt=Date.now();refresh();}else schedule();
 }
+function reset(){auxiliaryOpen=false;scope=null;suspend();latest=null;checkedAt=null;failed=false;retryCount=0;nextAt=Date.now();hasRequested=false;lastStartedAt=-Infinity;icon('unknown');delete weather.dataset.region;weather.querySelector('[data-weather-temp]').textContent='—°';weather.dataset.state='idle';status.textContent='';label('참고 정보를 펼치면 기상청 날씨를 확인합니다.');}
+function validate(){if(!scope)return;if(!current(scope)){reset();return;}if(!openHost())auxiliaryOpen=false;if(visible())resume();else suspend();}
+addEventListener('snote:home-auxiliary-open',event=>{
+ const key=event.detail?.key;if(event.detail?.kind!=='weather'||typeof key!=='string'||!key)return;
+ const actor=typeof currentUser==='undefined'?null:currentUser,value={actor,role:actor?.role,key,bridge:window.snoteHomeDashboardBridge};
+ if(!current(value)||!openHost())return;
+ if(scope&&(!current(scope)||scope.actor!==actor||scope.key!==key))reset();
+ scope=scope||value;auxiliaryOpen=true;resume();
+});
+addEventListener('snote:home-auxiliary-close',event=>{if(event.detail?.kind==='weather'&&scope?.key===event.detail.key){auxiliaryOpen=false;suspend();}});
+addEventListener('snote:route-changed',validate);addEventListener('snote:home-dashboard-rendered',validate);
+addEventListener('snote:auth-reset',reset);
 weather.addEventListener('click',event=>{event.preventDefault();refresh(true);});
 if(weather.tagName==='A')weather.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();refresh(true);}});
 document.addEventListener('visibilitychange',()=>{if(visible())resume();else suspend();});
-addEventListener('offline',()=>{failed=true;if(latest)render(latest,true);suspend();});
+addEventListener('offline',()=>{if(!scope)return;if(!current(scope)){reset();return;}failed=true;if(latest)render(latest,true);suspend();});
 addEventListener('online',resume);
 addEventListener('pagehide',()=>{away=true;suspend();});
 addEventListener('pageshow',()=>{away=false;resume();});
-icon('unknown');refresh();
+icon('unknown');weather.dataset.state='idle';label('참고 정보를 펼치면 기상청 날씨를 확인합니다.');
 })();

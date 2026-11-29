@@ -365,7 +365,7 @@ window.snoteAccountantBusinessBridge=Object.freeze({
    }return {complete:true,customers};
   }
   const math=await import('./assets/income-settlement-model.js?v=2.174');snote244BusinessAssert(context);
-  const incomes=[];for(const [key,car] of soldMap()){if(!car||car.status!=='판매완료')continue;let amount=null;const record=car.incomeSettlement;
+  const incomes=[];for(const [key,car] of soldMap()){if(!car||car.status!=='판매완료'||window.snoteWorkPriorityFilter?.matches?.(car,'acctDealerIncome')===false)continue;let amount=null;const record=car.incomeSettlement;
    if(snote135IncomeComplete(car)){try{const value=math.calculate(math.normalizeDocument(record.document)).totals.purchaseIncome;if(Number.isSafeInteger(value)&&Math.abs(value)<=9999999999999)amount=value;}catch{}}
    incomes.push({id:key,plate:snote244Clean(car.plate,32),model:snote244Clean(car.model,200),soldAt:snote244Date(car.soldAt),dealerName:snote244Clean(dealerLabel(car)),savedIncomeAmount:amount,reportedAmount:null,reportedDate:null,reportStatus:'unverified'});
   }return {complete:true,incomes};
@@ -404,6 +404,102 @@ function snote184OfficeTaskSnapshot(){
  }
  return {...context,settled,documents,finance};
 }
+// Dashboard tasks project only existing, currently authorized data. Unknown
+// verification/payment states stay unknown; no new task records are created.
+function snote262WorkIdentity(){
+ const scope=snoteCompanyPurchaseContext();
+ if(!scope?.ready||!S.ready||S.loading||!currentUser||scope.role!==currentUser.role)return null;
+ return {key:JSON.stringify([scope.key,snoteNavigationSession]),actor:currentUser,scope};
+}
+function snote262WorkRows(identity){return identity.scope.role==='accountant'?cars.filter(car=>window.snoteCompanyPurchaseBridge?.carAllowed?.(car)===true):cars.filter(car=>car?.ownerId===currentUser.username);}
+function snote262WorkRow(car){return {id:String(car.id),ownerId:String(car.ownerId),model:String(car.model||''),plate:String(car.plate||''),status:String(car.status||''),purchaseAt:snotePurchaseDateSortKey(car.purchaseAt)};}
+function snote262WorkToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+function snote262DocumentCarUnique(car,rows){
+ const id=String(car.id);if(rows.filter(row=>String(row.id)===id).length!==1)return false;
+ // Uploader IDs are not vehicle owners. A collision in another already-loaded
+ // current-company dataset makes carId-only metadata ambiguous as well.
+ for(const row of cars){if(row===car||String(row.id)!==id)continue;const scope=S.carScopes?.get?.(row);if(scope&&scope.companyId===S.company?.id&&scope.carId===id&&scope.epoch===snote220CatalogEpoch)return false;}
+ return true;
+}
+function snote262DocumentGroups(car,rows){
+ const snapshot=snote174VehicleDocumentSnapshot;
+ if(!snapshot?.complete||snapshot.requestEpoch!==snoteServerMediaEpoch||typeof snapshot.current!=='function'||snapshot.current()!==true||!Array.isArray(snapshot.documentRows))return null;
+ if(!snote262DocumentCarUnique(car,rows))return null;
+ const groups=new Set(snapshot.documentRows.filter(row=>row.carId===String(car.id)).map(row=>row.group));
+ return [...SNOTE174_DOCUMENT_GROUPS].filter(group=>groups.has(group));
+}
+window.snoteHomePrioritySources=function(context){
+ const current=snoteHomeDashboardContext(),identity=snote262WorkIdentity();
+ if(!context||!current||current.key!==context.key||!currentUser)return null;
+ const accounting=currentUser.role==='accountant',ready=!!identity&&!context.loading&&!context.locked&&(!accounting||window.snoteCompanyPurchaseIsReady?.()===true),rows=ready?snote262WorkRows(identity):[];
+ const state=ready?'ready':'loading',projected=rows.map(snote262WorkRow),settled=ready&&!S.conflict&&!S.saving&&!S.queue.size&&!cloudPendingWrites.size;
+ let documents={state:state==='loading'?'loading':'unavailable',rows:[]},settlement={state:documents.state,rows:[]};
+ if(accounting&&settled){
+  const projectedDocuments=[];let complete=true;
+  for(const car of rows){if(car.status==='판매완료')continue;const groups=snote262DocumentGroups(car,rows);if(groups===null){complete=false;break;}projectedDocuments.push({...snote262WorkRow(car),missingGroups:[...SNOTE174_DOCUMENT_GROUPS].filter(group=>!groups.includes(group))});}
+  documents={state:complete?'ready':'unavailable',rows:complete?projectedDocuments:[]};
+  settlement={state:'ready',rows:rows.filter(car=>car.status==='판매완료').map(car=>({...snote262WorkRow(car),needsReview:!snote135IncomeComplete(car)}))};
+ }
+ return {role:currentUser.role,asOf:snote262WorkToday(),vehicles:{state,rows:projected},customerInput:{state:'unavailable',rows:[]},documents,transferRegistration:{state:'unavailable'},settlement};
+};
+window.snoteVehicleDocumentPresence=function(car){
+ const unknown={registration:'unknown',inspection1:'unknown',inspection2:'unknown'},identity=snote262WorkIdentity();if(!identity)return unknown;
+ const rows=snote262WorkRows(identity);if(!rows.includes(car)||!snote262DocumentCarUnique(car,rows))return unknown;
+ const groups=snote262DocumentGroups(car,rows),snapshot=snote174VehicleDocumentSnapshot;
+ if(groups)return Object.fromEntries([...SNOTE174_DOCUMENT_GROUPS].map(group=>[group,groups.includes(group)?'present':'missing']));
+ if(snapshot?.requestEpoch===snoteServerMediaEpoch&&typeof snapshot.current==='function'&&snapshot.current()&&Array.isArray(snapshot.documentRows))for(const item of snapshot.documentRows)if(item.carId===String(car.id)&&SNOTE174_DOCUMENT_GROUPS.has(item.group))unknown[item.group]='present';
+ return unknown;
+};
+let snote262TaskFilter=null;
+function snote262CurrentTaskFilter(){const identity=snote262WorkIdentity();if(!snote262TaskFilter||!identity||identity.key!==snote262TaskFilter.key||identity.actor!==snote262TaskFilter.actor){snote262TaskFilter=null;return null;}return snote262TaskFilter;}
+function snote262RenderTaskFilter(){
+ const value=snote262CurrentTaskFilter();
+ for(const[id,page]of [['list-screen',route],['alt-screen',route]]){
+  const host=byId(id);if(!host)continue;let bar=host.querySelector(':scope > .snote-workflow-filter');
+  if(!bar){bar=document.createElement('div');bar.className='snote-workflow-filter';bar.hidden=true;const label=document.createElement('span'),clear=document.createElement('button');label.dataset.workflowFilterLabel='';clear.type='button';clear.textContent='필터 해제';clear.onclick=()=>window.snoteWorkPriorityFilter.clear();bar.append(label,clear);host.prepend(bar);}
+  const active=!!value&&!value.pending&&value.page===page&&(['buy','sell','companyBuy'].includes(page)?id==='list-screen':id==='alt-screen');bar.hidden=!active;
+  if(active)bar.querySelector('[data-workflow-filter-label]').textContent=value.label;
+ }
+}
+function snote262RefreshTaskView(){snote262RenderTaskFilter();if(['buy','sell','companyBuy'].includes(route))renderCars();else if(['contractArchive','acctDealerIncome'].includes(route))buildAlt();}
+window.snoteWorkPriorityFilter=Object.freeze({
+ matches(car,page=route){const value=snote262CurrentTaskFilter();if(!value||value.pending||value.page!==page)return true;if(!value.keys.has(JSON.stringify([String(car.ownerId),String(car.id)])))return false;if(value.kind==='contract-progress')return car.status==='계약중';if(value.kind==='long-inventory'){const bought=window.SnoteHomePriorities?.date(snotePurchaseDateSortKey(car.purchaseAt)),now=window.SnoteHomePriorities?.date(snote262WorkToday());return bought!=null&&now!=null&&car.status!=='판매완료'&&Math.floor((now-bought)/86400000)>=90;}return true;},
+ navigationCommitted(page){const value=snote262CurrentTaskFilter();if(value?.pending&&value.page===page)value.pending=false;else snote262TaskFilter=null;snote262RenderTaskFilter();},
+ renderChip:snote262RenderTaskFilter,
+ clear(){snote262TaskFilter=null;snote262RefreshTaskView();},
+ fingerprint(){const value=snote262CurrentTaskFilter();return value&&!value.pending?JSON.stringify([value.key,value.kind,value.page,[...value.keys]]):'';}
+});
+window.snoteOpenHomePriorityTask=async function(kind,key,target=null){
+ const context=snoteHomeDashboardContext(),identity=snote262WorkIdentity();
+ if(!context||context.loading||context.locked||context.key!==key||!identity||typeof window.SnoteHomePriorities?.project!=='function')return false;
+ const task=window.SnoteHomePriorities.project(window.snoteHomePrioritySources(context)).find(item=>item.kind===kind);if(!task)return false;
+ if(target&&!task.items.some(item=>item.id===target.id&&item.ownerId===target.ownerId))return false;
+ const page=identity.scope.role==='accountant'?(kind==='settlement-review'?'acctDealerIncome':'contractArchive'):'buy';
+ const filter=task.state==='ready'?{key:identity.key,actor:identity.actor,page,kind,label:task.label,pending:true,keys:new Set(task.items.map(item=>JSON.stringify([item.ownerId,item.id])))}:null;
+ snote262TaskFilter=filter;
+ const moved=await Promise.resolve(navigate(page));
+ const after=snote262WorkIdentity();if(moved!==true||!after||after.key!==identity.key||after.actor!==identity.actor||route!==page){if(snote262TaskFilter===filter)snote262TaskFilter=null;snote262RenderTaskFilter();return false;}
+ if(filter){filter.pending=false;snote262RefreshTaskView();}
+ if(target){const matches=snote262WorkRows(after).filter(car=>String(car.id)===target.id&&String(car.ownerId)===target.ownerId),car=matches[0];if(matches.length===1&&cars.find(row=>String(row.id)===target.id)===car)openVehicle(car.id);}
+ return true;
+};
+window.addEventListener('snote:auth-reset',()=>{snote262TaskFilter=null;snote262RenderTaskFilter();});
+window.addEventListener('snote:route-changed',snote262RenderTaskFilter);
+// Public reference information is prepared only after the user opens it.
+// Loading failures remain local to this auxiliary area, with a scoped retry.
+async function snote262OpenNews(event){
+ const detail=event?.detail;if(detail?.kind!=='news'||typeof detail.key!=='string')return;
+ const actor=currentUser,key=detail.key;
+ const current=()=>{const home=snoteHomeDashboardContext();return currentUser===actor&&actor?.role!=='accountant'&&home?.key===key&&byId('snote-home-auxiliary')?.open===true&&byId('snote-dashboard-news')?.isConnected===true;};
+ if(!current()||!window.SnoteRouteFeatures)return;
+ const paint=state=>{
+  if(!current()||state.status==='ready')return;
+  const host=byId('snote-dashboard-news'),message=document.createElement('p');message.setAttribute('role','status');message.textContent=state.status==='error'?'참고 정보를 불러오지 못했습니다.':'참고 정보를 불러오는 중입니다.';host.replaceChildren(message);host.dataset.newsState=state.status;
+  if(state.status==='error'){const retry=document.createElement('button');retry.type='button';retry.className='snote-news-retry';retry.textContent='다시 불러오기';retry.onclick=()=>{if(current())void snote262OpenNews(event);};host.append(retry);}
+ };
+ try{const prepared=await window.SnoteRouteFeatures.prepare('dashboard',{role:actor.role,isCurrent:current,auxiliary:true,onState:paint});if(prepared&&current())window.SnoteDashboardNews?.mount?.(byId('snote-dashboard-news'));}catch{/* The scoped status above owns retry; the workspace remains usable. */}
+}
+window.addEventListener('snote:home-auxiliary-open',snote262OpenNews);
 window.snoteMobileOfficeTasksBridge=Object.freeze({
  snapshot:snote184OfficeTaskSnapshot,
  current(key){return snote184OfficeTaskContext()?.key===key;},
@@ -474,7 +570,7 @@ window.snoteContractOfficeBridge=Object.freeze({
  async list(context,documentKind){const kind=snote133OfficeKind(documentKind),rows=await snote130OfficeRpc(context,'snote_transfer_document_list',{p_expected_company_id:context.companyId,p_document_kind:kind});if(!Array.isArray(rows))throw Error('서류 목록 응답을 확인하지 못했습니다.');return rows.map(row=>{const record=snote130OfficeRecord(row);if(record.documentKind!==kind)throw Object.assign(Error('서류 종류가 일치하지 않습니다.'),{code:'INVALID_RESPONSE'});return record;});},
  async read(context,id,documentKind){snote130OfficeAssert(context);const kind=snote133OfficeKind(documentKind);if(typeof id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('서류를 다시 선택해 주세요.');const record=snote130OfficeRecord(await snote130OfficeRpc(context,'snote_transfer_document_read',{p_id:id,p_expected_company_id:context.companyId,p_document_kind:kind}));if(record.id!==id||record.documentKind!==kind)throw Object.assign(Error('선택한 서류의 서버 응답이 일치하지 않습니다.'),{code:'INVALID_RESPONSE'});return record;},
  async save(context,value){snote130OfficeAssert(context);const kind=snote133OfficeKind(value.documentKind),record=snote130OfficeRecord(await snote130OfficeRpc(context,'snote_transfer_document_save',{p_expected_company_id:context.companyId,p_id:value.id,p_car_owner_id:value.carOwnerId??null,p_car_id:value.carId??null,p_expected_revision:value.expectedRevision,p_payload:value.payload,p_document_kind:kind}));if(record.documentKind!==kind)throw Object.assign(Error('저장된 서류 종류가 일치하지 않습니다.'),{code:'INVALID_RESPONSE'});return record;},
- async vehicles(context,{force=false}={}){snote130OfficeAssert(context);if(force)window.snoteRefreshCompanyPurchase?.();await window.snoteWaitCompanyPurchase();snote130OfficeAssert(context);return cars.filter(snoteCompanyCarAllowed).map(car=>({id:String(car.id),ownerId:S.carScopes.get(car).ownerId,model:String(car.model||''),plate:String(car.plate||''),year:car.year||'',vin:String(car.vin||''),km:Number(String(car.km??'').replaceAll(',',''))||0,status:car.status,ownerName:dealerLabel(car),purchaseAt:String(car.purchaseAt||''),buy:Number(car.buy)||0,sell:Number(car.sell)||0,soldPrice:car.soldPrice==null?null:Number(car.soldPrice)}));},
+ async vehicles(context,{force=false}={}){snote130OfficeAssert(context);if(force)window.snoteRefreshCompanyPurchase?.();await window.snoteWaitCompanyPurchase();snote130OfficeAssert(context);return cars.filter(snoteCompanyCarAllowed).filter(car=>window.snoteWorkPriorityFilter?.matches?.(car,route)!==false).map(car=>({id:String(car.id),ownerId:S.carScopes.get(car).ownerId,model:String(car.model||''),plate:String(car.plate||''),year:car.year||'',vin:String(car.vin||''),km:Number(String(car.km??'').replaceAll(',',''))||0,status:car.status,ownerName:dealerLabel(car),purchaseAt:String(car.purchaseAt||''),buy:Number(car.buy)||0,sell:Number(car.sell)||0,soldPrice:car.soldPrice==null?null:Number(car.soldPrice)}));},
  documentSummary(context,target){
   const groups=[['registration','자동차등록증'],['inspection1','성능·상태점검기록부 1'],['inspection2','성능·상태점검기록부 2']].map(([key,name])=>{const value=snote238Registrations(key)?.registration(context,target)||{status:'unknown'};return {key,name,status:value.status,registered:['registered','ready'].includes(value.status)};});
   const ready=groups.every(group=>['missing','registered','ready'].includes(group.status));
@@ -988,6 +1084,10 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  if(typeof restoreFinanceCompanies==='function')restoreFinanceCompanies();
  const account=await prepareLegacyAccount(pass);check();
  if(pass)await zc80RememberLogin(pass,account);else zc80SensitiveLock();
+ check();
+ const workspaceUser=S.user,workspaceCompany=S.company?.id,workspaceClient=S.client,workspaceEpoch=snote220CatalogEpoch;
+ const initialPage=['buy','sell','users','recycle','companyBuy'].includes(snotePendingPage)?snotePendingPage:'dashboard';
+ if(window.SnoteRouteFeatures){const prepared=await window.SnoteRouteFeatures.prepare(initialPage,{role:account.role,isCurrent:()=>S.user===workspaceUser&&S.company?.id===workspaceCompany&&S.client===workspaceClient&&snote220CatalogEpoch===workspaceEpoch&&(!registrationCurrent||registrationCurrent()===true)});if(!prepared)throw Error('업무 화면 준비가 변경되었습니다. 다시 로그인해 주세요.');}
  check();await enterWorkspace(account,{deferMedia:true,isCurrent:registrationCurrent});check();
  S.ready=true;snoteRefreshSalesOverview();snoteStartAccessTracking();S.authPassword=null;gate.hidden=true;byId('zc86-topbar').hidden=false;byId('zc-cloud-banner')&&(byId('zc-cloud-banner').hidden=false);
  window.dispatchEvent(new Event('snote:scheduler-context-changed'));
@@ -1119,7 +1219,7 @@ async function serverMediaRefresh(){
  const current=()=>snoteMediaCurrent(base)&&request===snoteServerMediaEpoch;
  try{
   if(!current())throw snoteMediaScopeError();
-  const countDocuments=base.actor.role==='accountant'&&snoteCompanyActor()?.role==='accountant';
+  const countDocuments=true;
   const r=await base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).limit(3000);if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
   const all=(r.data||[]).filter(m=>!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();let cursor=0;
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
@@ -1130,7 +1230,7 @@ async function serverMediaRefresh(){
   }catch(_){if(current())console.warn('파일 조회 실패',m.id);}}}
   await Promise.all(Array.from({length:Math.min(5,all.length)},()=>worker()));if(!current())throw snoteMediaScopeError();
   for(const url of mediaObjectUrls)try{URL.revokeObjectURL(url)}catch{};
-  mediaObjectUrls=urls;mediaByCar=next;snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};committed=true;renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId)renderVehicle();
+  mediaObjectUrls=urls;mediaByCar=next;snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),documentRows:all.filter(row=>row.company_id===base.companyId&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)).map(row=>({carId:row.car_id,group:row.group_name})),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};committed=true;renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId)renderVehicle();
  }finally{if(!committed)for(const url of urls)try{URL.revokeObjectURL(url)}catch{}}
 }
 refreshMedia=async function(){if(!S.ready&&!S.user)return prevRefresh();try{await serverMediaRefresh()}catch(e){if(e?.code!=='CONTEXT_CHANGED')fail(e,'사진 조회')}};

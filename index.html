@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.261">
+<html lang="ko" data-snote-release="2.262">
 <head>
 <meta charset="utf-8" />
 <script id="snote-runtime-gate">
@@ -3134,17 +3134,18 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/sales-month-filter.css?v=2.26">
 <link rel="stylesheet" href="assets/sales-overview.css?v=2.100">
 <script src="assets/sales-overview.js?v=2.255" defer></script>
-<script src="assets/purchase-overview.js?v=2.255" defer></script>
+
 <link rel="stylesheet" href="assets/route-transition.css?v=2.213">
 <script src="assets/route-transition.js?v=2.213" defer></script>
-<link rel="stylesheet" href="assets/home-dashboard.css?v=2.246" data-snote-type-scale>
+<link rel="stylesheet" href="assets/home-dashboard.css?v=2.262" data-snote-type-scale>
 <link rel="stylesheet" href="assets/dashboard-news.css?v=2.241" data-snote-type-scale>
 <link rel="stylesheet" href="assets/dealer-scheduler.css?v=2.256" data-snote-type-scale>
 <script src="assets/dealer-scheduler-store.js?v=2.244" defer></script>
 <script src="assets/korean-holidays.js?v=2.212" defer></script>
 <script src="assets/dealer-scheduler.js?v=2.256" defer></script>
-<script src="assets/home-dashboard.js?v=2.246" defer></script>
-<script src="assets/dashboard-news.js?v=2.241" defer></script>
+<script src="assets/home-priorities.js?v=2.262" defer></script>
+<script src="assets/home-dashboard.js?v=2.262" defer></script>
+
 <link rel="stylesheet" href="assets/mobile-office-tasks.css?v=2.184">
 <script src="assets/mobile-office-tasks.js?v=2.184" defer></script>
 <script src="assets/access-tracker.js?v=2.202"></script>
@@ -3158,7 +3159,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.261"></script>
+<script src="assets/feature-loader.js?v=2.262"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -3172,7 +3173,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/list-pagination.js?v=2.228"></script>
 <script src="assets/popup-controls.js?v=2.183" defer></script>
 <link rel="stylesheet" href="assets/list-style.css?v=2.37">
-<script src="assets/customer-list.js?v=2.249" defer></script>
+
 <link rel="stylesheet" href="assets/vehicle-detail-compact.css?v=2.85">
 <link rel="stylesheet" href="assets/vehicle-finance.css?v=2.84">
 <link rel="stylesheet" href="assets/vehicle-detail-layout.css?v=2.40">
@@ -3325,12 +3326,13 @@ button, input, select, textarea { font-family: inherit; }
  html body #zc-cloud-gate .snote-login-panel input:not([type=checkbox]):not([type=file]) {font-size:16px}
 }
 </style>
-<link rel="stylesheet" href="assets/vehicle-list-responsive.css?v=2.251" data-snote-type-scale="fixed">
+<link rel="stylesheet" href="assets/vehicle-list-responsive.css?v=2.262" data-snote-type-scale="fixed">
 <style id="snote-login-review-layout">
 #zc-cloud-gate .snote-service-introduction-link{color:inherit;text-decoration:none;border-bottom:1px solid currentColor}
 #zc-cloud-gate .snote-service-introduction-link:focus-visible{outline:2px solid #058ac3;outline-offset:4px;border-radius:3px}
 @media screen and (max-width:760px){html body #zc-cloud-gate .snote-login-visual{display:none!important}html body #zc-cloud-gate .snote-login-shell{grid-template-columns:minmax(0,1fr)}html body #zc-cloud-gate .snote-login-panel{min-height:0;padding-bottom:24px}html body #zc-cloud-gate .snote-login-footer{flex-wrap:wrap;gap:12px}}
 </style>
+<link rel="stylesheet" href="assets/workflow-ui.css?v=2.262">
 </head>
 <body class="snote-typography">
 
@@ -3366,7 +3368,7 @@ button, input, select, textarea { font-family: inherit; }
   <span class="snote-sidebar-version" data-snote-version>버전 확인 중</span>
 </aside>
   <div class="main">
-    <header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-trigger" id="mobile-menu-trigger" aria-label="메뉴 열기" aria-controls="mobile-drawer" aria-expanded="false" onclick="toggleMobileDrawer()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="crumb"><span id="breadcrumb" hidden>매입 관리</span><p class="eyebrow" id="eyebrow">OVERVIEW</p><h1 id="screen-title">차량 매입 관리</h1></div></div><form id="snote-global-search" class="search-field" role="search" data-snote-unified-search autocomplete="off"><input id="snote-global-query" type="search" aria-label="통합검색" aria-controls="snote-global-results" aria-expanded="false" placeholder="차량 · 고객 · 메뉴 통합검색" maxlength="120" autocomplete="off"><button class="snote-unified-submit" type="submit" aria-label="통합검색 실행" title="통합검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button><div id="snote-global-results" class="snote-unified-results" data-unified-results role="region" aria-label="통합검색 결과" aria-live="polite" hidden></div></form><div class="topright"><button id="snote-weather" type="button" class="snote-weather" aria-label="날씨 새로고침" title="날씨 새로고침"><span data-weather-icon aria-hidden="true">☁</span><span data-weather-temp>—°</span></button>
+    <header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-trigger" id="mobile-menu-trigger" aria-label="메뉴 열기" aria-controls="mobile-drawer" aria-expanded="false" onclick="toggleMobileDrawer()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="crumb"><span id="breadcrumb" hidden>매입 관리</span><p class="eyebrow" id="eyebrow">OVERVIEW</p><h1 id="screen-title">차량 매입 관리</h1></div></div><form id="snote-global-search" class="search-field" role="search" data-snote-unified-search autocomplete="off"><input id="snote-global-query" type="search" aria-label="통합검색" aria-controls="snote-global-results" aria-expanded="false" placeholder="차량 · 고객 · 메뉴 통합검색" maxlength="120" autocomplete="off"><button class="snote-unified-submit" type="submit" aria-label="통합검색 실행" title="통합검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button><div id="snote-global-results" class="snote-unified-results" data-unified-results role="region" aria-label="통합검색 결과" aria-live="polite" hidden></div></form><div class="topright">
       <button type="button" id="snote-calculator-trigger" aria-label="계산기 열기" title="계산기" aria-haspopup="dialog" aria-controls="snote-calculator-panel" aria-expanded="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.75" width="14" height="18.5" rx="3"/><rect x="8" y="6" width="8" height="3" rx=".6"/><path d="M8.5 12.5h.01m3.49 0h.01m3.49 0h.01m-7.01 3h.01m3.49 0h.01m3.49 0h.01m-7.01 3h3.5m3.5-3v3"/></svg></button>
       <div class="snote-profile-dropdown" id="snote-profile-dropdown">
         <button type="button" class="profile topbar-profile" id="snote-profile-trigger" aria-haspopup="menu" aria-controls="snote-profile-menu" aria-expanded="false" onclick="snoteToggleProfileMenu()"><span id="profile-avatar" aria-hidden="true"></span><span class="profile-detail"><span class="pname" id="profile-name">내 프로필</span><span id="profile-role"></span></span><svg class="snote-profile-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
@@ -3405,6 +3407,7 @@ button, input, select, textarea { font-family: inherit; }
  <div id="monthly-frame-status" role="status" hidden style="padding:24px;text-align:center"><p id="monthly-frame-message"></p><button id="monthly-frame-retry" type="button" class="btn" hidden>다시 불러오기</button></div></section>
 <section id="vehicle-inspection-screen" aria-label="차량 검수 도우미" hidden></section>
  <section id="snote-dashboard-home" aria-label="대시보드" hidden></section>
+ <section id="snote-home-weather" aria-label="날씨" hidden><button id="snote-weather" type="button" class="snote-weather" aria-label="날씨 새로고침" title="날씨 새로고침"><span data-weather-icon aria-hidden="true">☁</span><span data-weather-temp>—°</span></button></section>
 <section id="snote-accountant-today" aria-label="오늘 처리할 일" hidden></section>
 <section id="snote-purchase-overview" aria-label="매입 현황" hidden></section>
 <section id="snote-sales-overview" aria-label="판매 현황" hidden></section>
@@ -4642,11 +4645,11 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.261" defer></script>
+<script src="assets/release-info.js?v=2.262" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.162">
 <script src="assets/encar-id.js?v=2.255" defer></script>
-<script src="assets/company-purchase.js?v=2.172" defer></script>
-<script src="assets/recycle-bin.js?v=2.172" defer></script>
+
+
 <script src="assets/profile-editor.js?v=2.174" defer></script>
 <link rel="stylesheet" href="assets/payment-accounts.css?v=2.158">
 <script src="assets/payment-accounts.js?v=2.174" defer></script>
@@ -4658,7 +4661,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/purchase-columns.js?v=2.245" defer></script>
 <link rel="stylesheet" href="assets/dealer-finance-rates.css?v=2.122">
 <script src="assets/dealer-finance-rates.js?v=2.172" defer></script>
-<script src="assets/workspace-refine.js?v=2.227" defer></script>
+<script src="assets/workspace-refine.js?v=2.262" defer></script>
 <script src="assets/snote-chatbot.js?v=2.233" defer></script>
 <script src="assets/vehicle-cost-settings.js?v=2.199" defer></script>
 <link rel="stylesheet" href="assets/inventory-start-date.css?v=2.174">
@@ -4687,7 +4690,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/mobile-document-editor.css?v=2.184">
 <script src="assets/mobile-document-bootstrap.js?v=2.184" defer></script>
 <link rel="stylesheet" href="assets/shared-vehicle-detail.css?v=2.174">
-<script src="assets/shared-vehicle-detail.js?v=2.188" defer></script>
+<script src="assets/shared-vehicle-detail.js?v=2.262" defer></script>
 <script src="assets/shared-contract-work.js?v=2.188" defer></script>
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">
@@ -4697,17 +4700,17 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <!-- Explicit screen typography; new feature sheets are not enlarged a second time. -->
 <link rel="stylesheet" href="assets/design-system.css?v=2.184" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-purchase.css?v=2.184" data-snote-type-scale>
-<link rel="stylesheet" href="assets/design-vehicle.css?v=2.179" data-snote-type-scale>
+<link rel="stylesheet" href="assets/design-vehicle.css?v=2.262" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-settings-office.css?v=2.179" data-snote-type-scale>
 <script src="assets/design-purchase.js?v=2.184" defer></script>
-<script src="assets/design-vehicle.js?v=2.255" defer></script>
+<script src="assets/design-vehicle.js?v=2.262" defer></script>
 <script src="assets/design-settings-office.js?v=2.251" defer></script>
 <link rel="stylesheet" href="assets/signup-registration.css?v=2.191">
 <script src="assets/signup-registration.js?v=2.191" defer></script>
 <link rel="stylesheet" href="assets/workspace-soft-theme.css?v=2.243" data-snote-type-scale>
 <link rel="stylesheet" href="assets/workspace-responsive-shell.css?v=2.237" data-snote-type-scale>
 <script src="assets/workspace-responsive-shell.js?v=2.207" defer></script>
-<link rel="stylesheet" href="assets/mobile-vehicle-cards.css?v=2.221" data-snote-type-scale>
+<link rel="stylesheet" href="assets/mobile-vehicle-cards.css?v=2.262" data-snote-type-scale>
 <link rel="stylesheet" href="assets/status-menu.css?v=2.224" data-snote-type-scale>
 <script src="assets/status-menu.js?v=2.234" defer></script>
 <link rel="stylesheet" href="assets/search-focus.css?v=2.225" data-snote-type-scale>

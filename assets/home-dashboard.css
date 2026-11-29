@@ -45,6 +45,65 @@
 @media(prefers-reduced-motion:reduce){#snote-dashboard-home *{transition:none!important}}
 @media print{#snote-dashboard-home{display:none!important}}
 
+/* Work priorities use only the current role's verified projection. */
+#snote-dashboard-home .snote-home-priorities{min-width:0}
+#snote-dashboard-home .snote-home-priorities-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}
+#snote-dashboard-home .snote-home-priorities-head h2{margin:0;color:#2c3a4d;font-size:14px;font-weight:600;line-height:1.5;letter-spacing:-.25px}
+#snote-dashboard-home .snote-home-priority-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
+#snote-dashboard-home .snote-home-priority-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid #e7ecf0;border-radius:13px;background:#fff}
+#snote-dashboard-home .snote-home-priority-card.is-primary{border-color:#cfe7f1}
+#snote-dashboard-home .snote-home-priority-open{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;width:100%;min-height:158px;padding:15px;text-align:left;border:0;background:transparent;color:#344254;box-shadow:none;cursor:pointer}
+#snote-dashboard-home .snote-home-priority-open:hover{background:#fafcfd}
+#snote-dashboard-home .snote-home-priority-open:disabled{cursor:default}
+#snote-dashboard-home .snote-home-priority-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:100%;overflow:hidden;color:#5a6675;font-size:12px;line-height:18px;font-weight:550;word-break:keep-all;overflow-wrap:anywhere}
+#snote-dashboard-home .snote-home-priority-amount{display:flex;align-items:baseline;gap:4px;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+#snote-dashboard-home .snote-home-priority-amount strong{color:#2d3a4a;font-size:25px;line-height:31px;font-weight:600;letter-spacing:-.6px}
+#snote-dashboard-home .snote-home-priority-amount small{color:#86909c;font-size:11px;font-weight:400}
+#snote-dashboard-home [data-work-state=unavailable] .snote-home-priority-amount strong,#snote-dashboard-home [data-work-state=loading] .snote-home-priority-amount strong{color:#9ca5ae}
+#snote-dashboard-home .snote-home-priority-description{display:block;max-width:100%;color:#7b8795;font-size:11px;line-height:17px;word-break:keep-all;overflow-wrap:anywhere}
+#snote-dashboard-home .snote-home-priority-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;margin-top:auto;padding-top:4px;color:#6c7989;font-size:10.5px;line-height:16px}
+#snote-dashboard-home .snote-home-priority-footer svg{flex:none;width:13px;height:13px}
+#snote-dashboard-home .snote-home-priority-card.is-primary .snote-home-priority-footer{color:#008bc4}
+#snote-dashboard-home .snote-home-priority-items{display:grid;gap:0;list-style:none;margin:0;padding:0 13px 5px;border-top:1px solid #f0f3f6}
+#snote-dashboard-home .snote-home-priority-items li{min-width:0}
+#snote-dashboard-home .snote-home-priority-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;min-height:45px;padding:7px 1px;border:0;border-radius:5px;background:transparent;color:#556476;text-align:left;cursor:pointer;box-shadow:none}
+#snote-dashboard-home .snote-home-priority-item:hover{background:#fafcfd}
+#snote-dashboard-home .snote-home-priority-item-copy{display:block;min-width:0}
+#snote-dashboard-home .snote-home-priority-item-copy strong,#snote-dashboard-home .snote-home-priority-item-copy small{display:block;overflow:hidden;max-width:100%;text-overflow:ellipsis;white-space:nowrap}
+#snote-dashboard-home .snote-home-priority-item-copy strong{font-size:11px;line-height:16px;font-weight:500}
+#snote-dashboard-home .snote-home-priority-item-copy small{color:#89939f;font-size:10px;line-height:14px}
+#snote-dashboard-home .snote-home-priority-item-note{flex:none;color:#7e8b99;font-size:10px;line-height:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#snote-dashboard-home .snote-home-priorities-pending{padding:17px;border:1px solid #e7ecf0;border-radius:12px;background:#fff;color:#7b8795;font-size:12px}
+#snote-dashboard-home .snote-home-auxiliary{min-width:0;border:1px solid #edf0f3;border-radius:11px;background:#fafbfc;overflow:hidden}
+#snote-dashboard-home .snote-home-auxiliary-summary{display:flex;align-items:center;gap:12px;min-height:42px;padding:11px 14px;list-style:none;color:#627184;font-size:12px;line-height:18px;cursor:pointer}
+#snote-dashboard-home .snote-home-auxiliary-summary::-webkit-details-marker{display:none}
+#snote-dashboard-home .snote-home-auxiliary-summary::after{content:'';width:6px;height:6px;flex:none;margin-left:auto;border-right:1.4px solid #8b98a6;border-bottom:1.4px solid #8b98a6;transform:rotate(45deg);transition:transform .16s ease}
+#snote-dashboard-home .snote-home-auxiliary[open]>.snote-home-auxiliary-summary::after{transform:rotate(225deg)}
+#snote-dashboard-home .snote-home-auxiliary-summary small{color:#99a3ae;font-size:10.5px}
+#snote-dashboard-home .snote-home-auxiliary-content{display:grid;grid-template-columns:minmax(145px,.55fr) minmax(0,1.45fr);gap:10px;min-width:0;padding:0 10px 10px}
+#snote-dashboard-home .snote-home-auxiliary[data-auxiliary-role=accountant]>.snote-home-auxiliary-content{grid-template-columns:minmax(0,1fr)}
+#snote-dashboard-home .snote-home-auxiliary[open]>.snote-home-auxiliary-content{animation:snote-home-aux-in .16s ease-out both}
+#snote-home-weather[hidden]{display:none!important}
+#snote-dashboard-home #snote-home-weather{display:flex;align-items:center;gap:12px;align-self:start;min-width:0;min-height:54px;padding:8px 12px;border:1px solid #edf0f3;border-radius:9px;background:#fff}
+#snote-dashboard-home .snote-home-weather-label{flex:1;min-width:0;color:#728094;font-size:11px;line-height:18px}
+#snote-dashboard-home #snote-home-weather .snote-weather{min-width:48px;min-height:36px;padding:4px 6px}
+@keyframes snote-home-aux-in{from{opacity:0}to{opacity:1}}
+@container snote-home (max-width:640px){
+ #snote-dashboard-home .snote-home-priority-grid{gap:8px}
+ #snote-dashboard-home .snote-home-priorities-head{margin-bottom:8px}
+ #snote-dashboard-home .snote-home-priorities-head h2{font-size:13px}
+ #snote-dashboard-home .snote-home-priority-open{min-height:126px;padding:11px 10px;gap:6px}
+ #snote-dashboard-home .snote-home-priority-title{min-height:34px;font-size:11px;line-height:17px}
+ #snote-dashboard-home .snote-home-priority-amount strong{font-size:22px;line-height:27px}
+ #snote-dashboard-home .snote-home-priority-amount small{font-size:10px}
+ #snote-dashboard-home .snote-home-priority-description,#snote-dashboard-home .snote-home-priority-items{display:none}
+ #snote-dashboard-home .snote-home-priority-footer{gap:3px;padding-top:0;font-size:10px}
+ #snote-dashboard-home .snote-home-priority-footer svg{width:11px;height:11px}
+ #snote-dashboard-home .snote-home-auxiliary-content{grid-template-columns:minmax(0,1fr)}
+ #snote-dashboard-home #snote-home-weather .snote-weather{min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){#snote-dashboard-home .snote-home-auxiliary[open]>.snote-home-auxiliary-content{animation:none}}
+
 /* Verified company amounts and accountant schedules use their own scoped layout. */
 @media screen{
  #snote-dashboard-home[data-mode=accountant] .snote-accountant-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;align-items:stretch}

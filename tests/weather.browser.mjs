@@ -1,4 +1,5 @@
-// Actual header/module/Pages handler; all KMA and first-party responses are synthetic.
+// Actual weather/module/Pages handler after explicit auxiliary opening; all KMA
+// and first-party responses and the current workspace identity are synthetic.
 // A paused browser clock verifies recovery without waiting hours or contacting production.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,7 +43,7 @@ try{for(const width of[1440,390,320]){
  });
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());
-  if(url.href==='https://weather-check.example/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><style>'+styles+'</style></head><body>'+badgeMarkup+'<script>'+source+'</script></body></html>'});
+  if(url.href==='https://weather-check.example/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><style>'+styles+'</style></head><body><details id="snote-home-auxiliary"><summary>참고 정보</summary><section id="snote-home-weather">'+badgeMarkup+'</section></details><script>window.currentUser={username:"synthetic-weather-user",role:"dealer"};window.route="dashboard";window.snoteWorkspaceVisible=()=>true;window.snoteHomeDashboardBridge={current:key=>key==="synthetic-weather-key"};window.activateWeather=()=>{document.getElementById("snote-home-auxiliary").open=true;dispatchEvent(new CustomEvent("snote:home-auxiliary-open",{detail:{kind:"weather",key:"synthetic-weather-key"}}));};</script><script>'+source+'</script></body></html>'});
   if(url.origin!=='https://weather-check.example'||url.pathname!=='/api/weather'){external.push(url.href);return route.abort();}
   hits++;urls.push(url.search);
   if(mode==='hold')await new Promise(resolve=>{releaseInitial=resolve;});
@@ -58,6 +59,8 @@ try{for(const width of[1440,390,320]){
   finally{global.fetch=previous;}
  });
  await page.goto('https://weather-check.example/',{waitUntil:'domcontentloaded'});
+ assert.equal(hits,0,'Weather must not request before explicit authenticated auxiliary opening');
+ await page.evaluate(()=>activateWeather());
  const badge=page.locator('#snote-weather'),temp=badge.locator('[data-weather-temp]'),live=page.locator('.snote-weather-live');
  const click=()=>badge.evaluate(e=>e.click());
  await until(page,()=>document.querySelector('#snote-weather').dataset.state==='loading');assert.equal(hits,1);assert.equal(urls[0],'?refresh=1');assert.equal(await badge.getAttribute('aria-busy'),'true');assert.match(await live.textContent(),/새로 확인/);
@@ -101,7 +104,7 @@ try{for(const width of[1440,390,320]){
  // An older successful edge response cannot reset the latest observation's check time.
  const beforeRegressedLabel=await badge.getAttribute('aria-label');mode='invalid';invalid={ok:true,source:'기상청',region:'서울',temperature:17,code:0,observedAt:new Date(await page.evaluate(()=>Date.now())-60000).toISOString(),stale:false};await advance(page,800);await click();await settled(page,'stale');assert.equal(await temp.textContent(),'3°');assert((await badge.getAttribute('aria-label')).includes(beforeRegressedLabel.match(/\d{4}-\d\d-\d\d \d\d:\d\d 확인/)[0]));
  // The initial server fallback also stays stale, and a reload creates only one new initial request.
- mode='stale';temperature=0;await page.reload({waitUntil:'domcontentloaded'});await settled(page,'stale');assert.equal(await temp.textContent(),'0°');const afterReload=hits;const requests=await page.evaluate(()=>window.__weatherRequests);assert.equal(requests.length,1);assert.equal(requests[0].url,'/api/weather?refresh=1');assert.equal(requests[0].cache,'no-store');assert.equal(requests[0].credentials,'omit');mode='current';await advance(page,30000);await settled(page,'ready');assert.equal(hits,afterReload+1);assert.equal(urls.at(-1),'');
+ mode='stale';temperature=0;const beforeReload=hits;await page.reload({waitUntil:'domcontentloaded'});assert.equal(hits,beforeReload,'Reload keeps weather dormant until another explicit opening');await page.evaluate(()=>activateWeather());await settled(page,'stale');assert.equal(await temp.textContent(),'0°');const afterReload=hits;const requests=await page.evaluate(()=>window.__weatherRequests);assert.equal(requests.length,1);assert.equal(requests[0].url,'/api/weather?refresh=1');assert.equal(requests[0].cache,'no-store');assert.equal(requests[0].credentials,'omit');mode='current';await advance(page,30000);await settled(page,'ready');assert.equal(hits,afterReload+1);assert.equal(urls.at(-1),'');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await context.close();console.log('PASS',width,'actual weather module + synthetic Pages/KMA: bounded recovery, manual/scheduled cache paths, 5min polling, pause/resume/online/BFCache, twelve-second deadline, stale/expiry, zero/color, single-flight/debounce, no external requests');
 }}finally{await browser.close();}
