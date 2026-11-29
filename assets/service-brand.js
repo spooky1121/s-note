@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   if (window.SnoteServiceBrand) return;
-  const base = new URL('.', document.currentScript.src), brand = new URL('snote-brand.png', base).href, symbol = new URL('snote-symbol.png', base).href;
+  const base = new URL('.', document.currentScript.src), brand = new URL('snote-brand.png?v=2.231', base).href, symbol = new URL('snote-symbol.png', base).href;
   const marker = '[data-snote-service-brand]', compact = matchMedia('(min-width: 761px) and (max-width: 1120px)'), records = new Map();
   let queued = false, serial = 0;
   const resource = value => { try { const url = new URL(value, location.href); return url.origin + url.pathname; } catch { return ''; } };

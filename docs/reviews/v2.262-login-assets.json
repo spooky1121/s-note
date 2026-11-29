@@ -1,0 +1,52 @@
+{
+  "encoding": {
+    "source": {
+      "path": "assets/login-garage-clear.png",
+      "bytes": 2666728,
+      "width": 1086,
+      "height": 1448,
+      "sha256": "a2d01e72c4a2a9330c8df5a153bccf60c144c81c72f8b6e03b9380a8e89cbcf0"
+    },
+    "encoder": {
+      "library": "Pillow",
+      "version": "12.3.0",
+      "format": "WebP",
+      "quality": 88,
+      "method": 6,
+      "resize": "LANCZOS",
+      "crop": false,
+      "recolor": false,
+      "upscale": false
+    },
+    "variants": [
+      {
+        "path": "assets/login-garage-clear-480.webp",
+        "bytes": 99306,
+        "width": 480,
+        "height": 640,
+        "sha256": "0555756a9dc7bd94c9d6564224b8cf4907dd606eb4bdfafc9dbdce662e88e423"
+      },
+      {
+        "path": "assets/login-garage-clear-768.webp",
+        "bytes": 217332,
+        "width": 768,
+        "height": 1024,
+        "sha256": "f78d71b49a8cd28e0b91e1bcd13cc67b7532d8213250879f073b4ef187a59027"
+      },
+      {
+        "path": "assets/login-garage-clear-1086.webp",
+        "bytes": 349616,
+        "width": 1086,
+        "height": 1448,
+        "sha256": "050c16e0d7f2bab32d15991a1e557112b50a32ef301773c207efa6e00dc772c3"
+      }
+    ]
+  },
+  "unusedIntroductionStyles": {
+    "removedRules": 124,
+    "splitMixedRules": 2,
+    "removedSelectors": 129,
+    "removedRawBytes": 12944,
+    "basis": "Removed login introduction DOM has no remaining runtime selector creation; independent service-introduction.css/js owns the moved content. Preserved selector/declaration order and non-CSS HTML."
+  }
+}
