@@ -7,11 +7,23 @@
     object-fit: contain; vertical-align: -2px; flex: 0 0 22px;
     background: transparent; box-shadow: none; pointer-events: none;
   }
+  .snote-manufacturer-icon-frame {
+    position: relative; display: inline-block; box-sizing: border-box; overflow: hidden;
+    width: 22px; height: 14px; min-width: 22px; max-width: 22px; min-height: 14px; max-height: 14px;
+    margin: 0 5px 0 0; padding: 0; border: 0; border-radius: 0;
+    vertical-align: -2px; flex: 0 0 22px; background: transparent; box-shadow: none; pointer-events: none;
+  }
+  .snote-manufacturer-icon-frame > img.snote-manufacturer-icon {
+    position: absolute; display: block; left: var(--snote-manufacturer-left, 0px); top: var(--snote-manufacturer-top, 0px);
+    width: var(--snote-manufacturer-width, 22px); height: var(--snote-manufacturer-height, 14px);
+    min-width: 0; max-width: none; min-height: 0; max-height: none;
+    margin: 0; padding: 0; vertical-align: baseline; object-fit: contain;
+  }
   select.snote-manufacturer-select, input.snote-manufacturer-input,
   #overlay.snote-registration-wizard #new-make.snote-manufacturer-select {
     background-image: var(--snote-manufacturer-image), var(--snote-manufacturer-original-image, none) !important;
-    background-position: left 8px center, var(--snote-manufacturer-original-position, 0% 0%) !important;
-    background-size: 22px 14px, var(--snote-manufacturer-original-size, auto) !important;
+    background-position: var(--snote-manufacturer-position, left 8px center), var(--snote-manufacturer-original-position, 0% 0%) !important;
+    background-size: var(--snote-manufacturer-size, 22px 14px), var(--snote-manufacturer-original-size, auto) !important;
     background-repeat: no-repeat, var(--snote-manufacturer-original-repeat, repeat) !important;
     padding-left: 36px !important;
   }
@@ -22,4 +34,4 @@
   }
   #list-screen .snote-workflow-identity { flex: 1 1 0; min-width: 0; }
 }
-@media print { .snote-manufacturer-icon { display: none !important; } }
+@media print { .snote-manufacturer-icon-frame, .snote-manufacturer-icon { display: none !important; } }
