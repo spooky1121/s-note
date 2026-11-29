@@ -1,0 +1,174 @@
+{
+  "ok": true,
+  "syntheticOnly": true,
+  "productionBusinessRequests": 0,
+  "productionWrites": 0,
+  "results": [
+    {
+      "name": "Held core blocks old login/private app and native form submit, then recovers",
+      "during": {
+        "pending": true,
+        "failed": false,
+        "legacyVisible": false,
+        "appVisible": false,
+        "cloudVisible": false,
+        "errorVisible": false,
+        "query": "",
+        "forms": [
+          "login-form",
+          "signup-form",
+          "snote-global-search",
+          "snote-profile-form",
+          "snote-profile-phone-form",
+          "snote-profile-password-form",
+          "",
+          "zc-dashboard-gate-form",
+          "zc182-finance-form"
+        ]
+      },
+      "submission": {
+        "exists": true,
+        "allowed": false,
+        "prevented": true
+      }
+    },
+    {
+      "name": "Failed core shows reload guidance and retains blocked form submissions, retry recovers",
+      "during": {
+        "pending": true,
+        "failed": true,
+        "legacyVisible": false,
+        "appVisible": false,
+        "cloudVisible": true,
+        "errorVisible": true,
+        "query": "",
+        "forms": [
+          "login-form",
+          "signup-form",
+          "snote-global-search",
+          "",
+          "zc-dashboard-gate-form",
+          "zc182-finance-form",
+          "",
+          "zc72-sale-form",
+          "zc-cloud-login",
+          "snote-registration-form",
+          "snote-staff-signup",
+          "snote-profile-form",
+          "snote-profile-phone-form",
+          "snote-profile-password-form",
+          "",
+          "",
+          "snote-cost-settings-add"
+        ]
+      },
+      "attempts": 2,
+      "submission": {
+        "exists": true,
+        "allowed": false,
+        "prevented": true
+      }
+    },
+    {
+      "name": "Held cloud blocks old login/private app and native form submit, then recovers",
+      "during": {
+        "pending": true,
+        "failed": false,
+        "legacyVisible": false,
+        "appVisible": false,
+        "cloudVisible": false,
+        "errorVisible": false,
+        "query": "",
+        "forms": [
+          "login-form",
+          "signup-form",
+          "snote-global-search",
+          "snote-profile-form",
+          "snote-profile-phone-form",
+          "snote-profile-password-form",
+          "",
+          "zc-dashboard-gate-form",
+          "zc182-finance-form",
+          "",
+          "zc72-sale-form",
+          "zc-cloud-login",
+          "snote-registration-form",
+          "snote-staff-signup"
+        ]
+      },
+      "submission": {
+        "exists": true,
+        "allowed": false,
+        "prevented": true
+      }
+    },
+    {
+      "name": "Failed cloud shows reload guidance and retains blocked form submissions, retry recovers",
+      "during": {
+        "pending": true,
+        "failed": true,
+        "legacyVisible": false,
+        "appVisible": false,
+        "cloudVisible": true,
+        "errorVisible": true,
+        "query": "",
+        "forms": [
+          "login-form",
+          "signup-form",
+          "snote-global-search",
+          "",
+          "zc-dashboard-gate-form",
+          "zc182-finance-form",
+          "",
+          "zc72-sale-form",
+          "zc-cloud-login",
+          "snote-registration-form",
+          "snote-staff-signup",
+          "snote-profile-form",
+          "snote-profile-phone-form",
+          "snote-profile-password-form",
+          "",
+          "",
+          "snote-cost-settings-add"
+        ]
+      },
+      "attempts": 2,
+      "submission": {
+        "exists": true,
+        "allowed": false,
+        "prevented": true
+      }
+    },
+    {
+      "name": "Post-bootstrap business error cannot reactivate fatal startup gate",
+      "value": {
+        "pending": false,
+        "failed": false,
+        "legacyVisible": false,
+        "appVisible": true,
+        "cloudVisible": true,
+        "errorVisible": false,
+        "query": "",
+        "forms": [
+          "login-form",
+          "signup-form",
+          "snote-global-search",
+          "",
+          "zc-dashboard-gate-form",
+          "zc182-finance-form",
+          "",
+          "zc72-sale-form",
+          "zc-cloud-login",
+          "snote-registration-form",
+          "snote-staff-signup",
+          "snote-profile-form",
+          "snote-profile-phone-form",
+          "snote-profile-password-form",
+          "",
+          "",
+          "snote-cost-settings-add"
+        ]
+      }
+    }
+  ]
+}

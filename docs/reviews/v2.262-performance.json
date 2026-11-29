@@ -1,0 +1,474 @@
+{
+  "sourceCommit": "ef23457b0c1b0377832e70e543419e8a5b93f4a0",
+  "runtimeFileCount": 454,
+  "measurementProtocol": "/workspace/work/web-workflow-redesign-review/measure-login.cjs",
+  "samplesPerCell": 3,
+  "rows": [
+    {
+      "viewport": 1366,
+      "visit": "cold",
+      "before": {
+        "width": 1366,
+        "visit": "cold",
+        "samples": 3,
+        "firstContentfulPaintMs": null,
+        "lcpMs": null,
+        "firstPaintMs": 2068,
+        "startupReadyMs": 1988.8999999985099,
+        "loginPresentationReadyMs": 2224.699999999255,
+        "browserRequests": 202,
+        "completedRequests": 202,
+        "browserEncodedTransferBytes": 5415352,
+        "localEncodedBodyBytes": 5332229,
+        "localHttpResponseBytes": 5415352,
+        "externalEncodedTransferBytes": 0,
+        "actualTransferredRequests": 202,
+        "zeroTransferCompletedRequests": 0,
+        "validFcpSamples": 0,
+        "validLcpSamples": 0
+      },
+      "after": {
+        "width": 1366,
+        "visit": "cold",
+        "samples": 3,
+        "firstContentfulPaintMs": 1400,
+        "lcpMs": 1400,
+        "firstPaintMs": 1552,
+        "startupReadyMs": 1319.2999999970198,
+        "loginPresentationReadyMs": 1546.5,
+        "browserRequests": 196,
+        "completedRequests": 196,
+        "actualTransferredRequests": 196,
+        "zeroTransferCompletedRequests": 0,
+        "browserEncodedTransferBytes": 3518733,
+        "localEncodedBodyBytes": 3437919,
+        "localHttpResponseBytes": 3518733,
+        "externalEncodedTransferBytes": 0,
+        "validFcpSamples": 1,
+        "validLcpSamples": 1
+      },
+      "savedHttpBytes": 1896619,
+      "savedHttpPercent": 35.02300496809811,
+      "presentationReadyDifferenceMs": -678.1999999992549
+    },
+    {
+      "viewport": 1366,
+      "visit": "revisit",
+      "before": {
+        "width": 1366,
+        "visit": "revisit",
+        "samples": 3,
+        "firstContentfulPaintMs": null,
+        "lcpMs": null,
+        "firstPaintMs": 1632,
+        "startupReadyMs": 1501.800000000745,
+        "loginPresentationReadyMs": 1731.800000000745,
+        "browserRequests": 202,
+        "completedRequests": 202,
+        "browserEncodedTransferBytes": 349643,
+        "localEncodedBodyBytes": 348493,
+        "localHttpResponseBytes": 349643,
+        "externalEncodedTransferBytes": 0,
+        "actualTransferredRequests": 3,
+        "zeroTransferCompletedRequests": 199,
+        "validFcpSamples": 0,
+        "validLcpSamples": 0
+      },
+      "after": {
+        "width": 1366,
+        "visit": "revisit",
+        "samples": 3,
+        "firstContentfulPaintMs": 780,
+        "lcpMs": 780,
+        "firstPaintMs": 1092,
+        "startupReadyMs": 846.1000000014901,
+        "loginPresentationReadyMs": 1074.1000000014901,
+        "browserRequests": 196,
+        "completedRequests": 196,
+        "actualTransferredRequests": 2,
+        "zeroTransferCompletedRequests": 194,
+        "browserEncodedTransferBytes": 115267,
+        "localEncodedBodyBytes": 114465,
+        "localHttpResponseBytes": 115267,
+        "externalEncodedTransferBytes": 0,
+        "validFcpSamples": 1,
+        "validLcpSamples": 1
+      },
+      "savedHttpBytes": 234376,
+      "savedHttpPercent": 67.03294503250459,
+      "presentationReadyDifferenceMs": -657.6999999992549
+    },
+    {
+      "viewport": 390,
+      "visit": "cold",
+      "before": {
+        "width": 390,
+        "visit": "cold",
+        "samples": 3,
+        "firstContentfulPaintMs": null,
+        "lcpMs": null,
+        "firstPaintMs": 2060,
+        "startupReadyMs": 1975.699999999255,
+        "loginPresentationReadyMs": 2209.800000000745,
+        "browserRequests": 200,
+        "completedRequests": 200,
+        "browserEncodedTransferBytes": 5307008,
+        "localEncodedBodyBytes": 5224633,
+        "localHttpResponseBytes": 5307008,
+        "externalEncodedTransferBytes": 0,
+        "actualTransferredRequests": 200,
+        "zeroTransferCompletedRequests": 0,
+        "validFcpSamples": 0,
+        "validLcpSamples": 0
+      },
+      "after": {
+        "width": 390,
+        "visit": "cold",
+        "samples": 3,
+        "firstContentfulPaintMs": 1500,
+        "lcpMs": 1500,
+        "firstPaintMs": 1500,
+        "startupReadyMs": 1430.199999999255,
+        "loginPresentationReadyMs": 1662.199999999255,
+        "browserRequests": 195,
+        "completedRequests": 195,
+        "actualTransferredRequests": 195,
+        "zeroTransferCompletedRequests": 0,
+        "browserEncodedTransferBytes": 3168742,
+        "localEncodedBodyBytes": 3088303,
+        "localHttpResponseBytes": 3168742,
+        "externalEncodedTransferBytes": 0,
+        "validFcpSamples": 2,
+        "validLcpSamples": 2
+      },
+      "savedHttpBytes": 2138266,
+      "savedHttpPercent": 40.29136568100142,
+      "presentationReadyDifferenceMs": -547.6000000014901
+    },
+    {
+      "viewport": 390,
+      "visit": "revisit",
+      "before": {
+        "width": 390,
+        "visit": "revisit",
+        "samples": 3,
+        "firstContentfulPaintMs": null,
+        "lcpMs": null,
+        "firstPaintMs": 1504,
+        "startupReadyMs": 1431.6000000014901,
+        "loginPresentationReadyMs": 1667.6000000014901,
+        "browserRequests": 200,
+        "completedRequests": 200,
+        "browserEncodedTransferBytes": 349643,
+        "localEncodedBodyBytes": 348493,
+        "localHttpResponseBytes": 349643,
+        "externalEncodedTransferBytes": 0,
+        "actualTransferredRequests": 3,
+        "zeroTransferCompletedRequests": 197,
+        "validFcpSamples": 0,
+        "validLcpSamples": 0
+      },
+      "after": {
+        "width": 390,
+        "visit": "revisit",
+        "samples": 3,
+        "firstContentfulPaintMs": null,
+        "lcpMs": null,
+        "firstPaintMs": 1304,
+        "startupReadyMs": 1064.5,
+        "loginPresentationReadyMs": 1298.800000000745,
+        "browserRequests": 195,
+        "completedRequests": 195,
+        "actualTransferredRequests": 2,
+        "zeroTransferCompletedRequests": 193,
+        "browserEncodedTransferBytes": 115267,
+        "localEncodedBodyBytes": 114465,
+        "localHttpResponseBytes": 115267,
+        "externalEncodedTransferBytes": 0,
+        "validFcpSamples": 0,
+        "validLcpSamples": 0
+      },
+      "savedHttpBytes": 234376,
+      "savedHttpPercent": 67.03294503250459,
+      "presentationReadyDifferenceMs": -368.80000000074506
+    }
+  ],
+  "checks": [
+    {
+      "id": "1366-1-cold",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [
+        "https://127.0.0.1:18771/assets/login-garage-clear-1086.webp"
+      ],
+      "heroTransferredBytes": 349991,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 185607
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "1366-1-revisit",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [
+        "https://127.0.0.1:18771/assets/login-garage-clear-1086.webp"
+      ],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 0
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "1366-2-cold",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [
+        "https://127.0.0.1:18771/assets/login-garage-clear-1086.webp"
+      ],
+      "heroTransferredBytes": 349991,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 185607
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "1366-2-revisit",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [
+        "https://127.0.0.1:18771/assets/login-garage-clear-1086.webp"
+      ],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 0
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "1366-3-cold",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [
+        "https://127.0.0.1:18771/assets/login-garage-clear-1086.webp"
+      ],
+      "heroTransferredBytes": 349991,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 185607
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "1366-3-revisit",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [
+        "https://127.0.0.1:18771/assets/login-garage-clear-1086.webp"
+      ],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 0
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "390-1-cold",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 185607
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "390-1-revisit",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 0
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "390-2-cold",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 185607
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "390-2-revisit",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 0
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "390-3-cold",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 185607
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    },
+    {
+      "id": "390-3-revisit",
+      "transfersReconciled": true,
+      "noCatalogJson": true,
+      "noMonthlyIframe": true,
+      "heroRequests": [],
+      "heroTransferredBytes": 0,
+      "brandRequests": [
+        {
+          "url": "https://127.0.0.1:18771/assets/snote-brand.png?v=2.231",
+          "encodedDataLength": 0
+        }
+      ],
+      "noShowcaseRequests": true,
+      "noWeatherApi": true,
+      "businessRequests": 0
+    }
+  ],
+  "sizes": {
+    "before": {
+      "file": "index.html",
+      "raw": 1377848,
+      "gzip6": 346153,
+      "brotli5": 293258,
+      "sha256": "012111b2a65ee02ede2d7249cf4541e4eec23a3e46e4828b74795a7c102e00e2"
+    },
+    "after": [
+      {
+        "file": "index.html",
+        "raw": 489966,
+        "gzip6": 112192,
+        "brotli5": 104292,
+        "sha256": "6d41a120cec880945a5f09d157de0da6e87649c11738ff864619e0285dc2060f"
+      },
+      {
+        "file": "snote-app-core.js",
+        "raw": 528387,
+        "gzip6": 144829,
+        "brotli5": 127579,
+        "sha256": "a9ff8a16d07f9c437217b2d9bbfbcb00f843a4ef9499eedcd725bf23eab62ce7"
+      },
+      {
+        "file": "snote-app-cloud.js",
+        "raw": 367535,
+        "gzip6": 93028,
+        "brotli5": 81976,
+        "sha256": "7116b5ee260b1315407a94871791dc2fd50ee7a5a759a84d9994c67fd3c9e5e7"
+      },
+      {
+        "file": "assets/login-garage-clear-480.webp",
+        "raw": 99306,
+        "gzip6": 99359,
+        "brotli5": 99311,
+        "sha256": "0555756a9dc7bd94c9d6564224b8cf4907dd606eb4bdfafc9dbdce662e88e423"
+      },
+      {
+        "file": "assets/login-garage-clear-768.webp",
+        "raw": 217332,
+        "gzip6": 217420,
+        "brotli5": 217337,
+        "sha256": "f78d71b49a8cd28e0b91e1bcd13cc67b7532d8213250879f073b4ef187a59027"
+      },
+      {
+        "file": "assets/login-garage-clear-1086.webp",
+        "raw": 349616,
+        "gzip6": 349744,
+        "brotli5": 349621,
+        "sha256": "050c16e0d7f2bab32d15991a1e557112b50a32ef301773c207efa6e00dc772c3"
+      }
+    ]
+  },
+  "authenticationResponseMs": "미측정",
+  "afterAuthenticationUsableMs": "미측정",
+  "fcpLcp": "No complete before/after comparable native FCP/LCP samples; keep raw availability counts and exclude screenshot-forced timings",
+  "operatingPushes": 0,
+  "operatingDeployments": 0,
+  "operatingDatabaseReads": 0,
+  "operatingDatabaseWrites": 0
+}

@@ -1,0 +1,206 @@
+{
+  "ok": true,
+  "rows": [
+    {
+      "kind": "quote",
+      "pages": 1,
+      "geometryExact": true,
+      "actualPrintButtonClicked": true,
+      "geometry": [
+        {
+          "paper": {
+            "width": 793.6875,
+            "height": 1122.515625
+          },
+          "font": "\"Pretendard Variable Latin\", \"Pretendard Variable Korean\", -apple-system, BlinkMacSystemFont, \"Apple SD Gothic Neo\", \"Malgun Gothic\", \"Segoe UI\", sans-serif",
+          "brand": {
+            "x": 56.6875,
+            "y": 1066.3125,
+            "width": 68.03125,
+            "height": 18.890625
+          },
+          "seals": [],
+          "money": [
+            {
+              "rect": {
+                "x": 520.6875,
+                "y": 463.109375,
+                "width": 202.09375,
+                "height": 26.078125
+              },
+              "value": "12,000,000",
+              "fontSize": "13.2px"
+            },
+            {
+              "rect": {
+                "x": 572,
+                "y": 739.796875,
+                "width": 138.328125,
+                "height": 33
+              },
+              "value": "13,418,545",
+              "fontSize": "24px"
+            }
+          ],
+          "signatures": []
+        }
+      ]
+    },
+    {
+      "kind": "contract",
+      "pages": 2,
+      "geometryExact": true,
+      "actualPrintButtonClicked": true,
+      "geometry": [
+        {
+          "paper": {
+            "width": 793.6875,
+            "height": 1122.515625
+          },
+          "font": "\"Pretendard Variable Latin\", \"Pretendard Variable Korean\", -apple-system, BlinkMacSystemFont, \"Apple SD Gothic Neo\", \"Malgun Gothic\", \"Segoe UI\", sans-serif",
+          "brand": {
+            "x": 56.6875,
+            "y": 1066.3125,
+            "width": 68.03125,
+            "height": 18.890625
+          },
+          "seals": [
+            {
+              "x": 314.37579345703125,
+              "y": 809.6101684570312,
+              "width": 79.0609130859375,
+              "height": 79.0609130859375
+            },
+            {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0
+            }
+          ],
+          "money": [
+            {
+              "rect": {
+                "x": 494.265625,
+                "y": 319.515625,
+                "width": 220,
+                "height": 33.390625
+              },
+              "value": "12,000,000",
+              "fontSize": "21px"
+            }
+          ],
+          "signatures": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 0
+            },
+            {
+              "x": 640.78125,
+              "y": 832.640625,
+              "width": 88,
+              "height": 33
+            }
+          ]
+        },
+        {
+          "paper": {
+            "width": 793.6875,
+            "height": 1122.515625
+          },
+          "font": "\"Pretendard Variable Latin\", \"Pretendard Variable Korean\", -apple-system, BlinkMacSystemFont, \"Apple SD Gothic Neo\", \"Malgun Gothic\", \"Segoe UI\", sans-serif",
+          "brand": {
+            "x": 56.6875,
+            "y": 1066.3125,
+            "width": 68.03125,
+            "height": 18.890625
+          },
+          "seals": [
+            {
+              "x": 314.37579345703125,
+              "y": 809.6102294921875,
+              "width": 79.0609130859375,
+              "height": 79.060791015625
+            },
+            {
+              "x": 0,
+              "y": -1122.515625,
+              "width": 0,
+              "height": 0
+            }
+          ],
+          "money": [
+            {
+              "rect": {
+                "x": 494.265625,
+                "y": 319.515625,
+                "width": 220,
+                "height": 33.390625
+              },
+              "value": "12,000,000",
+              "fontSize": "21px"
+            }
+          ],
+          "signatures": [
+            {
+              "x": 0,
+              "y": -1122.515625,
+              "width": 0,
+              "height": 0
+            },
+            {
+              "x": 640.78125,
+              "y": 832.640625,
+              "width": 88,
+              "height": 33
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "receipt",
+      "pages": 1,
+      "geometryExact": true,
+      "actualPrintButtonClicked": true,
+      "geometry": [
+        {
+          "paper": {
+            "width": 793.6875,
+            "height": 1122.515625
+          },
+          "font": "\"Pretendard Variable Latin\", \"Pretendard Variable Korean\", -apple-system, BlinkMacSystemFont, \"Apple SD Gothic Neo\", \"Malgun Gothic\", \"Segoe UI\", sans-serif",
+          "brand": {
+            "x": 45.34375,
+            "y": 1066.3125,
+            "width": 68.03125,
+            "height": 18.890625
+          },
+          "seals": [],
+          "money": [
+            {
+              "rect": {
+                "x": 612.921875,
+                "y": 838.640625,
+                "width": 110,
+                "height": 22.515625
+              },
+              "value": "12,000,000",
+              "fontSize": "12px"
+            }
+          ],
+          "signatures": [
+            {
+              "x": 652.34375,
+              "y": 971.671875,
+              "width": 96,
+              "height": 36
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
