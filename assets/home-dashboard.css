@@ -1,4 +1,4 @@
-/* Calendar and agenda keep their placement; chart and news use the full work column. */
+/* Calendar and agenda keep their placement; summaries and charts use the work column. */
 @media screen{#snote-app .content:has(#snote-dashboard-home:not([hidden])){box-sizing:border-box;width:100%;max-width:none;padding:var(--snote-workspace-gutter,clamp(14px,1.5vw,28px))}}
 @media screen{#snote-app:has(#snote-dashboard-home:not([hidden])) .topbar{padding-inline:var(--snote-workspace-gutter,clamp(14px,1.5vw,28px))}}
 #snote-dashboard-home{container-name:snote-home;container-type:inline-size;display:flex;flex-direction:column;gap:clamp(14px,1.2vw,20px);min-width:0;max-width:none;margin:0 0 12px;color:#28354b;font-family:inherit;font-size:14px;line-height:1.5}
@@ -35,7 +35,6 @@
 #snote-dashboard-home .snote-home-state p{color:#627389;font-size:14px;line-height:1.6}
 #snote-dashboard-home button.snote-home-unlock{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid #cae5f8;border-radius:10px;background:#f4faff;color:#006bb5;font:inherit;font-size:14px;cursor:pointer}
 #snote-dashboard-home .snote-home-unlock svg{width:18px;height:18px}
-#snote-dashboard-news{min-width:0;max-width:100%}
 @media(max-width:760px){
  #snote-dashboard-home{gap:14px;margin:0 0 12px}
  #snote-dashboard-home .snote-home-work{gap:13px}
@@ -80,7 +79,7 @@
 #snote-dashboard-home .snote-home-auxiliary-summary::after{content:'';width:6px;height:6px;flex:none;margin-left:auto;border-right:1.4px solid #8b98a6;border-bottom:1.4px solid #8b98a6;transform:rotate(45deg);transition:transform .16s ease}
 #snote-dashboard-home .snote-home-auxiliary[open]>.snote-home-auxiliary-summary::after{transform:rotate(225deg)}
 #snote-dashboard-home .snote-home-auxiliary-summary small{color:#99a3ae;font-size:10.5px}
-#snote-dashboard-home .snote-home-auxiliary-content{display:grid;grid-template-columns:minmax(145px,.55fr) minmax(0,1.45fr);gap:10px;min-width:0;padding:0 10px 10px}
+#snote-dashboard-home .snote-home-auxiliary-content{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;padding:0 10px 10px}
 #snote-dashboard-home .snote-home-auxiliary[data-auxiliary-role=accountant]>.snote-home-auxiliary-content{grid-template-columns:minmax(0,1fr)}
 #snote-dashboard-home .snote-home-auxiliary[open]>.snote-home-auxiliary-content{animation:snote-home-aux-in .16s ease-out both}
 #snote-home-weather[hidden]{display:none!important}
@@ -153,3 +152,23 @@
  #snote-dashboard-home[data-mode=accountant] .snote-accountant-count-value>strong{font-size:20px;line-height:27px}
  #snote-dashboard-home[data-mode=accountant] .snote-scheduler-agenda-section{min-height:160px}
 }
+
+/* Dealer summary sits below the agenda; existing task actions remain authoritative. */
+#snote-dashboard-home .snote-home-dealer-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;align-items:stretch}
+#snote-dashboard-home .snote-home-long-inventory,#snote-dashboard-home .snote-home-long-grid{display:grid;min-width:0;height:100%}
+#snote-dashboard-home .snote-home-dealer-summary .snote-home-priority-open{min-height:116px;padding:12px;gap:5px}
+#snote-dashboard-home .snote-home-dealer-summary .snote-home-priority-description{display:none}
+#snote-dashboard-home .snote-home-dealer-summary .snote-home-priority-title{min-height:0;font-size:12px}
+#snote-dashboard-home .snote-home-dealer-summary .snote-home-priority-items{padding-inline:11px}
+#snote-dashboard-home .snote-home-dealer-summary .snote-home-priority-item{min-height:39px;padding-block:5px}
+#snote-dashboard-home .snote-home-weather-meta{display:none}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card]{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-self:stretch;gap:9px;min-height:156px;margin:0;padding:13px;border:1px solid #e7ecf0;border-radius:13px;background:#fff}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card] .snote-home-weather-label{color:#5a6675;font-size:12px;font-weight:550}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card] .snote-weather{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;max-width:100%;min-width:0;min-height:54px;padding:0;border:0;background:transparent;box-shadow:none}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card] [data-weather-icon]{display:grid;place-items:center;flex:none;width:35px;height:35px}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card] [data-weather-icon] svg{width:32px;height:32px}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card] [data-weather-temp]{color:#2d3a4a;font-size:30px;font-weight:600;line-height:1.2;letter-spacing:-.6px}
+#snote-dashboard-home #snote-home-weather[data-weather-presentation=card] .snote-home-weather-meta{display:grid;gap:3px;min-width:0;font-size:11px;line-height:17px;color:#7b8795}
+#snote-dashboard-home .snote-home-weather-region,#snote-dashboard-home .snote-home-weather-summary{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#snote-dashboard-home .snote-home-weather-region{color:#586a7b}
+@container snote-home-work (max-width:320px){#snote-dashboard-home .snote-home-dealer-summary{grid-template-columns:minmax(0,1fr)}}

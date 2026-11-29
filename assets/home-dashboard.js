@@ -11,23 +11,22 @@
  const host=document.getElementById('snote-dashboard-home');if(!host)return;host.dataset.homeLayout='fluid';
  const bridge=()=>root.snoteHomeDashboardBridge;
  const mobile=matchMedia('(max-width:760px)');
- let active=false,paintedKey=null,signature='',scheduled=false,selectedChart='purchases',selectedAccountantChart='purchases',auxiliaryKey=null,auxiliaryOpen=false,auxiliaryNews=true,weatherHost=null,weatherParking=null,weatherFocus=null;
+ let active=false,paintedKey=null,signature='',scheduled=false,selectedChart='purchases',selectedAccountantChart='purchases',auxiliaryKey=null,auxiliaryOpen=false,auxiliaryRole=null,weatherHost=null,weatherParking=null,weatherFocus=null,weatherCardObserver=null,weatherCardKey=null,weatherCardVisible=false,weatherInfoObserver=null;
  const number=value=>Number(value).toLocaleString('ko-KR');
  const won=value=>value==null?'—':number(value)+'원';
  const node=(tag,text,cls)=>{const item=document.createElement(tag);if(text!=null)item.textContent=text;if(cls)item.className=cls;return item;};
  const schedulerHost=node('section');schedulerHost.id='snote-dealer-scheduler';let schedulerController=null;
- const newsHost=node('section');newsHost.id='snote-dashboard-news';newsHost.setAttribute('aria-label','자동차 칼럼');
- newsHost.hidden=true;
  function weather(){
   if(!weatherHost){const value=document.getElementById('snote-home-weather');if(value){weatherHost=value;weatherParking=value.parentNode&&!host.contains(value.parentNode)?value.parentNode:host.parentNode;weatherHost.hidden=true;
    if(!weatherHost.querySelector('.snote-home-weather-label'))weatherHost.prepend(node('span','날씨','snote-home-weather-label'));
+   const meta=node('div',null,'snote-home-weather-meta');meta.append(node('span',null,'snote-home-weather-region'),node('span',null,'snote-home-weather-summary'));weatherHost.append(meta);const button=weatherHost.querySelector('#snote-weather');if(button&&typeof root.MutationObserver==='function'){weatherInfoObserver=new root.MutationObserver(updateWeatherInfo);weatherInfoObserver.observe(button,{attributes:true,attributeFilter:['data-state','data-region','data-summary']});}updateWeatherInfo();
   }}return weatherHost;
  }
  function parkWeather(){const value=weather();if(!value)return;if(value.contains(document.activeElement))weatherFocus=document.activeElement;value.hidden=true;if(weatherParking?.isConnected&&value.parentNode!==weatherParking)weatherParking.append(value);}
- function restoreWeatherFocus(key){const focused=weatherFocus;weatherFocus=null;if(focused&&auxiliaryOpen&&auxiliaryKey===key&&current(key)&&weatherHost?.contains(focused)&&!weatherHost.hidden)try{focused.focus({preventScroll:true});}catch{}}
+ function restoreWeatherFocus(key){const focused=weatherFocus;weatherFocus=null;const visible=auxiliaryOpen&&auxiliaryKey===key||weatherCardVisible&&weatherCardKey===key;if(focused&&visible&&current(key)&&weatherHost?.contains(focused)&&!weatherHost.hidden)try{focused.focus({preventScroll:true});}catch{}}
  function emptyHome(){parkWeather();host.replaceChildren();}
- function auxiliaryEvent(open,key,includeNews){for(const kind of[...(weather()?['weather']:[]),...(includeNews?['news']:[])])root.dispatchEvent(new CustomEvent(open?'snote:home-auxiliary-open':'snote:home-auxiliary-close',{detail:{kind,key}}));}
- function resetAuxiliary(){if(auxiliaryOpen&&auxiliaryKey)auxiliaryEvent(false,auxiliaryKey,auxiliaryNews);auxiliaryKey=null;auxiliaryOpen=false;newsHost.hidden=true;parkWeather();weatherFocus=null;root.SnoteDashboardNews?.reset?.();}
+ function auxiliaryEvent(open,key){if(weather())root.dispatchEvent(new CustomEvent(open?'snote:home-auxiliary-open':'snote:home-auxiliary-close',{detail:{kind:'weather',key}}));}
+ function resetAuxiliary(){if(auxiliaryOpen&&auxiliaryKey)auxiliaryEvent(false,auxiliaryKey);auxiliaryKey=null;auxiliaryOpen=false;auxiliaryRole=null;parkWeather();weatherFocus=null;}
  function announced(mode,key){root.dispatchEvent(new CustomEvent('snote:home-dashboard-rendered',{detail:{mode,key}}));}
  function scheduler(workContent=null){if(!schedulerController)schedulerController=root.SnoteDealerSchedulerUI?.mount?.(schedulerHost)||null;schedulerController?.activate?.();schedulerController?.setWork?.(workContent);return schedulerHost;}
  const svgNode=(tag,attributes)=>{const item=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[key,value]of Object.entries(attributes))item.setAttribute(key,String(value));return item;};
@@ -37,12 +36,12 @@
  function current(key){try{return active&&paintedKey===key&&bridge()?.current?.(key)===true;}catch{return false;}}
  function action(name,value,key){if(!current(key))return;try{if(name==='unlock')bridge()?.unlock?.(key);else bridge()?.[name]?.(value,key);}catch{refresh();}}
  function taskAction(kind,key,target){if(!current(key))return;try{const result=bridge()?.openTask?.(kind,key,target);if(result&&typeof result.catch==='function')void result.catch(()=>{if(current(key))schedule();});}catch{if(current(key))schedule();}}
- function clear(){schedulerController?.deactivate?.();resetAuxiliary();host.hidden=true;emptyHome();delete host.dataset.mode;paintedKey=null;signature='';}
- function priorityPanel(tasks,key){
-  const panel=node('section',null,'snote-home-priorities');panel.setAttribute('aria-label','업무 우선순위');
-  const heading=node('header',null,'snote-home-priorities-head');heading.append(node('h2','업무 현황'));panel.append(heading);
+ function clear(){stopWeatherCard();schedulerController?.deactivate?.();resetAuxiliary();host.hidden=true;emptyHome();delete host.dataset.mode;paintedKey=null;signature='';}
+ function priorityPanel(tasks,key,{standalone=false}={}){
+  const panel=node('section',null,standalone?'snote-home-long-inventory':'snote-home-priorities');panel.setAttribute('aria-label',standalone?'장기 재고':'업무 우선순위');
+  if(!standalone){const heading=node('header',null,'snote-home-priorities-head');heading.append(node('h2','업무 현황'));panel.append(heading);}if(standalone&&Array.isArray(tasks))tasks=tasks.filter(task=>task.kind==='long-inventory');
   if(!Array.isArray(tasks)){panel.append(node('p','업무 자료를 확인하고 있습니다.','snote-home-priorities-pending'));return panel;}
-  const grid=node('div',null,'snote-home-priority-grid'),primary=tasks.find(task=>task.state==='ready'&&task.count>0)?.kind;
+  const grid=node('div',null,standalone?'snote-home-long-grid':'snote-home-priority-grid'),primary=tasks.find(task=>task.state==='ready'&&task.count>0)?.kind;
   for(const task of tasks){
    const card=node('article',null,'snote-home-priority-card');card.dataset.workKind=task.kind;card.dataset.workState=task.state;card.classList.toggle('is-primary',task.kind===primary);
    const open=node('button',null,'snote-home-priority-open');open.type='button';open.dataset.homeTask=task.kind;open.disabled=typeof bridge()?.openTask!=='function';
@@ -57,23 +56,32 @@
    }card.append(list);}grid.append(card);
   }panel.append(grid);return panel;
  }
+ function updateWeatherInfo(){
+  if(!weatherHost)return;const button=weatherHost.querySelector('#snote-weather'),region=weatherHost.querySelector('.snote-home-weather-region'),summary=weatherHost.querySelector('.snote-home-weather-summary');if(!button||!region||!summary)return;
+  region.textContent=button.dataset.region||'기상청';summary.textContent=['loading','refreshing'].includes(button.dataset.state)?'날씨 확인 중':button.dataset.state==='unavailable'?'눌러서 다시 확인':button.dataset.summary||'현재 날씨';
+ }
+ function stopWeatherCard(){
+  weatherCardObserver?.disconnect();weatherCardObserver=null;if(weatherCardVisible&&weatherCardKey)auxiliaryEvent(false,weatherCardKey);weatherCardKey=null;weatherCardVisible=false;if(weatherHost)delete weatherHost.dataset.weatherPresentation;
+ }
+ function observeWeatherCard(key){
+  const target=weather();if(!target||target.dataset.weatherPresentation!=='card'||!target.isConnected||!current(key))return;
+  if(weatherCardKey===key&&weatherCardObserver)return;
+  if(weatherCardKey!==key){stopWeatherCard();target.dataset.weatherPresentation='card';weatherCardKey=key;}
+  const notify=visible=>{if(weatherCardKey!==key||!current(key)||!target.isConnected||target.hidden||target.dataset.weatherPresentation!=='card'||!host.contains(target))return;if(visible===weatherCardVisible)return;weatherCardVisible=visible;auxiliaryEvent(visible,key);};
+  if(typeof root.IntersectionObserver==='function'){const observer=new root.IntersectionObserver(entries=>{if(weatherCardObserver!==observer)return;for(const entry of entries)if(entry.target===target)notify(entry.isIntersecting===true);},{threshold:.01});weatherCardObserver=observer;observer.observe(target);}else notify(true);
+ }
+ function dealerSummary(tasks,key){
+  const row=node('div',null,'snote-home-dealer-summary');row.append(priorityPanel(tasks,key,{standalone:true}));const value=weather();if(value){value.hidden=false;value.dataset.weatherPresentation='card';row.append(value);updateWeatherInfo();}return row;
+ }
  function auxiliary(key,{accountant=false}={}){
-  const includeNews=!accountant;if(auxiliaryKey!==key||auxiliaryNews!==includeNews){resetAuxiliary();auxiliaryKey=key;auxiliaryNews=includeNews;}
-  const section=node('details',null,'snote-home-auxiliary');section.id='snote-home-auxiliary';section.open=auxiliaryOpen;
-  section.dataset.auxiliaryRole=accountant?'accountant':'owner';
-  const weatherNode=weather(),content=node('div',null,'snote-home-auxiliary-content'),summary=node('summary',null,'snote-home-auxiliary-summary');summary.append(node('span','참고 정보'),node('small',includeNews?'날씨 · 자동차 칼럼':'날씨'));summary.setAttribute('aria-controls',[weatherNode?.id,includeNews?newsHost.id:null].filter(Boolean).join(' '));
-  if(weatherNode){weatherNode.hidden=!auxiliaryOpen;content.append(weatherNode);}if(includeNews){newsHost.hidden=!auxiliaryOpen;content.append(newsHost);}else newsHost.hidden=true;
-  content.hidden=!auxiliaryOpen;section.append(summary,content);let previousOpen=section.open;
-  section.addEventListener('toggle',()=>{
-   if(!section.isConnected||!host.contains(section))return;
-   if(previousOpen===section.open)return;previousOpen=section.open;
-   if(!current(key)){if(section.open)section.open=false;return;}auxiliaryOpen=section.open;content.hidden=!section.open;if(weatherNode)weatherNode.hidden=!section.open;newsHost.hidden=!includeNews||!section.open;auxiliaryEvent(section.open,key,includeNews);
-   if(section.open&&includeNews){announced('owner',key);root.SnoteDashboardNews?.mount?.(newsHost);}
-   else if(!section.open)root.SnoteDashboardNews?.reset?.();
-  });return section;
+  const role=accountant?'accountant':'owner';if(auxiliaryKey!==key||auxiliaryRole!==role){resetAuxiliary();auxiliaryKey=key;auxiliaryRole=role;}
+  const section=node('details',null,'snote-home-auxiliary');section.id='snote-home-auxiliary';section.open=auxiliaryOpen;section.dataset.auxiliaryRole=role;
+  const weatherNode=weather(),content=node('div',null,'snote-home-auxiliary-content'),summary=node('summary',null,'snote-home-auxiliary-summary');summary.append(node('span','참고 정보'),node('small','날씨'));summary.setAttribute('aria-controls',weatherNode?.id||'');
+  if(weatherNode){delete weatherNode.dataset.weatherPresentation;weatherNode.hidden=!auxiliaryOpen;content.append(weatherNode);}content.hidden=!auxiliaryOpen;section.append(summary,content);let previousOpen=section.open;
+  section.addEventListener('toggle',()=>{if(!section.isConnected||!host.contains(section)||previousOpen===section.open)return;previousOpen=section.open;if(!current(key)){if(section.open)section.open=false;return;}auxiliaryOpen=section.open;content.hidden=!section.open;if(weatherNode)weatherNode.hidden=!section.open;auxiliaryEvent(section.open,key);});return section;
  }
  function state(text,{loading=false,locked=false,key=null}={}){
-  if(!locked)resetAuxiliary();emptyHome();host.dataset.state=locked?'locked':loading?'loading':'unavailable';host.setAttribute('aria-busy',String(loading));signature='';
+  stopWeatherCard();if(!locked)resetAuxiliary();emptyHome();host.dataset.state=locked?'locked':loading?'loading':'unavailable';host.setAttribute('aria-busy',String(loading));signature='';
   const panel=node('section',null,'snote-home-state');panel.append(node('h2','대시보드'),node('p',text));
   if(locked){const button=node('button','잠금 해제','snote-home-unlock');button.type='button';button.prepend(icon('lock'));button.onclick=()=>action('unlock',null,key);panel.append(button);}host.append(panel,scheduler());if(locked){host.append(auxiliary(key));restoreWeatherFocus(key);announced('locked',key);}
  }
@@ -120,10 +128,10 @@
   }
   heading.append(tabs);card.append(heading,panels);const chosen=accountant?selectedAccountantChart:selectedChart;select(options.some(option=>option.field===chosen)?chosen:options[0].field);return card;
  }
- function render(data,key,hideMargin,tasks){
-  emptyHome();host.dataset.state='ready';host.setAttribute('aria-busy','false');
-  const work=node('div',null,'snote-home-work');work.append(charts(data,key,hideMargin));
-  host.append(priorityPanel(tasks,key),scheduler(work),auxiliary(key));restoreWeatherFocus(key);announced('owner',key);
+ function render(data,key,hideMargin,tasks,dealer=false){
+  if(!dealer)stopWeatherCard();if(dealer&&auxiliaryKey!==null)resetAuxiliary();emptyHome();host.dataset.state='ready';host.setAttribute('aria-busy','false');
+  const work=node('div',null,'snote-home-work');if(dealer)work.append(dealerSummary(tasks,key));work.append(charts(data,key,hideMargin));
+  if(dealer){host.append(scheduler(work));observeWeatherCard(key);}else host.append(priorityPanel(tasks,key),scheduler(work),auxiliary(key));restoreWeatherFocus(key);announced('owner',key);
  }
  function accountantMetric(label,value,{field,unit='대',note=null}={}){
   const card=node('article',null,'snote-accountant-count');card.dataset.workCount=field;
@@ -150,7 +158,7 @@
   return group;
  }
  function renderAccountant(data,key,tasks){
-  emptyHome();host.dataset.state='ready';host.setAttribute('aria-busy','false');
+  stopWeatherCard();emptyHome();host.dataset.state='ready';host.setAttribute('aria-busy','false');
   const overview=node('div',null,'snote-accountant-overview'),summary=node('section',null,'snote-accountant-summary');summary.setAttribute('role','group');summary.setAttribute('aria-label','상사 매입·판매 및 재고 현황');
   summary.append(accountantMetric('현재 총매입',data.inventoryBuyAmount,{field:'inventoryBuyAmount',unit:'원',note:number(data.inventoryCount)+'대'}),accountantMetric('총 매입대수',data.totalCount,{field:'totalCount'}),accountantMetric('이번달 매입',data.monthPurchaseCount,{field:'monthPurchaseCount'}),accountantMetric('이번달 판매',data.monthSaleCount,{field:'monthSaleCount'}),accountantMetric('총 재고사용',data.financeSummary.used,{field:'stockFinanceUsed',unit:'원'}));
   if([data.inventoryBuyAmount,data.totalCount,data.monthPurchaseCount,data.monthSaleCount,data.financeSummary.used].some(value=>value!==null&&number(value).length>15))overview.classList.add('has-wide-values');
@@ -175,7 +183,7 @@
   }
   if(snapshot.locked){state('금액 요약과 수익 정보를 보려면 잠금을 해제해 주세요.',{locked:true,key:snapshot.key});return;}
   let data;try{data=model.summarize(snapshot.rows,snapshot.month);}catch{state('대시보드 금액을 확인할 수 없습니다.');return;}
-  const hideMargin=snapshot.hideMargin!==false,next=JSON.stringify([snapshot.key,hideMargin,mobile.matches,data,tasks]);if(signature===next)return;signature=next;render(data,snapshot.key,hideMargin,tasks);
+  const hideMargin=snapshot.hideMargin!==false,dealer=snapshot.workflow?.role==='dealer',next=JSON.stringify([snapshot.key,hideMargin,mobile.matches,data,tasks,dealer]);if(signature===next)return;signature=next;render(data,snapshot.key,hideMargin,tasks,dealer);
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(refresh);}}
  root.addEventListener('snote:route-changed',event=>{active=event.detail?.page==='dashboard';refresh();});
