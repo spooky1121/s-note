@@ -64,6 +64,7 @@
  #snote-scanner .snote-scanner-session-copy strong{min-width:0;overflow:hidden;color:#4d6579;font-size:10.5px;font-weight:500;line-height:17px;text-overflow:ellipsis;white-space:nowrap}
  #snote-scanner .snote-scanner-session-copy small{min-width:0;color:var(--scanner-muted);font-size:9.5px;line-height:16px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
  #snote-scanner .snote-scanner-document-kind{display:block;min-width:0;min-height:18px;color:#356d8d;font-size:10.5px;font-weight:550;line-height:18px;overflow-wrap:anywhere;word-break:keep-all}
+ #snote-scanner .snote-scanner-plate{display:block;min-height:18px;color:#087cb6;font-size:11.5px;font-weight:550;line-height:18px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
  #snote-scanner [data-scanner-analysis-state=error] .snote-scanner-document-kind{color:#a45260}
  #snote-scanner :is([data-scanner-analysis-state=idle],[data-scanner-analysis-state=loading],[data-scanner-analysis-state=queued],[data-scanner-analysis-state=draft]) .snote-scanner-document-kind{color:var(--scanner-muted);font-weight:450}
  #snote-scanner .snote-scanner-analysis-line{display:flex;align-items:center;justify-content:space-between;flex:none;gap:6px;min-width:0;min-height:32px;color:var(--scanner-muted);font-size:10.5px;line-height:17px}
@@ -106,8 +107,10 @@
  #snote-scanner .snote-scanner-table tbody tr.is-selected{background:#f0f8fd}
  #snote-scanner .snote-scanner-table th:nth-child(1){width:114px}
  #snote-scanner .snote-scanner-table th:nth-child(2){width:92px}
- #snote-scanner .snote-scanner-table th:nth-child(4){width:80px}
- #snote-scanner .snote-scanner-table th:nth-child(5){width:154px}
+ #snote-scanner .snote-scanner-table th:nth-child(4){width:112px}
+ #snote-scanner .snote-scanner-table th:nth-child(5){width:72px}
+ #snote-scanner .snote-scanner-table th:nth-child(6){width:168px}
+ #snote-scanner .snote-scanner-category{color:#536f84;font-size:10.5px}
  #snote-scanner .snote-scanner-file{color:#4f697f}
  #snote-scanner .snote-scanner-file>svg{display:inline-block;flex:none;width:17px;height:17px;margin-right:8px;color:#8ca4b6;vertical-align:middle;scale:none!important}
  #snote-scanner .snote-scanner-filename{min-width:0;overflow-wrap:anywhere}
@@ -147,8 +150,9 @@
  #snote-scanner .snote-scanner-table :is(th,td){padding-inline:10px}
  #snote-scanner .snote-scanner-table th:nth-child(1){width:103px}
  #snote-scanner .snote-scanner-table th:nth-child(2){width:80px}
- #snote-scanner .snote-scanner-table th:nth-child(4){width:65px}
- #snote-scanner .snote-scanner-table th:nth-child(5){width:132px}
+ #snote-scanner .snote-scanner-table th:nth-child(4){width:88px}
+ #snote-scanner .snote-scanner-table th:nth-child(5){width:58px}
+ #snote-scanner .snote-scanner-table th:nth-child(6){width:146px}
  #snote-scanner .snote-scanner-row-actions .snote-scanner-text-button{padding-inline:4px;font-size:10.5px}
 }
 @media screen and (max-width:760px){
@@ -205,8 +209,9 @@
  #snote-scanner .snote-scanner-file{grid-column:1/-1;grid-row:1;font-size:12px}
  #snote-scanner .snote-scanner-date{grid-column:1;grid-row:2;font-size:10.5px}
  #snote-scanner .snote-scanner-time{grid-column:2;grid-row:2;font-size:10.5px;text-align:right}
- #snote-scanner .snote-scanner-size{grid-column:1;grid-row:3;align-self:center;font-size:10px}
- #snote-scanner .snote-scanner-actions{grid-column:2;grid-row:3}
+ #snote-scanner .snote-scanner-category{grid-column:1;grid-row:3;align-self:center;font-size:10.5px}
+ #snote-scanner .snote-scanner-size{grid-column:2;grid-row:3;align-self:center;font-size:10px;text-align:right}
+ #snote-scanner .snote-scanner-actions{grid-column:1/-1;grid-row:4}
  #snote-scanner .snote-scanner-row-actions{justify-content:flex-end;gap:2px}
  #snote-scanner .snote-scanner-row-actions .snote-scanner-text-button{padding:5px;font-size:10px}
  #snote-scanner .snote-scanner-device{padding-top:10px}
@@ -215,6 +220,12 @@
  #snote-scanner .snote-scanner-device-settings>button{min-height:40px}
  #snote-scanner .snote-scanner-device-actions{gap:5px}
  #snote-scanner .snote-scanner-device-actions>button{flex:1;min-width:0}
+}
+@media screen{
+ #snote-scanner .snote-scanner-device-settings .snote-scanner-device-multi{display:flex;align-items:center;grid-column:1/-1;gap:8px;min-height:36px;margin:0;padding:6px 0;color:#536f84;font-size:11px;cursor:pointer}
+ #snote-scanner .snote-scanner-device-multi input[type=checkbox]{flex:none;width:16px;height:16px;min-height:16px;margin:0;padding:0;accent-color:var(--scanner-accent)}
+ #snote-scanner .snote-scanner-device-batch-note{display:block;grid-column:1/-1;max-width:100%;margin:3px 0 0;color:var(--scanner-muted);font-size:10.5px;line-height:18px;word-break:keep-all}
+ #snote-scanner .snote-scanner-device-page-count{align-self:center;min-width:70px;color:#536f84;font-size:11px;text-align:center;font-variant-numeric:tabular-nums}
 }
 @media screen and (prefers-reduced-motion:reduce){#snote-scanner :is(tr.is-added,.snote-scanner-session-tile,.snote-scanner-device){animation:none}#snote-scanner *{transition:none!important;scroll-behavior:auto!important}}
 @media print{#snote-scanner{display:none!important}}

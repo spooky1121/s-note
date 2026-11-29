@@ -243,6 +243,7 @@ static class ProtocolTests
             h.Adapter.Error = null; Guid next = Guid.NewGuid(); Equal(202, (await h.Post("/v1/scans", Body(next), token)).Status); await h.Complete(next, token);
         });
         Passed.AddRange(await BrowserConnectionTests.RunAsync());
+        Passed.AddRange(await BatchScanTests.RunAsync());
         string output = Environment.GetEnvironmentVariable("SCANNER_CONNECTOR_TEST_RECEIPT") ?? Path.Combine(Path.GetTempPath(), "snote-scanner-native-protocol.json");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { ok = true, syntheticOnly = true, actualWiaUsed = false, productionRequests = 0, passed = Passed.Count, cases = Passed }, new JsonSerializerOptions { WriteIndented = true }));

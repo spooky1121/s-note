@@ -10,7 +10,7 @@ namespace Snote.ScannerConnector.Windows;
 /// request never completes a running COM transfer early or starts another one.
 /// No COM exception, device identifier or scanned byte is written to a log.
 /// </summary>
-public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
+public sealed class WiaScannerAdapter : IScannerBatchAdapter, IDisposable
 {
     // Request lossless BMP; WIA may use the device's preferred format if it
     // cannot supply BMP. Acquire once: retrying could feed another paper page.
@@ -33,6 +33,9 @@ public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
         Enqueue(() => Enumerate(token), token);
 
     public Task<ScanImage> ScanAsync(ScanRequest request, CancellationToken token) =>
+        Enqueue(() => Acquire(request, token).Images[0], token);
+
+    public Task<ScanBatch> ScanBatchAsync(ScanRequest request, CancellationToken token) =>
         Enqueue(() => Acquire(request, token), token);
 
     private Task<T> Enqueue<T>(Func<T> operation, CancellationToken token)
@@ -49,6 +52,14 @@ public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
                     var result = operation();
                     if (token.IsCancellationRequested)
                     {
+                        // A user can stop a feeder and keep its completed pages.
+                        // Job cancellation/revocation still discards these bytes
+                        // at the ownership boundary before they become visible.
+                        if (result is ScanBatch batch && batch.Images.Count > 0)
+                        {
+                            completion.TrySetResult((T)(object)(batch with { Warning = "CANCELLED" }));
+                            return;
+                        }
                         if (result is ScanImage image) CryptographicOperations.ZeroMemory(image.Data);
                         throw new ConnectorException("CANCELLED");
                     }
@@ -100,9 +111,9 @@ public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
         return result;
     }
 
-    private static ScanImage Acquire(ScanRequest request, CancellationToken token)
+    private static ScanBatch Acquire(ScanRequest request, CancellationToken token)
     {
-        if (request.Dpi is not (150 or 200 or 300) || request.Source is not ("flatbed" or "feeder") || request.Color is not ("color" or "gray" or "bw"))
+        if (request.Dpi is not (150 or 200 or 300) || request.Source is not ("flatbed" or "feeder") || request.Color is not ("color" or "gray" or "bw") || request.MaxPages is < 1 or > ScanJobs.MaxPages || request.MultiPage && request.Source != "feeder")
             throw new ConnectorException("INVALID_REQUEST");
         using var scope = new ComScope();
         dynamic manager = scope.Add(CreateManager());
@@ -140,8 +151,8 @@ public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
         dynamic properties = scope.Add(selected.Properties);
         if (!legacy && request.Source == "feeder")
         {
-            // A source retaining a previous duplex setting must never silently
-            // run two physical sides for this single-page operation.
+            // Only front sides are acquired. Never inherit a duplex setting
+            // which could hide extra physical sides behind a single transfer.
             if (!WriteProperty(scope, (object)properties, 3088, 0x20) || (Convert.ToInt32(ReadProperty(scope, (object)properties, 3088)) & 4) != 0)
                 throw new ConnectorException("DRIVER_ERROR");
         }
@@ -157,14 +168,57 @@ public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
         // Use A4 when exposed by the driver; otherwise preserve its scan area.
         WriteProperty(scope, (object)properties, 6151, (int)Math.Floor(request.Dpi * 210d / 25.4d));
         WriteProperty(scope, (object)properties, 6152, (int)Math.Floor(request.Dpi * 297d / 25.4d));
-        token.ThrowIfCancellationRequested();
-        dynamic image = scope.Add(selected.Transfer(BitmapFormat));
-        var width = (int)image.Width;
-        var height = (int)image.Height;
-        if (width < 1 || height < 1 || (long)width * height > MaxPixels) throw new ConnectorException("SCAN_FAILED");
-        dynamic fileData = scope.Add(image.FileData);
-        byte[] bytes = fileData.BinaryData;
-        return NativeImageCodec.Encode(bytes, width, height, token, request.Dpi);
+        var pages = new List<ScanImage>();
+        long totalBytes = 0;
+        var limit = request.MultiPage ? request.MaxPages : 1;
+        while (pages.Count < limit)
+        {
+            // Reserve the worst-case next page before feeding it. Never consume
+            // a physical sheet whose image would then have to be discarded.
+            if (pages.Count > 0 && totalBytes > ScanJobs.MaxTotalBytes - MaxImageBytes)
+                return new ScanBatch(pages, "BYTE_LIMIT");
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                // Some drivers decrement this counter after Transfer. Reassert
+                // one front page before every physical acquisition.
+                if (ReadProperty(scope, (object)properties, 3096) is not null &&
+                    (!WriteProperty(scope, (object)properties, 3096, 1) || Convert.ToInt32(ReadProperty(scope, (object)properties, 3096)) != 1))
+                    throw new ConnectorException("DRIVER_ERROR");
+                // Release per-page WIA objects before asking for another sheet.
+                // Keeping only encoded bytes bounds the native feeder session.
+                using var pageScope = new ComScope();
+                dynamic image = pageScope.Add(selected.Transfer(BitmapFormat));
+                var width = (int)image.Width;
+                var height = (int)image.Height;
+                if (width < 1 || height < 1 || (long)width * height > MaxPixels) throw new ConnectorException("SCAN_FAILED");
+                dynamic fileData = pageScope.Add(image.FileData);
+                byte[] bytes = fileData.BinaryData;
+                var encoded = NativeImageCodec.Encode(bytes, width, height, request.MultiPage ? CancellationToken.None : token, request.Dpi);
+                if (totalBytes + encoded.Data.Length > ScanJobs.MaxTotalBytes)
+                {
+                    CryptographicOperations.ZeroMemory(encoded.Data);
+                    return new ScanBatch(pages, "BYTE_LIMIT");
+                }
+                pages.Add(encoded); totalBytes += encoded.Data.Length;
+                if (!request.MultiPage) return new ScanBatch(pages);
+            }
+            catch (Exception error)
+            {
+                var known = SafeError(error) as ConnectorException;
+                if (!request.MultiPage || pages.Count == 0) throw known ?? new ConnectorException("SCAN_FAILED");
+                // Empty ADF after at least one page is the normal end-of-stack.
+                var warning = known?.Code switch
+                {
+                    "NO_PAPER" => null,
+                    "CANCELLED" or "PAPER_JAM" or "DRIVER_ERROR" => known.Code,
+                    "NO_DEVICE" or "BUSY" => "DRIVER_ERROR",
+                    _ => "SCAN_FAILED"
+                };
+                return new ScanBatch(pages, warning);
+            }
+        }
+        return new ScanBatch(pages, request.MultiPage ? "PAGE_LIMIT" : null);
     }
 
     private static object CreateManager()
@@ -245,7 +299,8 @@ public sealed class WiaScannerAdapter : IScannerAdapter, IDisposable
             0x80210003 => "NO_PAPER",
             0x80210006 => "BUSY",
             0x80210005 or 0x8021000A => "NO_DEVICE",
-            0x80210002 or 0x80210004 or 0x80210010 => "SCAN_FAILED",
+            0x80210002 => "PAPER_JAM",
+            0x80210004 or 0x80210010 => "SCAN_FAILED",
             0x80210015 => "NO_DEVICE",
             _ => "DRIVER_ERROR"
         });

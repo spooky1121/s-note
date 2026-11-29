@@ -1,12 +1,18 @@
 namespace Snote.ScannerConnector.Core;
 
 public sealed record ScanDevice(string Id, string Name, IReadOnlyList<string> Sources);
-public sealed record ScanRequest(Guid Id, string DeviceId, string Source, int Dpi, string Color);
+public sealed record ScanRequest(Guid Id, string DeviceId, string Source, int Dpi, string Color, bool MultiPage = false, int MaxPages = 10);
 public sealed record ScanImage(byte[] Data, int Width, int Height, string MimeType = "image/jpeg");
+public sealed record ScanBatch(IReadOnlyList<ScanImage> Images, string? Warning = null);
+public sealed record ScanPage(int Index, int Size, string MimeType, int Width, int Height, string Sha256);
 public interface IScannerAdapter
 {
     Task<IReadOnlyList<ScanDevice>> GetDevicesAsync(CancellationToken cancellationToken);
     Task<ScanImage> ScanAsync(ScanRequest request, CancellationToken cancellationToken);
+}
+public interface IScannerBatchAdapter : IScannerAdapter
+{
+    Task<ScanBatch> ScanBatchAsync(ScanRequest request, CancellationToken cancellationToken);
 }
 public sealed class ConnectorException(string code, int? statusCode = null) : Exception(code)
 {

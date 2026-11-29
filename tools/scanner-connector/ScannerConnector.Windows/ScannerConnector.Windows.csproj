@@ -13,7 +13,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>S-NOTE Windows scanner connector</Description>
     <Company>S-NOTE</Company>
     <Product>S-NOTE 스캐너 연결</Product>

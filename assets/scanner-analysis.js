@@ -12,9 +12,12 @@
  }
  function analysis(value){
   if(plain(value)&&Object.hasOwn(value,'ok')){if(value.ok!==true||!plain(value.analysis))throw fail('SCANNER_INVALID_RESPONSE');value=value.analysis;}
-  const fields=['documentType','label','rotation','orientation','needsReview'];
-  if(!plain(value)||Object.keys(value).length!==fields.length||fields.some(key=>!Object.hasOwn(value,key))||typeof value.documentType!=='string'||!Object.hasOwn(LABELS,value.documentType)||value.label!==LABELS[value.documentType]||!ROTATIONS.has(value.rotation)||!ORIENTATIONS.has(value.orientation)||typeof value.needsReview!=='boolean')throw fail('SCANNER_INVALID_RESPONSE');
-  return Object.freeze({documentType:value.documentType,label:LABELS[value.documentType],rotation:value.rotation,orientation:value.orientation,needsReview:value.needsReview});
+  const fields=['documentType','label','rotation','orientation','needsReview'],extra=['plate','plateNeedsReview','plateStatus','filename'];
+  if(!plain(value)||![5,9].includes(Object.keys(value).length)||fields.some(key=>!Object.hasOwn(value,key))||typeof value.documentType!=='string'||!Object.hasOwn(LABELS,value.documentType)||value.label!==LABELS[value.documentType]||!ROTATIONS.has(value.rotation)||!ORIENTATIONS.has(value.orientation)||typeof value.needsReview!=='boolean')throw fail('SCANNER_INVALID_RESPONSE');
+  const registration=value.documentType==='registration',extended=Object.keys(value).length===9,plate=extended?value.plate:null,plateNeedsReview=extended?value.plateNeedsReview:registration,plateStatus=extended?value.plateStatus:registration?'pending':'not-applicable',filename=extended?value.filename:null;
+  if(extended&&(extra.some(k=>!Object.hasOwn(value,k))||!(plate===null||typeof plate==='string'&&/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\d{1,3}|\d{2,3})[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\d{4}$/.test(plate))||typeof plateNeedsReview!=='boolean'||!['pending','ready','review','error','not-applicable'].includes(plateStatus)||!(filename===null||typeof filename==='string'&&plate&&new RegExp('^스캔-\\d{8}자동차등록증'+plate+'\\.jpg$').test(filename))||!registration&&(plate!==null||filename!==null||plateStatus!=='not-applicable')||plateStatus==='ready'&&(!plate||plateNeedsReview||!filename)||plateStatus!=='ready'&&(plate!==null||filename!==null)||registration&&plateStatus==='not-applicable'||registration&&plateStatus!=='ready'&&!plateNeedsReview||!registration&&plateNeedsReview))throw fail('SCANNER_INVALID_RESPONSE');
+  if(filename){const stamp=filename.slice(3,11),date=new Date(stamp.slice(0,4)+'-'+stamp.slice(4,6)+'-'+stamp.slice(6,8)+'T00:00:00Z');if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10).replaceAll('-','')!==stamp)throw fail('SCANNER_INVALID_RESPONSE');}
+  return Object.freeze({documentType:value.documentType,label:LABELS[value.documentType],rotation:value.rotation,orientation:value.orientation,needsReview:value.needsReview,plate,plateNeedsReview,plateStatus,filename});
  }
  function errorValue(error){
   const code=ERROR_CODES.has(error?.code)?error.code:'SCANNER_ANALYSIS_FAILED';
@@ -77,9 +80,10 @@
    const key=row.id+':'+row.revision,entry=entries.get(key);if(!entry)return false;
    entries.delete(key);for(let i=queue.length-1;i>=0;i--)if(queue[i]===entry)queue.splice(i,1);cancel(entry);return true;
   }
+  function prime(value,result){let row,parsed;try{row=record(value);parsed=analysis(result);if(!valid())return false;}catch{return false;}const key=row.id+':'+row.revision,known=entries.get(key);if(known&&!known.done)return false;if(!known&&entries.size>=limit){const old=Array.from(entries.values()).find(e=>e.done);if(!old)return false;entries.delete(old.key);}const entry={key,record:row,epoch,status:'ready',analysis:parsed,error:null,done:true};entry.promise=Promise.resolve(snapshot(entry));entries.set(key,entry);notify(entry);return true;}
   function reset(){epoch++;const old=Array.from(entries.values());entries.clear();queue.length=0;for(const entry of old)cancel(entry);}
   function dispose(){disposed=true;reset();}
-  return Object.freeze({enqueue,get,forget,reset,dispose});
+  return Object.freeze({enqueue,get,forget,prime,reset,dispose});
  }
  return Object.freeze({create,analysis,LABELS,LIMIT});
 });

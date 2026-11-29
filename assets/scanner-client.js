@@ -39,7 +39,7 @@
     const items=data.items.map(record),seen=new Set();let previous=after?sortKey(after):null;
     for(const row of items){const key=sortKey(row);if(seen.has(row.id)||previous!==null&&key>=previous||s.deleted.has(row.id))throw fail('SCANNER_INVALID_RESPONSE');seen.add(row.id);previous=key;}
     const nextCursor=cursor(data.nextCursor);if(nextCursor&&(items.length!==PAGE||nextCursor.createdAt!==items.at(-1).createdAt||nextCursor.id!==items.at(-1).id))throw fail('SCANNER_INVALID_RESPONSE');
-    for(const row of items)s.rows.set(row.id,row);return Object.freeze({items:Object.freeze(items),nextCursor});
+    if(Object.hasOwn(data,'analysisAvailable')&&typeof data.analysisAvailable!=='boolean')throw fail('SCANNER_INVALID_RESPONSE');const analyses={};if(Object.hasOwn(data,'analyses')){if(!plain(data.analyses)||Object.keys(data.analyses).length>PAGE)throw fail('SCANNER_INVALID_RESPONSE');const parse=options.analysis||root.SnoteScannerAnalysis?.analysis;for(const[key,value]of Object.entries(data.analyses)){if(!items.some(row=>row.id===key)||typeof parse!=='function')throw fail('SCANNER_INVALID_RESPONSE');analyses[key]=parse(value);}}for(const row of items)s.rows.set(row.id,row);return Object.freeze({items:Object.freeze(items),nextCursor,analyses:Object.freeze(analyses),analysisAvailable:data.analysisAvailable!==false});
    })().finally(()=>{if(state===s&&s.pending.get(key)===task)s.pending.delete(key);});s.pending.set(key,task);}
    return task.then(data=>{assert(context,s,check);return data;});
   }
@@ -78,18 +78,23 @@
   function saveFile(url,row,current){
    if(!current())return false;const a=(options.document||root.document).createElement('a');a.href=url;let filename=row.filename;const extension=row.mimeType==='image/jpeg'?/\.jpe?g$/i:row.mimeType==='image/png'?/\.png$/i:/\.webp$/i;if(!extension.test(filename))filename+='.'+TYPES[row.mimeType];a.download=filename;(options.document||root.document).body.append(a);try{a.click();return true;}finally{a.remove();}
   }
-  async function open(context,value,origin,check=()=>true){
+  async function presentation(context,s,row,blob,style,check){
+   if(!style)return {row,blob};if(!plain(style)||style.jpeg!==true||!validFilename(style.filename)||!style.filename.endsWith('.jpg')||![0,90,180,270].includes(style.rotation)||typeof root.SnoteScannerImage?.jpeg!=='function')throw fail('SCANNER_INVALID_INPUT');
+   const jpeg=await root.SnoteScannerImage.jpeg(blob,style.rotation,()=>state===s&&guard(context,check)&&!s.deleted.has(row.id));assert(context,s,check);return {row:{...row,filename:style.filename,mimeType:'image/jpeg'},blob:jpeg};
+  }
+  async function open(context,value,origin,check=()=>true,style=null){
    const s=ensure(context),row=target(s,value);assert(context,s,check);closePreview();const pending={url:null};lease=pending;
    try{
     const blob=await readAsset(context,s,row,check);assert(context,s,check);if(lease!==pending)return false;
-    pending.url=createURL(blob);const current=()=>lease===pending&&state===s&&guard(context,check)&&!s.deleted.has(row.id)&&s.rows.get(row.id)?.revision===row.revision;
-    const opened=await options.openViewer({src:pending.url,origin,isCurrent:current,download:()=>saveFile(pending.url,row,current),alt:row.filename+' 확대'});
+    const shown=await presentation(context,s,row,blob,style,()=>check()&&lease===pending);if(lease!==pending)return false;
+    pending.url=createURL(shown.blob);const current=()=>lease===pending&&state===s&&guard(context,check)&&!s.deleted.has(row.id)&&s.rows.get(row.id)?.revision===row.revision;
+    const opened=await options.openViewer({src:pending.url,origin,isCurrent:current,download:()=>saveFile(pending.url,shown.row,current),alt:shown.row.filename+' 확대'});
     if(!opened||!current()){if(lease===pending)closePreview();return false;}return true;
    }catch(error){if(lease===pending)closePreview();throw error;}
   }
-  async function download(context,value,check=()=>true){
-   const s=ensure(context),row=target(s,value),blob=await readAsset(context,s,row,check);assert(context,s,check);const url=createURL(blob),valueURL={url,timer:null};downloads.add(valueURL);
-   try{return saveFile(url,row,()=>state===s&&guard(context,check)&&!s.deleted.has(row.id));}finally{valueURL.timer=root.setTimeout(()=>{if(downloads.delete(valueURL))revokeURL(url);},1000);}
+  async function download(context,value,check=()=>true,style=null){
+   const s=ensure(context),row=target(s,value),blob=await readAsset(context,s,row,check);assert(context,s,check);const shown=await presentation(context,s,row,blob,style,check);assert(context,s,check);const url=createURL(shown.blob),valueURL={url,timer:null};downloads.add(valueURL);
+   try{return saveFile(url,shown.row,()=>state===s&&guard(context,check)&&!s.deleted.has(row.id));}finally{valueURL.timer=root.setTimeout(()=>{if(downloads.delete(valueURL))revokeURL(url);},1000);}
   }
   async function read(context,value,check=()=>true){const s=ensure(context),row=target(s,value);assert(context,s,check);return readAsset(context,s,row,check);}
   return Object.freeze({list,upload,remove,open,download,read,reset});
