@@ -178,5 +178,5 @@ test('draft proof validator is a distinct strict eight-field contract without du
   for (const proof of ['', 'x', 'x.y.z', 'x'.repeat(4097)]) await assert.rejects(() => verifyScannerDraftProof(ENV, scope, proof)); await noWrites();
 });
 test('draft endpoint has strict limits and is excluded from persistent HTTP observations', async () => {
-  assert.deepEqual(API_POLICIES['/api/scanner-draft'], { methods: ['POST'], limit: 30, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] }); assert(!API_OBSERVATION_PATHS.includes('/api/scanner-draft')); await noWrites();
+  assert.deepEqual(API_POLICIES['/api/scanner-draft'], { methods: ['POST'], limit: 60, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] }); assert(!API_OBSERVATION_PATHS.includes('/api/scanner-draft')); await noWrites();
 });
