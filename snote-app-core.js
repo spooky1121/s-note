@@ -1377,6 +1377,7 @@ function changeVehicleStatus(event,id,options={}){event?.stopPropagation();if(!c
  $('status-current').innerHTML=`<span class="status ${statusClass(old)}">${esc(old)}</span>`;
  $('status-target').innerHTML=cancel?`<span class="status cancel-pill">${next==='매입취소'?'차량 삭제':'매입 관리 복귀'}</span>`:`<span class="status ${statusClass(next)}">${esc(next)}</span>`;
  const sale=next==='판매완료';$('confirm-sale-fields').style.display=sale?'grid':'none';
+ const statusClose=$('status-overlay').querySelector('button.close');if(statusClose)statusClose.hidden=!sale;
  $('confirm-sold-date').value=todayLocal();$('confirm-sold-price').value='';
  $('confirm-sold-date').min=SnoteSaleValidation.date(c.purchaseAt)?c.purchaseAt:'';
  const suggested=Number(c.sell)>0?c.sell:c.soldPrice;$('confirm-sold-price').placeholder=Number(suggested)>0?'참고 '+num(suggested)+'원':'실제 판매금액';
