@@ -1,0 +1,19 @@
+/* A fixed, transparent slot keeps loading and image failures from moving names. */
+@media screen {
+  img.snote-manufacturer-icon {
+    display: inline-block; box-sizing: border-box; width: 22px; height: 14px;
+    min-width: 22px; max-width: 22px; min-height: 14px; max-height: 14px;
+    margin: 0 5px 0 0; padding: 0; border: 0; border-radius: 0;
+    object-fit: contain; vertical-align: -2px; flex: 0 0 22px;
+    background: transparent; box-shadow: none; pointer-events: none;
+  }
+  select.snote-manufacturer-select, input.snote-manufacturer-input,
+  #overlay.snote-registration-wizard #new-make.snote-manufacturer-select {
+    background-image: var(--snote-manufacturer-image), var(--snote-manufacturer-original-image, none) !important;
+    background-position: left 8px center, var(--snote-manufacturer-original-position, 0% 0%) !important;
+    background-size: 22px 14px, var(--snote-manufacturer-original-size, auto) !important;
+    background-repeat: no-repeat, var(--snote-manufacturer-original-repeat, repeat) !important;
+    padding-left: 36px !important;
+  }
+}
+@media print { .snote-manufacturer-icon { display: none !important; } }
