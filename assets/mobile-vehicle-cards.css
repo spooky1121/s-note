@@ -41,7 +41,7 @@
  #snote-app #list-screen[data-vehicle-view=cards] #list-mobile .snote209-vehicle-card>.vehicle-right .snote221-income-button{flex:0 1 auto;max-width:100%;min-height:44px;margin:0;padding:7px 10px;font-size:13px;line-height:1.5;white-space:normal}
 
  /* Keep the mobile summary lean, including shared/readonly status and optional finance readouts. */
- #snote-app #list-screen[data-vehicle-view=cards] #list-mobile :is([data-purchase-column=advertising],[data-purchase-column=buyPrice],[data-purchase-column=finance],[data-purchase-column=lender],[data-purchase-column=inventoryLoan],[data-purchase-column=inventoryInterest],[data-purchase-column=documents],[data-purchase-column=status],[data-purchase-column=age]){display:none!important}
+ #snote-app #list-screen[data-vehicle-view=cards] #list-mobile>.snote209-vehicle-card:not(.snote-workflow-card) :is([data-purchase-column=advertising],[data-purchase-column=buyPrice],[data-purchase-column=finance],[data-purchase-column=lender],[data-purchase-column=inventoryLoan],[data-purchase-column=inventoryInterest],[data-purchase-column=documents],[data-purchase-column=status],[data-purchase-column=age]){display:none!important}
  #snote-app #list-screen[data-vehicle-view=cards] #list-mobile .snote209-card-secondary:not(:has(.sale-date-chip,.snote-company-dealer)),
  #snote-app #list-screen[data-vehicle-view=cards][data-purchase-hidden-columns~=owner] #list-mobile .snote209-card-secondary:not(:has(.sale-date-chip)){display:none!important}
  #snote-app #list-screen[data-vehicle-view=cards] #list-mobile .vehicle-right>[data-purchase-column=quote]:not(:has(.snote-purchase-quote)){display:none!important}
