@@ -1,0 +1,206 @@
+{
+  "ok": true,
+  "syntheticOnly": true,
+  "operatingReads": 0,
+  "operatingWrites": 0,
+  "checks": [
+    {
+      "role": "dealer",
+      "width": 1366,
+      "contractDate": "2027-03-16",
+      "missingDates": 1,
+      "undatedFooter": 0,
+      "guessedDates": 0,
+      "readonly": true,
+      "personalSchedulesSeparated": true,
+      "crowdedContractVisibleWithoutMore": true,
+      "color": {
+        "color": "rgb(150, 54, 93)",
+        "background": "rgb(253, 231, 238)",
+        "border": "rgb(233, 156, 185)"
+      },
+      "geometry": {
+        "right": 1345.515625,
+        "width": 1366,
+        "page": 1366
+      },
+      "priority": {
+        "firstTrade": "contract",
+        "marker": {
+          "x": 421.515625,
+          "y": 729.78125,
+          "right": 516.296875,
+          "bottom": 749.78125
+        },
+        "cell": {
+          "x": 416.515625,
+          "y": 671.78125,
+          "right": 520.296875,
+          "bottom": 757.78125
+        },
+        "opacity": "1",
+        "more": "+2건"
+      },
+      "markers": [
+        {
+          "date": "2027-03-16",
+          "title": "계약중가상 계약일 등록 차량 · 00가1101",
+          "vehicleId": "dated-contract"
+        }
+      ],
+      "scheduleWrites": 0,
+      "vehicleWrites": 0
+    },
+    {
+      "role": "accountant",
+      "width": 1366,
+      "contractDate": "2027-03-16",
+      "missingDates": 1,
+      "undatedFooter": 0,
+      "guessedDates": 0,
+      "readonly": true,
+      "personalSchedulesSeparated": true,
+      "crowdedContractVisibleWithoutMore": true,
+      "color": {
+        "color": "rgb(150, 54, 93)",
+        "background": "rgb(253, 231, 238)",
+        "border": "rgb(233, 156, 185)"
+      },
+      "geometry": {
+        "right": 1345.515625,
+        "width": 1366,
+        "page": 1366
+      },
+      "priority": {
+        "firstTrade": "contract",
+        "marker": {
+          "x": 421.515625,
+          "y": 642.171875,
+          "right": 516.296875,
+          "bottom": 662.171875
+        },
+        "cell": {
+          "x": 416.515625,
+          "y": 584.171875,
+          "right": 520.296875,
+          "bottom": 670.171875
+        },
+        "opacity": "1",
+        "more": "+1건"
+      },
+      "markers": [
+        {
+          "date": "2027-03-16",
+          "title": "계약중가상 계약일 등록 차량 · 00가1101",
+          "vehicleId": "11111111-1111-4111-8111-111111111111:dated-contract"
+        }
+      ],
+      "scheduleWrites": 0,
+      "vehicleWrites": 0
+    },
+    {
+      "role": "dealer",
+      "width": 390,
+      "contractDate": "2027-03-16",
+      "missingDates": 1,
+      "undatedFooter": 0,
+      "guessedDates": 0,
+      "readonly": true,
+      "personalSchedulesSeparated": true,
+      "crowdedContractVisibleWithoutMore": true,
+      "color": {
+        "color": "rgb(150, 54, 93)",
+        "background": "rgb(253, 231, 238)",
+        "border": "rgb(233, 156, 185)"
+      },
+      "geometry": {
+        "right": 376,
+        "width": 390,
+        "page": 390
+      },
+      "priority": {
+        "firstTrade": "contract",
+        "marker": {
+          "x": 122.84375,
+          "y": 580.5,
+          "right": 169.28125,
+          "bottom": 602.5
+        },
+        "cell": {
+          "x": 120.84375,
+          "y": 525.5,
+          "right": 170.28125,
+          "bottom": 628.5
+        },
+        "opacity": "1",
+        "more": null
+      },
+      "markers": [
+        {
+          "date": "2027-03-16",
+          "title": "계약중가상 계약일 등록 차량 · 00가1101",
+          "vehicleId": "dated-contract"
+        }
+      ],
+      "scheduleWrites": 0,
+      "vehicleWrites": 0
+    },
+    {
+      "role": "accountant",
+      "width": 390,
+      "contractDate": "2027-03-16",
+      "missingDates": 1,
+      "undatedFooter": 0,
+      "guessedDates": 0,
+      "readonly": true,
+      "personalSchedulesSeparated": true,
+      "crowdedContractVisibleWithoutMore": true,
+      "color": {
+        "color": "rgb(150, 54, 93)",
+        "background": "rgb(253, 231, 238)",
+        "border": "rgb(233, 156, 185)"
+      },
+      "geometry": {
+        "right": 376,
+        "width": 390,
+        "page": 390
+      },
+      "priority": {
+        "firstTrade": "contract",
+        "marker": {
+          "x": 122.84375,
+          "y": 463.5,
+          "right": 169.28125,
+          "bottom": 485.5
+        },
+        "cell": {
+          "x": 120.84375,
+          "y": 408.5,
+          "right": 170.28125,
+          "bottom": 488.5
+        },
+        "opacity": "1",
+        "more": null
+      },
+      "markers": [
+        {
+          "date": "2027-03-16",
+          "title": "계약중가상 계약일 등록 차량 · 00가1101",
+          "vehicleId": "11111111-1111-4111-8111-111111111111:dated-contract"
+        }
+      ],
+      "scheduleWrites": 0,
+      "vehicleWrites": 0
+    }
+  ],
+  "sourceHashes": {
+    "index.html": "a4f71689ca230d770450c95cf1fa5b3cbc838e23c1a40319dae67f82da100759",
+    "snote-app-core.js": "a9ff8a16d07f9c437217b2d9bbfbcb00f843a4ef9499eedcd725bf23eab62ce7",
+    "snote-app-cloud.js": "7116b5ee260b1315407a94871791dc2fd50ee7a5a759a84d9994c67fd3c9e5e7",
+    "assets/dealer-scheduler.js": "c5b6f9ff77676dd344c01d605c898f46f89203183a08e95d0a64a02b583801d8",
+    "assets/dealer-scheduler.css": "26ed8251a6b75dfade5269300881d4b89073f922f8905b71859ec95149108942",
+    "assets/dealer-scheduler-store.js": "f954ec44dd9f798fde5ae41942751edf2aa23fc9611392f0048b8bc139200c3e",
+    "assets/home-dashboard.js": "973eac9ddcef8685ceb0afd82dc7e4b9e597106889cef7ea32ca7f4e630f650f",
+    "assets/home-dashboard.css": "be9f4542d15db01c1997c2cd0dd35ca505d8bdf942957d7401f3e5d907bb9e64"
+  }
+}
