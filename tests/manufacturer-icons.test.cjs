@@ -1,0 +1,89 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const { JSDOM } = require('./encar/node_modules/jsdom');
+const source = fs.readFileSync(path.join(__dirname, '../assets/manufacturer-icons.js'), 'utf8');
+function fixture(body = '') {
+  const dom = new JSDOM('<!doctype html><body>' + body, {url:'https://snote.test/', runScripts:'outside-only'}), w = dom.window;
+  const script = w.document.createElement('script'); script.src = 'https://snote.test/assets/manufacturer-icons.js?v=2.269';
+  Object.defineProperty(w.document, 'currentScript', {configurable:true, value:script}); w.eval(source);
+  w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+  return {w, api:w.SnoteManufacturerIcons, close:() => w.close()};
+}
+test('manufacturer aliases resolve without changing or guessing explicit unknown names', () => {
+  const f = fixture(); try {
+    for (const [name, slug] of [['현대자동차','hyundai'], ['Hyundai','hyundai'], ['KG모빌리티(쌍용)','kgm'], ['기아','kia'], ['메르세데스-벤츠','mercedes-benz'], ['Mercedes Benz','mercedes-benz'], ['BMW','bmw'], ['르노삼성','renault']]) assert.equal(f.api.resolve(name), slug);
+    assert.equal(f.api.resolve('신규 제조사', 'BMW 320i'), null);
+    assert.equal(f.api.resolve('https://outside.test/logo.svg'), null);
+    assert.equal(f.api.resolve('__manual__'), null);
+  } finally { f.close(); }
+});
+test('legacy vehicle titles only infer a brand at a complete leading name boundary', () => {
+  const f = fixture(); try {
+    assert.equal(f.api.resolve('', 'BMW 320i'), 'bmw');
+    assert.equal(f.api.resolve('', '현대 쏘나타'), 'hyundai');
+    assert.equal(f.api.resolve('', 'BMW320i'), null);
+    assert.equal(f.api.resolve('', '포드라 불리는 차량'), null);
+    assert.equal(f.api.resolve('', '차량 BMW 320i'), null);
+  } finally { f.close(); }
+});
+test('HTML labels keep literal text and local decorative artwork with a fixed slot', () => {
+  const f = fixture(); try {
+    const label = '현대 <script>alert(1)</script> & "차량"', host = f.w.document.createElement('div');
+    host.innerHTML = f.api.html('현대', label);
+    assert.equal(host.textContent, label); assert.equal(host.querySelector('script'), null);
+    const image = host.querySelector('img'); assert(image);
+    assert.equal(new URL(image.src).origin, 'https://snote.test'); assert.match(new URL(image.src).pathname, /^\/assets\/manufacturers\/hyundai\.(svg|png)$/);
+    assert.equal(image.alt, ''); assert.equal(image.getAttribute('aria-hidden'), 'true'); assert.equal(image.width, 22); assert.equal(image.height, 14); assert.equal(image.getAttribute('loading'), 'lazy');
+    host.innerHTML = f.api.html('없는 제조사', '<unknown>'); assert.equal(host.textContent, '<unknown>'); assert.equal(host.querySelector('img'), null);
+  } finally { f.close(); }
+});
+test('refreshing a heading keeps one icon and replaces stale brand artwork safely', () => {
+  const f = fixture('<h2 id="title"></h2>'); try {
+    const node = f.w.document.getElementById('title');
+    f.api.setLabel(node, 'BMW', 'BMW 320i'); const original = node.firstChild;
+    for (let i=0; i<10; i++) f.api.setLabel(node, 'BMW', 'BMW 320i');
+    assert.equal(node.firstChild, original); assert.equal(node.querySelectorAll('img').length, 1);
+    f.api.setLabel(node, '기아', '기아 K5'); assert.equal(node.textContent, '기아 K5'); assert.notEqual(node.firstChild, original); assert.equal(node.querySelectorAll('img').length, 1);
+    f.api.setLabel(node, '미등록 제조사', '<직접 입력>'); assert.equal(node.textContent, '<직접 입력>'); assert.equal(node.querySelectorAll('img').length, 0); assert.equal(node.querySelector('직접'), null);
+  } finally { f.close(); }
+});
+test('selected manufacturer decoration preserves native value, required state and change events', () => {
+  const f = fixture('<select id="new-make" required style="background-image:url(/arrow.svg)"><option value="">선택</option><option value="현대">현대</option><option value="__manual__">직접 입력</option></select>'); try {
+    const select = f.w.document.getElementById('new-make'); let changes = 0; select.addEventListener('change', () => changes++);
+    select.value = '현대'; f.api.refreshSelect(select);
+    assert.equal(select.value, '현대'); assert.equal(select.required, true); assert.equal(changes, 0); assert.equal(select.options.length, 3);
+    assert(select.classList.contains('snote-manufacturer-select')); assert.match(select.style.getPropertyValue('--snote-manufacturer-original-image'), /arrow.svg/);
+    select.value = '__manual__'; select.dispatchEvent(new f.w.Event('change', {bubbles:true}));
+    assert.equal(changes, 1); assert.equal(select.value, '__manual__'); assert.equal(select.classList.contains('snote-manufacturer-select'), false);
+    assert.equal(select.style.getPropertyValue('--snote-manufacturer-image'), ''); assert.match(select.style.backgroundImage, /arrow.svg/);
+  } finally { f.close(); }
+});
+test('shared menu decoration is limited to manufacturer choices and remains idempotent', async () => {
+  const f = fixture('<select id="new-make"><option>BMW</option></select><select id="other"><option>BMW</option></select><div id="host"></div>'); try {
+    const d=f.w.document; f.w.SnoteDropdownMenu={current:d.getElementById('new-make')};
+    d.getElementById('host').innerHTML='<div id="snote-dropdown-menu"><div id="snote-dropdown-list"><div class="snote-dropdown-option"><span>BMW</span><span></span></div><div class="snote-dropdown-option"><span>직접 입력</span><span></span></div></div></div>';
+    await new Promise(resolve=>setTimeout(resolve, 10));
+    assert.equal(d.querySelectorAll('#snote-dropdown-list img').length, 1); assert.equal(d.querySelector('.snote-dropdown-option>span').textContent, 'BMW');
+    d.querySelector('#snote-dropdown-list').append(d.createElement('span')); await new Promise(resolve=>setTimeout(resolve, 10));
+    assert.equal(d.querySelectorAll('#snote-dropdown-list img').length, 1);
+    f.w.SnoteDropdownMenu.current=d.getElementById('other'); d.querySelector('#snote-dropdown-list').innerHTML='<div class="snote-dropdown-option"><span>BMW</span><span></span></div>';
+    await new Promise(resolve=>setTimeout(resolve, 10)); assert.equal(d.querySelectorAll('#snote-dropdown-list img').length, 0);
+    const image=f.api.create('기아'); d.body.append(image); image.dispatchEvent(new f.w.Event('error'));
+    assert.equal(image.style.visibility, 'hidden'); assert.equal(image.width, 22); assert.equal(image.height, 14);
+  } finally { f.close(); }
+});
+test('operator and shared vehicle make inputs retain values and read-only guards while updating their artwork', async () => {
+  const f = fixture('<input id="unrelated" name="make" value="BMW"><div id="host"></div>'); try {
+    const d=f.w.document;
+    d.getElementById('host').innerHTML='<form id="operator-vehicle-form"><input name="make" value="BMW"></form><form class="vehicle-sharing-editor"><input name="make" value="현대" readonly></form>';
+    await new Promise(resolve=>setTimeout(resolve, 10));
+    const operator=d.querySelector('#operator-vehicle-form input'), shared=d.querySelector('.vehicle-sharing-editor input');
+    assert(operator.classList.contains('snote-manufacturer-input')); assert(shared.classList.contains('snote-manufacturer-input'));
+    assert.equal(operator.value, 'BMW'); assert.equal(shared.value, '현대'); assert.equal(shared.readOnly, true);
+    assert.equal(d.getElementById('unrelated').classList.contains('snote-manufacturer-input'), false);
+    operator.value='토요타'; operator.dispatchEvent(new f.w.Event('input', {bubbles:true}));
+    assert.equal(operator.value, '토요타'); assert.match(operator.style.getPropertyValue('--snote-manufacturer-image'), /toyota\.svg/);
+    operator.value='신규 제조사'; operator.dispatchEvent(new f.w.Event('input', {bubbles:true}));
+    assert.equal(operator.value, '신규 제조사'); assert.equal(operator.classList.contains('snote-manufacturer-input'), false); assert.equal(shared.readOnly, true);
+  } finally { f.close(); }
+});

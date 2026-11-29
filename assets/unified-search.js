@@ -32,7 +32,9 @@
       for (const row of rows) {
         const button = node('button', null, 'snote-unified-result'); button.type = 'button';
         button.dataset.unifiedResult = String(found.indexOf(row));
-        const copy = node('span', null, 'snote-unified-copy'); copy.append(node('strong', row.title));
+        const copy = node('span', null, 'snote-unified-copy'), title = node('strong', row.title);
+        if (kind === 'vehicle') { const icon = root.SnoteManufacturerIcons?.create?.(row.make, row.title); if (icon) title.prepend(icon); }
+        copy.append(title);
         if (row.detail) copy.append(node('small', row.detail));
         const badge = node('span', row.badge || (kind === 'menu' ? '이동' : '보기'), 'snote-unified-badge');
         if (kind === 'vehicle' && ['판매중', '계약중', '판매완료'].includes(row.badge)) badge.dataset.status = row.badge;
@@ -129,7 +131,7 @@
         if (count++ >= 25) break;
         const title = kind === 'vehicle' ? row.model || row.plate || '차량' : kind === 'customer' ? row.name || '고객' : row.title;
         const detail = (kind === 'vehicle' ? [row.plate, row.year && row.year + '년', row.ownerLabel] : kind === 'customer' ? [row.phone, row.carModel, row.plate] : [row.description]).filter(Boolean).join(' · ');
-        found.push({ kind, id: row.id, ownerId: row.ownerId, shared: row.shared === true, title, detail, badge: kind === 'vehicle' ? row.shared ? '공유' : row.status : '', query: kind === 'customer' ? row.phone || row.name || row.plate : '' });
+        found.push({ kind, id: row.id, ownerId: row.ownerId, shared: row.shared === true, title, detail, ...(kind === 'vehicle' ? { make: String(row.make || row.brand || row.manufacturer || '').slice(0,100) } : {}), badge: kind === 'vehicle' ? row.shared ? '공유' : row.status : '', query: kind === 'customer' ? row.phone || row.name || row.plate : '' });
       }
     }
     return found;
