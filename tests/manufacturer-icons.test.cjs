@@ -45,10 +45,28 @@ test('HTML labels keep literal text and local decorative artwork with a fixed sl
     const label = '현대 <script>alert(1)</script> & "차량"', host = f.w.document.createElement('div');
     host.innerHTML = f.api.html('현대', label);
     assert.equal(host.textContent, label); assert.equal(host.querySelector('script'), null);
-    const image = host.querySelector('img'); assert(image);
+    const frame = host.querySelector('.snote-manufacturer-icon-frame'), image = host.querySelector('img'); assert(frame); assert(image);
+    assert.equal(frame.getAttribute('aria-hidden'), 'true'); assert.equal(image.parentElement, frame);
     assert.equal(new URL(image.src).origin, 'https://snote.test'); assert.match(new URL(image.src).pathname, /^\/assets\/manufacturers\/hyundai\.(svg|png)$/);
     assert.equal(image.alt, ''); assert.equal(image.getAttribute('aria-hidden'), 'true'); assert.equal(image.width, 22); assert.equal(image.height, 14); assert.equal(image.getAttribute('loading'), 'lazy');
     host.innerHTML = f.api.html('없는 제조사', '<unknown>'); assert.equal(host.textContent, '<unknown>'); assert.equal(host.querySelector('img'), null);
+  } finally { f.close(); }
+});
+test('all 36 measured artworks fit and center inside the same slot without changing their proportions', () => {
+  const f = fixture(); try {
+    const assets = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/manufacturers/sources.json'), 'utf8')).assets;
+    assert.equal(assets.length, 36);
+    for (const asset of assets) {
+      const frame = f.api.create(asset.slug), bounds = asset.displayBounds;
+      assert(frame, asset.slug); assert.equal(frame.dataset.snoteManufacturer, asset.slug);
+      const w = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-width')), h = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-height'));
+      const left = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-left')), top = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-top'));
+      assert(Math.abs(w / bounds.nativeWidth - h / bounds.nativeHeight) < .00001, asset.slug + ' keeps source ratio');
+      const painted = {x:left + bounds.normalized.x * w, y:top + bounds.normalized.y * h, w:bounds.normalized.width * w, h:bounds.normalized.height * h};
+      assert(painted.x >= -.01 && painted.y >= -.01 && painted.x + painted.w <= 22.01 && painted.y + painted.h <= 14.01, asset.slug + ' stays inside its frame');
+      assert(Math.abs(painted.x + painted.w / 2 - 11) < .01 && Math.abs(painted.y + painted.h / 2 - 7) < .01, asset.slug + ' is centered');
+      assert(Math.abs(painted.w - 22) < .01 || Math.abs(painted.h - 14) < .01, asset.slug + ' fills its limiting dimension');
+    }
   } finally { f.close(); }
 });
 test('refreshing a heading keeps one icon and replaces stale brand artwork safely', () => {
@@ -70,6 +88,7 @@ test('selected manufacturer decoration preserves native value, required state an
     select.value = '__manual__'; select.dispatchEvent(new f.w.Event('change', {bubbles:true}));
     assert.equal(changes, 1); assert.equal(select.value, '__manual__'); assert.equal(select.classList.contains('snote-manufacturer-select'), false);
     assert.equal(select.style.getPropertyValue('--snote-manufacturer-image'), ''); assert.match(select.style.backgroundImage, /arrow.svg/);
+    assert.equal(select.style.getPropertyValue('--snote-manufacturer-size'), ''); assert.equal(select.style.getPropertyValue('--snote-manufacturer-position'), '');
   } finally { f.close(); }
 });
 test('shared menu decoration is limited to manufacturer choices and remains idempotent', async () => {
@@ -82,7 +101,7 @@ test('shared menu decoration is limited to manufacturer choices and remains idem
     assert.equal(d.querySelectorAll('#snote-dropdown-list img').length, 1);
     f.w.SnoteDropdownMenu.current=d.getElementById('other'); d.querySelector('#snote-dropdown-list').innerHTML='<div class="snote-dropdown-option"><span>BMW</span><span></span></div>';
     await new Promise(resolve=>setTimeout(resolve, 10)); assert.equal(d.querySelectorAll('#snote-dropdown-list img').length, 0);
-    const image=f.api.create('기아'); d.body.append(image); image.dispatchEvent(new f.w.Event('error'));
+    const frame=f.api.create('기아'); d.body.append(frame); const image=frame.querySelector('img'); image.dispatchEvent(new f.w.Event('error'));
     assert.equal(image.style.visibility, 'hidden'); assert.equal(image.width, 22); assert.equal(image.height, 14);
   } finally { f.close(); }
 });

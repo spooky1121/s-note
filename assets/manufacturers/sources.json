@@ -18,7 +18,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.218475073313783,
+          "width": 0.91015625,
+          "height": 0.5615835777126099
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "ferrari",
@@ -35,7 +51,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.318359375,
+          "y": 0.06744868035190615,
+          "width": 0.361328125,
+          "height": 0.8651026392961877
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "ford",
@@ -52,7 +84,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.24193548387096775,
+          "width": 0.91015625,
+          "height": 0.5161290322580645
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "honda",
@@ -69,7 +117,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.0595703125,
+          "y": 0.06744868035190615,
+          "width": 0.8798828125,
+          "height": 0.8651026392961877
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "jeep",
@@ -86,7 +150,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.22287390029325513,
+          "width": 0.91015625,
+          "height": 0.5542521994134897
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "peugeot",
@@ -103,7 +183,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.248046875,
+          "y": 0.08651026392961877,
+          "width": 0.501953125,
+          "height": 0.8269794721407625
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "polestar",
@@ -120,7 +216,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 1366,
-      "height": 768
+      "height": 768,
+      "displayBounds": {
+        "nativeWidth": 1366,
+        "nativeHeight": 768,
+        "normalized": {
+          "x": 0.31640625,
+          "y": 0.1701388888888889,
+          "width": 0.3662109375,
+          "height": 0.6614583333333334
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "repository": "cardog-ai/icons",
@@ -137,7 +249,23 @@
       "transparent": true,
       "width": 512,
       "height": 512,
-      "selectionReason": "Unmodified crest-only original; internal shield lettering retained, no separate lower wordmark."
+      "selectionReason": "Unmodified crest-only original; internal shield lettering retained, no separate lower wordmark.",
+      "displayBounds": {
+        "nativeWidth": 512,
+        "nativeHeight": 512,
+        "normalized": {
+          "x": 0.2490234375,
+          "y": 0.1767578125,
+          "width": 0.501953125,
+          "height": 0.6435546875
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "tesla",
@@ -152,7 +280,23 @@
       "bytes": 691,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 2491,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1020
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "toyota",
@@ -167,7 +311,23 @@
       "bytes": 1034,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 231,
+        "nativeHeight": 150,
+        "normalized": {
+          "x": 0.0029296875,
+          "y": 0.004511278195488722,
+          "width": 0.994140625,
+          "height": 0.9909774436090225
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 665
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "volkswagen",
@@ -182,7 +342,23 @@
       "bytes": 980,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 2500,
+        "normalized": {
+          "x": 0.025390625,
+          "y": 0.0244140625,
+          "width": 0.974609375,
+          "height": 0.9736328125
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "jaguar",
@@ -199,7 +375,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.1906158357771261,
+          "width": 0.91015625,
+          "height": 0.6173020527859238
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "aston-martin",
@@ -215,7 +407,23 @@
       "format": "SVG",
       "transparent": "SVG transparent canvas; visual review of internal fills pending",
       "width": 546.7,
-      "height": 123.9
+      "height": 123.9,
+      "displayBounds": {
+        "nativeWidth": 300,
+        "nativeHeight": 68,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 232
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "audi",
@@ -232,7 +440,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.037109375,
+          "y": 0.250733137829912,
+          "width": 0.92578125,
+          "height": 0.49560117302052786
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "renault",
@@ -247,7 +471,23 @@
       "bytes": 410,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 1900,
+        "nativeHeight": 2500,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 778,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "bentley",
@@ -264,7 +504,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.15249266862170088,
+          "width": 0.91015625,
+          "height": 0.6935483870967742
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "mercedes-benz",
@@ -279,7 +535,23 @@
       "bytes": 10533,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 2500,
+        "normalized": {
+          "x": 0,
+          "y": 0.009765625,
+          "width": 1,
+          "height": 0.990234375
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "bmw",
@@ -294,7 +566,23 @@
       "bytes": 5046,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 2500,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "byd",
@@ -311,7 +599,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.052734375,
+          "y": 0.3680351906158358,
+          "width": 0.89453125,
+          "height": 0.26392961876832843
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "chevrolet",
@@ -328,7 +632,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 2560,
-      "height": 1440
+      "height": 1440,
+      "displayBounds": {
+        "nativeWidth": 2560,
+        "nativeHeight": 1440,
+        "normalized": {
+          "x": 0.0498046875,
+          "y": 0.1423611111111111,
+          "width": 0.9130859375,
+          "height": 0.7204861111111112
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "chrysler",
@@ -345,7 +665,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.3870967741935484,
+          "width": 0.91015625,
+          "height": 0.22580645161290322
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "genesis",
@@ -361,7 +697,23 @@
       "format": "SVG",
       "transparent": "SVG transparent canvas; visual review of internal fills pending",
       "width": 929.91,
-      "height": 325.69
+      "height": 325.69,
+      "displayBounds": {
+        "nativeWidth": 300,
+        "nativeHeight": 105,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 358
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "gmc",
@@ -378,7 +730,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 2200,
-      "height": 600
+      "height": 600,
+      "displayBounds": {
+        "nativeWidth": 2200,
+        "nativeHeight": 600,
+        "normalized": {
+          "x": 0.0439453125,
+          "y": 0.11469534050179211,
+          "width": 0.912109375,
+          "height": 0.7670250896057348
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 279
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "hyundai",
@@ -393,7 +761,23 @@
       "bytes": 1730,
       "format": "SVG",
       "transparent": true,
-      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged."
+      "selectionReason": "Symbol-centered original for a readable small UI identifier; source colors are unchanged.",
+      "displayBounds": {
+        "nativeWidth": 253,
+        "nativeHeight": 129,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 0.9990234375,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 522
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "kgm",
@@ -410,7 +794,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 2000,
-      "height": 450
+      "height": 450,
+      "displayBounds": {
+        "nativeWidth": 2000,
+        "nativeHeight": 450,
+        "normalized": {
+          "x": 0,
+          "y": 0.06521739130434782,
+          "width": 1,
+          "height": 0.8695652173913043
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 230
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "kia",
@@ -427,7 +827,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 2560,
-      "height": 640
+      "height": 640,
+      "displayBounds": {
+        "nativeWidth": 2560,
+        "nativeHeight": 640,
+        "normalized": {
+          "x": 0,
+          "y": 0.03125,
+          "width": 1,
+          "height": 0.95703125
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 256
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "lamborghini",
@@ -444,7 +860,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.248046875,
+          "y": 0.06744868035190615,
+          "width": 0.501953125,
+          "height": 0.8651026392961877
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "land-rover",
@@ -460,7 +892,23 @@
       "format": "SVG",
       "transparent": "SVG transparent canvas; visual review of internal fills pending",
       "width": 467.4,
-      "height": 245.4
+      "height": 245.4,
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 1313,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 538
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "lexus",
@@ -477,7 +925,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 1920,
-      "height": 1080
+      "height": 1080,
+      "displayBounds": {
+        "nativeWidth": 1920,
+        "nativeHeight": 1080,
+        "normalized": {
+          "x": 0.0869140625,
+          "y": 0.19270833333333334,
+          "width": 0.826171875,
+          "height": 0.6128472222222222
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "lincoln",
@@ -494,7 +958,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 1920,
-      "height": 1080
+      "height": 1080,
+      "displayBounds": {
+        "nativeWidth": 1920,
+        "nativeHeight": 1080,
+        "normalized": {
+          "x": 0.1328125,
+          "y": 0.2725694444444444,
+          "width": 0.7333984375,
+          "height": 0.4548611111111111
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "lotus",
@@ -511,7 +991,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 1800,
-      "height": 1800
+      "height": 1800,
+      "displayBounds": {
+        "nativeWidth": 1800,
+        "nativeHeight": 1800,
+        "normalized": {
+          "x": 0.08203125,
+          "y": 0.08203125,
+          "width": 0.8359375,
+          "height": 0.8359375
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "maserati",
@@ -528,7 +1024,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.037109375,
+          "y": 0.2155425219941349,
+          "width": 0.92578125,
+          "height": 0.5689149560117303
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "mclaren",
@@ -545,7 +1057,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 2560,
-      "height": 1440
+      "height": 1440,
+      "displayBounds": {
+        "nativeWidth": 2560,
+        "nativeHeight": 1440,
+        "normalized": {
+          "x": 0.1123046875,
+          "y": 0.3993055555555556,
+          "width": 0.775390625,
+          "height": 0.2013888888888889
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "mini",
@@ -561,7 +1089,23 @@
       "format": "SVG",
       "transparent": "SVG transparent canvas; visual review of internal fills pending",
       "width": 67.689,
-      "height": 28.457
+      "height": 28.457,
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 1051,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 430
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "rolls-royce",
@@ -577,7 +1121,23 @@
       "format": "SVG",
       "transparent": "SVG transparent canvas; visual review of internal fills pending",
       "width": 69.121,
-      "height": 117.121
+      "height": 117.121,
+      "displayBounds": {
+        "nativeWidth": 1475,
+        "nativeHeight": 2500,
+        "normalized": {
+          "x": 0.016556291390728478,
+          "y": 0.005859375,
+          "width": 0.9685430463576159,
+          "height": 0.984375
+        },
+        "referenceCanvas": {
+          "width": 604,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     },
     {
       "brand": "volvo",
@@ -594,7 +1154,23 @@
       "format": "PNG",
       "transparent": true,
       "width": 640,
-      "height": 426
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.224609375,
+          "y": 0.08651026392961877,
+          "width": 0.55078125,
+          "height": 0.8269794721407625
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      }
     }
   ],
   "legacyAssets": [
@@ -616,5 +1192,12 @@
       "height": 426,
       "retainedReason": "Compatibility for already open v2.269 clients; v2.270 uses the crest-only SVG."
     }
-  ]
+  ],
+  "displayNormalization": {
+    "method": "Browser-rendered visible alpha bounds, one reference-pixel guard, proportional contain inside an unchanged 22 by 14 CSS pixel frame.",
+    "artworkUnmodified": true,
+    "separateWordmarksPreserved": true,
+    "measurementMaxCanvasDimension": 1024,
+    "nativeInputs": "The same artwork fit is applied as a background layer; source values, original arrow and field geometry are preserved."
+  }
 }
