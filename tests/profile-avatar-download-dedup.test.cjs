@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const html = require('./source-page.cjs').readSourcePage(path.join(__dirname, '..', 'index.html'));
 const stateStart = html.indexOf('let snoteProfileSession=null');
 const stateEnd = html.indexOf('function snoteProfileContext()', stateStart);
 const imageStart = html.indexOf('function snoteProfileAvatarPath(');

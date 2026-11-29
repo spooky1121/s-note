@@ -3,7 +3,7 @@
 // no network, browser, database or operating configuration is used.
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const {readFileSync}=require('node:fs'),{join}=require('node:path');
-const html=readFileSync(join(__dirname,'../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(join(__dirname,'../index.html'));
 const start=html.indexOf('async function snote184CompleteFinancialRows('),end=html.indexOf('function snoteIdleCanonical(',start);
 assert(start>=0&&end>start,'The actual completeness helper must be present');
 const shipped=html.slice(start,end),NIL='00000000-0000-0000-0000-000000000000';

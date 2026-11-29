@@ -58,7 +58,9 @@ async function boot(browser,state,label,{context,width=1440,clock=false}={}){
   if(url.pathname==='/api/weather')return route.fulfill({contentType:'application/json',body:'{"ok":true,"temperature":10,"code":0,"region":"합성","source":"기상청"}'});
   if(url.pathname.startsWith('/api/'))return route.fulfill({status:503,contentType:'application/json',body:'{"ok":false,"code":"SETUP_REQUIRED"}'});
   const relative=url.pathname==='/'?'index.html':url.pathname.slice(1),file=path.resolve(ROOT,relative);if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file)){f.unexpected.push(url.pathname);return route.fulfill({status:404,body:'Missing fixture asset'});}let body=fs.readFileSync(file);
-  if(relative==='index.html'){const marker="const NIL='00000000-0000-0000-0000-000000000000';";const html=body.toString();assert(html.includes(marker));body=Buffer.from(html.replace(marker,'window.__normalState=S;\n'+marker));}
+  // Keep raw HTML and external runtime requests for performance/startup tests.
+  // Only the private synthetic-state hook moves with its actual cloud script.
+  if(relative==='index.html'||relative==='snote-app-cloud.js'){const marker="const NIL='00000000-0000-0000-0000-000000000000';",text=body.toString();if(text.includes(marker))body=Buffer.from(text.replace(marker,'window.__normalState=S;\n'+marker));else assert(relative==='index.html'&&/<script\b[^>]*src=["'](?:\.\/|\/)?snote-app-cloud\.js(?:\?[^"']*)?["']/.test(text),'The actual cloud runtime must retain the synthetic state hook');}
   const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};return route.fulfill({contentType:types[path.extname(file)]||'application/octet-stream',body});
  });
  if(clock)await page.clock.install({time:new Date('2026-11-14T09:00:00Z')});

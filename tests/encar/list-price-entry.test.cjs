@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const html=fs.readFileSync(path.resolve(__dirname,'../../index.html'),'utf8');
+const html=require('../source-page.cjs').readSourcePage(path.resolve(__dirname,'../../index.html'));
 function between(start,end){const at=html.indexOf(start),stop=html.indexOf(end,at);assert(at>=0&&stop>at,start);return html.slice(at,stop);}
 const entry=between('function snote239EncarListing(','function snote202InventoryAge(');
 const scope=between('function isAccountant(){','function isSnoteAdmin(){')+between('function isPurchaseListRoute(','let snotePurchaseNavigationScope=');

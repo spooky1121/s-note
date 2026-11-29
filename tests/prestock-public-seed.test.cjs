@@ -6,7 +6,7 @@ const {join} = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
 
-const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+const html = require('./source-page.cjs').readSourcePage(join(__dirname, '..', 'index.html'));
 function sourceFunction(name) {
   const source = html.match(new RegExp(`^function ${name}\\([^\\n]*\\n[\\s\\S]*?^}\\s*$`, 'm'));
   assert.ok(source, `expected source function ${name}`);

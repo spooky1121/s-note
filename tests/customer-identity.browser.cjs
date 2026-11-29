@@ -99,7 +99,7 @@ async function routeContext(page){
   if(u.pathname==='/__fixture/canonical')return route.fulfill({contentType:'application/json',body:JSON.stringify(await canonical(JSON.parse(req.postData())))});
   if(u.pathname==='/__fixture/rpc')return route.fulfill({contentType:'application/json',body:JSON.stringify(await uiRpc(JSON.parse(req.postData())))});
   if(u.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html()});
-  if(u.pathname.startsWith('/assets/'))return route.fulfill({path:ROOT+u.pathname});
+  if(u.pathname.startsWith('/assets/')||/^\/snote-app-(?:core|cloud)\.js$/.test(u.pathname))return route.fulfill({path:ROOT+u.pathname});
   return route.abort();
  });
 }
@@ -126,7 +126,7 @@ async function saved(carId='test-car-1'){return (await db.query('select * from p
 async function apiCall(body,jwt=JWT){const result=await api.onRequestPost({request:new Request(ORIGIN+'/api/customer-identity',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify(body)}),env});return {status:result.status,...await result.json()}}
 async function initialize(){
  db=await bootstrap();
- api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);source=fs.readFileSync(ROOT+'/index.html','utf8');global.fetch=serverFetch;
+ api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);source=require('./source-page.cjs').readSourcePage(ROOT+'/index.html');global.fetch=serverFetch;
 }
 async function main(){
  await initialize();browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});

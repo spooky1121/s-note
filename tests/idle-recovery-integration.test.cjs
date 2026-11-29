@@ -3,7 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const recovery=require('../assets/idle-recovery.js');
 const compat=require('../assets/snote-storage-compat.js');
-const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(path.resolve(__dirname,'../index.html'));
 const source=html.slice(html.indexOf('function snoteIdleRecoveryScope(){'),html.indexOf('async function prepareLegacyAccount('));
 const scrub=html.slice(html.indexOf('function scrub(o){'),html.indexOf('function cleanCustomer('));
 const financeScopes=html.slice(html.indexOf('// Read company settings from the authenticated dataset snapshot'),html.indexOf('function snoteCompanyActor(){'));

@@ -2,7 +2,7 @@
 // Extract the actual bridge, Storage hook, flush and reload functions. The only
 // server is an in-memory CAS fixture; no production account or network is used.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const html=fs.readFileSync(path.resolve(__dirname,'../../index.html'),'utf8');
+const html=require('../source-page.cjs').readSourcePage(path.resolve(__dirname,'../../index.html'));
 function between(start,end){const at=html.indexOf(start);assert(at>=0,start);const stop=html.indexOf(end,at);assert(stop>at,end);return html.slice(at,stop);}
 const bridge=between('// S-NOTE Encar vehicle link persistence bridge.','// End S-NOTE Encar vehicle link persistence bridge.');
 const storage=between('const originalSet=Storage.prototype.setItem;','async function ensureConnection(');

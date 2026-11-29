@@ -1,3 +1,4 @@
+import { readSourcePage } from './source-page.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import '../assets/inventory-interest.js';
 import '../assets/custom-cost-model.js';
 
 const require=createRequire(import.meta.url),dashboard=require('../assets/home-dashboard.js');
-const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const html=readSourcePage(new URL('../index.html',import.meta.url));
 const M=globalThis.SnoteMoney,I=globalThis.SnoteInventoryInterest,rates=[['검증금융',100000,6]];
 function between(start,end){const a=html.indexOf(start),b=html.indexOf(end,a+start.length);assert(a>=0&&b>a,'real app helper exists: '+start);return html.slice(a,b);}
 function fixture(rows){

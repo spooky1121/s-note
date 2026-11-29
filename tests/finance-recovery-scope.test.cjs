@@ -5,7 +5,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const {readFileSync}=require('node:fs'),{resolve}=require('node:path');
 const recovery=require('../assets/idle-recovery.js');
 const compat=require('../assets/snote-storage-compat.js');
-const html=readFileSync(resolve(__dirname,'../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(resolve(__dirname,'../index.html'));
 const helpers=html.slice(html.indexOf('// Read company settings from the authenticated dataset snapshot'),html.indexOf('function snoteCompanyActor(){'));
 const actor=html.match(/^function snoteCompanyActor\(\).*$/m)[0];
 const purchaseContext=html.match(/^function snoteCompanyPurchaseContext\(\)\{[\s\S]*?^}/m)[0];

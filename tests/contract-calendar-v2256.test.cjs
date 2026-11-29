@@ -24,7 +24,7 @@ test('contracts keep deterministic purchase-contract-sale order and stay distinc
  const events=M.vehicleEvents([car('c',{purchaseAt:'2026-11-28'}),car('s',{status:'판매완료',purchaseAt:'2026-11-28',soldAt:'2026-11-28'})]);
  assert.deepEqual(plain(events.map(e=>e.kind)),['purchase','purchase','contract','sale']);assert(events.every(e=>e.readOnly&&Object.isFrozen(e)));
 });
-const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),start=html.indexOf('function snote256VehicleStatusPatch('),end=html.indexOf('/* v2.02: 매입관리 금융상태 색상.',start);assert(start>=0&&end>start);const source=html.slice(start,end);
+const html=require('./source-page.cjs').readSourcePage(require.resolve('../index.html')),start=html.indexOf('function snote256VehicleStatusPatch('),end=html.indexOf('/* v2.02: 매입관리 금융상태 색상.',start);assert(start>=0&&end>start);const source=html.slice(start,end);
 function stateFixture(ok=true){
  const actor={username:'own'},vehicle=car('status-car',{ownerId:'own',status:'판매중',contractAt:undefined});delete vehicle.contractAt;
  const messages=[],writes=[],button={disabled:false},filter={value:'all'};class FrozenDate extends Date{constructor(...args){super(args.length?args[0]:'2026-11-28T15:30:00Z');}}

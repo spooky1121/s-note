@@ -1,10 +1,11 @@
+import { readSourcePage } from './source-page.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 // Execute the shipped bootstrap and first-use profile helpers. All database
 // replies, identities and delays are synthetic; no Auth or remote request runs.
-const source = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const source = await readSourcePage(new URL('../index.html', import.meta.url));
 function between(start, end) {
   const a = source.indexOf(start), b = source.indexOf(end, a);
   assert(a >= 0 && b > a, start);

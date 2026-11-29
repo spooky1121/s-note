@@ -20,7 +20,7 @@ async function waiting(s,key){for(let i=0;i<200;i++){if(s.holds.get(key)?.waitin
 async function fixtureWithRecovery(width){
  // Expose one existing private function in the served test document only. The product file is untouched.
  const read=fs.readFileSync,marker="const NIL='00000000-0000-0000-0000-000000000000';";
- fs.readFileSync=function(file,...args){const value=read.call(this,file,...args);if(path.resolve(String(file))===path.join(ROOT,'index.html')&&typeof value==='string'){assert(value.includes(marker));return value.replace(marker,'window.__idleFixtureRestore=restoreDatasets;\n'+marker);}return value;};
+ fs.readFileSync=function(file,...args){const value=read.call(this,file,...args),target=path.resolve(String(file));if([path.join(ROOT,'index.html'),path.join(ROOT,'snote-app-cloud.js')].includes(target)&&typeof value==='string'){if(value.includes(marker))return value.replace(marker,'window.__idleFixtureRestore=restoreDatasets;\n'+marker);assert(target===path.join(ROOT,'index.html'),'The actual cloud runtime must retain the recovery hook');}return value;};
  try{return await fixture(width);}finally{fs.readFileSync=read;}
 }
 async function setup(width,state=server()){

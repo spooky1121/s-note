@@ -1,9 +1,10 @@
+import { readSourcePage } from './source-page.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const html = readSourcePage(new URL('../index.html', import.meta.url));
 const start = html.indexOf('function scrub(o){');
 const end = html.indexOf('function cloudKey(', start);
 assert(start >= 0 && end > start);

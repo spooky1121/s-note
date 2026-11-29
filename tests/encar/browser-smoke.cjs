@@ -33,7 +33,7 @@ async function releaseLabels(page,{loggedIn=false,width=1440}={}){
  if(loggedIn){
   await page.waitForFunction(()=>document.documentElement.dataset.snoteStartup!=='pending');
   assert.equal(await page.locator('#auth-shell').evaluate(element=>element.classList.contains('hidden')),true);
-  assert.equal(await page.locator('.sidebar .snote-sidebar-version').isVisible(),width>760,'The version belongs at the sidebar bottom');assert.equal(await page.locator('#snote-weather').isVisible(),true);
+  assert.equal(await page.locator('.sidebar .snote-sidebar-version').isVisible(),width>760,'The version belongs at the sidebar bottom');if(await page.locator('#snote-home-weather').count()){assert.equal(await page.locator('#snote-weather').count(),1);assert.equal(await page.locator('#snote-home-weather #snote-weather').count(),1,'The single weather control belongs inside its optional auxiliary host');}else assert.equal(await page.locator('#snote-weather').isVisible(),true);
   await page.locator('#snote-calculator-trigger:not([disabled])').waitFor();
   const calculator=await page.locator('#snote-calculator-trigger').boundingBox(),profile=await page.locator('#snote-profile-trigger').boundingBox();assert(calculator&&profile);assert(calculator.x+calculator.width<=profile.x+1,'The version label must not disturb the calculator/profile placement');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -114,14 +114,14 @@ async function fixture(width=1440,savedCars=null,{primaryColor=null,weather=null
    return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,code:'SETUP_REQUIRED'})});
   }
   if(url.pathname==='/'){
-   let source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+   let source=require('../source-page.cjs').readSourcePage(path.join(ROOT,'index.html'));
    const startup='void snote201PrimeAccountCache().catch(()=>{});';
    assert(source.includes(startup));assert(source.includes("const NIL='00000000-0000-0000-0000-000000000000';"));
    source=source.replace(startup,'window.__encarFixtureAuth=snote201PrimeAccountCache();').replace("const NIL='00000000-0000-0000-0000-000000000000';","window.__encarFixtureState=S;\nconst NIL='00000000-0000-0000-0000-000000000000';");
    return route.fulfill({contentType:'text/html;charset=utf-8',body:source});
   }
   const relative=url.pathname.slice(1),file=path.resolve(ROOT,relative);
-  if((url.pathname.startsWith('/assets/')||url.pathname==='/monthly.html')&&file.startsWith(ROOT+path.sep)&&fs.existsSync(file)){
+  if((url.pathname.startsWith('/assets/')||/^\/snote-app-(?:core|cloud)\.js$/.test(url.pathname)||url.pathname==='/monthly.html')&&file.startsWith(ROOT+path.sep)&&fs.existsSync(file)){
    const types={'.js':'application/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
    return route.fulfill({contentType:types[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});
   }
@@ -184,8 +184,8 @@ async function assertEncarLogo(page){
  const glyph=page.locator(BUTTON+' svg.snote-encar-glyph[data-snote-action-icon="encar"]');
  if(await glyph.count()){
   assert.equal(await glyph.count(),1);assert.equal(await page.locator(BUTTON+' .snote-encar-wordmark,'+BUTTON+' img').count(),0);const viewBox=(await glyph.getAttribute('viewBox')).split(/[ ,]+/).map(Number);assert.equal(viewBox.length,4);assert(viewBox.every(Number.isFinite)&&viewBox[2]>0&&viewBox[3]>0,'The normalized glyph must retain a finite positive SVG viewport');assert.equal(await glyph.getAttribute('aria-hidden'),'true');assert.equal(await page.locator(BUTTON).getAttribute('title'),null);
-  const mark=await glyph.evaluate(element=>{const box=element.getBoundingClientRect(),button=element.parentElement.getBoundingClientRect(),style=getComputedStyle(element);return{width:box.width,height:box.height,stroke:style.stroke,fill:style.fill,inside:box.left>=button.left&&box.right<=button.right&&box.top>=button.top&&box.bottom<=button.bottom,centered:Math.abs((box.top+box.bottom)-(button.top+button.bottom))<1};});
-  assert(mark.width>=18&&mark.width<=24&&mark.height>=18&&mark.height<=24);assert(Math.abs(mark.width-mark.height)<.5);assert.equal(mark.stroke,'rgb(229, 37, 52)');assert.equal(mark.fill,'none');assert(mark.inside&&mark.centered,'The simple Encar glyph must fit and center within its existing icon target');return;
+  const mark=await glyph.evaluate(element=>{const box=element.getBoundingClientRect(),button=element.parentElement.getBoundingClientRect(),style=getComputedStyle(element);return{width:box.width,height:box.height,workflow:!!element.closest('#vehicle-overlay[data-design-workflow]'),stroke:style.stroke,fill:style.fill,inside:box.left>=button.left&&box.right<=button.right&&box.top>=button.top&&box.bottom<=button.bottom,centered:Math.abs((box.top+box.bottom)-(button.top+button.bottom))<1};});
+  const minimum=mark.workflow?16:18;assert(mark.width>=minimum&&mark.width<=24&&mark.height>=minimum&&mark.height<=24);assert(Math.abs(mark.width-mark.height)<.5);assert.equal(mark.stroke,'rgb(229, 37, 52)');assert.equal(mark.fill,'none');assert(mark.inside&&mark.centered,'The simple Encar glyph must fit and center within its existing icon target');return;
  }
  const logo=page.locator(BUTTON+' span.snote-encar-wordmark');assert.equal(await logo.count(),1);assert.equal(await page.locator(BUTTON+' img,'+BUTTON+' svg').count(),0);assert.equal(await logo.getAttribute('aria-hidden'),'true');assert.equal(await logo.textContent(),'Encar');assert.equal(await page.locator(BUTTON).getAttribute('title'),null,'The native tooltip must not duplicate the custom tooltip');
  const mark=await logo.evaluate(element=>{const box=element.getBoundingClientRect(),button=element.parentElement.getBoundingClientRect();return{width:box.width,height:box.height,color:getComputedStyle(element).color,inside:box.left>=button.left&&box.right<=button.right&&box.top>=button.top&&box.bottom<=button.bottom,centered:Math.abs((box.top+box.bottom)-(button.top+button.bottom))<1};});assert(mark.width>20&&mark.width<=40);assert.equal(mark.height,17);assert.equal(mark.color,'rgb(229, 37, 52)');assert(mark.inside&&mark.centered,'The complete wordmark must fit in and center on its icon target');

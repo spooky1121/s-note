@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(require('node:path').join(__dirname,'../index.html'));
 const source=html.slice(html.indexOf('async function snote235ReturnToSale('),html.indexOf('function snote222ContractSignatureContext('));
 function fixture(overrides={}){
  const actor={},target={kind:'contract',actor,car:'car-1',view:3,route:'inventory'};let opened=0;

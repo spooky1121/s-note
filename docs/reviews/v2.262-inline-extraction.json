@@ -1,0 +1,17 @@
+{
+  "exactCodeMove": true,
+  "classicOrderUnchanged": true,
+  "dynamicImportBaseUnchanged": true,
+  "files": [
+    {
+      "file": "snote-app-core.js",
+      "bytes": 516554,
+      "sha256": "02c008fea90d78466a2be0b9b82ac2e32d4ea51281e21fadc2849f3e0467deff"
+    },
+    {
+      "file": "snote-app-cloud.js",
+      "bytes": 356504,
+      "sha256": "77184f7ac89ba12fc13544740d37a5a350a5dbeaa7ce1997ffd30723707c1287"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-const open=html.slice(html.indexOf('function openAdd(){'),html.indexOf('function closeAdd('));
+const html=require('./source-page.cjs').readSourcePage(path.join(__dirname,'../index.html'));
+const open=html.slice(html.indexOf('function openAdd('),html.indexOf('function closeAdd('));
 const current=html.slice(html.indexOf('function snote253MessageCurrent('),html.indexOf('function snotePrepareRouteChange('));
 const ensure=html.slice(html.indexOf('function snote2184EnsureCatalog(){'),html.indexOf('function domesticTaxonomy(){'));
 const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);return{promise,resolve};};
