@@ -1,6 +1,7 @@
 import { hardenAPIResponse, readBoundedBytes, sameOriginRequest } from '../_shared/api-security.js';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 import { analyzeScannerDocument } from '../_shared/scanner-ocr.mjs';
+import { isRegistrationPlate } from '../_shared/scanner-registration.mjs';
 import { openScannerImage } from './scanner.js';
 
 const ERRORS = {
@@ -19,7 +20,7 @@ const ERRORS = {
 };
 const CACHE_LIMIT = 64, CACHE_TTL_MS = 15 * 60 * 1000, MAX_INFLIGHT = 2;
 const cache = new Map(), inflight = new Map();
-let blockedUntil = 0;
+let blockedUntil = 0, providerActive = 0;
 const fail = code => { throw Object.assign(new Error(code), { code }); };
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const json = (body, status = 200) => hardenAPIResponse(Response.json(body, { status }));
@@ -37,7 +38,7 @@ function remember(key, analysis) {
   cache.delete(key); cache.set(key, { until: now + CACHE_TTL_MS, analysis });
   while (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
 }
-function providerKey(env) {
+export function scannerVisionKey(env) {
   const key = env?.GOOGLE_VISION_API_KEY;
   if (typeof key !== 'string' || !key.trim() || key.length > 4096 || /[^\x21-\x7e]/.test(key)) fail('OCR_SETUP_REQUIRED');
   return key;
@@ -101,7 +102,9 @@ function exifNeedsReview(bytes, mime) {
   } catch { return true; }
   return false;
 }
-async function googleAnalysis(image, key, telemetry) {
+export async function readScannerVision(image, key, telemetry, parse) {
+  if (blockedUntil > Date.now() || providerActive >= MAX_INFLIGHT) fail('OCR_RATE_LIMITED');
+  providerActive++;
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 45000);
   try {
     telemetry.stage('provider');
@@ -133,13 +136,43 @@ async function googleAnalysis(image, key, telemetry) {
     // An empty result is a successful OCR of a document with no readable text.
     // Provider errors above are never represented as an unclassified document.
     const annotation = entry.fullTextAnnotation || {};
-    const analysis = analyzeScannerDocument(annotation, { width: image.width, height: image.height });
-    return Object.freeze(exifNeedsReview(image.bytes, image.mimeType) ? { ...analysis, rotation: 0, orientation: 'unknown', needsReview: true } : analysis);
+    return parse(annotation);
   } catch (error) {
     if (ERRORS[error?.code] && error.code.startsWith('OCR_')) throw error;
     fail('OCR_UPSTREAM');
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); providerActive--; }
 }
+async function googleAnalysis(image, key, telemetry) {
+  return readScannerVision(image, key, telemetry, annotation => {
+    const analysis = analyzeScannerDocument(annotation, { width: image.width, height: image.height });
+    return Object.freeze(exifNeedsReview(image.bytes, image.mimeType) ? { ...analysis, rotation: 0, orientation: 'unknown', needsReview: true } : analysis);
+  });
+}
+
+const DOCUMENT_LABELS = Object.freeze({ registration: '자동차 등록증', 'performance-1': '자동차 성능지 1장', 'performance-2': '자동차 성능지 2장', unclassified: '미분류' });
+const PLATE_STATUS = new Set(['pending', 'ready', 'review', 'error', 'not-applicable']);
+export function publicScannerAnalysis(value) {
+  if (!plain(value) || typeof value.documentType !== 'string' || !Object.hasOwn(DOCUMENT_LABELS, value.documentType) || value.label !== DOCUMENT_LABELS[value.documentType] || ![0, 90, 180, 270].includes(value.rotation) || !['portrait', 'landscape', 'square', 'unknown'].includes(value.orientation) || typeof value.needsReview !== 'boolean' || typeof value.plateNeedsReview !== 'boolean' || !PLATE_STATUS.has(value.plateStatus) || !(value.plate === null || isRegistrationPlate(value.plate)) || !(value.filename === null || typeof value.filename === 'string' && value.filename.length <= 180 && !/[\\/\u0000-\u001f\u007f]/u.test(value.filename))) fail('NETWORK');
+  if (value.plateStatus === 'ready' && (value.documentType !== 'registration' || !value.plate || value.plateNeedsReview || !value.filename)) fail('NETWORK');
+  if (value.plateStatus !== 'ready' && (value.plate !== null || value.filename !== null)) fail('NETWORK');
+  if (value.documentType === 'registration' && value.plateStatus !== 'ready' && !value.plateNeedsReview) fail('NETWORK');
+  if (value.documentType !== 'registration' && (value.plate !== null || value.filename !== null || value.plateStatus !== 'not-applicable' || value.plateNeedsReview)) fail('NETWORK');
+  return Object.freeze(Object.fromEntries(['documentType', 'label', 'rotation', 'orientation', 'needsReview', 'plate', 'plateNeedsReview', 'plateStatus', 'filename'].map(key => [key, value[key]])));
+}
+export async function getScannerAnalysisRecord(source) {
+  const value = await source.analysis('get', { id: source.id, revision: source.revision, sha256: source.sha256 });
+  if (!plain(value) || value.ok !== true || value.companyId !== source.companyId || !Object.hasOwn(value, 'analysis')) fail('NETWORK');
+  const details = value.source;
+  if (details !== undefined && (!plain(details) || !Number.isSafeInteger(details.width) || !Number.isSafeInteger(details.height) || details.width < 1 || details.height < 1 || details.width > 16384 || details.height > 16384 || details.width * details.height > 40000000 || !['image/jpeg', 'image/png', 'image/webp'].includes(details.mimeType) || typeof details.createdAt !== 'string' || details.createdAt !== source.createdAt)) fail('NETWORK');
+  return { analysis: value.analysis === null ? null : publicScannerAnalysis(value.analysis), source: details ? { width: details.width, height: details.height, mimeType: details.mimeType, createdAt: details.createdAt } : null };
+}
+export async function getScannerAnalysis(source) { return (await getScannerAnalysisRecord(source)).analysis; }
+export async function saveScannerAnalysis(source, analysis) {
+  const value = await source.analysis('save', { id: source.id, revision: source.revision, sha256: source.sha256, analysis });
+  if (!plain(value) || value.ok !== true || value.companyId !== source.companyId) fail('NETWORK');
+  return publicScannerAnalysis(value.analysis);
+}
+
 async function analysisFor(source, key, telemetry) {
   // Neither IDs nor checksums are logged or returned to the provider. The key
   // identifies exactly one immutable stored document, within its company.
@@ -180,8 +213,8 @@ export async function onRequest(context) {
     telemetry.stage('auth');
     const source = await openScannerImage(env, bearer.slice(7), body);
     telemetry.authorized({ userId: source.actorId });
-    const key = providerKey(env);
-    const analysis = await analysisFor(source, key, telemetry);
+    const stored = await getScannerAnalysis(source);
+    const analysis = stored || await saveScannerAnalysis(source, await analysisFor(source, scannerVisionKey(env), telemetry));
     // All callers, including cache hits and joined requests, must still possess
     // the live office permission and unchanged document at response time.
     await source.check();

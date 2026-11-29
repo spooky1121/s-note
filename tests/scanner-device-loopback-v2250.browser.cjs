@@ -21,11 +21,13 @@ async function server(){
 async function grant(context,page,origin){
  const target=await context.newCDPSession(page),info=await target.send('Target.getTargetInfo'),browserContextId=info.targetInfo.browserContextId,granted=[],unsupported=[];await target.detach();
  const cdp=await context.browser().newBrowserCDPSession();
- // Current CDP exposes loopbackNetwork separately. The older Playwright
- // alias and PermissionDescriptor overrides can leave Chrome154 at prompt.
- try{await cdp.send('Browser.grantPermissions',{permissions:['loopbackNetwork'],origin,browserContextId});granted.push('loopbackNetwork');}
- catch{unsupported.push('loopbackNetwork');try{await context.grantPermissions(['local-network-access'],{origin});granted.push('playwright:local-network-access');}catch{unsupported.push('playwright:local-network-access');}}
- await cdp.detach();return{granted,unsupported,browserContextId};
+ // Chrome154 exposes split network permissions through PermissionDescriptor.
+ // Emulate the user's explicit allow choice; keep CORS/LNA security enabled.
+ for(const name of['loopback-network','local-network-access','local-network'])try{await cdp.send('Browser.setPermission',{permission:{name},setting:'granted',origin,browserContextId});granted.push(name);}catch{unsupported.push(name);}
+ if(!granted.length)try{await context.grantPermissions(['local-network-access'],{origin});granted.push('playwright:local-network-access');}catch{unsupported.push('playwright:local-network-access');}
+ // Chromium removes session-scoped permission overrides on CDP detach.
+ // Keep this permission session alive until its browser context is closed.
+ (context.__scannerPermissionSessions??=[]).push(cdp);return{granted,unsupported,browserContextId};
 }
 async function main(){
  const before=hashes(),host=await server();let browser;const diagnostics={console:[],failedRequests:[],responses:[]};

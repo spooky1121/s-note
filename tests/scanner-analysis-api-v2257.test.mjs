@@ -6,7 +6,7 @@ import { onRequest } from '../functions/api/scanner-analysis.js';
 import { onRequest as scanRequest } from '../functions/api/scanner.js';
 import { inspectAPIRequest } from '../functions/_shared/api-security.js';
 const require = createRequire(import.meta.url);
-const { createScannerFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-inbox.sql.cjs');
+const { createAnalysisFixture: createScannerFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-analysis-metadata.sql.cjs');
 const ENV = { SUPABASE_URL: 'https://office-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-publishable', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', GOOGLE_VISION_API_KEY: 'synthetic-google-key' };
 const ORIGIN = 'https://office.example';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
@@ -46,8 +46,9 @@ before(async () => {
           assert.equal(headers.get('apikey'), ENV.SUPABASE_PUBLISHABLE_KEY);
           return reply(await f.context(actor, body.p_company));
         }
-        assert(url.pathname.endsWith('/snote_scanner_action'));
         assert.equal(headers.get('authorization'), 'Bearer ' + ENV.SUPABASE_SERVICE_ROLE_KEY);
+        if (url.pathname.endsWith('/snote_scanner_analysis_v1')) return reply(await f.analysis(body.p_action, body.p_payload, body.p_actor, body.p_company, { session: body.p_session }));
+        assert(url.pathname.endsWith('/snote_scanner_action'));
         if (body.p_action === 'read') state.readChecks++;
         return reply(await f.act(body.p_action, body.p_payload, body.p_actor, body.p_company, { session: body.p_session }));
       } catch (error) { return reply({ code: error.code }, error.code === '42501' ? 403 : error.code === '40001' ? 409 : 400); } });
