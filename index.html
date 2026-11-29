@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.267">
+<html lang="ko" data-snote-release="2.268">
 <head>
 <meta charset="utf-8" />
 <script id="snote-runtime-gate">
@@ -11,7 +11,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.264">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.268">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.262">
 
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
@@ -25,8 +25,8 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
   <script src="assets/account-recovery.js?v=2.203" defer></script>
   <script src="assets/snote-storage-compat.js?v=2.201"></script>
   <script src="assets/snote-idb-compat.js?v=2.201"></script>
-<link rel="stylesheet" href="assets/message-popup.css?v=2.203">
-<script src="assets/message-popup.js?v=2.203" defer></script>
+<link rel="stylesheet" href="assets/message-popup.css?v=2.268">
+<script src="assets/message-popup.js?v=2.268" defer></script>
 <script src="assets/mobile-popup-history.js?v=2.225" defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#f4f9ff" />
@@ -3609,10 +3609,10 @@ button, input, select, textarea { font-family: inherit; }
  </div>
 </div>
 
-<div class="overlay" id="status-overlay" role="presentation" aria-hidden="true"><section class="modal status-confirm-card" role="dialog" aria-modal="true" aria-labelledby="status-dialog-title"><div class="modal-top"><div><p class="confirm-eyebrow">STATUS CHANGE · 변경 확인</p><h2 id="status-dialog-title">차량 상태를 변경할까요?</h2></div><button class="close" aria-label="취소" type="button" onclick="closeStatusModal()">×</button></div><div id="status-confirm-car" class="confirm-car"></div><div id="status-confirm-copy" class="confirm-copy"></div><div class="confirm-compare"><span id="status-current"></span><span class="arrow">→</span><span id="status-target"></span></div><div class="confirm-sale-fields" id="confirm-sale-fields" style="display:none"><label>판매 완료 날짜 *<input id="confirm-sold-date" type="date" /></label><label>실제 판매가 (원) *<input id="confirm-sold-price" type="text" class="detail-money-input" min="0.1" step="1" inputmode="numeric" placeholder="실제 판매금액" /></label></div><div class="confirm-warning" id="status-confirm-warning"></div><div class="modal-actions"><button class="btn-ghost" type="button" id="status-confirm-no" onclick="closeStatusModal()">취소</button><button class="btn-primary" type="button" id="status-confirm-submit" onclick="confirmStatusChange()">변경 확인</button></div></section></div>
+<div class="overlay" id="status-overlay" role="presentation" aria-hidden="true"><section class="modal status-confirm-card" role="dialog" aria-modal="true" aria-labelledby="status-dialog-title"><div class="modal-top"><div><p class="confirm-eyebrow">STATUS CHANGE · 변경 확인</p><h2 id="status-dialog-title">차량 상태를 변경할까요?</h2></div><button class="close" aria-label="취소" type="button" onclick="closeStatusModal()" hidden>×</button></div><div id="status-confirm-car" class="confirm-car"></div><div id="status-confirm-copy" class="confirm-copy"></div><div class="confirm-compare"><span id="status-current"></span><span class="arrow">→</span><span id="status-target"></span></div><div class="confirm-sale-fields" id="confirm-sale-fields" style="display:none"><label>판매 완료 날짜 *<input id="confirm-sold-date" type="date" /></label><label>실제 판매가 (원) *<input id="confirm-sold-price" type="text" class="detail-money-input" min="0.1" step="1" inputmode="numeric" placeholder="실제 판매금액" /></label></div><div class="confirm-warning" id="status-confirm-warning"></div><div class="modal-actions"><button class="btn-ghost" type="button" id="status-confirm-no" onclick="closeStatusModal()">취소</button><button class="btn-primary" type="button" id="status-confirm-submit" onclick="confirmStatusChange()">변경 확인</button></div></section></div>
 <div class="overlay" id="ps-confirm-overlay" aria-hidden="true" role="presentation">
   <section class="modal ps-confirm-card" role="dialog" aria-modal="true" aria-labelledby="ps-confirm-title" aria-describedby="ps-confirm-details">
-    <div class="modal-top"><div><p class="ps-confirm-eye">ADVANCE INVENTORY · 확인</p><h2 id="ps-confirm-title"></h2></div><button type="button" class="close" aria-label="닫기" onclick="closePrestockConfirmation()">×</button></div>
+    <div class="modal-top"><div><p class="ps-confirm-eye">ADVANCE INVENTORY · 확인</p><h2 id="ps-confirm-title"></h2></div><button type="button" class="close" aria-label="닫기" onclick="closePrestockConfirmation()" hidden>×</button></div>
     <div class="ps-confirm-details" id="ps-confirm-details"></div>
     <div class="modal-actions"><button type="button" class="btn-ghost" onclick="closePrestockConfirmation()">아니오</button><button type="button" class="btn-primary" id="ps-confirm-yes" onclick="applyPrestockAction()">예</button></div>
   </section>
@@ -3693,7 +3693,7 @@ button, input, select, textarea { font-family: inherit; }
   </section>
 </div>
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
-<script src="snote-app-core.js?v=2.264" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.268" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){

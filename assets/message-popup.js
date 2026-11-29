@@ -66,7 +66,7 @@
  const glyph=tone=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/>'+(tone==='success'?'<path d="m8 12 2.6 2.6L16 9"/>':tone==='error'?'<path d="M12 7v6m0 3h.01"/>':'<path d="M12 11v6m0-10h.01"/>')+'</svg>';
  function paint(item){
   dialog.dataset.messageId=String(item.id);dialog.dataset.messageKind=item.kind;dialog.dataset.tone=item.options.tone||'info';dialog.dataset.messageKey=item.options.key||'';
-  closeButton.hidden=item.kind!=='confirm';
+  closeButton.hidden=true;
   title.textContent=textOf(item.options.title)||(item.kind==='confirm'?'확인':item.options.tone==='error'?'확인해 주세요':item.options.tone==='success'?'완료':'알림');
   for(const button of[accept,cancel]){for(const attr of['aria-label','data-tooltip','data-snote-icon-help','data-snote-icon-title','aria-describedby'])button.removeAttribute(attr);button.classList.remove('snote-save-control','snote-print-control','snote-document-control','snote-action-icon-only','snote-icon-interactive');}
   copy.textContent=item.text;icon.innerHTML=glyph(item.options.tone);cancel.hidden=item.kind!=='confirm';cancel.textContent=item.options.cancelText||'취소';accept.textContent=item.options.acceptText||item.options.confirmText||'확인';accept.dataset.danger=String(item.options.danger===true);
