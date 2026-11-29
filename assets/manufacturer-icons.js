@@ -42,7 +42,7 @@
     volvo: ['볼보', 'Volvo']
   };
   // Extensions follow the unmodified, locally bundled source files.
-  const extensions = {"audi": "png", "bentley": "png", "byd": "png", "cadillac": "png", "chevrolet": "png", "chrysler": "png", "ferrari": "png", "ford": "png", "gmc": "png", "honda": "png", "jaguar": "png", "jeep": "png", "kgm": "png", "kia": "png", "lamborghini": "png", "lexus": "png", "lincoln": "png", "lotus": "png", "maserati": "png", "mclaren": "png", "peugeot": "png", "polestar": "png", "porsche": "png", "volvo": "png"};
+  const extensions = {"audi": "png", "bentley": "png", "byd": "png", "cadillac": "png", "chevrolet": "png", "chrysler": "png", "ferrari": "png", "ford": "png", "gmc": "png", "honda": "png", "jaguar": "png", "jeep": "png", "kgm": "png", "kia": "png", "lamborghini": "png", "lexus": "png", "lincoln": "png", "lotus": "png", "maserati": "png", "mclaren": "png", "peugeot": "png", "polestar": "png", "volvo": "png"};
   const normalize = value => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('ko-KR').replace(/[\s()\-_/·]+/g, '');
   const aliases = new Map(Object.entries(names).flatMap(([slug, values]) => [slug, ...values].map(value => [normalize(value), slug])));
   const prefixes = Object.entries(names).flatMap(([slug, values]) => values.map(value => [value.normalize('NFKC').toLocaleLowerCase('ko-KR'), slug])).sort((a, b) => b[0].length - a[0].length);
@@ -60,7 +60,7 @@
     }
     return null;
   }
-  const source = slug => new URL(slug + '.' + (extensions[slug] || 'svg') + '?v=2.269', base).href;
+  const source = slug => new URL(slug + '.' + (extensions[slug] || 'svg') + '?v=' + (slug === 'porsche' ? '2.270' : '2.269'), base).href;
   function create(make, label = '') {
     const slug = resolve(make, label); if (!slug) return null;
     const image = document.createElement('img'); image.className = 'snote-manufacturer-icon';
@@ -71,6 +71,11 @@
   function html(make, label = make) {
     const slug = resolve(make, label), text = escape(label);
     return slug ? '<img class="snote-manufacturer-icon" src="' + escape(source(slug)) + '" alt="" width="22" height="14" aria-hidden="true" decoding="async" loading="lazy">' + text : text;
+  }
+  function manufacturerHtml(make, model = '') {
+    const explicit = String(make ?? '').trim(), slug = resolve(explicit, model);
+    const label = explicit || (slug ? names[slug][0] : '') || '제조사 미입력';
+    return html(explicit || (slug ? names[slug][0] : ''), label);
   }
   function setLabel(node, make, label = make) {
     if (!(node instanceof Element)) return;
@@ -137,6 +142,6 @@
       if (image instanceof HTMLImageElement && image.classList.contains('snote-manufacturer-icon')) image.style.visibility = 'hidden';
     }, true);
   }
-  window.SnoteManufacturerIcons = Object.freeze({resolve, create, html, setLabel, refreshSelect});
+  window.SnoteManufacturerIcons = Object.freeze({resolve, create, html, manufacturerHtml, setLabel, refreshSelect});
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, {once:true}); else start();
 })();
