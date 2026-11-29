@@ -1,5 +1,8 @@
 /* Keep the selected columns and original row actions. Narrow tables use a
    labelled second band rather than breaking prices or vehicle numbers. */
+@media screen and (min-width:761px){
+ html body #snote-app #list-screen[data-list-workflow] #list-table td[data-column-priority]:not([data-column-priority=""]){color:#284b66;font-weight:600}
+}
 @media screen and (min-width:761px) {
  html body #snote-app #list-screen #list-table table {
   width:100%;max-width:100%;min-width:0;table-layout:auto;
