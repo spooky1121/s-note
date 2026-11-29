@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
@@ -14,10 +15,10 @@ public static class ConnectorHost
 {
     public const int Protocol = 2;
     public const string Product = "snote-scanner-connector";
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
     private static readonly HashSet<string> Origins = ["https://s-note.kr", "https://s-note.pages.dev"];
     private static readonly HashSet<string> CorsHeaders = ["content-type", "x-snote-scanner-token"];
-    private static readonly HashSet<string> ErrorCodes = ["PAIRING_REQUIRED", "BAD_CODE", "BUSY", "NO_DEVICE", "DRIVER_ERROR", "SCAN_FAILED", "NO_PAPER", "NOT_FOUND", "EXPIRED", "CANCELLED", "INVALID_REQUEST", "FORBIDDEN", "CONNECTION_DENIED", "TOO_MANY_ATTEMPTS"];
+    private static readonly HashSet<string> ErrorCodes = ["PAIRING_REQUIRED", "BAD_CODE", "BUSY", "NO_DEVICE", "DRIVER_ERROR", "SCAN_FAILED", "NO_PAPER", "PAPER_JAM", "BATCH_UNSUPPORTED", "NOT_FOUND", "EXPIRED", "CANCELLED", "INVALID_REQUEST", "FORBIDDEN", "CONNECTION_DENIED", "TOO_MANY_ATTEMPTS"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebApplication Create(IScannerAdapter adapter, PairingState pairing, ConnectorOptions? options = null)
@@ -64,7 +65,7 @@ public static class ConnectorHost
                 if (methods.Length == 0 || context.Request.QueryString.HasValue) throw new ConnectorException("NOT_FOUND", 404);
                 context.Response.Headers.AccessControlAllowOrigin = origin;
                 context.Response.Headers.Vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers";
-                context.Response.Headers.AccessControlExposeHeaders = "X-Snote-Scan-Id, Content-Length";
+                context.Response.Headers.AccessControlExposeHeaders = "X-Snote-Scan-Id, X-Snote-Scan-Page, X-Snote-Scan-Sha256, Content-Length";
                 if (context.Request.Method == "OPTIONS")
                 {
                     var requested = context.Request.Headers.AccessControlRequestMethod.ToString();
@@ -83,7 +84,8 @@ public static class ConnectorHost
                 if (!methods.Contains(context.Request.Method)) throw new ConnectorException("INVALID_REQUEST", 405);
                 if (path == "/v1/health")
                 {
-                    await Send(context, new { ok = true, product = Product, protocol = Protocol, version = Version, platform = "windows", capabilities = new[] { "browser-key-approval", "remembered-browser" } });
+                    var capabilities = adapter is IScannerBatchAdapter ? new[] { "browser-key-approval", "remembered-browser", "multi-page-adf" } : new[] { "browser-key-approval", "remembered-browser" };
+                    await Send(context, new { ok = true, product = Product, protocol = Protocol, version = Version, platform = "windows", capabilities, maxPages = ScanJobs.MaxPages });
                     return;
                 }
                 if (path == "/v2/connect/start")
@@ -128,7 +130,7 @@ public static class ConnectorHost
                 }
                 if (path == "/v1/scans")
                 {
-                    using var body = await Read(context, ["id", "deviceId", "source", "dpi", "color"]);
+                    using var body = await Read(context, ["id", "deviceId", "source", "dpi", "color"], ["multiPage", "maxPages"]);
                     var raw = body.RootElement;
                     if (!Guid.TryParseExact(String(raw, "id", 36), "D", out var id) || id == Guid.Empty ||
                         !raw.GetProperty("dpi").TryGetInt32(out var dpi) || dpi is not (150 or 200 or 300))
@@ -136,24 +138,40 @@ public static class ConnectorHost
                     var device = String(raw, "deviceId", 512);
                     var source = String(raw, "source", 8);
                     var color = String(raw, "color", 5);
+                    var multiPage = false; var maxPages = ScanJobs.MaxPages;
+                    if (raw.TryGetProperty("multiPage", out var multi))
+                    {
+                        if (multi.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw new ConnectorException("INVALID_REQUEST", 400);
+                        multiPage = multi.GetBoolean();
+                    }
+                    if (raw.TryGetProperty("maxPages", out var maximum) && (!maximum.TryGetInt32(out maxPages) || maxPages is < 1 or > ScanJobs.MaxPages)) throw new ConnectorException("INVALID_REQUEST", 400);
                     if (source is not ("flatbed" or "feeder") || color is not ("color" or "gray" or "bw")) throw new ConnectorException("INVALID_REQUEST", 400);
-                    var status = jobs.Start(new(id, device, source, dpi, color), owner);
-                    await Send(context, new { ok = true, id = status.Id, state = status.State, code = status.Code }, 202);
+                    var status = jobs.Start(new(id, device, source, dpi, color, multiPage, maxPages), owner);
+                    await SendStatus(context, status, 202);
                     return;
                 }
                 var parts = path.Split('/');
                 var jobId = Guid.ParseExact(parts[3], "D");
-                if (parts.Length == 5)
+                if (parts.Length == 5 && parts[4] == "stop")
                 {
-                    var image = jobs.Image(jobId, owner);
+                    using var body = await Read(context, []);
+                    await SendStatus(context, jobs.Stop(jobId, owner));
+                    return;
+                }
+                if (parts.Length is 5 or 7)
+                {
+                    var index = parts.Length == 7 ? int.Parse(parts[5], System.Globalization.CultureInfo.InvariantCulture) : 0;
+                    var image = jobs.Image(jobId, owner, index);
                     context.Response.ContentType = "image/jpeg";
                     context.Response.ContentLength = image.Data.Length;
                     context.Response.Headers["X-Snote-Scan-Id"] = jobId.ToString("D");
+                    context.Response.Headers["X-Snote-Scan-Page"] = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    context.Response.Headers["X-Snote-Scan-Sha256"] = Convert.ToHexString(SHA256.HashData(image.Data)).ToLowerInvariant();
                     await context.Response.Body.WriteAsync(image.Data, context.RequestAborted);
                     return;
                 }
                 var result = context.Request.Method == "DELETE" ? jobs.Cancel(jobId, owner) : jobs.Get(jobId, owner);
-                await Send(context, new { ok = true, id = result.Id, state = result.State, code = result.Code });
+                await SendStatus(context, result);
             }
             catch (Exception error)
             {
@@ -182,9 +200,10 @@ public static class ConnectorHost
         if (path == "/v1/pair") return allowLegacyPairing ? ["POST"] : [];
         if (path is "/v1/scans" or "/v2/connect/start" or "/v2/connect/finish") return ["POST"];
         var parts = path.Split('/');
-        if (parts.Length is not (4 or 5) || parts[1] != "v1" || parts[2] != "scans" ||
+        if (parts.Length is not (4 or 5 or 7) || parts[1] != "v1" || parts[2] != "scans" ||
             !Guid.TryParseExact(parts[3], "D", out var id) || id == Guid.Empty) return [];
-        if (parts.Length == 5) return parts[4] == "image" ? ["GET"] : [];
+        if (parts.Length == 5) return parts[4] == "image" ? ["GET"] : parts[4] == "stop" ? ["POST"] : [];
+        if (parts.Length == 7) return parts[4] == "pages" && parts[6] == "image" && parts[5].Length == 1 && parts[5][0] is >= '0' and <= '9' ? ["GET"] : [];
         return ["GET", "DELETE"];
     }
     internal static bool IsAllowedOrigin(string origin) => Origins.Contains(origin);
@@ -195,7 +214,7 @@ public static class ConnectorHost
         if (value.ValueKind != JsonValueKind.String || !ValidText(value.GetString()!, max)) throw new ConnectorException("INVALID_REQUEST", 400);
         return value.GetString()!;
     }
-    private static async Task<JsonDocument> Read(HttpContext context, string[] keys)
+    private static async Task<JsonDocument> Read(HttpContext context, string[] keys, string[]? optional = null)
     {
         if (context.Request.ContentType?.Split(';')[0].Trim() != "application/json" ||
             context.Request.Headers.ContentEncoding.Count != 0 || context.Request.ContentLength > 4096)
@@ -213,7 +232,10 @@ public static class ConnectorHost
         }
         var body = JsonDocument.Parse(stream.ToArray(), new JsonDocumentOptions { MaxDepth = 4 });
         var root = body.RootElement;
-        if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != keys.Length || keys.Any(key => !root.TryGetProperty(key, out _)))
+        optional ??= [];
+        if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() < keys.Length || root.EnumerateObject().Count() > keys.Length + optional.Length ||
+            root.EnumerateObject().Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != root.EnumerateObject().Count() ||
+            root.EnumerateObject().Any(p => !keys.Contains(p.Name) && !optional.Contains(p.Name)) || keys.Any(key => !root.TryGetProperty(key, out _)))
         { body.Dispose(); throw new ConnectorException("INVALID_REQUEST", 400); }
         return body;
     }
@@ -222,6 +244,9 @@ public static class ConnectorHost
         context.Response.StatusCode = status;
         return context.Response.WriteAsJsonAsync(value, Json, cancellationToken: context.RequestAborted);
     }
+    private static Task SendStatus(HttpContext context, ScanStatus value, int status = 200) =>
+        value.Pages is null ? Send(context, new { ok = true, id = value.Id, state = value.State, code = value.Code }, status) :
+        Send(context, new { ok = true, id = value.Id, state = value.State, code = value.Code, pages = value.Pages, warning = value.Warning }, status);
     private static string Message(string code) => code switch
     {
         "PAIRING_REQUIRED" => "웹에서 스캔을 다시 눌러 PC 연결을 확인해 주세요.",
@@ -231,6 +256,8 @@ public static class ConnectorHost
         "BUSY" => "스캐너가 처리 중입니다. 작업이 끝난 뒤 다시 시도해 주세요.",
         "NO_DEVICE" => "스캐너를 찾지 못했습니다. 전원·Wi-Fi·스캔 드라이버를 확인해 주세요.",
         "NO_PAPER" => "스캔할 원고를 넣어 주세요.",
+        "PAPER_JAM" => "자동급지장치의 용지 걸림을 확인해 주세요.",
+        "BATCH_UNSUPPORTED" => "여러 장 스캔을 지원하는 연결 프로그램으로 업데이트해 주세요.",
         "CANCELLED" => "스캔 결과를 닫았습니다.",
         "EXPIRED" => "스캔 이미지가 만료되었습니다. 다시 스캔해 주세요.",
         "INVALID_REQUEST" => "스캔 설정과 연결 프로그램 버전을 확인해 주세요.",
