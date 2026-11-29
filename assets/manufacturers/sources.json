@@ -1,106 +1,112 @@
 {
   "purpose": "Small manufacturer identifiers in the S-NOTE vehicle UI. Display names, stored data and document templates are unchanged.",
-  "artwork": "Transparent source files are bundled without modification. These are public manufacturer-logo equivalents; inline conversation previews were not available as local source files.",
-  "trademarks": "Manufacturer marks belong to their respective owners. Repository MIT licenses cover collection code/metadata and do not grant trademark rights.",
+  "artwork": "Public manufacturer artwork is bundled locally. All source image bytes are unchanged; compact genuine vector variants replace raster sources and the Genesis full wordmark. Existing correct vectors and exact high-resolution raster variants are retained.",
+  "trademarks": "Manufacturer marks belong to their respective owners and identify vehicle manufacturers. Collection software licenses do not grant trademark rights.",
   "assets": [
     {
-      "brand": "cadillac",
       "slug": "cadillac",
-      "filename": "cadillac.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/cadillac.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/cadillac.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/cadillac-logo-2021-full-640.png",
-      "gitBlobSha": "0eacaa391be1a1315e8c50365aa0ab47f73b21af",
-      "sha256": "18ba35477a6d37b58476229fe6506540c86a3ac50c742adb16ba62d06e342be3",
-      "bytes": 5474,
-      "format": "PNG",
+      "filename": "vector/cadillac.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Cadillac Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Cadillac%20Icon.svg",
+      "gitBlobSha": "8aa664474d635836072037fa5daaf2548bc29886",
+      "sha256": "84a5f3cfda87d7b60497eb93b27778ae61b5149c9f92274dafcc783a8e77817a",
+      "bytes": 3333,
+      "format": "SVG",
+      "brand": "cadillac",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black crest only; removes external CADILLAC wordmark",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.044921875,
-          "y": 0.218475073313783,
-          "width": 0.91015625,
-          "height": 0.5615835777126099
+          "x": 0.0966796875,
+          "y": 0.36328125,
+          "width": 0.8076171875,
+          "height": 0.3095703125
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
-      "brand": "ferrari",
       "slug": "ferrari",
-      "filename": "ferrari.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/ferrari.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/ferrari.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/ferrari-logo-2002-640.png",
-      "gitBlobSha": "735e13d08ed41b477e2d8040f6017100b92e9aa1",
-      "sha256": "0fb044da5203fd7a00d2104666077e714e38417c4034f37a5bbc313d48ef5cff",
-      "bytes": 7482,
-      "format": "PNG",
+      "filename": "vector/ferrari.svg",
+      "repository": "vehiclespecs/brand-logos",
+      "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
+      "sourcePath": "ferrari-logo.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/ferrari-logo.svg",
+      "gitBlobSha": "75f301a0cb15dec5790b9adedd2509503fcc04c1",
+      "sha256": "0acaebf66371d4fdd0efd798568b98679942a07a1b453753676aec59ea39a44a",
+      "bytes": 13789,
+      "format": "SVG",
+      "brand": "ferrari",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 1333,
+      "height": 2500,
+      "sourceFileUnchanged": true,
+      "variant": "Yellow rectangular Ferrari badge with top Italian tricolor, black horse and intrinsic Ferrari lettering; not SF shield",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 1333,
+        "nativeHeight": 2500,
         "normalized": {
-          "x": 0.318359375,
-          "y": 0.06744868035190615,
-          "width": 0.361328125,
-          "height": 0.8651026392961877
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
         },
         "referenceCanvas": {
-          "width": 1024,
-          "height": 682
+          "width": 546,
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
-      "brand": "ford",
       "slug": "ford",
-      "filename": "ford.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/ford.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/ford.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/ford-logo-2017-640.png",
-      "gitBlobSha": "74146def7487e9479fd5e909be28d1b179d74efb",
-      "sha256": "b898101dd59a8815394ebd4a778faa2e5cc449553dd45ac2b3b799c9e8b3ac88",
-      "bytes": 8143,
-      "format": "PNG",
+      "filename": "vector/ford.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Ford Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Ford%20Icon.svg",
+      "gitBlobSha": "ec11027c6966e82f3e0a493198659690d5af90c2",
+      "sha256": "92e999c0c8ae2d546d57991a32c5e76015a06a6871352e12ecd97474702df15a",
+      "bytes": 7843,
+      "format": "SVG",
+      "brand": "ford",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "blue oval Ford badge with intrinsic Ford script",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.044921875,
-          "y": 0.24193548387096775,
-          "width": 0.91015625,
-          "height": 0.5161290322580645
+          "x": 0.0537109375,
+          "y": 0.3388671875,
+          "width": 0.892578125,
+          "height": 0.3232421875
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "honda",
@@ -133,40 +139,44 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269",
+      "retainedReason": "Exact current high-resolution artwork retained: reviewed vector alternatives changed the brand design or colors; no simulated vector or raster upscaling."
     },
     {
-      "brand": "jeep",
       "slug": "jeep",
-      "filename": "jeep.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/jeep.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/jeep.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/jeep-logo-1993-640.png",
-      "gitBlobSha": "1e11ab01c6ae5bacf23f2d18451f522279eae299",
-      "sha256": "bc6059640f78d331f1b48c2518a5750ea0ecaa6bfacd4128b74158767bab2d47",
-      "bytes": 4070,
-      "format": "PNG",
+      "filename": "vector/jeep.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Jeep Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Jeep%20Icon.svg",
+      "gitBlobSha": "9a1c70c3b8a4850eedd93777eb73ee25558f934d",
+      "sha256": "7291c66d8a9528d5fed41d6b60dadb3db70813803574283862f2551f19213a39",
+      "bytes": 1798,
+      "format": "SVG",
+      "brand": "jeep",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "olive Jeep wordmark itself, no grille substitution",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.044921875,
-          "y": 0.22287390029325513,
-          "width": 0.91015625,
-          "height": 0.5542521994134897
+          "x": 0.0966796875,
+          "y": 0.3388671875,
+          "width": 0.806640625,
+          "height": 0.32421875
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "peugeot",
@@ -199,40 +209,44 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269",
+      "retainedReason": "Exact current high-resolution artwork retained: reviewed vector alternatives changed the brand design or colors; no simulated vector or raster upscaling."
     },
     {
-      "brand": "polestar",
       "slug": "polestar",
-      "filename": "polestar.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/polestar.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/polestar.png",
-      "upstreamImageSource": "https://www.carlogos.org/logo/Polestar-logo-1366x768.png",
-      "gitBlobSha": "4c03ab0413b6cb467f8da5ff41defc6096a9187a",
-      "sha256": "a25685ac4be4195e48de3184aa998414718ac7fe2a6ac717838fbba64663db74",
-      "bytes": 3108,
-      "format": "PNG",
+      "filename": "vector/polestar.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Polestar Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Polestar%20Icon.svg",
+      "gitBlobSha": "5d61874ca0b08590baa77c5ea9754245f5188d6f",
+      "sha256": "9e62be604cb14d32f6b542bb7d6efdbfd7b64cdf094a0820b551a5a647fed10c",
+      "bytes": 614,
+      "format": "SVG",
+      "brand": "polestar",
       "transparent": true,
-      "width": 1366,
-      "height": 768,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black split-star symbol",
       "displayBounds": {
-        "nativeWidth": 1366,
-        "nativeHeight": 768,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.31640625,
-          "y": 0.1701388888888889,
-          "width": 0.3662109375,
-          "height": 0.6614583333333334
+          "x": 0.0947265625,
+          "y": 0.0888671875,
+          "width": 0.8115234375,
+          "height": 0.8232421875
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 576
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "repository": "cardog-ai/icons",
@@ -265,7 +279,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.270"
     },
     {
       "brand": "tesla",
@@ -296,7 +311,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
       "brand": "toyota",
@@ -327,7 +343,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
       "brand": "volkswagen",
@@ -358,40 +375,43 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
-      "brand": "jaguar",
       "slug": "jaguar",
-      "filename": "jaguar.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/jaguar.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/jaguar.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/jaguar-logo-2021-640.png",
-      "gitBlobSha": "f4d90d52622031ee440e7aae15f58b86b78d2488",
-      "sha256": "0d37338a1520e5157529cbecc4a003fd12c9c6c423214a6a09e27b754c8210f7",
-      "bytes": 6115,
-      "format": "PNG",
+      "filename": "vector/jaguar.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Jaguar Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Jaguar%20Icon.svg",
+      "gitBlobSha": "372f7437ade3268830a21964b52716be4b303c29",
+      "sha256": "1f91310966a5f3cbd1a2b535304ea1e37a4dc518b8836e23a5b93f83c169bf42",
+      "bytes": 7152,
+      "format": "SVG",
+      "brand": "jaguar",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "dark leaping cat only, external JAGUAR wordmark removed",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.044921875,
-          "y": 0.1906158357771261,
-          "width": 0.91015625,
-          "height": 0.6173020527859238
+          "x": 0.1318359375,
+          "y": 0.3505859375,
+          "width": 0.7353515625,
+          "height": 0.2978515625
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "aston-martin",
@@ -423,40 +443,43 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
-      "brand": "audi",
       "slug": "audi",
-      "filename": "audi.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/audi.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/audi.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/audi-logo-2016-640.png",
-      "gitBlobSha": "261383f81952a6fb7471ad556880557c8bfebe84",
-      "sha256": "691df3dd0620859cac13433aaec0011aecf5da85f64c94074ab9170d03278e80",
-      "bytes": 5272,
-      "format": "PNG",
+      "filename": "vector/audi.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Audi Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Audi%20Icon.svg",
+      "gitBlobSha": "3f4bc65d46e7343565bb93342ba76f68157c2c10",
+      "sha256": "eb23b735d9b56f08f57d9f2bcaa265db268fea29f016765b4e5bff4ae4ef0c7f",
+      "bytes": 2895,
+      "format": "SVG",
+      "brand": "audi",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black four-ring symbol",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.037109375,
-          "y": 0.250733137829912,
-          "width": 0.92578125,
-          "height": 0.49560117302052786
+          "x": 0.06640625,
+          "y": 0.3505859375,
+          "width": 0.8681640625,
+          "height": 0.30078125
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "renault",
@@ -487,40 +510,43 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
-      "brand": "bentley",
       "slug": "bentley",
-      "filename": "bentley.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/bentley.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/bentley.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/bentley-logo-2002-640.png",
-      "gitBlobSha": "ed2e045c065a2703df89271901a33c408bfa2b1d",
-      "sha256": "d89e040b7aa7fbef4335cb9f06bc6b3cdef6806308c54d289244dd458a58ca0f",
-      "bytes": 23959,
-      "format": "PNG",
+      "filename": "vector/bentley.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Bentley Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Bentley%20Icon.svg",
+      "gitBlobSha": "4396d1e5f05296271da64749c83592b2f136d376",
+      "sha256": "44c55d970dcf09167643734dc0c0e29c89fed5f278e781ca9d9574a0a3a65ad7",
+      "bytes": 40908,
+      "format": "SVG",
+      "brand": "bentley",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black/white winged B, external BENTLEY wordmark removed; neutral finish differs from metallic PNG",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.044921875,
-          "y": 0.15249266862170088,
-          "width": 0.91015625,
-          "height": 0.6935483870967742
+          "x": 0.1044921875,
+          "y": 0.3720703125,
+          "width": 0.7919921875,
+          "height": 0.2548828125
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "mercedes-benz",
@@ -551,7 +577,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
       "brand": "bmw",
@@ -582,125 +609,29 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
-      "brand": "byd",
       "slug": "byd",
-      "filename": "byd.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/byd.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/byd.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/byd-logo-2022.png",
-      "gitBlobSha": "38be1f9ba88af5674d84133ad2057173f2f80bab",
-      "sha256": "a89a19d801790d5853c7367a65b25bbb15aecbd4755416351b27effc5b964d97",
-      "bytes": 2042,
-      "format": "PNG",
-      "transparent": true,
-      "width": 640,
-      "height": 426,
-      "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
-        "normalized": {
-          "x": 0.052734375,
-          "y": 0.3680351906158358,
-          "width": 0.89453125,
-          "height": 0.26392961876832843
-        },
-        "referenceCanvas": {
-          "width": 1024,
-          "height": 682
-        },
-        "alphaThreshold": 0,
-        "guardPixels": 1
-      }
-    },
-    {
-      "brand": "chevrolet",
-      "slug": "chevrolet",
-      "filename": "chevrolet.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/chevrolet.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/chevrolet.png",
-      "upstreamImageSource": "https://www.carlogos.org/logo/Chevrolet-logo-2013-2560x1440.png",
-      "gitBlobSha": "cf9d0754435bbec927cd37e032e55829072279d4",
-      "sha256": "46dc287368c7acb95bb31d7ba7bd5d040ee01471e48b7d914d76c57cd6b79020",
-      "bytes": 193474,
-      "format": "PNG",
-      "transparent": true,
-      "width": 2560,
-      "height": 1440,
-      "displayBounds": {
-        "nativeWidth": 2560,
-        "nativeHeight": 1440,
-        "normalized": {
-          "x": 0.0498046875,
-          "y": 0.1423611111111111,
-          "width": 0.9130859375,
-          "height": 0.7204861111111112
-        },
-        "referenceCanvas": {
-          "width": 1024,
-          "height": 576
-        },
-        "alphaThreshold": 0,
-        "guardPixels": 1
-      }
-    },
-    {
-      "brand": "chrysler",
-      "slug": "chrysler",
-      "filename": "chrysler.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/chrysler.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/chrysler.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/chrysler-logo-2009-640.png",
-      "gitBlobSha": "626613a95275e9de687d62b1d926589b71b17ed7",
-      "sha256": "43ec2775e6bb02bc610505c48cf53d25d0f7a4b6003db9deb1b4198efb4da769",
-      "bytes": 7027,
-      "format": "PNG",
-      "transparent": true,
-      "width": 640,
-      "height": 426,
-      "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
-        "normalized": {
-          "x": 0.044921875,
-          "y": 0.3870967741935484,
-          "width": 0.91015625,
-          "height": 0.22580645161290322
-        },
-        "referenceCanvas": {
-          "width": 1024,
-          "height": 682
-        },
-        "alphaThreshold": 0,
-        "guardPixels": 1
-      }
-    },
-    {
-      "brand": "genesis",
-      "slug": "genesis",
-      "filename": "genesis.svg",
+      "filename": "vector/byd.svg",
       "repository": "vehiclespecs/brand-logos",
       "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
-      "sourcePath": "genesis-logo.svg",
-      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/genesis-logo.svg",
-      "gitBlobSha": "b6cd46e289a73e8de195a7b32251e4d299fa492d",
-      "sha256": "8e8d52dfd1d85550df4f637b87b1c9386911c6f571bc9760a6279934244c19c7",
-      "bytes": 5151,
+      "sourcePath": "byd-logo.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/byd-logo.svg",
+      "gitBlobSha": "152c804efda8804a6d39f99b5403095a555826be",
+      "sha256": "532ce729e2ecf9cfeddbc020262a99391079479613799c92c30ea36da5dad9fb",
+      "bytes": 1806,
       "format": "SVG",
-      "transparent": "SVG transparent canvas; visual review of internal fills pending",
-      "width": 929.91,
-      "height": 325.69,
+      "brand": "byd",
+      "transparent": true,
+      "width": 2500,
+      "height": 481,
+      "sourceFileUnchanged": true,
+      "variant": "red modern BYD letters only, old oval candidate rejected",
       "displayBounds": {
-        "nativeWidth": 300,
-        "nativeHeight": 105,
+        "nativeWidth": 2500,
+        "nativeHeight": 481,
         "normalized": {
           "x": 0,
           "y": 0,
@@ -709,44 +640,152 @@
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 358
+          "height": 197
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
-      "brand": "gmc",
-      "slug": "gmc",
-      "filename": "gmc.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/gmc.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/gmc.png",
-      "upstreamImageSource": "https://www.carlogos.org/logo/GMC-logo-2200x600.png",
-      "gitBlobSha": "9ede2c6d8ac9e96f92f19c91b54c3ad0689af33a",
-      "sha256": "f3ac382262c3837c8b3e24840be3b587254b5c06b65e30d73ed003e7bcb0827e",
-      "bytes": 37516,
-      "format": "PNG",
+      "slug": "chevrolet",
+      "filename": "vector/chevrolet.svg",
+      "repository": "diegojasso/car-logos-SVG",
+      "commit": "0d69b26e835638cc3b7d2285d16118c1ee3ee014",
+      "sourcePath": "logos/chevrolet.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/diegojasso/car-logos-SVG/0d69b26e835638cc3b7d2285d16118c1ee3ee014/logos/chevrolet.svg",
+      "gitBlobSha": "4efbe20030c6486d525705ed5180aa29e8aba9a1",
+      "sha256": "2f1a2fcf51000732baee8cd03d1a7f53f9f644779dd8456132254afe403f5317",
+      "bytes": 7434,
+      "format": "SVG",
+      "brand": "chevrolet",
       "transparent": true,
-      "width": 2200,
-      "height": 600,
+      "width": 300,
+      "height": 65,
+      "sourceFileUnchanged": true,
+      "variant": "gold/metal bowtie only; no external CHEVROLET letters",
       "displayBounds": {
-        "nativeWidth": 2200,
-        "nativeHeight": 600,
+        "nativeWidth": 300,
+        "nativeHeight": 65,
         "normalized": {
-          "x": 0.0439453125,
-          "y": 0.11469534050179211,
-          "width": 0.912109375,
-          "height": 0.7670250896057348
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 279
+          "height": 222
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
+    },
+    {
+      "slug": "chrysler",
+      "filename": "vector/chrysler.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Chrysler Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Chrysler%20Icon.svg",
+      "gitBlobSha": "06f584e9242a985e263d41a3bc89e9c63097a169",
+      "sha256": "e260d197266e7016ee0dc14984f3b908ecbd81c921d13bdcfbfa7302f28e3e5a",
+      "bytes": 5840,
+      "format": "SVG",
+      "brand": "chrysler",
+      "transparent": true,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black Chrysler wings only; metallic silver finish differs from PNG",
+      "displayBounds": {
+        "nativeWidth": 512,
+        "nativeHeight": 512,
+        "normalized": {
+          "x": 0,
+          "y": 0.4599609375,
+          "width": 1,
+          "height": 0.080078125
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.272"
+    },
+    {
+      "slug": "genesis",
+      "filename": "vector/genesis.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Genesis Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Genesis%20Icon.svg",
+      "gitBlobSha": "387c31d07b9e78d7ef65c8954b440ae4a2aff5ae",
+      "sha256": "73b417c71aae5f6e3b6a6c1da1f58f6ba50a67c2db10b91a33e6711a1209c379",
+      "bytes": 7710,
+      "format": "SVG",
+      "brand": "genesis",
+      "transparent": true,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black winged Genesis emblem with intrinsic central lettering; external lower GENESIS word removed",
+      "displayBounds": {
+        "nativeWidth": 512,
+        "nativeHeight": 512,
+        "normalized": {
+          "x": 0.0966796875,
+          "y": 0.4130859375,
+          "width": 0.806640625,
+          "height": 0.1728515625
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.272"
+    },
+    {
+      "slug": "gmc",
+      "filename": "vector/gmc.svg",
+      "repository": "diegojasso/car-logos-SVG",
+      "commit": "0d69b26e835638cc3b7d2285d16118c1ee3ee014",
+      "sourcePath": "logos/gmc.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/diegojasso/car-logos-SVG/0d69b26e835638cc3b7d2285d16118c1ee3ee014/logos/gmc.svg",
+      "gitBlobSha": "5631a99894583e58ac47bc7fd902cdbf9010457b",
+      "sha256": "bd409247e58ccdb10fc546ef2caeec76d75a624f85363abcf339a3eb464093eb",
+      "bytes": 120911,
+      "format": "SVG",
+      "brand": "gmc",
+      "transparent": true,
+      "width": 300,
+      "height": 68,
+      "sourceFileUnchanged": true,
+      "variant": "red/metal GMC letters, black candidate rejected",
+      "displayBounds": {
+        "nativeWidth": 300,
+        "nativeHeight": 68,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 232
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "hyundai",
@@ -777,7 +816,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
       "brand": "kgm",
@@ -810,73 +850,79 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269",
+      "retainedReason": "Exact current high-resolution artwork retained: reviewed vector alternatives changed the brand design or colors; no simulated vector or raster upscaling."
     },
     {
-      "brand": "kia",
       "slug": "kia",
-      "filename": "kia.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/kia.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/kia.png",
-      "upstreamImageSource": "https://upload.wikimedia.org/wikipedia/commons/b/b6/KIA_logo3.svg",
-      "gitBlobSha": "ef639f9662ecf70bb3c545eef7ef871fcf336fd0",
-      "sha256": "52daefdd3ebbc619bd3c45392d75b0b7acaaef5ea61b3061258c27aaae7e22b6",
-      "bytes": 15145,
-      "format": "PNG",
+      "filename": "vector/kia.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Kia Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Kia%20Icon.svg",
+      "gitBlobSha": "949fd967cb44abd2b8b9aca596dee6e13672b377",
+      "sha256": "fd54cd6dc4ba0438227d965dd599ae66efefee1d22f63a0c289ed60923115b15",
+      "bytes": 1763,
+      "format": "SVG",
+      "brand": "kia",
       "transparent": true,
-      "width": 2560,
-      "height": 640,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "current black joined KIA wordmark itself",
       "displayBounds": {
-        "nativeWidth": 2560,
-        "nativeHeight": 640,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0,
-          "y": 0.03125,
-          "width": 1,
-          "height": 0.95703125
+          "x": 0.1123046875,
+          "y": 0.4091796875,
+          "width": 0.77734375,
+          "height": 0.18359375
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 256
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
-      "brand": "lamborghini",
       "slug": "lamborghini",
-      "filename": "lamborghini.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/lamborghini.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/lamborghini.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/lamborghini-logo-1998-640.png",
-      "gitBlobSha": "210538cc91dbfe4a60b53287b95b478ff7e85b18",
-      "sha256": "8a4e840e79ee4134e76cf8991a2273a13a184ad5267b8a45c0d9cce9d933a2bc",
-      "bytes": 16485,
-      "format": "PNG",
+      "filename": "vector/lamborghini.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Lamborghini Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Lamborghini%20Icon.svg",
+      "gitBlobSha": "a5b1bb7e76b37cfb2eca7e7288f8afbf0c879073",
+      "sha256": "8e0c35a63cb01338dd71a308fd314921f9f7544df27fd4584f4e4e0042f25a71",
+      "bytes": 20393,
+      "format": "SVG",
+      "brand": "lamborghini",
       "transparent": true,
-      "width": 640,
-      "height": 426,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black/gold Lamborghini shield with intrinsic brand text",
       "displayBounds": {
-        "nativeWidth": 640,
-        "nativeHeight": 426,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.248046875,
-          "y": 0.06744868035190615,
-          "width": 0.501953125,
-          "height": 0.8651026392961877
+          "x": 0.2392578125,
+          "y": 0.2060546875,
+          "width": 0.5234375,
+          "height": 0.587890625
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 682
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "land-rover",
@@ -908,73 +954,78 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269"
     },
     {
-      "brand": "lexus",
       "slug": "lexus",
-      "filename": "lexus.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/lexus.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/lexus.png",
-      "upstreamImageSource": "https://www.carlogos.org/logo/Lexus-logo-1988-1920x1080.png",
-      "gitBlobSha": "ede51cf32589ab3701b5d9fbd8228bbdfee5a844",
-      "sha256": "cea884ae4c5c5f918aa509da77cce9ae23fb8e31c284176a053d46ab96e232c6",
-      "bytes": 76095,
-      "format": "PNG",
+      "filename": "vector/lexus.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Lexus Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Lexus%20Icon.svg",
+      "gitBlobSha": "31d66408c536160c4397c5d300c1ce5be01746ec",
+      "sha256": "82f5afaf1e8c9cc160d63f017b0b472d94524a0049ca582a9f77ba298d0fc50f",
+      "bytes": 1363,
+      "format": "SVG",
+      "brand": "lexus",
       "transparent": true,
-      "width": 1920,
-      "height": 1080,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black oval L only, external LEXUS word removed; neutral finish differs from metallic PNG",
       "displayBounds": {
-        "nativeWidth": 1920,
-        "nativeHeight": 1080,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.0869140625,
-          "y": 0.19270833333333334,
-          "width": 0.826171875,
-          "height": 0.6128472222222222
+          "x": 0.095703125,
+          "y": 0.2041015625,
+          "width": 0.8076171875,
+          "height": 0.591796875
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 576
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
-      "brand": "lincoln",
       "slug": "lincoln",
-      "filename": "lincoln.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/lincoln.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/lincoln.png",
-      "upstreamImageSource": "https://www.carlogos.org/logo/Lincoln-logo-2019-1920x1080.png",
-      "gitBlobSha": "6c5c3007ff71b1f344f52aaf8d1ae6c6203927ab",
-      "sha256": "f4a27f46366043225aae972ced9310fae34a85d750e6bb784381d29493335611",
-      "bytes": 8696,
-      "format": "PNG",
+      "filename": "vector/lincoln.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Lincoln Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Lincoln%20Icon.svg",
+      "gitBlobSha": "50961b5995b0141730725dd831aed715301f1433",
+      "sha256": "0dc5b91abc2753f9f0fbee5b8693ed5588442667904610908ec82b01b03bc6d3",
+      "bytes": 3881,
+      "format": "SVG",
+      "brand": "lincoln",
       "transparent": true,
-      "width": 1920,
-      "height": 1080,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black vertical star only, external LINCOLN word removed; neutral finish differs from metallic PNG",
       "displayBounds": {
-        "nativeWidth": 1920,
-        "nativeHeight": 1080,
+        "nativeWidth": 512,
+        "nativeHeight": 512,
         "normalized": {
-          "x": 0.1328125,
-          "y": 0.2725694444444444,
-          "width": 0.7333984375,
-          "height": 0.4548611111111111
+          "x": 0.373046875,
+          "y": 0.0869140625,
+          "width": 0.2529296875,
+          "height": 0.828125
         },
         "referenceCanvas": {
           "width": 1024,
-          "height": 576
+          "height": 1024
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.272"
     },
     {
       "brand": "lotus",
@@ -1007,7 +1058,777 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "cacheVersion": "2.269",
+      "retainedReason": "Exact current high-resolution artwork retained: reviewed vector alternatives changed the brand design or colors; no simulated vector or raster upscaling."
+    },
+    {
+      "slug": "maserati",
+      "filename": "vector/maserati.svg",
+      "repository": "diegojasso/car-logos-SVG",
+      "commit": "0d69b26e835638cc3b7d2285d16118c1ee3ee014",
+      "sourcePath": "logos/maserati.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/diegojasso/car-logos-SVG/0d69b26e835638cc3b7d2285d16118c1ee3ee014/logos/maserati.svg",
+      "gitBlobSha": "484b665040978b03afe40f82e1b48afb6fd5f4fb",
+      "sha256": "36a0eb14defcf59c12ca88e680b989a233ae6f095d05b05560369886fbe42c6e",
+      "bytes": 5365,
+      "format": "SVG",
+      "brand": "maserati",
+      "transparent": true,
+      "width": 300,
+      "height": 122,
+      "sourceFileUnchanged": true,
+      "variant": "black trident plus black italic Maserati wordmark, current full-logo style; external wordmark remains",
+      "displayBounds": {
+        "nativeWidth": 300,
+        "nativeHeight": 122,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 416
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.272"
+    },
+    {
+      "slug": "mclaren",
+      "filename": "vector/mclaren.svg",
+      "repository": "diegojasso/car-logos-SVG",
+      "commit": "0d69b26e835638cc3b7d2285d16118c1ee3ee014",
+      "sourcePath": "logos/mclaren.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/diegojasso/car-logos-SVG/0d69b26e835638cc3b7d2285d16118c1ee3ee014/logos/mclaren.svg",
+      "gitBlobSha": "03ebbed079b2601a2a57595baff09bc198082f34",
+      "sha256": "cbc872bde7cd76888084da42f61ba2995dea5797e735aa1502b23c15f39455dd",
+      "bytes": 1526,
+      "format": "SVG",
+      "brand": "mclaren",
+      "transparent": true,
+      "width": 300,
+      "height": 43,
+      "sourceFileUnchanged": true,
+      "variant": "black McLaren lettering plus red #FF0034 speedmark, orange standalone icon rejected",
+      "displayBounds": {
+        "nativeWidth": 300,
+        "nativeHeight": 43,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 0.998046875,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 147
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.272"
+    },
+    {
+      "brand": "mini",
+      "slug": "mini",
+      "filename": "mini.svg",
+      "repository": "vehiclespecs/brand-logos",
+      "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
+      "sourcePath": "mini-logo.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/mini-logo.svg",
+      "gitBlobSha": "2ee89950c9a9d55bc462cd9cb2d963bab5e4b331",
+      "sha256": "099c069d0491dcd51fc8bd6feaac26af61b1efe4e8d73f42f0e7e0cf21533b68",
+      "bytes": 2039,
+      "format": "SVG",
+      "transparent": "SVG transparent canvas; visual review of internal fills pending",
+      "width": 67.689,
+      "height": 28.457,
+      "displayBounds": {
+        "nativeWidth": 2500,
+        "nativeHeight": 1051,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 430
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.269"
+    },
+    {
+      "brand": "rolls-royce",
+      "slug": "rolls-royce",
+      "filename": "rolls-royce.svg",
+      "repository": "vehiclespecs/brand-logos",
+      "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
+      "sourcePath": "rolls-royce-logo.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/rolls-royce-logo.svg",
+      "gitBlobSha": "92568828862470a58b8b676b147a536d83c76d4a",
+      "sha256": "c19991123ed39797f07845261c5e539d3ad9d8f388f5ffbd0d7d76bf0a488e78",
+      "bytes": 5823,
+      "format": "SVG",
+      "transparent": "SVG transparent canvas; visual review of internal fills pending",
+      "width": 69.121,
+      "height": 117.121,
+      "displayBounds": {
+        "nativeWidth": 1475,
+        "nativeHeight": 2500,
+        "normalized": {
+          "x": 0.016556291390728478,
+          "y": 0.005859375,
+          "width": 0.9685430463576159,
+          "height": 0.984375
+        },
+        "referenceCanvas": {
+          "width": 604,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.269"
+    },
+    {
+      "slug": "volvo",
+      "filename": "vector/volvo.svg",
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Volvo Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Volvo%20Icon.svg",
+      "gitBlobSha": "cc479acb2d0bfdd9dd7da62a1b9301bbed6e106f",
+      "sha256": "19f2aeeffb234741a8804b958b0185a49128f3a0fea154ec322287d2f7561d91",
+      "bytes": 2268,
+      "format": "SVG",
+      "brand": "volvo",
+      "transparent": true,
+      "width": 512,
+      "height": 512,
+      "sourceFileUnchanged": true,
+      "variant": "black Volvo circular-arrow emblem with intrinsic VOLVO lettering; neutral finish differs from metallic PNG",
+      "displayBounds": {
+        "nativeWidth": 512,
+        "nativeHeight": 512,
+        "normalized": {
+          "x": 0.150390625,
+          "y": 0.1513671875,
+          "width": 0.6982421875,
+          "height": 0.697265625
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 1024
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "cacheVersion": "2.272"
+    }
+  ],
+  "legacyAssets": [
+    {
+      "brand": "porsche",
+      "slug": "porsche",
+      "filename": "porsche.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/porsche.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/porsche.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/porsche-logo-2014-full-640.png",
+      "gitBlobSha": "2bf9e70ef06b65b5b89180c62758937e5977b4e9",
+      "sha256": "0435bf0ad58432089b5484df1578ac3c5f9a28f79ad62693cdf3c93e8dfb8485",
+      "bytes": 18808,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "retainedReason": "Compatibility for already open v2.269 clients; v2.270 uses the crest-only SVG."
+    },
+    {
+      "brand": "cadillac",
+      "slug": "cadillac",
+      "filename": "cadillac.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/cadillac.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/cadillac.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/cadillac-logo-2021-full-640.png",
+      "gitBlobSha": "0eacaa391be1a1315e8c50365aa0ab47f73b21af",
+      "sha256": "18ba35477a6d37b58476229fe6506540c86a3ac50c742adb16ba62d06e342be3",
+      "bytes": 5474,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.218475073313783,
+          "width": 0.91015625,
+          "height": 0.5615835777126099
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "ferrari",
+      "slug": "ferrari",
+      "filename": "ferrari.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/ferrari.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/ferrari.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/ferrari-logo-2002-640.png",
+      "gitBlobSha": "735e13d08ed41b477e2d8040f6017100b92e9aa1",
+      "sha256": "0fb044da5203fd7a00d2104666077e714e38417c4034f37a5bbc313d48ef5cff",
+      "bytes": 7482,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.318359375,
+          "y": 0.06744868035190615,
+          "width": 0.361328125,
+          "height": 0.8651026392961877
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "ford",
+      "slug": "ford",
+      "filename": "ford.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/ford.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/ford.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/ford-logo-2017-640.png",
+      "gitBlobSha": "74146def7487e9479fd5e909be28d1b179d74efb",
+      "sha256": "b898101dd59a8815394ebd4a778faa2e5cc449553dd45ac2b3b799c9e8b3ac88",
+      "bytes": 8143,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.24193548387096775,
+          "width": 0.91015625,
+          "height": 0.5161290322580645
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "jeep",
+      "slug": "jeep",
+      "filename": "jeep.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/jeep.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/jeep.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/jeep-logo-1993-640.png",
+      "gitBlobSha": "1e11ab01c6ae5bacf23f2d18451f522279eae299",
+      "sha256": "bc6059640f78d331f1b48c2518a5750ea0ecaa6bfacd4128b74158767bab2d47",
+      "bytes": 4070,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.22287390029325513,
+          "width": 0.91015625,
+          "height": 0.5542521994134897
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "polestar",
+      "slug": "polestar",
+      "filename": "polestar.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/polestar.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/polestar.png",
+      "upstreamImageSource": "https://www.carlogos.org/logo/Polestar-logo-1366x768.png",
+      "gitBlobSha": "4c03ab0413b6cb467f8da5ff41defc6096a9187a",
+      "sha256": "a25685ac4be4195e48de3184aa998414718ac7fe2a6ac717838fbba64663db74",
+      "bytes": 3108,
+      "format": "PNG",
+      "transparent": true,
+      "width": 1366,
+      "height": 768,
+      "displayBounds": {
+        "nativeWidth": 1366,
+        "nativeHeight": 768,
+        "normalized": {
+          "x": 0.31640625,
+          "y": 0.1701388888888889,
+          "width": 0.3662109375,
+          "height": 0.6614583333333334
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "jaguar",
+      "slug": "jaguar",
+      "filename": "jaguar.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/jaguar.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/jaguar.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/jaguar-logo-2021-640.png",
+      "gitBlobSha": "f4d90d52622031ee440e7aae15f58b86b78d2488",
+      "sha256": "0d37338a1520e5157529cbecc4a003fd12c9c6c423214a6a09e27b754c8210f7",
+      "bytes": 6115,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.1906158357771261,
+          "width": 0.91015625,
+          "height": 0.6173020527859238
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "audi",
+      "slug": "audi",
+      "filename": "audi.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/audi.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/audi.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/audi-logo-2016-640.png",
+      "gitBlobSha": "261383f81952a6fb7471ad556880557c8bfebe84",
+      "sha256": "691df3dd0620859cac13433aaec0011aecf5da85f64c94074ab9170d03278e80",
+      "bytes": 5272,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.037109375,
+          "y": 0.250733137829912,
+          "width": 0.92578125,
+          "height": 0.49560117302052786
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "bentley",
+      "slug": "bentley",
+      "filename": "bentley.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/bentley.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/bentley.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/bentley-logo-2002-640.png",
+      "gitBlobSha": "ed2e045c065a2703df89271901a33c408bfa2b1d",
+      "sha256": "d89e040b7aa7fbef4335cb9f06bc6b3cdef6806308c54d289244dd458a58ca0f",
+      "bytes": 23959,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.15249266862170088,
+          "width": 0.91015625,
+          "height": 0.6935483870967742
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "byd",
+      "slug": "byd",
+      "filename": "byd.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/byd.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/byd.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/byd-logo-2022.png",
+      "gitBlobSha": "38be1f9ba88af5674d84133ad2057173f2f80bab",
+      "sha256": "a89a19d801790d5853c7367a65b25bbb15aecbd4755416351b27effc5b964d97",
+      "bytes": 2042,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.052734375,
+          "y": 0.3680351906158358,
+          "width": 0.89453125,
+          "height": 0.26392961876832843
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "chevrolet",
+      "slug": "chevrolet",
+      "filename": "chevrolet.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/chevrolet.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/chevrolet.png",
+      "upstreamImageSource": "https://www.carlogos.org/logo/Chevrolet-logo-2013-2560x1440.png",
+      "gitBlobSha": "cf9d0754435bbec927cd37e032e55829072279d4",
+      "sha256": "46dc287368c7acb95bb31d7ba7bd5d040ee01471e48b7d914d76c57cd6b79020",
+      "bytes": 193474,
+      "format": "PNG",
+      "transparent": true,
+      "width": 2560,
+      "height": 1440,
+      "displayBounds": {
+        "nativeWidth": 2560,
+        "nativeHeight": 1440,
+        "normalized": {
+          "x": 0.0498046875,
+          "y": 0.1423611111111111,
+          "width": 0.9130859375,
+          "height": 0.7204861111111112
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "chrysler",
+      "slug": "chrysler",
+      "filename": "chrysler.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/chrysler.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/chrysler.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/chrysler-logo-2009-640.png",
+      "gitBlobSha": "626613a95275e9de687d62b1d926589b71b17ed7",
+      "sha256": "43ec2775e6bb02bc610505c48cf53d25d0f7a4b6003db9deb1b4198efb4da769",
+      "bytes": 7027,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.044921875,
+          "y": 0.3870967741935484,
+          "width": 0.91015625,
+          "height": 0.22580645161290322
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "genesis",
+      "slug": "genesis",
+      "filename": "genesis.svg",
+      "repository": "vehiclespecs/brand-logos",
+      "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
+      "sourcePath": "genesis-logo.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/genesis-logo.svg",
+      "gitBlobSha": "b6cd46e289a73e8de195a7b32251e4d299fa492d",
+      "sha256": "8e8d52dfd1d85550df4f637b87b1c9386911c6f571bc9760a6279934244c19c7",
+      "bytes": 5151,
+      "format": "SVG",
+      "transparent": "SVG transparent canvas; visual review of internal fills pending",
+      "width": 929.91,
+      "height": 325.69,
+      "displayBounds": {
+        "nativeWidth": 300,
+        "nativeHeight": 105,
+        "normalized": {
+          "x": 0,
+          "y": 0,
+          "width": 1,
+          "height": 1
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 358
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "gmc",
+      "slug": "gmc",
+      "filename": "gmc.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/gmc.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/gmc.png",
+      "upstreamImageSource": "https://www.carlogos.org/logo/GMC-logo-2200x600.png",
+      "gitBlobSha": "9ede2c6d8ac9e96f92f19c91b54c3ad0689af33a",
+      "sha256": "f3ac382262c3837c8b3e24840be3b587254b5c06b65e30d73ed003e7bcb0827e",
+      "bytes": 37516,
+      "format": "PNG",
+      "transparent": true,
+      "width": 2200,
+      "height": 600,
+      "displayBounds": {
+        "nativeWidth": 2200,
+        "nativeHeight": 600,
+        "normalized": {
+          "x": 0.0439453125,
+          "y": 0.11469534050179211,
+          "width": 0.912109375,
+          "height": 0.7670250896057348
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 279
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "kia",
+      "slug": "kia",
+      "filename": "kia.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/kia.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/kia.png",
+      "upstreamImageSource": "https://upload.wikimedia.org/wikipedia/commons/b/b6/KIA_logo3.svg",
+      "gitBlobSha": "ef639f9662ecf70bb3c545eef7ef871fcf336fd0",
+      "sha256": "52daefdd3ebbc619bd3c45392d75b0b7acaaef5ea61b3061258c27aaae7e22b6",
+      "bytes": 15145,
+      "format": "PNG",
+      "transparent": true,
+      "width": 2560,
+      "height": 640,
+      "displayBounds": {
+        "nativeWidth": 2560,
+        "nativeHeight": 640,
+        "normalized": {
+          "x": 0,
+          "y": 0.03125,
+          "width": 1,
+          "height": 0.95703125
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 256
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "lamborghini",
+      "slug": "lamborghini",
+      "filename": "lamborghini.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/lamborghini.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/lamborghini.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/lamborghini-logo-1998-640.png",
+      "gitBlobSha": "210538cc91dbfe4a60b53287b95b478ff7e85b18",
+      "sha256": "8a4e840e79ee4134e76cf8991a2273a13a184ad5267b8a45c0d9cce9d933a2bc",
+      "bytes": 16485,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "displayBounds": {
+        "nativeWidth": 640,
+        "nativeHeight": 426,
+        "normalized": {
+          "x": 0.248046875,
+          "y": 0.06744868035190615,
+          "width": 0.501953125,
+          "height": 0.8651026392961877
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 682
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "lexus",
+      "slug": "lexus",
+      "filename": "lexus.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/lexus.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/lexus.png",
+      "upstreamImageSource": "https://www.carlogos.org/logo/Lexus-logo-1988-1920x1080.png",
+      "gitBlobSha": "ede51cf32589ab3701b5d9fbd8228bbdfee5a844",
+      "sha256": "cea884ae4c5c5f918aa509da77cce9ae23fb8e31c284176a053d46ab96e232c6",
+      "bytes": 76095,
+      "format": "PNG",
+      "transparent": true,
+      "width": 1920,
+      "height": 1080,
+      "displayBounds": {
+        "nativeWidth": 1920,
+        "nativeHeight": 1080,
+        "normalized": {
+          "x": 0.0869140625,
+          "y": 0.19270833333333334,
+          "width": 0.826171875,
+          "height": 0.6128472222222222
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
+    },
+    {
+      "brand": "lincoln",
+      "slug": "lincoln",
+      "filename": "lincoln.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/lincoln.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/lincoln.png",
+      "upstreamImageSource": "https://www.carlogos.org/logo/Lincoln-logo-2019-1920x1080.png",
+      "gitBlobSha": "6c5c3007ff71b1f344f52aaf8d1ae6c6203927ab",
+      "sha256": "f4a27f46366043225aae972ced9310fae34a85d750e6bb784381d29493335611",
+      "bytes": 8696,
+      "format": "PNG",
+      "transparent": true,
+      "width": 1920,
+      "height": 1080,
+      "displayBounds": {
+        "nativeWidth": 1920,
+        "nativeHeight": 1080,
+        "normalized": {
+          "x": 0.1328125,
+          "y": 0.2725694444444444,
+          "width": 0.7333984375,
+          "height": 0.4548611111111111
+        },
+        "referenceCanvas": {
+          "width": 1024,
+          "height": 576
+        },
+        "alphaThreshold": 0,
+        "guardPixels": 1
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
     },
     {
       "brand": "maserati",
@@ -1040,7 +1861,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
     },
     {
       "brand": "mclaren",
@@ -1073,71 +1895,8 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
-    },
-    {
-      "brand": "mini",
-      "slug": "mini",
-      "filename": "mini.svg",
-      "repository": "vehiclespecs/brand-logos",
-      "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
-      "sourcePath": "mini-logo.svg",
-      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/mini-logo.svg",
-      "gitBlobSha": "2ee89950c9a9d55bc462cd9cb2d963bab5e4b331",
-      "sha256": "099c069d0491dcd51fc8bd6feaac26af61b1efe4e8d73f42f0e7e0cf21533b68",
-      "bytes": 2039,
-      "format": "SVG",
-      "transparent": "SVG transparent canvas; visual review of internal fills pending",
-      "width": 67.689,
-      "height": 28.457,
-      "displayBounds": {
-        "nativeWidth": 2500,
-        "nativeHeight": 1051,
-        "normalized": {
-          "x": 0,
-          "y": 0,
-          "width": 1,
-          "height": 1
-        },
-        "referenceCanvas": {
-          "width": 1024,
-          "height": 430
-        },
-        "alphaThreshold": 0,
-        "guardPixels": 1
-      }
-    },
-    {
-      "brand": "rolls-royce",
-      "slug": "rolls-royce",
-      "filename": "rolls-royce.svg",
-      "repository": "vehiclespecs/brand-logos",
-      "commit": "3f0929e70e0a9a2a502063edc4b3e5c0146cba74",
-      "sourcePath": "rolls-royce-logo.svg",
-      "sourceUrl": "https://raw.githubusercontent.com/vehiclespecs/brand-logos/3f0929e70e0a9a2a502063edc4b3e5c0146cba74/rolls-royce-logo.svg",
-      "gitBlobSha": "92568828862470a58b8b676b147a536d83c76d4a",
-      "sha256": "c19991123ed39797f07845261c5e539d3ad9d8f388f5ffbd0d7d76bf0a488e78",
-      "bytes": 5823,
-      "format": "SVG",
-      "transparent": "SVG transparent canvas; visual review of internal fills pending",
-      "width": 69.121,
-      "height": 117.121,
-      "displayBounds": {
-        "nativeWidth": 1475,
-        "nativeHeight": 2500,
-        "normalized": {
-          "x": 0.016556291390728478,
-          "y": 0.005859375,
-          "width": 0.9685430463576159,
-          "height": 0.984375
-        },
-        "referenceCanvas": {
-          "width": 604,
-          "height": 1024
-        },
-        "alphaThreshold": 0,
-        "guardPixels": 1
-      }
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
     },
     {
       "brand": "volvo",
@@ -1170,34 +1929,31 @@
         },
         "alphaThreshold": 0,
         "guardPixels": 1
-      }
-    }
-  ],
-  "legacyAssets": [
-    {
-      "brand": "porsche",
-      "slug": "porsche",
-      "filename": "porsche.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/porsche.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/porsche.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/porsche-logo-2014-full-640.png",
-      "gitBlobSha": "2bf9e70ef06b65b5b89180c62758937e5977b4e9",
-      "sha256": "0435bf0ad58432089b5484df1578ac3c5f9a28f79ad62693cdf3c93e8dfb8485",
-      "bytes": 18808,
-      "format": "PNG",
-      "transparent": true,
-      "width": 640,
-      "height": 426,
-      "retainedReason": "Compatibility for already open v2.269 clients; v2.270 uses the crest-only SVG."
+      },
+      "retainedReason": "Compatibility for already open clients through v2.271; v2.272 uses a separately versioned vector source and measured bounds."
     }
   ],
   "displayNormalization": {
     "method": "Browser-rendered visible alpha bounds, one reference-pixel guard, proportional contain inside an unchanged 22 by 14 CSS pixel frame.",
     "artworkUnmodified": true,
-    "separateWordmarksPreserved": true,
+    "separateWordmarksPreserved": false,
     "measurementMaxCanvasDimension": 1024,
-    "nativeInputs": "The same artwork fit is applied as a background layer; source values, original arrow and field geometry are preserved."
+    "nativeInputs": "The same artwork fit is applied as a background layer; source values, original arrow and field geometry are preserved.",
+    "variantSelection": "Compact symbols are preferred where a matching source exists; intrinsic badge lettering and manufacturers whose mark is their wordmark remain intact. Shape and palette were visually reviewed."
+  },
+  "qualityReview": {
+    "version": "2.272",
+    "reviewedManufacturers": 36,
+    "genuineVectorAssets": 32,
+    "replacedRasterAssets": 19,
+    "replacedFullWordmarkVectorAssets": 1,
+    "unchangedHighResolutionRasterFallbacks": [
+      "honda",
+      "kgm",
+      "lotus",
+      "peugeot"
+    ],
+    "rasterUpscaling": false,
+    "runtimeExternalAssetRequests": false
   }
 }

@@ -59,6 +59,10 @@ test('all 36 measured artworks fit and center inside the same slot without chang
     for (const asset of assets) {
       const frame = f.api.create(asset.slug), bounds = asset.displayBounds;
       assert(frame, asset.slug); assert.equal(frame.dataset.snoteManufacturer, asset.slug);
+      const imageUrl = new URL(frame.querySelector('img').src);
+      assert.equal(imageUrl.pathname, '/assets/manufacturers/' + asset.filename, asset.slug + ' uses its reviewed original');
+      assert.equal(imageUrl.searchParams.get('v'), asset.cacheVersion, asset.slug + ' keeps artwork and geometry cache versions paired');
+      assert(fs.existsSync(path.join(__dirname, '../assets/manufacturers', asset.filename)), asset.slug + ' is bundled locally');
       const w = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-width')), h = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-height'));
       const left = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-left')), top = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-top'));
       assert(Math.abs(w / bounds.nativeWidth - h / bounds.nativeHeight) < .00001, asset.slug + ' keeps source ratio');
