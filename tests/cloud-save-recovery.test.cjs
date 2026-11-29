@@ -2,7 +2,7 @@
 // Exercise the shipped queue and Storage hook with an offline CAS server. No
 // credentials, production accounts, or network requests are used.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(path.resolve(__dirname,'../index.html'));
 const between=(start,end)=>html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start)));
 const source=between('const originalSet=Storage.prototype.setItem;','async function ensureConnection(');
 const scrub=between('function scrub(o){','function cleanCustomer(');

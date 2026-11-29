@@ -1,10 +1,11 @@
+import { readSourcePage } from './source-page.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 // Execute the actual quote formatter/calculation section with synthetic DOM fields.
-const source=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const source=readSourcePage(new URL('../index.html',import.meta.url));
 const start=source.indexOf('let quoteCarId=null;'),end=source.indexOf('let snote95DocumentLogoReady=',start);
 assert(start>=0&&end>start,'Actual quote calculation section must be available');
 const code=source.slice(start,end);

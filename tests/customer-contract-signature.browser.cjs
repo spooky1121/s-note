@@ -23,12 +23,12 @@ async function fixture(width=1440){
   if(url.origin!==ORIGIN){external.push(url.href);return route.abort();}
   if(url.pathname==='/api/weather')return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,temperature:18.4,code:0,region:'합성 지역',source:'MET Norway'})});
   if(url.pathname==='/'){
-   const source=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+   const source=require('./source-page.cjs').readSourcePage(path.join(ROOT,'index.html'));
    assert(source.includes('\ninitializeAuth();'),'Expose only the real local sample-account initialization promise');
    return route.fulfill({contentType:'text/html;charset=utf-8',body:source.replace('\ninitializeAuth();','\nwindow.__signatureFixtureAuth=initializeAuth();')});
   }
   const relative=url.pathname.slice(1),file=path.resolve(ROOT,relative);
-  if((url.pathname.startsWith('/assets/')||url.pathname==='/monthly.html')&&file.startsWith(ROOT+path.sep)&&fs.existsSync(file)){
+  if((url.pathname.startsWith('/assets/')||/^\/snote-app-(?:core|cloud)\.js$/.test(url.pathname)||url.pathname==='/monthly.html')&&file.startsWith(ROOT+path.sep)&&fs.existsSync(file)){
    const types={'.js':'application/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
    return route.fulfill({contentType:types[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});
   }

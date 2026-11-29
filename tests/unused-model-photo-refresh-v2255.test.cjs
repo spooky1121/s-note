@@ -9,7 +9,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const html = require('./source-page.cjs').readSourcePage(path.join(root, 'index.html'));
 const baselinePath = process.env.SNOTE_CLEANUP_BASELINE_HTML || '/workspace/work/cleanup-optimization-v2255/baseline/index.html';
 const baseline = fs.existsSync(baselinePath) ? fs.readFileSync(baselinePath, 'utf8') : null;
 const COMPANY = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

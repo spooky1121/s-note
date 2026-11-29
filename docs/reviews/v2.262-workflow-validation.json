@@ -1,0 +1,951 @@
+{
+  "ok": true,
+  "group": "all",
+  "syntheticOnly": true,
+  "productionRequests": 0,
+  "productionWrites": 0,
+  "runtimeFileCount": 454,
+  "unchanged": true,
+  "results": [
+    {
+      "name": "Detail basic tab fixed header/footer and only body scroll 1366x900",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "header": {
+          "x": 47,
+          "y": 0,
+          "right": 1366,
+          "bottom": 155.1875,
+          "width": 1319,
+          "height": 155.1875
+        },
+        "footer": {
+          "x": 47,
+          "y": 832,
+          "right": 1366,
+          "bottom": 900,
+          "width": 1319,
+          "height": 68
+        },
+        "body": {
+          "x": 47,
+          "y": 155.1875,
+          "right": 1366,
+          "bottom": 832,
+          "width": 1319,
+          "height": 676.8125
+        },
+        "modal": {
+          "x": 46,
+          "y": 0,
+          "right": 1366,
+          "bottom": 900,
+          "width": 1320,
+          "height": 900
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail media tab fixed header/footer and only body scroll 1366x900",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "header": {
+          "x": 47,
+          "y": 0,
+          "right": 1366,
+          "bottom": 155.1875,
+          "width": 1319,
+          "height": 155.1875
+        },
+        "footer": {
+          "x": 47,
+          "y": 832,
+          "right": 1366,
+          "bottom": 900,
+          "width": 1319,
+          "height": 68
+        },
+        "body": {
+          "x": 47,
+          "y": 155.1875,
+          "right": 1366,
+          "bottom": 832,
+          "width": 1319,
+          "height": 676.8125
+        },
+        "modal": {
+          "x": 46,
+          "y": 0,
+          "right": 1366,
+          "bottom": 900,
+          "width": 1320,
+          "height": 900
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail money tab fixed header/footer and only body scroll 1366x900",
+      "geometry": {
+        "viewport": {
+          "width": 1366,
+          "height": 900
+        },
+        "header": {
+          "x": 47,
+          "y": 0,
+          "right": 1366,
+          "bottom": 155.1875,
+          "width": 1319,
+          "height": 155.1875
+        },
+        "footer": {
+          "x": 47,
+          "y": 832,
+          "right": 1366,
+          "bottom": 900,
+          "width": 1319,
+          "height": 68
+        },
+        "body": {
+          "x": 47,
+          "y": 155.1875,
+          "right": 1366,
+          "bottom": 832,
+          "width": 1319,
+          "height": 676.8125
+        },
+        "modal": {
+          "x": 46,
+          "y": 0,
+          "right": 1366,
+          "bottom": 900,
+          "width": 1320,
+          "height": 900
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Original field/control nodes and unsaved values survive all tabs 1366",
+      "oneNodePerId": true,
+      "originalCallbacksRetained": true
+    },
+    {
+      "name": "Single primary delegates original scoped save and waits server ACK 1366",
+      "writes": 1,
+      "reopenedExactDraft": true
+    },
+    {
+      "name": "Existing customer/contract continuation is reachable for owned 판매중",
+      "originalPermitted": true
+    },
+    {
+      "name": "Existing customer/contract continuation is reachable for owned 계약중",
+      "originalPermitted": true
+    },
+    {
+      "name": "Existing customer/contract continuation is reachable for owned 판매완료",
+      "originalPermitted": true
+    },
+    {
+      "name": "Detail basic tab fixed header/footer and only body scroll 1024x650",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 650
+        },
+        "header": {
+          "x": 33,
+          "y": 0,
+          "right": 1024,
+          "bottom": 155.1875,
+          "width": 991,
+          "height": 155.1875
+        },
+        "footer": {
+          "x": 33,
+          "y": 582,
+          "right": 1024,
+          "bottom": 650,
+          "width": 991,
+          "height": 68
+        },
+        "body": {
+          "x": 33,
+          "y": 155.1875,
+          "right": 1024,
+          "bottom": 582,
+          "width": 991,
+          "height": 426.8125
+        },
+        "modal": {
+          "x": 32,
+          "y": 0,
+          "right": 1024,
+          "bottom": 650,
+          "width": 992,
+          "height": 650
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail media tab fixed header/footer and only body scroll 1024x650",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 650
+        },
+        "header": {
+          "x": 33,
+          "y": 0,
+          "right": 1024,
+          "bottom": 155.1875,
+          "width": 991,
+          "height": 155.1875
+        },
+        "footer": {
+          "x": 33,
+          "y": 582,
+          "right": 1024,
+          "bottom": 650,
+          "width": 991,
+          "height": 68
+        },
+        "body": {
+          "x": 33,
+          "y": 155.1875,
+          "right": 1024,
+          "bottom": 582,
+          "width": 991,
+          "height": 426.8125
+        },
+        "modal": {
+          "x": 32,
+          "y": 0,
+          "right": 1024,
+          "bottom": 650,
+          "width": 992,
+          "height": 650
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail money tab fixed header/footer and only body scroll 1024x650",
+      "geometry": {
+        "viewport": {
+          "width": 1024,
+          "height": 650
+        },
+        "header": {
+          "x": 33,
+          "y": 0,
+          "right": 1024,
+          "bottom": 155.1875,
+          "width": 991,
+          "height": 155.1875
+        },
+        "footer": {
+          "x": 33,
+          "y": 582,
+          "right": 1024,
+          "bottom": 650,
+          "width": 991,
+          "height": 68
+        },
+        "body": {
+          "x": 33,
+          "y": 155.1875,
+          "right": 1024,
+          "bottom": 582,
+          "width": 991,
+          "height": 426.8125
+        },
+        "modal": {
+          "x": 32,
+          "y": 0,
+          "right": 1024,
+          "bottom": 650,
+          "width": 992,
+          "height": 650
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Original field/control nodes and unsaved values survive all tabs 1024",
+      "oneNodePerId": true,
+      "originalCallbacksRetained": true
+    },
+    {
+      "name": "Detail basic tab fixed header/footer and only body scroll 375x844",
+      "geometry": {
+        "viewport": {
+          "width": 375,
+          "height": 844
+        },
+        "header": {
+          "x": 1,
+          "y": 0,
+          "right": 375,
+          "bottom": 168.1875,
+          "width": 374,
+          "height": 168.1875
+        },
+        "footer": {
+          "x": 1,
+          "y": 762,
+          "right": 375,
+          "bottom": 826,
+          "width": 374,
+          "height": 64
+        },
+        "body": {
+          "x": 1,
+          "y": 168.1875,
+          "right": 375,
+          "bottom": 762,
+          "width": 374,
+          "height": 593.8125
+        },
+        "modal": {
+          "x": 0,
+          "y": 0,
+          "right": 375,
+          "bottom": 844,
+          "width": 375,
+          "height": 844
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail media tab fixed header/footer and only body scroll 375x844",
+      "geometry": {
+        "viewport": {
+          "width": 375,
+          "height": 844
+        },
+        "header": {
+          "x": 1,
+          "y": 0,
+          "right": 375,
+          "bottom": 168.1875,
+          "width": 374,
+          "height": 168.1875
+        },
+        "footer": {
+          "x": 1,
+          "y": 762,
+          "right": 375,
+          "bottom": 826,
+          "width": 374,
+          "height": 64
+        },
+        "body": {
+          "x": 1,
+          "y": 168.1875,
+          "right": 375,
+          "bottom": 762,
+          "width": 374,
+          "height": 593.8125
+        },
+        "modal": {
+          "x": 0,
+          "y": 0,
+          "right": 375,
+          "bottom": 844,
+          "width": 375,
+          "height": 844
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail money tab fixed header/footer and only body scroll 375x844",
+      "geometry": {
+        "viewport": {
+          "width": 375,
+          "height": 844
+        },
+        "header": {
+          "x": 1,
+          "y": 0,
+          "right": 375,
+          "bottom": 168.1875,
+          "width": 374,
+          "height": 168.1875
+        },
+        "footer": {
+          "x": 1,
+          "y": 762,
+          "right": 375,
+          "bottom": 826,
+          "width": 374,
+          "height": 64
+        },
+        "body": {
+          "x": 1,
+          "y": 168.1875,
+          "right": 375,
+          "bottom": 762,
+          "width": 374,
+          "height": 593.8125
+        },
+        "modal": {
+          "x": 0,
+          "y": 0,
+          "right": 375,
+          "bottom": 844,
+          "width": 375,
+          "height": 844
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Original field/control nodes and unsaved values survive all tabs 375",
+      "oneNodePerId": true,
+      "originalCallbacksRetained": true
+    },
+    {
+      "name": "Detail basic tab fixed header/footer and only body scroll 320x740",
+      "geometry": {
+        "viewport": {
+          "width": 320,
+          "height": 740
+        },
+        "header": {
+          "x": 1,
+          "y": 0,
+          "right": 320,
+          "bottom": 168.1875,
+          "width": 319,
+          "height": 168.1875
+        },
+        "footer": {
+          "x": 1,
+          "y": 613,
+          "right": 320,
+          "bottom": 722,
+          "width": 319,
+          "height": 109
+        },
+        "body": {
+          "x": 1,
+          "y": 168.1875,
+          "right": 320,
+          "bottom": 613,
+          "width": 319,
+          "height": 444.8125
+        },
+        "modal": {
+          "x": 0,
+          "y": 0,
+          "right": 320,
+          "bottom": 740,
+          "width": 320,
+          "height": 740
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail media tab fixed header/footer and only body scroll 320x740",
+      "geometry": {
+        "viewport": {
+          "width": 320,
+          "height": 740
+        },
+        "header": {
+          "x": 1,
+          "y": 0,
+          "right": 320,
+          "bottom": 168.1875,
+          "width": 319,
+          "height": 168.1875
+        },
+        "footer": {
+          "x": 1,
+          "y": 613,
+          "right": 320,
+          "bottom": 722,
+          "width": 319,
+          "height": 109
+        },
+        "body": {
+          "x": 1,
+          "y": 168.1875,
+          "right": 320,
+          "bottom": 613,
+          "width": 319,
+          "height": 444.8125
+        },
+        "modal": {
+          "x": 0,
+          "y": 0,
+          "right": 320,
+          "bottom": 740,
+          "width": 320,
+          "height": 740
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Detail money tab fixed header/footer and only body scroll 320x740",
+      "geometry": {
+        "viewport": {
+          "width": 320,
+          "height": 740
+        },
+        "header": {
+          "x": 1,
+          "y": 0,
+          "right": 320,
+          "bottom": 168.1875,
+          "width": 319,
+          "height": 168.1875
+        },
+        "footer": {
+          "x": 1,
+          "y": 613,
+          "right": 320,
+          "bottom": 722,
+          "width": 319,
+          "height": 109
+        },
+        "body": {
+          "x": 1,
+          "y": 168.1875,
+          "right": 320,
+          "bottom": 613,
+          "width": 319,
+          "height": 444.8125
+        },
+        "modal": {
+          "x": 0,
+          "y": 0,
+          "right": 320,
+          "bottom": 740,
+          "width": 320,
+          "height": 740
+        },
+        "pageOverflow": false,
+        "modalOverflow": false,
+        "bodyOverflow": false,
+        "modalVerticalOverflow": false
+      }
+    },
+    {
+      "name": "Original field/control nodes and unsaved values survive all tabs 320",
+      "oneNodePerId": true,
+      "originalCallbacksRetained": true
+    },
+    {
+      "name": "Single primary delegates original scoped save and waits server ACK 320",
+      "writes": 1,
+      "reopenedExactDraft": true
+    },
+    {
+      "name": "Read-only shared vehicle retains actual source permissions 1366"
+    },
+    {
+      "name": "Edit-capable shared 계약중 continues original customer/contract flow 1366"
+    },
+    {
+      "name": "Shared permission revocation closes draft without source or owned-cache writes 1366"
+    },
+    {
+      "name": "Read-only shared vehicle retains actual source permissions 320"
+    },
+    {
+      "name": "Edit-capable shared 계약중 continues original customer/contract flow 320"
+    },
+    {
+      "name": "Shared permission revocation closes draft without source or owned-cache writes 320"
+    },
+    {
+      "name": "Normally authenticated accountant preserves original loan/document-only detail 1366"
+    },
+    {
+      "name": "Normally authenticated accountant preserves original loan/document-only detail 375"
+    },
+    {
+      "name": "Optional first customer navigation coalesces clicks, preserves committed page and reuses constructor on return",
+      "requests": [
+        "/assets/customer-list.js?v=2.249"
+      ],
+      "executions": 1,
+      "recycleFirstUseMounted": true
+    },
+    {
+      "name": "Optional menu module failure exposes scoped retry and succeeds on retry URL without duplicate execution",
+      "requests": [
+        "/assets/customer-list.js?v=2.249",
+        "/assets/customer-list.js?v=2.249&snote_retry=1"
+      ],
+      "executions": 1,
+      "previousPageKept": true
+    },
+    {
+      "name": "Users-to-purchase navigation suppresses late optional-view completion",
+      "committedPage": "buy",
+      "lateNavigationResult": false,
+      "customerViewMounted": false
+    },
+    {
+      "name": "Confirmed cloud logout clears loading feedback and ignores late optional-module failure",
+      "authorizationFlowUsed": true,
+      "lateNavigationResult": false,
+      "lateErrorVisible": false
+    },
+    {
+      "name": "Accountant company module is ready before the first committed workspace view",
+      "firstView": {
+        "page": "dashboard",
+        "companyModuleReady": true
+      },
+      "requests": [
+        "/assets/company-purchase.js?v=2.172"
+      ],
+      "executions": 1,
+      "loginGatePreservedWhilePending": true
+    },
+    {
+      "name": "Normally authenticated dealer dashboard keeps exact own/authorized counts, unknown versus zero 1366",
+      "cards": [
+        {
+          "kind": "customer-input",
+          "state": "unavailable",
+          "count": "—",
+          "text": "고객 입력 대기—고객이 입력할 정보를 확인하세요.확인 필요"
+        },
+        {
+          "kind": "contract-progress",
+          "state": "ready",
+          "count": "1",
+          "text": "계약 진행1대진행 중인 차량 계약을 이어서 확인하세요.목록 보기미작성 가상 매입차11가1002"
+        },
+        {
+          "kind": "long-inventory",
+          "state": "ready",
+          "count": "1",
+          "text": "장기 재고1대매입 후 90일 이상 지난 차량입니다.목록 보기가상 A 중복번호11가1001134일"
+        }
+      ],
+      "noNewsBeforeOpen": true
+    },
+    {
+      "name": "Contract task opens the real filtered vehicle list and clears back to normal rows"
+    },
+    {
+      "name": "Long inventory task filters the authorized exact 90-day cohort without including sold or foreign rows"
+    },
+    {
+      "name": "Auxiliary news requests its module/API only after explicit expansion and shows unconfigured state"
+    },
+    {
+      "name": "Detached old news toggle cannot reopen/clear a refreshed dashboard or request again"
+    },
+    {
+      "name": "Persistent weather button/live-region nodes and listeners survive open, same-key repaint, focus restoration and close"
+    },
+    {
+      "name": "Existing finance lock removes all financial amounts while personal calendar stays available"
+    },
+    {
+      "name": "Normally authenticated admin dashboard keeps exact own/authorized counts, unknown versus zero 1366",
+      "cards": [
+        {
+          "kind": "customer-input",
+          "state": "unavailable",
+          "count": "—",
+          "text": "고객 입력 대기—고객이 입력할 정보를 확인하세요.확인 필요"
+        },
+        {
+          "kind": "contract-progress",
+          "state": "ready",
+          "count": "0",
+          "text": "계약 진행0대진행 중인 차량 계약을 이어서 확인하세요.현재 항목 없음"
+        },
+        {
+          "kind": "long-inventory",
+          "state": "ready",
+          "count": "0",
+          "text": "장기 재고0대매입 후 90일 이상 지난 차량입니다.현재 항목 없음"
+        }
+      ],
+      "noNewsBeforeOpen": true
+    },
+    {
+      "name": "Normally authenticated accountant dashboard keeps exact own/authorized counts, unknown versus zero 1366",
+      "cards": [
+        {
+          "kind": "transfer-registration",
+          "state": "unavailable",
+          "count": "—",
+          "text": "이전등록 확인—차량서류에서 진행 내용을 확인하세요.확인 필요"
+        },
+        {
+          "kind": "missing-documents",
+          "state": "unavailable",
+          "count": "—",
+          "text": "미비 서류—등록증과 성능기록부를 확인하세요.확인 필요"
+        },
+        {
+          "kind": "settlement-review",
+          "state": "ready",
+          "count": "2",
+          "text": "정산서 미작성·확인2대판매 차량의 저장된 정산서를 확인하세요.목록 보기가상 판매완료 포함11가1003가상 미저장 소득 차량22가2003"
+        }
+      ],
+      "noNewsBeforeOpen": true
+    },
+    {
+      "name": "Normally authenticated dealer dashboard keeps exact own/authorized counts, unknown versus zero 390",
+      "cards": [
+        {
+          "kind": "customer-input",
+          "state": "unavailable",
+          "count": "—",
+          "text": "고객 입력 대기—고객이 입력할 정보를 확인하세요.확인 필요"
+        },
+        {
+          "kind": "contract-progress",
+          "state": "ready",
+          "count": "1",
+          "text": "계약 진행1대진행 중인 차량 계약을 이어서 확인하세요.목록 보기미작성 가상 매입차11가1002"
+        },
+        {
+          "kind": "long-inventory",
+          "state": "ready",
+          "count": "1",
+          "text": "장기 재고1대매입 후 90일 이상 지난 차량입니다.목록 보기가상 A 중복번호11가1001134일"
+        }
+      ],
+      "noNewsBeforeOpen": true
+    },
+    {
+      "name": "Normally authenticated admin dashboard keeps exact own/authorized counts, unknown versus zero 390",
+      "cards": [
+        {
+          "kind": "customer-input",
+          "state": "unavailable",
+          "count": "—",
+          "text": "고객 입력 대기—고객이 입력할 정보를 확인하세요.확인 필요"
+        },
+        {
+          "kind": "contract-progress",
+          "state": "ready",
+          "count": "0",
+          "text": "계약 진행0대진행 중인 차량 계약을 이어서 확인하세요.현재 항목 없음"
+        },
+        {
+          "kind": "long-inventory",
+          "state": "ready",
+          "count": "0",
+          "text": "장기 재고0대매입 후 90일 이상 지난 차량입니다.현재 항목 없음"
+        }
+      ],
+      "noNewsBeforeOpen": true
+    },
+    {
+      "name": "Normally authenticated accountant dashboard keeps exact own/authorized counts, unknown versus zero 390",
+      "cards": [
+        {
+          "kind": "transfer-registration",
+          "state": "unavailable",
+          "count": "—",
+          "text": "이전등록 확인—차량서류에서 진행 내용을 확인하세요.확인 필요"
+        },
+        {
+          "kind": "missing-documents",
+          "state": "unavailable",
+          "count": "—",
+          "text": "미비 서류—등록증과 성능기록부를 확인하세요.확인 필요"
+        },
+        {
+          "kind": "settlement-review",
+          "state": "ready",
+          "count": "2",
+          "text": "정산서 미작성·확인2대판매 차량의 저장된 정산서를 확인하세요.목록 보기가상 판매완료 포함11가1003가상 미저장 소득 차량22가2003"
+        }
+      ],
+      "noNewsBeforeOpen": true
+    },
+    {
+      "name": "Same weather controls survive confirmed logout and normal accountant relogin; new scope waits explicit open",
+      "weatherRequestsBeforeOpen": 1,
+      "newScopeRequests": 1,
+      "noAccountantNewsRequest": true
+    },
+    {
+      "name": "PC priority table fits without horizontal scroll 1366",
+      "geometry": {
+        "viewport": 1366,
+        "pageWidth": 1366,
+        "hostWidth": 1113.9375,
+        "tableWidth": 1113.9375,
+        "tableRight": 1326,
+        "hostRight": 1326,
+        "scroll": false
+      }
+    },
+    {
+      "name": "Real row open/close restores query, filter, sort, page, view, scroll and keyboard focus 1366",
+      "page": "2",
+      "anchorDelta": 0
+    },
+    {
+      "name": "PC priority table fits without horizontal scroll 1024",
+      "geometry": {
+        "viewport": 1024,
+        "pageWidth": 1024,
+        "hostWidth": 880,
+        "tableWidth": 880,
+        "tableRight": 984,
+        "hostRight": 984,
+        "scroll": false
+      }
+    },
+    {
+      "name": "Real row open/close restores query, filter, sort, page, view, scroll and keyboard focus 1024",
+      "page": "2",
+      "anchorDelta": 0
+    },
+    {
+      "name": "Explicit personal buy-price/status hides remain authoritative and can be restored",
+      "width": 375
+    },
+    {
+      "name": "Mobile compact two-line card keeps amount/status/actions without clipping or accidental detail open 375",
+      "geometry": {
+        "viewport": 375,
+        "pageWidth": 375,
+        "card": {
+          "x": 8,
+          "right": 367,
+          "width": 359
+        },
+        "overflow": false,
+        "amount": "10,000,009원",
+        "rows": [
+          {
+            "x": 82,
+            "right": 355,
+            "width": 273
+          },
+          {
+            "x": 82,
+            "right": 355,
+            "width": 273
+          }
+        ]
+      }
+    },
+    {
+      "name": "Real row open/close restores query, filter, sort, page, view, scroll and keyboard focus 375",
+      "page": "2",
+      "anchorDelta": 0
+    },
+    {
+      "name": "Sold mobile card displays actual sold amount/date/status without overflow 375",
+      "actualSoldAmount": 17345678
+    },
+    {
+      "name": "Mobile compact two-line card keeps amount/status/actions without clipping or accidental detail open 320",
+      "geometry": {
+        "viewport": 320,
+        "pageWidth": 320,
+        "card": {
+          "x": 8,
+          "right": 312,
+          "width": 304
+        },
+        "overflow": false,
+        "amount": "10,000,009원",
+        "rows": [
+          {
+            "x": 82,
+            "right": 300,
+            "width": 218
+          },
+          {
+            "x": 82,
+            "right": 300,
+            "width": 218
+          }
+        ]
+      }
+    },
+    {
+      "name": "Real row open/close restores query, filter, sort, page, view, scroll and keyboard focus 320",
+      "page": "2",
+      "anchorDelta": 0
+    },
+    {
+      "name": "Mobile status selection uses the existing confirmation and exactly one scoped server write",
+      "width": 320,
+      "writes": 1
+    },
+    {
+      "name": "Sold mobile card displays actual sold amount/date/status without overflow 320",
+      "actualSoldAmount": 17345678
+    },
+    {
+      "name": "First real sold-registration save from dashboard awaits lazy list and reveals prior sold month 1366",
+      "month": "2026-10",
+      "soldAt": "2026-10-12",
+      "writes": 1
+    },
+    {
+      "name": "First real sold-registration save from dashboard awaits lazy list and reveals prior sold month 390",
+      "month": "2026-10",
+      "soldAt": "2026-10-12",
+      "writes": 1
+    }
+  ]
+}

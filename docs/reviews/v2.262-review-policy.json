@@ -1,0 +1,24 @@
+{
+  "task": "S-NOTE loading and PC/mobile workflow redesign",
+  "branch": "codex/web-workflow-redesign-review-20261129",
+  "baseCommit": "227edc730fc83794076cb50eeb5e0ab8152e94d5",
+  "productionVersion": "2.261",
+  "productionDeploymentVerified": true,
+  "mainMergeAuthorized": false,
+  "productionDeploymentAuthorized": false,
+  "operatingDbRlsAuthAndExternalApiChangesAuthorized": false,
+  "customerDataOrSmsTestsAuthorized": false,
+  "previewRequired": true,
+  "stages": [
+    "loading and login",
+    "role dashboard and action filters",
+    "inventory list/detail/return then validated pattern extensions"
+  ],
+  "remotePushPerformed": false,
+  "remotePushDeferredReason": "A previous non-main review head triggered the existing Cloudflare Worker production build integration. Do not trigger that integration during this no-production-deployment task.",
+  "remotePushEvidence": {
+    "priorNonMainHead": "ffb748095f8ee70bd8df3bd7e7cffac3c15faf44",
+    "snoteBranchPreview": "https://2d0d23ff.s-note.pages.dev",
+    "workerProductionBuild": "https://dash.cloudflare.com/162f8e79762d68d274bb65949f14dc96/workers/services/view/zerocar-office/production/builds/23da7d43-fa16-4f16-a13d-f8769d02dfc0"
+  }
+}

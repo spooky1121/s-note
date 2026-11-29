@@ -2,7 +2,7 @@
 // Synthetic companies only. These tests never contact an external service.
 const assert=require('node:assert/strict'),{test}=require('node:test'),vm=require('node:vm');
 const {readFileSync}=require('node:fs'),{join}=require('node:path');
-const html=readFileSync(join(__dirname,'..','index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(join(__dirname,'..','index.html'));
 function sourceFunction(name){
  const found=html.match(new RegExp('^function '+name+'\\([^\\n]*\\n[\\s\\S]*?^}\\s*$','m'));
  assert(found,'Missing implementation '+name);return found[0];

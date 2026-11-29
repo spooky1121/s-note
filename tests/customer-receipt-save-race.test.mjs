@@ -1,3 +1,4 @@
+import { readSourcePage } from './source-page.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import vm from 'node:vm';
 
 // Execute the actual persistence function with synthetic, in-memory boundaries.
 // No database, customer identity API, SMS, HTTP or browser storage is contacted.
-const source = readFileSync(process.env.SNOTE_RECEIPT_RACE_SOURCE || fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8');
+const source = readSourcePage(process.env.SNOTE_RECEIPT_RACE_SOURCE || fileURLToPath(new URL('../index.html', import.meta.url)));
 const start = source.indexOf('async function snote214SaveCustomer(');
 const end = source.indexOf('\nfunction snote214CustomerMarker(', start);
 assert(start >= 0 && end > start, 'The production customer persistence function must be present');

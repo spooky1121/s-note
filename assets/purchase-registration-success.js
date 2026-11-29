@@ -66,21 +66,23 @@
   root.innerHTML = '<div class="snote-registration-success-card"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="27"/><path d="m20 32 8 8 17-18"/></svg><strong>저장 되었습니다.</strong></div>';
   document.body.append(root);return root;
  }
- function reveal(entry) {
+ async function reveal(entry) {
   if (job !== entry || !permitted(entry) || pageNow() !== entry.startPage) { settle(entry,false);return; }
   removeNotice(entry);
-  pin = {...entry,animated:false,scheduled:false};
   entry.navigating = true;
   let navigated = false;
   try {
-   navigated = typeof navigate === 'function' && navigate(targetPage(entry)) === true;
+   navigated = typeof navigate === 'function' && await navigate(targetPage(entry)) === true;
+   if(job!==entry||entry.settled)return;
    if (!navigated || !permitted(entry) || pageNow() !== targetPage(entry)) { pin = null;settle(entry,false);return; }
+   pin = {...entry,animated:false,scheduled:false};
    if(targetPage(entry)==='sell'&&typeof snote226SetSalesMonth==='function'){const car=cars.find(car=>String(car.id)===entry.id);snote226SetSalesMonth(typeof snote226SoldMonth==='function'?snote226SoldMonth(car)||'undated':'current');}
    window.snote236ResetPagination?.('vehicles');
    if (typeof renderCars === 'function') renderCars();
    window.SnoteListSort?.refresh();rendered();
    settle(entry,true);
   } catch {
+   if(job!==entry||entry.settled)return;
    pin = null;settle(entry,false);
   }
  }

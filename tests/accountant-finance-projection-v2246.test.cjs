@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const source=require('./source-page.cjs').readSourcePage(require('node:path').join(__dirname,'../index.html'));
 const body=source.slice(source.indexOf('function snote246FinanceLenders('),source.indexOf('window.snoteInventoryFinanceAggregate=()=>'));
 const project=(limits,stat,limit,used)=>Function('ACC44_LENDER_LIMITS','inventoryLoanOf',body+';return snote246FinanceLenders;')(limits,car=>car.inventoryLoan)(stat,limit,used);
 test('lender cards preserve canonical sold-unpaid and standalone amounts while grouping names',()=>{

@@ -2,7 +2,7 @@
 // Run the real index vehicle-date bridge with synthetic authenticated contexts.
 // Personal scheduler isolation is covered by accountant-schedule.sql.cjs.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(require.resolve('../index.html'));
 const start=html.indexOf('window.snote206VehicleCalendarLoaded=()=>{'),end=html.indexOf('window.snoteMountWorkspaceMenus=',start);
 assert(start>=0&&end>start,'The actual vehicle calendar bridge must be available');
 const source=html.slice(start,end),USER='11111111-1111-4111-8111-111111111111',PEER='22222222-2222-4222-8222-222222222222';

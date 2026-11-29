@@ -1,83 +1,108 @@
-/* Vehicle-only hierarchy and mobile sections. Business controls remain in their original DOM. */
+/* Detail presentation only. Print frames and all business permission flags remain unchanged. */
 @media screen {
- #vehicle-overlay .vehicle-modal>.vehicle-header{padding-top:13px!important;padding-bottom:12px!important}
- #vehicle-overlay .vehicle-header h2{font-size:20px;line-height:1.35;font-weight:700}
- #vehicle-overlay .vehicle-header-actions{display:flex;flex-wrap:nowrap;gap:7px;min-width:0}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;gap:6px;width:auto;min-width:44px;height:38px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap}
- #vehicle-overlay #vehicle-header-actions>button[hidden]{display:none!important}
- body.accountant-mode #vehicle-overlay #vehicle-header-actions>.vehicle-header-save{display:none!important}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action svg{flex:none;width:18px;height:18px}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-save{order:0;padding-inline:14px;border-color:var(--blue,#315cf5)!important;background:var(--blue,#315cf5)!important;color:#fff!important}
- /* The shared icon fitter writes transparent backgrounds inline. A decorative layer
-    gives this existing save control its primary treatment without changing that fitter. */
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-save::before{position:absolute;inset:0;border:1px solid var(--blue,#315cf5);border-radius:inherit;background:var(--blue,#315cf5);content:'';pointer-events:none}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-save>:is(svg,.design-vehicle-action-label){position:relative;z-index:1;color:#fff!important}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-save svg.snote-action-symbol{stroke:#fff!important}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-save:hover::before{filter:brightness(.95)}
- #vehicle-overlay #vehicle-header-actions>.contract-launch{order:1;padding-inline:12px;border-color:#c9d7fb;background:#edf3ff;color:#234dba}
- #vehicle-overlay #vehicle-header-actions>#vehicle-encar-check{order:10;margin-left:8px}
- #vehicle-overlay #vehicle-header-actions>.quote-launch{order:11}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-share{order:12}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-received-leave{order:13}
- #vehicle-overlay #vehicle-header-actions>#vehicle-header-delete{order:20;margin-left:8px;border-color:#f0dce1;background:#fff;color:#bb3449}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action:disabled{opacity:.45}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action:focus-visible{outline:3px solid #9bbcf3;outline-offset:2px}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action .design-vehicle-action-label{display:inline;font:inherit;line-height:inherit}
- #vehicle-overlay .design-vehicle-summary{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;min-width:0;margin-top:7px;line-height:1.45}
- #vehicle-overlay #design-vehicle-plate{font-size:15px;font-weight:700;letter-spacing:-.25px;overflow-wrap:anywhere}
- #vehicle-overlay .design-vehicle-summary-amount{display:flex;align-items:baseline;gap:8px;min-width:0}
- #vehicle-overlay #design-vehicle-price-label{font-size:11px;font-weight:500;color:var(--vehicle-muted,#748095)}
- #vehicle-overlay #design-vehicle-price{font-size:17px;font-weight:750;letter-spacing:-.35px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
- #vehicle-overlay .vehicle-header .vehicle-meta-line{font-size:11px;line-height:1.5}
- #vehicle-overlay .design-vehicle-tabs{display:none}
- #vehicle-overlay :is(.car-identity-head h3,.car-cost-head h3,.media-section-head h3,.vehicle-memo-section h3){font-size:14px;font-weight:650}
- #vehicle-overlay .vehicle-body .car-identity-section .vehicle-identity-grid>label,#vehicle-overlay .sold-fields>label,#vehicle-overlay #car-cost-section :is(.cost-edit,.detail-lender-row)>label{font-size:12px;line-height:1.4}
- #vehicle-overlay .vehicle-body .car-identity-section .vehicle-identity-grid>label>:is(input,select:not([hidden])),#vehicle-overlay .vehicle-body .sold-info-section .sold-fields input,#vehicle-overlay #car-cost-section :is(input,.detail-lender-row select),#vehicle-overlay #detail-color-trigger.detail-color-trigger{font-size:13px}
+ #vehicle-overlay[data-design-workflow] .vehicle-modal{display:flex;flex-direction:column;height:100dvh!important;max-height:100dvh!important;overflow:hidden!important}
+ #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-header{position:relative;z-index:4;flex:none;margin:0;padding:18px 24px 0 54px!important;background:var(--vehicle-surface,#fff);border-bottom:1px solid var(--vehicle-line,#edf0f3)!important}
+ #vehicle-overlay[data-design-workflow] .vehicle-heading{min-width:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-heading-row{display:block;min-width:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-name-links{display:block;width:auto;min-width:0;padding:0}
+ #vehicle-overlay[data-design-workflow] #vehicle-title{display:block;margin:0;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:19px;line-height:1.45;font-weight:700;letter-spacing:-.45px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;min-width:0;margin:8px 0 0}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary-identity{display:flex;align-items:center;flex-wrap:wrap;gap:7px 10px;min-width:0}
+ #vehicle-overlay[data-design-workflow] #design-vehicle-plate{font-size:14px;font-weight:650;line-height:1.5;overflow-wrap:anywhere}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-status{display:inline-flex;align-items:center;flex:none;min-height:22px;padding:2px 7px;border-radius:5px;background:#f4f5f7;color:#647081;font-size:10px;font-weight:600;line-height:1.4}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-status[data-status="stock"]{color:#188765;background:#edf7f2}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-status[data-status="contract"]{color:#c75569;background:#fff0f3}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-status[data-status="sold"]{color:#347cbc;background:#edf5fc}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary-amount{display:flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:3px 7px;min-width:0;text-align:right}
+ #vehicle-overlay[data-design-workflow] #design-vehicle-price-label{color:var(--vehicle-muted,#7c8796);font-size:10px;line-height:1.45}
+ #vehicle-overlay[data-design-workflow] #design-vehicle-price{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.45px;line-height:1.5;white-space:nowrap}
+ #vehicle-overlay[data-design-workflow] .vehicle-meta-line{overflow:hidden;margin:5px 0 8px;text-overflow:ellipsis;white-space:nowrap;color:var(--vehicle-muted,#7c8796);font-size:10px;line-height:1.5}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs{display:flex;gap:22px;min-width:0;margin:0;padding:0}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs[hidden]{display:none!important}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button{position:relative;min-height:44px;min-width:0;margin:0;padding:10px 0;border:0;border-radius:0;background:transparent;color:var(--vehicle-muted,#7c8796);font-size:12px;font-weight:550;line-height:1.5;white-space:nowrap;cursor:pointer}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button[aria-selected="true"]{color:var(--blue,#19a8df);font-weight:700}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button[aria-selected="true"]::after{position:absolute;inset:auto 0 0;height:2px;border-radius:2px 2px 0 0;background:currentColor;content:''}
+ #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-body{display:block;flex:1 1 auto;min-width:0;min-height:0;margin:0;padding:18px 24px 22px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:#f8f9fb}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-panel{min-width:0;margin:0;animation:design-vehicle-panel-in .14s ease-out}
+ #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-body #car-cost-section,#vehicle-overlay[data-design-workflow] .vehicle-media-grid{max-height:none;overflow:visible}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-inactive{display:none!important}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary-panel>.vehicle-info-column{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px;overflow:visible}
+ #vehicle-overlay[data-design-workflow] .vehicle-info-column>.car-identity-section{grid-column:1/-1;margin:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-info-column>.vehicle-memo-section{height:auto;margin:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-info-column>#sold-info-section{margin:0}
+ #vehicle-overlay[data-design-workflow] .car-identity-section .vehicle-identity-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #vehicle-overlay[data-design-workflow] #vehicle-overview{display:flex;flex-wrap:wrap;gap:0;width:100%;min-width:0;margin:0 0 14px;overflow:visible;border:1px solid #e8edf2;border-radius:10px;background:#fff}
+ #vehicle-overlay[data-design-workflow] #vehicle-overview>.vehicle-metric{flex:1 1 150px;min-width:0;padding:10px 12px;border:0;gap:7px;font-size:11px}
+ #vehicle-overlay[data-design-workflow] #vehicle-overview .vehicle-metric>strong{min-width:0;height:auto;min-height:26px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:12px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-documents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;min-height:45px;padding:10px 12px;border:1px solid #e8edf2;border-radius:9px;background:#fff;text-align:left;cursor:pointer}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document-name{min-width:0;color:#576579;font-size:11px;font-weight:550;line-height:1.5}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document-state{flex:none;color:#8b96a5;font-size:10px;line-height:1.5}
+ #vehicle-overlay[data-design-workflow] [data-document-state="present"] .design-vehicle-document-state{color:#248b72}
+ #vehicle-overlay[data-design-workflow] [data-document-state="missing"] .design-vehicle-document-state{color:#bb6572}
+ #vehicle-overlay[data-design-workflow] .vehicle-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+ #vehicle-overlay[data-design-workflow] .vehicle-media-grid>.media-section{min-width:0;margin:0}
+ #vehicle-overlay[data-design-workflow] #car-cost-section{margin:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
+ #vehicle-overlay[data-design-workflow] #car-cost-section :is(.core-cost-fields,#detail-cost-fields,#detail-custom-cost-fields,.detail-lender-row)>label{grid-column:auto}
+ #vehicle-overlay[data-design-workflow] #car-cost-section .core-cost-fields>label:has(:is(#detail-buy,#detail-sell)){grid-column:auto}
+ #vehicle-overlay[data-design-workflow] :is(.car-identity-head h3,.car-cost-head h3,.media-section-head h3,.vehicle-memo-section h3){font-size:13px;font-weight:650}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-footer{position:relative;z-index:5;display:flex;align-items:center;justify-content:space-between;flex:none;gap:12px;min-height:68px;padding:11px 22px calc(11px + env(safe-area-inset-bottom,0px));box-sizing:border-box;border-top:1px solid #edf0f3;background:#fff}
+ #vehicle-overlay[data-design-workflow] #vehicle-header-actions{display:flex;align-items:center;flex-wrap:wrap;flex:1 1 auto;gap:6px;min-width:0;margin:0;order:0}
+ #vehicle-overlay[data-design-workflow] :is(#vehicle-header-actions>.vehicle-header-action,.design-vehicle-more-trigger){display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;width:auto;min-width:36px;min-height:38px;height:38px;margin:0;padding:0 9px;border:1px solid #e5eaf0;border-radius:8px;background:#fff;color:#627083;font-size:11px;font-weight:550;line-height:1.4;white-space:nowrap;box-shadow:none}
+ #vehicle-overlay[data-design-workflow] #vehicle-header-actions>.vehicle-header-action svg{width:17px;height:17px;flex:none}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-action-label{display:inline;font:inherit}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-proxy-source{display:none!important}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-primary{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:150px;min-height:44px;margin:0;padding:11px 20px;border:1px solid #087ca6;border-radius:9px;background:#087ca6;color:#fff;font-size:12px;font-weight:650;line-height:1.5;white-space:nowrap;cursor:pointer}
+ /* The shared save-icon fitter may write transparent backgrounds inline. Its
+    source control stays intact while this single text proxy keeps its surface. */
+ #vehicle-overlay[data-design-workflow] .design-vehicle-primary::before{position:absolute;inset:0;border:1px solid #087ca6;border-radius:inherit;background:#087ca6;content:'';pointer-events:none}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-primary>.design-vehicle-primary-label{position:relative;z-index:1;color:#fff!important}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-primary>svg{display:none!important}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-primary:disabled{opacity:.55;cursor:default}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-more{position:relative;flex:none}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-more-trigger{cursor:pointer}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-more-menu{position:absolute;right:0;bottom:calc(100% + 9px);z-index:20;min-width:152px;padding:5px;border:1px solid #e5eaf0;border-radius:10px;background:#fff;box-shadow:0 10px 28px #20354a1c}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-more-menu>#vehicle-header-delete{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:40px;height:auto;margin:0;padding:9px 10px;border:0;border-radius:6px;background:transparent;color:#c94c5c;font-size:11px;font-weight:550;box-shadow:none}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-more-menu>#vehicle-header-delete svg{width:17px;height:17px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-more-menu>#vehicle-header-delete:hover{background:#fff3f4}
+ #vehicle-overlay[data-design-workflow] :is(.design-vehicle-primary,.design-vehicle-more-trigger,.design-vehicle-tabs button,.design-vehicle-document):focus-visible{outline:2px solid #79c8eb;outline-offset:3px}
+ #vehicle-overlay[data-design-workflow] :is(.design-vehicle-primary,.design-vehicle-more-menu,.design-vehicle-more,[data-document-kind],#vehicle-header-actions>button)[hidden]{display:none!important}
+ #vehicle-overlay[data-design-workflow][data-design-accountant="true"] :is(.vehicle-info-column,.vehicle-media-grid,#car-cost-section){display:none!important}
+ #vehicle-overlay[data-design-workflow][data-design-accountant="true"] #acct-readonly-panel{margin:0 0 14px}
+ #vehicle-overlay[data-design-workflow][data-design-accountant="true"] .design-vehicle-documents{grid-template-columns:minmax(0,1fr)}
 }
-@media screen and (min-width:1100px) {
- #vehicle-overlay .vehicle-modal>.vehicle-body{grid-template-columns:minmax(0,1.05fr) minmax(0,1.3fr) minmax(0,.85fr)}
- #vehicle-overlay .vehicle-modal>.vehicle-body #car-cost-section{align-self:start;max-height:100%}
- #vehicle-overlay .vehicle-media-grid{align-self:start;max-height:100%}
- #vehicle-overlay .vehicle-info-column>.vehicle-memo-section{height:104px}
- #vehicle-overlay .vehicle-info-column{overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+@media screen and (max-width:760px){
+ #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-header{padding:calc(12px + env(safe-area-inset-top,0px)) 14px 0 50px!important}
+ #vehicle-overlay[data-design-workflow] #vehicle-title{font-size:16px;line-height:1.45}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary{align-items:flex-start;gap:6px 10px;margin-top:7px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary-identity{gap:4px 7px}
+ #vehicle-overlay[data-design-workflow] #design-vehicle-plate{font-size:12px}
+ #vehicle-overlay[data-design-workflow] #design-vehicle-price{font-size:15px}
+ #vehicle-overlay[data-design-workflow] #design-vehicle-price-label{font-size:9px}
+ #vehicle-overlay[data-design-workflow] .vehicle-meta-line{margin-top:5px;font-size:9px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs{gap:20px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button{min-height:42px;font-size:11px}
+ #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-body{padding:13px 12px 18px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary-panel>.vehicle-info-column,#vehicle-overlay[data-design-workflow] .vehicle-media-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ #vehicle-overlay[data-design-workflow] .car-identity-section .vehicle-identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #vehicle-overlay[data-design-workflow] #car-cost-section{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 9px}
+ #vehicle-overlay[data-design-workflow] #vehicle-overview>.vehicle-metric{flex-basis:calc(50% - 10px);padding:8px 10px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-documents{gap:5px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px;min-height:48px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document-name{font-size:10px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document-state{font-size:9px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-footer{flex-wrap:wrap;gap:8px;min-height:64px;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px))}
+ #vehicle-overlay[data-design-workflow] #vehicle-header-actions{gap:5px;flex:1 1 170px}
+ #vehicle-overlay[data-design-workflow] :is(#vehicle-header-actions>.vehicle-header-action,.design-vehicle-more-trigger){min-width:34px;min-height:38px;height:38px;padding:0 7px;font-size:10px;gap:4px}
+ #vehicle-overlay[data-design-workflow] #vehicle-header-actions>.vehicle-header-action svg{width:16px;height:16px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-primary{flex:1 1 118px;min-width:118px;min-height:44px;padding:10px 13px;font-size:11px}
 }
-@media screen and (max-width:1099px) and (min-width:761px) {
- #vehicle-overlay .vehicle-heading-row{align-items:flex-start}
- #vehicle-overlay .vehicle-header-actions{flex-wrap:wrap}
+@media screen and (max-width:380px){
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary{flex-wrap:wrap}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-summary-amount{flex:1 1 100%;justify-content:flex-start;text-align:left}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-footer #vehicle-header-actions>.vehicle-header-action .design-vehicle-action-label{display:none}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-footer #vehicle-header-actions>.vehicle-header-action{width:34px;padding:0}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs{gap:17px}
 }
-@media screen and (max-width:760px) {
- #vehicle-overlay .vehicle-modal>.vehicle-header{padding:calc(12px + env(safe-area-inset-top,0px)) 12px 0!important}
- #vehicle-overlay .vehicle-heading{display:flex;flex-direction:column;gap:0}
- #vehicle-overlay .vehicle-heading-row{display:contents}
- #vehicle-overlay .vehicle-name-links{order:0;flex:none;width:100%;min-height:32px;padding-left:44px;padding-right:0;box-sizing:border-box}
- #vehicle-overlay .vehicle-header h2{font-size:17px;line-height:1.4}
- #vehicle-overlay .design-vehicle-summary{order:1;justify-content:space-between;gap:5px 12px;margin-top:7px}
- #vehicle-overlay #design-vehicle-plate{font-size:15px}
- #vehicle-overlay #design-vehicle-price{font-size:17px}
- #vehicle-overlay .vehicle-header .vehicle-meta-line{order:2;margin:4px 0 9px;font-size:11px}
- #vehicle-overlay #vehicle-header-actions{order:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%;margin:0 0 10px}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action{min-width:0;min-height:44px;height:44px;margin:0;padding:0 5px;gap:5px;font-size:12px}
- #vehicle-overlay #vehicle-header-actions>:is(#vehicle-header-save,.contract-launch){grid-column:span 2;height:44px}
- #vehicle-overlay #vehicle-header-actions>:is(#vehicle-encar-check,#vehicle-header-delete){margin-left:0}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action svg{width:20px;height:20px}
- #vehicle-overlay .design-vehicle-tabs{order:4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 -2px;padding:0;border-bottom:0}
- #vehicle-overlay .design-vehicle-tabs[hidden]{display:none!important}
- #vehicle-overlay .design-vehicle-tabs button{position:relative;min-width:0;min-height:44px;margin:0;padding:11px 2px;border:0;border-radius:0;background:transparent;color:var(--vehicle-muted,#748095);font-size:13px;font-weight:600;line-height:1.4;white-space:nowrap}
- #vehicle-overlay .design-vehicle-tabs button[aria-selected="true"]{color:var(--blue,#315cf5);font-weight:750}
- #vehicle-overlay .design-vehicle-tabs button[aria-selected="true"]::after{position:absolute;inset:auto 10px 0;height:3px;border-radius:3px 3px 0 0;background:currentColor;content:''}
- #vehicle-overlay .design-vehicle-tabs button:focus-visible{outline:2px solid var(--blue,#315cf5);outline-offset:-4px;border-radius:5px}
- #vehicle-overlay .vehicle-modal>.vehicle-body .design-vehicle-inactive{display:none!important}
- #vehicle-overlay .vehicle-body .car-identity-section .vehicle-identity-grid>label>:is(input,select:not([hidden])),#vehicle-overlay .vehicle-body .sold-info-section .sold-fields input,#vehicle-overlay #car-cost-section :is(input,.detail-lender-row select),#vehicle-overlay #detail-color-trigger.detail-color-trigger{font-size:16px}
- #vehicle-overlay .vehicle-media-grid .photo-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
- body.accountant-mode #vehicle-overlay #vehicle-header-actions{display:flex;flex-wrap:wrap}
- body.accountant-mode #vehicle-overlay .vehicle-header .vehicle-meta-line{margin-bottom:12px}
-}
-@media screen and (max-width:350px) {
- #vehicle-overlay .design-vehicle-summary{gap:5px 8px}
- #vehicle-overlay .design-vehicle-summary-amount{gap:5px}
- #vehicle-overlay #design-vehicle-price-label{font-size:10px}
- #vehicle-overlay #design-vehicle-price{font-size:16px}
- #vehicle-overlay #vehicle-header-actions>.vehicle-header-action{gap:4px;font-size:11px}
- #vehicle-overlay .design-vehicle-tabs button{font-size:12px}
-}
-@media print{#vehicle-overlay :is(.design-vehicle-summary,.design-vehicle-tabs){display:none!important}}
+@keyframes design-vehicle-panel-in{from{opacity:.35}to{opacity:1}}
+@media screen and (prefers-reduced-motion:reduce){#vehicle-overlay[data-design-workflow] .design-vehicle-panel{animation:none}}

@@ -1,7 +1,7 @@
 'use strict';
 // Actual index finance functions, synthetic company adapters, no browser or network.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const src=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+const src=require('./source-page.cjs').readSourcePage(path.join(__dirname,'../index.html'));
 function extract(start,end){const a=src.indexOf(start),b=src.indexOf(end,a);assert(a>=0&&b>a,start);return src.slice(a,b);}
 const code=[
  "let ACC44_LENDER_LIMITS=[];let INVENTORY_LENDERS=[];const ZC157_FINANCE_KEY='finance-limits';const ZC182_FINANCE_KEY='finance-ledger';",

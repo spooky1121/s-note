@@ -1,0 +1,40 @@
+{
+  "ok": true,
+  "sourceRoot": "/workspace/work/web-workflow-redesign-review/after/source",
+  "productionRequests": 0,
+  "productionWrites": 0,
+  "results": [
+    {
+      "mode": "desktop",
+      "width": 1366,
+      "featureCards": 4,
+      "decodedScreenshots": 4,
+      "noAppOrApiOrHeroRequests": true,
+      "requestCount": 11
+    },
+    {
+      "mode": "mobile",
+      "width": 390,
+      "featureCards": 4,
+      "decodedScreenshots": 4,
+      "noAppOrApiOrHeroRequests": true,
+      "requestCount": 11
+    },
+    {
+      "mode": "reduced-motion",
+      "width": 390,
+      "featureCards": 4,
+      "decodedScreenshots": 4,
+      "noAppOrApiOrHeroRequests": true,
+      "requestCount": 11
+    },
+    {
+      "mode": "no-js",
+      "width": 390,
+      "featureCards": 4,
+      "decodedScreenshots": 4,
+      "noAppOrApiOrHeroRequests": true,
+      "requestCount": 10
+    }
+  ]
+}

@@ -1,10 +1,11 @@
+import { readSourcePage } from './source-page.cjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 // Actual profile application and quote-prefill code; only synthetic accounts.
-const source=fs.readFileSync(process.env.SNOTE_QUOTE_CONTACT_SOURCE||new URL('../index.html',import.meta.url),'utf8');
+const source=readSourcePage(process.env.SNOTE_QUOTE_CONTACT_SOURCE||new URL('../index.html',import.meta.url));
 const apply=source.slice(source.indexOf('function snoteProfileApply(context,profile){'),source.indexOf('\nfunction snoteProfileAvatarPath('));
 const start=source.indexOf(' const quoteDealerAccount=dealerAccounts.find('),end=source.indexOf("\n $('quote-stamp').value=",start);
 assert(start>=0&&end>start,'The actual quote must provide the assigned dealer contact');

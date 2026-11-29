@@ -2,7 +2,7 @@
 // Run the production status-confirmation handlers with synthetic DOM elements.
 // This intentionally does not sign in, mutate production data, or call a network.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+const html=require('./source-page.cjs').readSourcePage(path.resolve(__dirname,'../index.html'));
 const source=html.slice(html.indexOf('function closeStatusModal(){'),html.indexOf('/* v2.02: 매입관리 금융상태 색상.'));
 const clone=value=>JSON.parse(JSON.stringify(value));
 const deferred=()=>{let resolve,reject;const promise=new Promise((done,fail)=>{resolve=done;reject=fail;});return {promise,resolve,reject};};

@@ -133,7 +133,7 @@ async function routeContext(page){
   if(u.pathname==='/__fixture/canonical')return route.fulfill({contentType:'application/json',body:JSON.stringify(await canonical(JSON.parse(req.postData())))});
   if(u.pathname==='/__fixture/rpc')return route.fulfill({contentType:'application/json',body:JSON.stringify(await uiRpc(JSON.parse(req.postData())))});
   if(u.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html()});
-  if(u.pathname.startsWith('/assets/'))return route.fulfill({path:ROOT+u.pathname});
+  if(u.pathname.startsWith('/assets/')||/^\/snote-app-(?:core|cloud)\.js$/.test(u.pathname))return route.fulfill({path:ROOT+u.pathname});
   return route.abort();
  });
 }
@@ -160,7 +160,7 @@ async function saved(carId='test-car-1'){return (await db.query('select * from p
 async function apiCall(body,jwt=JWT){const result=await api.onRequestPost({request:new Request(ORIGIN+'/api/customer-identity',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify(body)}),env});return {status:result.status,...await result.json()}}
 async function initialize(){
  db=await bootstrapCurrent();await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));
- api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);intakeApi=await import(pathToFileURL(ROOT+'/functions/api/customer-intake.js').href);source=fs.readFileSync(ROOT+'/index.html','utf8');global.fetch=serverFetch;
+ api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);intakeApi=await import(pathToFileURL(ROOT+'/functions/api/customer-intake.js').href);source=require('./source-page.cjs').readSourcePage(ROOT+'/index.html');global.fetch=serverFetch;
 }
 
 const headersFor=prefix=>Object.fromEntries(fs.readFileSync(ROOT+'/_headers','utf8').split(/\r?\n\s*\r?\n/).find(block=>block.startsWith(prefix+'\n')).split(/\r?\n/).slice(1).filter(line=>/^\s+/.test(line)).map(line=>{const split=line.indexOf(':');return [line.slice(0,split).trim(),line.slice(split+1).trim()]}));

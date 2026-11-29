@@ -84,10 +84,6 @@
  .snote-scheduler-vehicle-event.is-compact .snote-scheduler-vehicle-kind{font-size:10px}
  .snote-scheduler-vehicle-event.is-compact .snote-scheduler-vehicle-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .snote-scheduler-vehicle-event.is-compact.is-purchase{border-left-color:#52c2ff;background:#e8f7ff}.snote-scheduler-vehicle-event.is-compact.is-sale{border-left-color:#ff6b7a;background:#fff0f2}.snote-scheduler-vehicle-event.is-compact.is-contract{border-left-color:#e99cb9;background:#fde7ee}
- .snote-scheduler-contract-undated{flex:none;min-width:0;margin-top:8px;border:1px solid #f5d4e0;border-radius:7px;background:#fff6f9;color:#96365d;font-size:11px;line-height:16px}
- .snote-scheduler-contract-undated>summary{padding:6px 9px;cursor:pointer}
- .snote-scheduler-contract-undated-list{display:grid;gap:4px;max-height:100px;padding:0 9px 7px;overflow:auto}
- .snote-scheduler-contract-undated-list>p{min-width:0;margin:0;overflow-wrap:anywhere}
  .snote-scheduler-dialog{width:min(520px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 40px);margin:auto;padding:0;border:1px solid #e7ecf1;border-radius:16px;background:#fff;color:#192c41;font-family:inherit;overflow:visible}
  .snote-scheduler-dialog::backdrop{background:#192c4140;backdrop-filter:blur(2px)}
  .snote-scheduler-dialog-body{max-height:calc(100dvh - 58px);overflow-y:auto;overscroll-behavior:contain;padding:26px!important;border-radius:inherit}

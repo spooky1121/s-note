@@ -1,0 +1,641 @@
+{
+  "basisCommit": "227edc730fc83794076cb50eeb5e0ab8152e94d5",
+  "nodeVersion": "v24.19.0",
+  "protocol": "Each suite is one independent node <file> process with direct per-file stdout/stderr descriptors; no combined node:test runner",
+  "timeoutPerFileMs": 20000,
+  "related": {
+    "summary": {
+      "total": 29,
+      "passed": 23,
+      "failed": 6,
+      "nonBaselineTotal": 23,
+      "nonBaselinePassed": 23,
+      "unexpectedFailures": [],
+      "knownBaselineTotal": 6,
+      "knownBaselineStillFailing": [
+        "tests/quote-contact-cache.test.mjs",
+        "tests/cloud-save-recovery.test.cjs",
+        "tests/encar/list-price-entry.test.cjs",
+        "tests/encar/saved-bridge.test.cjs",
+        "tests/sales-popup-return.test.cjs",
+        "tests/workspace-finance-scope.test.cjs"
+      ],
+      "knownBaselineNowPassing": [],
+      "timeouts": [
+        "tests/cloud-save-recovery.test.cjs"
+      ]
+    },
+    "suites": [
+      {
+        "file": "tests/finance-outstanding.test.cjs",
+        "command": "node tests/finance-outstanding.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 5,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/finance-sales-duration-v2174.test.cjs",
+        "command": "node tests/finance-sales-duration-v2174.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 5,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/accountant-calendar-separation.test.cjs",
+        "command": "node tests/accountant-calendar-separation.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 8,
+          "pass": 8,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/contract-calendar-v2256.test.cjs",
+        "command": "node tests/contract-calendar-v2256.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 6,
+          "pass": 6,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/finance-recovery-scope.test.cjs",
+        "command": "node tests/finance-recovery-scope.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 54,
+          "pass": 54,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/mobile-media-completeness.test.cjs",
+        "command": "node tests/mobile-media-completeness.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": null,
+          "pass": null,
+          "fail": null,
+          "cancelled": null,
+          "skipped": null
+        }
+      },
+      {
+        "file": "tests/idle-recovery-integration.test.cjs",
+        "command": "node tests/idle-recovery-integration.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 24,
+          "pass": 24,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/idle-recovery.test.cjs",
+        "command": "node tests/idle-recovery.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 14,
+          "pass": 14,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/prestock-public-seed.test.cjs",
+        "command": "node tests/prestock-public-seed.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 7,
+          "pass": 7,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/prestock-settings-scope.test.cjs",
+        "command": "node tests/prestock-settings-scope.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 7,
+          "pass": 7,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/quote-insurance-adjustments-v2199.test.mjs",
+        "command": "node tests/quote-insurance-adjustments-v2199.test.mjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 7,
+          "pass": 7,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/catalog-first-use.test.cjs",
+        "command": "node tests/catalog-first-use.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 6,
+          "pass": 6,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/customer-records.test.mjs",
+        "command": "node tests/customer-records.test.mjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 2,
+          "pass": 2,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/login-company-bootstrap.test.mjs",
+        "command": "node tests/login-company-bootstrap.test.mjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 8,
+          "pass": 8,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/source-page.test.cjs",
+        "command": "node tests/source-page.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 5,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/route-feature-loader.test.cjs",
+        "command": "node tests/route-feature-loader.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 20,
+          "pass": 20,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/home-priorities.test.cjs",
+        "command": "node tests/home-priorities.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": null,
+          "pass": null,
+          "fail": null,
+          "cancelled": null,
+          "skipped": null
+        }
+      },
+      {
+        "file": "tests/home-priority-cloud-integration.test.cjs",
+        "command": "node tests/home-priority-cloud-integration.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 16,
+          "pass": 16,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/vehicle-list-workflow.test.cjs",
+        "command": "node tests/vehicle-list-workflow.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 14,
+          "pass": 14,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/vehicle-workflow-core.test.cjs",
+        "command": "node tests/vehicle-workflow-core.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 9,
+          "pass": 9,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/design-vehicle-workflow.test.cjs",
+        "command": "node tests/design-vehicle-workflow.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 15,
+          "pass": 15,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/weather-lazy-workspace.test.cjs",
+        "command": "node tests/weather-lazy-workspace.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 10,
+          "pass": 10,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/weather.test.mjs",
+        "command": "node tests/weather.test.mjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 16,
+          "pass": 16,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      }
+    ]
+  },
+  "knownBaselineFailures": [
+    {
+      "file": "tests/quote-contact-cache.test.mjs",
+      "exitCode": 1,
+      "signal": null,
+      "timedOut": false,
+      "counts": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      "baseline": {
+        "exitCode": 1,
+        "pass": 0,
+        "fail": 4
+      }
+    },
+    {
+      "file": "tests/cloud-save-recovery.test.cjs",
+      "exitCode": null,
+      "signal": "SIGKILL",
+      "timedOut": true,
+      "counts": {
+        "tests": null,
+        "pass": null,
+        "fail": null,
+        "cancelled": null,
+        "skipped": null
+      },
+      "baseline": {
+        "exitCode": 1,
+        "pass": 31,
+        "fail": 3
+      }
+    },
+    {
+      "file": "tests/encar/list-price-entry.test.cjs",
+      "exitCode": 1,
+      "signal": null,
+      "timedOut": false,
+      "counts": {
+        "tests": null,
+        "pass": null,
+        "fail": null,
+        "cancelled": null,
+        "skipped": null
+      },
+      "baseline": {
+        "exitCode": 1,
+        "pass": 0,
+        "fail": 1
+      }
+    },
+    {
+      "file": "tests/encar/saved-bridge.test.cjs",
+      "exitCode": 1,
+      "signal": null,
+      "timedOut": false,
+      "counts": {
+        "tests": null,
+        "pass": null,
+        "fail": null,
+        "cancelled": null,
+        "skipped": null
+      },
+      "baseline": {
+        "exitCode": 1,
+        "pass": 0,
+        "fail": 1
+      }
+    },
+    {
+      "file": "tests/sales-popup-return.test.cjs",
+      "exitCode": 1,
+      "signal": null,
+      "timedOut": false,
+      "counts": {
+        "tests": 7,
+        "pass": 2,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      "baseline": {
+        "exitCode": 1,
+        "pass": 2,
+        "fail": 5
+      }
+    },
+    {
+      "file": "tests/workspace-finance-scope.test.cjs",
+      "exitCode": 1,
+      "signal": null,
+      "timedOut": false,
+      "counts": {
+        "tests": 10,
+        "pass": 9,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0
+      },
+      "baseline": {
+        "exitCode": 1,
+        "pass": 9,
+        "fail": 1
+      }
+    }
+  ],
+  "finalFocusedFollowup": {
+    "ok": true,
+    "suites": [
+      {
+        "file": "tests/design-vehicle-workflow.test.cjs",
+        "command": "node tests/design-vehicle-workflow.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 16,
+          "pass": 16,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/vehicle-workflow-core.test.cjs",
+        "command": "node tests/vehicle-workflow-core.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 9,
+          "pass": 9,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/home-priority-cloud-integration.test.cjs",
+        "command": "node tests/home-priority-cloud-integration.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 16,
+          "pass": 16,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/route-feature-loader.test.cjs",
+        "command": "node tests/route-feature-loader.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 20,
+          "pass": 20,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/vehicle-list-workflow.test.cjs",
+        "command": "node tests/vehicle-list-workflow.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 14,
+          "pass": 14,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/home-priorities.test.cjs",
+        "command": "node tests/home-priorities.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": null,
+          "pass": null,
+          "fail": null,
+          "cancelled": null,
+          "skipped": null
+        }
+      },
+      {
+        "file": "tests/weather-lazy-workspace.test.cjs",
+        "command": "node tests/weather-lazy-workspace.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 10,
+          "pass": 10,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/source-page.test.cjs",
+        "command": "node tests/source-page.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 5,
+          "pass": 5,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      },
+      {
+        "file": "tests/runtime-bootstrap.test.cjs",
+        "command": "node tests/runtime-bootstrap.test.cjs",
+        "passed": true,
+        "exitCode": 0,
+        "signal": null,
+        "timedOut": false,
+        "counts": {
+          "tests": 3,
+          "pass": 3,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0
+        }
+      }
+    ]
+  },
+  "cloudSaveNote": "Observed 31 passing and the same 3 existing fixture failures before the 20-second deadline; the process did not finish. This suite is not reported as passed.",
+  "subsequentChange": "One CSS selector was scoped to legacy mobile cards after this Node audit. Browser regression verifies workflow amount/status visibility and saved column preferences.",
+  "syntheticOnly": true,
+  "productionDbWrites": 0,
+  "productionSms": 0,
+  "mainMerged": false,
+  "productionDeployment": false,
+  "registrationNavigationFollowup": {
+    "command": "node tests/purchase-registration-success.test.cjs",
+    "tests": 14,
+    "pass": 14,
+    "fail": 0,
+    "sourceSha256": "1ce3eed6523b6e6982ea9f9958d86ef23804fd877ce53d06f77cc9cad5616eeb",
+    "details": "First lazy navigation, previous sold month, pin after authorized commit, concurrent renders, cancel/stale actor/new job and rejected response guards."
+  }
+}

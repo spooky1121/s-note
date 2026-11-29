@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium}=require('./encar/node_modules/playwright');
 const ROOT=path.resolve(__dirname,'..'),OUT=process.env.INTAKE_VERSION_ARTIFACT_DIR||'/workspace/work/intake-resend-v2198/customer-version';
 fs.mkdirSync(OUT,{recursive:true});
-const client=fs.readFileSync(path.join(ROOT,'assets/snote-customer-intake.js'),'utf8'),html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+const client=fs.readFileSync(path.join(ROOT,'assets/snote-customer-intake.js'),'utf8'),html=require('./source-page.cjs').readSourcePage(path.join(ROOT,'index.html'));
 function statement(start){const at=html.indexOf(start);assert(at>=0,start);const end=html.indexOf('\n};',at);assert(end>at);return html.slice(at,end+3);}
 const hook=statement('window.snoteIntakeAdoptCustomerVersion=async function('),write=statement('zc72Write=async function(record,options={})');
 const fullSignature=html.split('\n').find(line=>line.startsWith('function snote214SaleSignature()'));assert(fullSignature);

@@ -1,0 +1,9 @@
+/* Presentation-only review: retain existing blue for focused actions. */
+#snote-route-load-status{position:fixed;right:24px;top:76px;z-index:4500;display:flex;align-items:center;gap:14px;max-width:min(440px,calc(100vw - 32px));padding:13px 16px;border:1px solid #dce4ea;border-radius:12px;background:#fff;color:#334454;box-shadow:0 6px 24px #18334a12;font:inherit;font-size:13px}
+#snote-route-load-status[hidden],.snote-workflow-filter[hidden]{display:none!important}
+#snote-route-load-status[data-state=error]{border-color:#e8c7c5}
+#snote-route-load-status button,.snote-workflow-filter button{flex:none;border:1px solid #d6e1e8;border-radius:8px;background:#fff;color:#246181;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
+#snote-route-load-status button:focus-visible,.snote-workflow-filter button:focus-visible{outline:2px solid #0789be;outline-offset:3px}
+.snote-workflow-filter{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 13px;border:1px solid #d8e4eb;border-radius:10px;background:#f6fafc;color:#335063;font-size:13px}
+@media screen and (max-width:760px){#snote-route-load-status{top:66px;right:12px;max-width:calc(100vw - 24px);font-size:12px}.snote-workflow-filter{margin:0 4px 9px;font-size:12px}}
+@media print{#snote-route-load-status,.snote-workflow-filter{display:none!important}}
