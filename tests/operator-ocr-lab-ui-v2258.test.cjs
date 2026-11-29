@@ -20,6 +20,18 @@ test('only valid supported original images within the 6MB limit are accepted',()
  for(const type of ['image/svg+xml','text/html','image/gif'])assert.throws(()=>model.validateFile({type,size:10}),{code:'UNSUPPORTED_MEDIA_TYPE'});
  assert.throws(()=>model.validateFile({type:'image/jpeg',size:6*1024*1024+1}),{code:'PAYLOAD_TOO_LARGE'});assert.throws(()=>model.validateFile({type:'image/jpeg',size:0}),{code:'UNSUPPORTED_MEDIA_TYPE'});
 });
+test('a server awaiting setup keeps the scan page usable and never claims a successful analysis',async t=>{
+ const f=setup(t,async()=>{throw Object.assign(Error('private server details'),{code:'OCR_SETUP_REQUIRED'});});
+ f.choose('synthetic.jpg');await tick();
+ assert.equal(model.errorCode({code:'OCR_SETUP_REQUIRED'}),'OCR_SETUP_REQUIRED');
+ assert(f.host.querySelector('[data-ocr-lab-status]').textContent.includes('서버 연결 전'));
+ assert(f.host.querySelector('[data-ocr-lab-status]').textContent.includes('직접 입력'));
+ assert(!f.host.textContent.includes('private server details'));
+ assert(f.host.textContent.includes('분석 서버 연결 전'));
+ assert.equal(f.requests.length,1);assert.equal(f.field('plate').value,'');assert.equal(f.field('plate').disabled,false);
+ f.field('plate').value='12가3456';f.field('plate').dispatchEvent(new f.w.Event('input',{bubbles:true}));
+ assert.equal(f.field('plate').value,'12가3456');assert.equal(f.host.querySelector('[data-ocr-lab-run]').disabled,false);
+});
 test('normalizes only four fields and fixed metadata, never raw OCR or provider reason text',()=>{
  const raw=result();raw.fields.vin.reasons=['reread_disagrees','private raw text'];const r=model.normalizeResult(raw);assert.deepEqual(Object.keys(r),['fields','image','elapsedMs']);assert(!JSON.stringify(r).includes('private'));assert.equal(r.fields.vin.reasons[1],'review');assert.equal(model.reasonText('private value'),'사진의 해당 항목을 확인해 주세요.');assert.equal(model.reasonText('layout_uncertain'),'항목의 영역 경계를 확인해 주세요.');assert(Object.isFrozen(r));
  for(const bad of [null,{ok:false}, {...raw,image:{width:1200,height:800,rotation:12}},{...raw,fields:{...raw.fields,plate:{...raw.fields.plate,confidence:2}}},{...raw,fields:{...raw.fields,plate:{...raw.fields.plate,polygon:[[-1,0],[0,0],[0,0],[0,1]]}}}])assert.throws(()=>model.normalizeResult(bad),{code:'INVALID_RESPONSE'});

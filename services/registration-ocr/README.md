@@ -1,6 +1,6 @@
 # 운영자 전용 자동차등록증 자체 OCR 테스트
 
-딜러의 기존 등록증 업로드·Google Vision·자동입력·저장 기능은 변경하지 않는다. `operator.html`의 **자체 OCR 테스트**에서 사진 카드와 네 항목의 결과 카드를 비교한다. 이 화면은 차량을 저장하지 않으며 운영 전환용 설정을 자동으로 바꾸지 않는다.
+딜러의 기존 등록증 업로드·Google Vision·자동입력·저장 기능은 변경하지 않는다. `operator.html`의 **스캔 테스트**에서 사진 카드와 네 항목의 결과 카드를 비교한다. 이 화면은 차량을 저장하지 않으며 운영 전환용 설정을 자동으로 바꾸지 않는다. 분석 서버 연결 전에는 사진 미리보기와 직접 입력을 확인할 수 있다.
 
 Python 3.12 CPU 환경에서 실행을 검증했다. 실제 실행 모델은 **PP-OCRv6_small_det + korean_PP-OCRv5_mobile_rec**, 실행기는 **ONNX Runtime 1.23.2 CPU**다. 네이티브 PaddleOCR 설치·공식 모델 검토 후 네트워크 제한 때문에 공개 재배포 ONNX 파일을 선택했다. 패키지 버전은 `requirements.txt`, 모델 크기·SHA256·출처는 `models.lock.json`, 라이선스와 원본 체크섬을 독립 대조하지 못한 범위는 [MODEL-NOTICE.md](MODEL-NOTICE.md)에 기록했다.
 

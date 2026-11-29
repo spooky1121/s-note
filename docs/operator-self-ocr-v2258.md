@@ -1,6 +1,6 @@
 # 운영자 전용 자체 OCR 실험실 · v2.258
 
-기준 main은 `1e742a78292cc76b87fccc077db5d0f1397c2b29`이다. `codex/operator-self-ocr-v2258` 테스트 브랜치에서 구현한다. 사용자의 최종 범위에 따라 딜러 등록 UI와 현재 Google Vision 경로는 유지하고 **운영자 메뉴에만 자체 OCR 테스트**를 추가한다. 운영 DB·Cloudflare 설정·비밀값은 바꾸지 않으며 main 병합·운영 전환은 이번 작업에 포함하지 않는다.
+기준 main은 `1e742a78292cc76b87fccc077db5d0f1397c2b29`이다. `codex/operator-self-ocr-v2258`에서 구현·로컬 검증했으며 후속 요청에 따라 **운영자 메뉴 ‘스캔 테스트’로 페이지를 제공한다.** 딜러 등록 UI와 현재 Google Vision 경로는 유지한다. 운영 DB·Cloudflare 설정·비밀값은 바꾸지 않으며 실제 CPU 서버 연결 및 실사용 OCR 전환은 별도로 진행한다. 서버 연결 전에는 사진 미리보기와 직접 입력을 확인할 수 있다.
 
 ## 경로와 구성
 
