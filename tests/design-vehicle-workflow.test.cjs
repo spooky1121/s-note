@@ -2,6 +2,7 @@
 // The shipped detail presentation controller with synthetic DOM, drafts and existing callbacks.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{JSDOM}=require('./encar/node_modules/jsdom');
 const source=fs.readFileSync(path.join(__dirname,'../assets/design-vehicle.js'),'utf8');
+const saleValidation=fs.readFileSync(path.join(__dirname,'../assets/sale-validation.js'),'utf8');
 function fixture(patch={}){
  const dom=new JSDOM('<body><div id="vehicle-overlay" class="open"><div class="vehicle-detail-frame"><button class="detail-close">닫기</button><section class="vehicle-modal"><div class="vehicle-header"><div class="vehicle-heading"><div class="vehicle-heading-row"><div class="vehicle-name-links"><h2 id="vehicle-title">원래 제목</h2></div><div id="vehicle-header-actions"><button id="vehicle-encar-check" class="vehicle-header-action">E</button><button class="vehicle-header-action quote-launch">견적</button><button class="vehicle-header-action contract-launch">계약</button><button id="vehicle-header-save" class="vehicle-header-action">저장</button><button id="vehicle-header-delete" class="vehicle-header-action">삭제</button></div></div><p id="vehicle-meta">원래 메타</p></div></div><div class="vehicle-body"><div id="vehicle-overview"><div class="vehicle-metric">기존 상태 드롭다운</div></div><section id="acct-readonly-panel"><div class="acct-edit-actions"><button id="accounting-original-save">금융 저장</button></div><input id="acct-edit-loan" value="12345"><div id="acct-registration-preview">기존 경리 등록증</div></section><div class="vehicle-info-column"><section class="car-identity-section"><input id="detail-model" value="미저장 차량명"><input id="detail-vin" value="SYNTHETICVIN"><input id="detail-sell" value="999,999"></section><textarea id="detail-memo">미저장 메모</textarea></div><section id="car-cost-section"><input id="detail-buy" value="777,777"><div id="detail-repair-items"><input class="repair-memo" value="미저장 비용"></div></section><div class="vehicle-media-grid"><div id="photo-grid"><button id="existing-photo">사진 확대</button></div><div id="doc-grid"><button id="doc-tab-registration">등록증</button><button id="doc-tab-inspection">성능지</button></div></div><input id="registration-input" type="file" hidden></div></section></div></div><div id="quote-paper">기존 A4 문서 규격</div></body>',{url:'https://s-note.kr/',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,root=w.document.getElementById('vehicle-overlay'),f={dom,w,root,calls:{save:0,sale:0,quote:0,encar:0,remove:0,accounting:0,photo:0,registration:0,inspection:0,input:0},raf:[],next:0};
@@ -13,7 +14,7 @@ function fixture(patch={}){
  w.snoteVehicleDetailPresentation=()=>f.value;w.requestAnimationFrame=callback=>{f.raf.push(callback);return ++f.next;};w.cancelAnimationFrame=()=>{};
  f.flush=async()=>{for(let i=0;i<12;i++){await Promise.resolve();const callbacks=f.raf.splice(0);callbacks.forEach(callback=>callback());}assert.equal(f.raf.length,0,'Presentation mutations must settle rather than scheduling an endless RAF loop');};
  f.refresh=async patch=>{if(patch)Object.assign(f.value,patch);w.SnoteVehicleDetailPresentation.refresh();await f.flush();};
- f.close=()=>w.close();w.eval(source);return f;
+ f.close=()=>w.close();w.eval(saleValidation);w.eval(source);return f;
 }
 test('one existing controller and alias retain real input identities, drafts and callback listeners',async()=>{
  const f=fixture();try{await f.flush();assert.equal(f.w.SnoteVehicleDetailPresentation,f.w.SnoteDesignVehicle);assert.equal(f.qa('#design-vehicle-summary').length,1);assert.equal(f.qa('#design-vehicle-tabs').length,1);assert.equal(f.qa('#design-vehicle-footer').length,1);for(const field of f.originals.fields)assert.equal(f.w.document.getElementById(field.id)||field,f.qa('input,textarea').find(value=>value===field));assert.equal(f.q('#detail-model').value,'미저장 차량명');assert.equal(f.q('#detail-memo').value,'미저장 메모');assert.equal(f.q('.repair-memo').value,'미저장 비용');f.q('#detail-model').dispatchEvent(new f.w.Event('input',{bubbles:true}));assert.equal(f.calls.input,1);assert.equal(f.q('#registration-input'),f.originals.file);f.w.eval(source);await f.refresh();assert.equal(f.qa('#design-vehicle-footer').length,1);}finally{f.close();}
@@ -23,6 +24,36 @@ test('all-width tabs move the original panels once and switching tabs never save
 });
 test('header values come from the authorized snapshot and do not borrow stale dealer fields',async()=>{
  const f=fixture();try{await f.flush();assert.equal(f.q('#vehicle-title').textContent,f.value.model);assert.equal(f.q('#design-vehicle-plate').textContent,'123가4567');assert.equal(f.q('#design-vehicle-status').dataset.status,'stock');assert.equal(f.q('#design-vehicle-price').textContent,'28,000,000원');await f.refresh({status:'계약중',amountText:'31,000,000원'});assert.equal(f.q('#design-vehicle-status').dataset.status,'contract');assert.equal(f.q('#detail-sell').value,'999,999');assert.equal(f.q('#design-vehicle-price').textContent,'31,000,000원');}finally{f.close();}
+});
+test('contracting details display the validated status date consistently for canonical and legacy separators',async()=>{
+ const f=fixture({status:'계약중',contractAt:'2026-11-29'});try{
+  await f.flush();const field=f.q('#design-vehicle-contract-date'),day=f.q('#design-vehicle-contract-day');assert.equal(field.tagName,'SPAN');assert.equal(field.firstElementChild.textContent,'계약일');assert.equal(day.tagName,'TIME');assert.equal(day.parentElement,field);
+  for(const [contractAt,expected]of [['2026-11-29','2026-11-29'],['2026/1/9','2026-01-09'],['2024.2.29','2024-02-29']]){await f.refresh({contractAt});assert.equal(field.hidden,false);assert.equal(day.textContent,expected);assert.equal(day.getAttribute('datetime'),expected);}
+  assert.equal(f.calls.save,0);assert.equal(f.calls.accounting,0);
+ }finally{f.close();}
+});
+test('missing or invalid contract status dates require confirmation without borrowing document or transaction dates',async()=>{
+ const f=fixture({status:'계약중',contractAt:'2026-11-29',contractDate:'2026-11-28',purchaseAt:'2026-11-01',soldAt:'2026-11-30'});try{
+  await f.flush();const day=f.q('#design-vehicle-contract-day');assert.equal(day.getAttribute('datetime'),'2026-11-29');
+  for(const contractAt of [undefined,null,'','2026-02-30','0000-01-01','2026/13/1','2026-11-29T00:00:00Z','<img src=x onerror=alert(1)>']){await f.refresh({contractAt});assert.equal(f.q('#design-vehicle-contract-date').hidden,false);assert.equal(day.textContent,'확인 필요');assert.equal(day.hasAttribute('datetime'),false);}
+  assert.equal(day.querySelector('img'),null);assert.equal(f.calls.save,0);assert.equal(f.calls.accounting,0);
+ }finally{f.close();}
+});
+test('selling and completed details clear and hide an earlier contract date without erasing its source history',async()=>{
+ const f=fixture({status:'계약중',contractAt:'2026-11-29'});try{
+  await f.flush();const field=f.q('#design-vehicle-contract-date'),day=f.q('#design-vehicle-contract-day');
+  for(const status of ['판매중','판매완료']){await f.refresh({status});assert.equal(field.hidden,true);assert.equal(day.textContent,'');assert.equal(day.hasAttribute('datetime'),false);assert.equal(f.value.contractAt,'2026-11-29');await f.refresh({status:'계약중'});assert.equal(field.hidden,false);assert.equal(day.textContent,'2026-11-29');}
+  assert.equal(f.calls.save,0);assert.equal(f.calls.sale,0);
+ }finally{f.close();}
+});
+test('authorized dealer admin accountant and shared snapshots show one read-only contract date without creating inputs or saves',async()=>{
+ for(const context of [{role:'dealer'},{role:'admin'},{role:'accountant',accountant:true},{role:'dealer',shared:true}]){
+  const f=fixture({...context,status:'계약중',contractAt:context.shared?'': '2026-11-29',canSave:false,canSale:false});try{
+   await f.flush();const field=f.q('#design-vehicle-contract-date'),day=f.q('#design-vehicle-contract-day'),originalFields=f.qa('input,textarea,select');
+   for(let i=0;i<5;i++){await f.refresh();assert.equal(f.q('#design-vehicle-contract-date'),field);assert.equal(f.q('#design-vehicle-contract-day'),day);assert.equal(f.qa('#design-vehicle-contract-date').length,1);assert.equal(f.qa('#design-vehicle-contract-day').length,1);}
+   assert.equal(field.hidden,false);assert.equal(day.textContent,context.shared?'확인 필요':'2026-11-29');assert.equal(day.getAttribute('datetime'),context.shared?null:'2026-11-29');assert.equal(field.querySelector('input,textarea,select,button'),null);assert.deepEqual(f.qa('input,textarea,select'),originalFields);assert.equal(f.calls.save,0);assert.equal(f.calls.accounting,0);assert.equal(f.calls.sale,0);assert.equal(f.calls.input,0);assert.equal(f.q('#detail-model').value,'미저장 차량명');assert.equal(f.q('#detail-memo').value,'미저장 메모');
+  }finally{f.close();}
+ }
 });
 test('header shows the plate once while retaining original year mileage and dealer metadata',async()=>{
  const f=fixture();try{await f.flush();f.q('#vehicle-meta').textContent='담당 가상 딜러 · 123가4567 · 2024년식 · 10,000 km';await f.refresh({});assert.equal(f.q('#vehicle-meta').textContent,'담당 가상 딜러 · 2024년식 · 10,000 km');assert.equal(f.q('#design-vehicle-plate').textContent,'123가4567');assert.equal(f.q('#detail-model').value,'미저장 차량명');assert.equal(f.calls.save,0);}finally{f.close();}

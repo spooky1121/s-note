@@ -1,0 +1,380 @@
+{
+  "version": "2.264",
+  "baselineMain": "af5951119b6e435a7af1c542d70167ba1de74b87",
+  "syntheticOnly": true,
+  "operatingReads": 0,
+  "operatingWrites": 0,
+  "unitsAndLocalSql": {
+    "passed": 92,
+    "files": [
+      {
+        "path": "tests/operator-api.test.mjs",
+        "passed": 35,
+        "sha256": "6e9f469644b6d6cae068adc7e637bc3044bbbce68976f7134b8f5c315426b79d"
+      },
+      {
+        "path": "tests/design-vehicle-workflow.test.cjs",
+        "passed": 20,
+        "sha256": "d8d5884eab59267f3090a989e27c8b9b69ab09a76a7ba677232e4a56c85f4f85"
+      },
+      {
+        "path": "tests/vehicle-workflow-core.test.cjs",
+        "passed": 9,
+        "sha256": "e5a39204ff17f7f6cfe4cbf4059e32e4f18a48c47277f64b393fb862840c7571"
+      },
+      {
+        "path": "tests/contract-calendar-v2256.test.cjs",
+        "passed": 6,
+        "sha256": "65e9568e7af158807fcb31966a2dcc6d3a76354afd8fd2aa98614a9284699402"
+      },
+      {
+        "path": "tests/dealer-vehicle-calendar.test.cjs",
+        "passed": 13,
+        "sha256": "022f8caeea63fe4882c88e47fa89fd75d30bcbdc7cc7080ed8ac1572b7d7fb25"
+      },
+      {
+        "path": "tests/accountant-calendar-separation.test.cjs",
+        "passed": 8,
+        "sha256": "5efa6e5f6f3cca8c8d7c4f83d9c93f304b659db5169896750857ccd96b33cd21"
+      },
+      {
+        "path": "tests/operator-api.sql.integration.test.mjs",
+        "passed": 1,
+        "sha256": "ca9de9580a97aa4e3bbe7c57d8789686576646d5b1762d5cd15fe90f100822b0"
+      }
+    ],
+    "syntheticOnly": true,
+    "productionDbTouched": false,
+    "actualApiAndSqlDatePersistenceVerified": true,
+    "apiDateTestsReproducedMissingDateBeforeFix": true
+  },
+  "browser": {
+    "ok": true,
+    "version": "2.264",
+    "syntheticOnly": true,
+    "operatingReads": 0,
+    "operatingWrites": 0,
+    "scheduleWrites": 0,
+    "runtimeFileCount": 454,
+    "sourceBeforeAfterExact": true,
+    "retainedRealStatusScenarios": 18,
+    "newCompactDetailScenarios": 6,
+    "newAccountantReadonlyDetailScenarios": 2,
+    "totalChecks": 26,
+    "checks": [
+      {
+        "name": "Cancelled real status confirmation keeps date and server unchanged 1366"
+      },
+      {
+        "name": "Real dropdown writes one KST contract date and pink calendar marker 1366",
+        "contractAt": "2027-03-15",
+        "writes": 1
+      },
+      {
+        "name": "fresh-dealer-contract 1366",
+        "role": "dealer",
+        "date": "2027-03-15",
+        "canonicalWrites": 1
+      },
+      {
+        "name": "fresh-accountant-contract 1366",
+        "role": "accountant",
+        "date": "2027-03-15",
+        "canonicalWrites": 1
+      },
+      {
+        "name": "Return to stock removes calendar marker and preserves historical date 1366",
+        "contractAt": "2027-03-15",
+        "writes": 2
+      },
+      {
+        "name": "fresh-dealer-stock 1366",
+        "role": "dealer",
+        "date": null,
+        "canonicalWrites": 2
+      },
+      {
+        "name": "fresh-accountant-stock 1366",
+        "role": "accountant",
+        "date": null,
+        "canonicalWrites": 2
+      },
+      {
+        "name": "Recontract on next Korean date replaces historical date and old marker 1366",
+        "contractAt": "2027-03-16",
+        "writes": 3
+      },
+      {
+        "name": "fresh-dealer-recontract 1366",
+        "role": "dealer",
+        "date": "2027-03-16",
+        "canonicalWrites": 3
+      },
+      {
+        "name": "Cancelled real status confirmation keeps date and server unchanged 390"
+      },
+      {
+        "name": "Real dropdown writes one KST contract date and pink calendar marker 390",
+        "contractAt": "2027-03-15",
+        "writes": 1
+      },
+      {
+        "name": "fresh-dealer-contract 390",
+        "role": "dealer",
+        "date": "2027-03-15",
+        "canonicalWrites": 1
+      },
+      {
+        "name": "fresh-accountant-contract 390",
+        "role": "accountant",
+        "date": "2027-03-15",
+        "canonicalWrites": 1
+      },
+      {
+        "name": "Return to stock removes calendar marker and preserves historical date 390",
+        "contractAt": "2027-03-15",
+        "writes": 2
+      },
+      {
+        "name": "fresh-dealer-stock 390",
+        "role": "dealer",
+        "date": null,
+        "canonicalWrites": 2
+      },
+      {
+        "name": "fresh-accountant-stock 390",
+        "role": "accountant",
+        "date": null,
+        "canonicalWrites": 2
+      },
+      {
+        "name": "Recontract on next Korean date replaces historical date and old marker 390",
+        "contractAt": "2027-03-16",
+        "writes": 3
+      },
+      {
+        "name": "fresh-dealer-recontract 390",
+        "role": "dealer",
+        "date": "2027-03-16",
+        "canonicalWrites": 3
+      },
+      {
+        "name": "accountant-detail-date 1366",
+        "role": "accountant",
+        "date": "2027-03-15",
+        "canonicalWrites": 0,
+        "detail": {
+          "scroll": 879,
+          "client": 879,
+          "right": 1366,
+          "width": 880,
+          "viewport": 1366,
+          "accountant": true,
+          "contractAt": "2027-03-15",
+          "readonlyPreserved": true
+        }
+      },
+      {
+        "name": "accountant-detail-date 390",
+        "role": "accountant",
+        "date": "2027-03-15",
+        "canonicalWrites": 0,
+        "detail": {
+          "scroll": 389,
+          "client": 389,
+          "right": 390,
+          "width": 390,
+          "viewport": 390,
+          "accountant": true,
+          "contractAt": "2027-03-15",
+          "readonlyPreserved": true
+        }
+      },
+      {
+        "name": "Compact detail width, three tabs and fixed header/footer 1366",
+        "geometry": {
+          "viewport": {
+            "width": 1366,
+            "height": 900
+          },
+          "modal": {
+            "x": 486,
+            "y": 0,
+            "right": 1366,
+            "bottom": 900,
+            "width": 880,
+            "height": 900,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "header": {
+            "x": 487,
+            "y": 0,
+            "right": 1366,
+            "bottom": 153.1875,
+            "width": 879,
+            "height": 153.1875,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "body": {
+            "x": 487,
+            "y": 153.1875,
+            "right": 1366,
+            "bottom": 832,
+            "width": 879,
+            "height": 678.8125,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "footer": {
+            "x": 487,
+            "y": 832,
+            "right": 1366,
+            "bottom": 900,
+            "width": 879,
+            "height": 68,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "pageWidth": 1366,
+          "modalVerticalOverflow": false
+        }
+      },
+      {
+        "name": "Compact detail preserves discard, original fields, acknowledged single save and clean close 1366",
+        "syntheticWrites": 1
+      },
+      {
+        "name": "Compact detail width, three tabs and fixed header/footer 1024",
+        "geometry": {
+          "viewport": {
+            "width": 1024,
+            "height": 650
+          },
+          "modal": {
+            "x": 144,
+            "y": 0,
+            "right": 1024,
+            "bottom": 650,
+            "width": 880,
+            "height": 650,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "header": {
+            "x": 145,
+            "y": 0,
+            "right": 1024,
+            "bottom": 153.1875,
+            "width": 879,
+            "height": 153.1875,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "body": {
+            "x": 145,
+            "y": 153.1875,
+            "right": 1024,
+            "bottom": 582,
+            "width": 879,
+            "height": 428.8125,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "footer": {
+            "x": 145,
+            "y": 582,
+            "right": 1024,
+            "bottom": 650,
+            "width": 879,
+            "height": 68,
+            "scrollWidth": 879,
+            "clientWidth": 879
+          },
+          "pageWidth": 1024,
+          "modalVerticalOverflow": false
+        }
+      },
+      {
+        "name": "Compact detail preserves discard, original fields, acknowledged single save and clean close 1024",
+        "syntheticWrites": 1
+      },
+      {
+        "name": "Compact detail width, three tabs and fixed header/footer 390",
+        "geometry": {
+          "viewport": {
+            "width": 390,
+            "height": 844
+          },
+          "modal": {
+            "x": 0,
+            "y": 0,
+            "right": 390,
+            "bottom": 844,
+            "width": 390,
+            "height": 844,
+            "scrollWidth": 389,
+            "clientWidth": 389
+          },
+          "header": {
+            "x": 1,
+            "y": 0,
+            "right": 390,
+            "bottom": 140.1875,
+            "width": 389,
+            "height": 140.1875,
+            "scrollWidth": 389,
+            "clientWidth": 389
+          },
+          "body": {
+            "x": 1,
+            "y": 140.1875,
+            "right": 390,
+            "bottom": 762,
+            "width": 389,
+            "height": 621.8125,
+            "scrollWidth": 389,
+            "clientWidth": 389
+          },
+          "footer": {
+            "x": 1,
+            "y": 762,
+            "right": 390,
+            "bottom": 826,
+            "width": 389,
+            "height": 64,
+            "scrollWidth": 389,
+            "clientWidth": 389
+          },
+          "pageWidth": 390,
+          "modalVerticalOverflow": false
+        }
+      },
+      {
+        "name": "Compact detail preserves discard, original fields, acknowledged single save and clean close 390",
+        "syntheticWrites": 1
+      }
+    ]
+  },
+  "runtimeSha256": {
+    "functions/api/operator.js": "1dac5a325949ff5e65fdfea41d9bb792c2f9da92a0ae7a407a4666ec64857b03",
+    "snote-app-core.js": "8e1d32b0b9511b366c6589d29f074e54f54c0483b25541ff0cd2e3721f81b825",
+    "assets/shared-vehicle-detail.js": "d5080ce14c1cdcf59f6a9572448a2ddffee52643daa5c824c614a595a9c8f793",
+    "assets/design-vehicle.js": "08c531b673612ec33e99a02f6280865e95b654f102dba4973e69baa85bd28f63",
+    "assets/design-vehicle.css": "6a57237eb699ba26806cc97004f50063bf5900f0a3d4312b746405ccac099984",
+    "index.html": "155115d7a545daebbd893c3dd08dc0d88b10e53fe881a5b77050221d26c6df55",
+    "operator.html": "3c8054d4baf926ee4fdf9dc8623861a4c39524bad404bb1054740cc6bd21dffe"
+  },
+  "inlineScriptsParsed": {
+    "index.html": 9,
+    "operator.html": 0
+  },
+  "limitations": [
+    "Authentication, dataset responses and weather in browser tests are synthetic. PostgreSQL API integration uses a local PGlite fixture.",
+    "Existing shared-vehicle RPC does not supply contractAt; these details show confirmation required. No permission or database response expansion.",
+    "Production-domain direct access and real-account authentication were not verified."
+  ],
+  "schemaRlsAndAuthSettingsChanged": false,
+  "printTemplatesChanged": false
+}

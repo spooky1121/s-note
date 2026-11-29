@@ -410,6 +410,12 @@ async function perform(c, jwt, actor, b, env) {
     if (b.moneyUnit !== 'KRW') fail('INVALID_REQUEST'); const expected = revision(b.expected), requestId = uuid(b.requestId), patch = vehiclePatch(b.patch);
     const source = await readVehicle(c, jwt, actor, b); if (source?.revision !== expected || !object(source.vehicle)) fail('CONFLICT');
     const normalized = globalThis.SnoteMoney.car(source.vehicle), vehicle = { ...normalized, ...patch, moneyUnit: 'KRW' };
+    // Match the work list: date only a real transition into contracting in Korea.
+    // Leaving that state hides the calendar marker while retaining its history.
+    if (patch.status === '계약중' && normalized.status !== '계약중') {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(part => [part.type, part.value]));
+      vehicle.contractAt = parts.year.padStart(4, '0') + '-' + parts.month + '-' + parts.day;
+    }
     for (const map of ['costs', 'customCosts', 'customCostLabels']) if (patch[map]) vehicle[map] = { ...(normalized[map] || {}), ...patch[map] };
     for (const map of ['customCosts', 'customCostLabels']) if (vehicle[map]) vehiclePatch({ [map]: vehicle[map] });
     const income = globalThis.SnoteSaleRegistrationModel.prepare(normalized, vehicle);

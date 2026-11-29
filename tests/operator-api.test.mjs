@@ -114,10 +114,38 @@ test('vehicle editing merges only validated KRW changes and preserves private so
  assert.equal(r.status,200);const saved=s.saved.p_vehicle;assert.equal(saved.buy,1234567);assert.equal(saved.sell,1500000);assert.equal(saved.costs.repair,50000);assert.equal(saved.costs.polish,10000);assert.equal(saved.moneyUnit,'KRW');assert.deepEqual(saved.taxonomyCatalogRef,original.taxonomyCatalogRef);assert.deepEqual(saved.customerSnapshot,original.customerSnapshot);assert.equal(saved.identityCipher,original.identityCipher);
  assert(!JSON.stringify(r.body).includes('untouched'));assert(!JSON.stringify(r.body).includes('customerSnapshot'));
 });
-test('operator can preserve an active contract status without creating a completed sale',async t=>{
+test('operator contract transition records its Korean status date without creating a completed sale',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T15:30:00Z')});
  const s=fixture(t,{vehicle:{id:SOURCE.carId,ownerId:alias(OWNER),model:'합성 계약 차량',plate:'12가3456',status:'판매중',buy:100,sell:150}});
  const r=await call({action:'vehicle-save',...scopeBody,expected:7,patch:{status:'계약중'},moneyUnit:'KRW',requestId:REQUEST});
- assert.equal(r.status,200);assert.equal(s.saved.p_vehicle.status,'계약중');assert.equal(s.saved.p_vehicle.ownerId,alias(OWNER));assert.equal(s.saved.p_vehicle.sell,1500000);assert.equal(Object.hasOwn(s.saved.p_vehicle,'soldAt'),false);assert.equal(Object.hasOwn(s.saved.p_vehicle,'soldPrice'),false);
+ assert.equal(r.status,200);assert.equal(s.saved.p_vehicle.status,'계약중');assert.equal(s.saved.p_vehicle.contractAt,'2026-11-29');assert.equal(s.vehicle.contractAt,undefined,'The read source is not mutated before the CAS write');assert.equal(s.saved.p_vehicle.ownerId,alias(OWNER));assert.equal(s.saved.p_vehicle.sell,1500000);assert.equal(Object.hasOwn(s.saved.p_vehicle,'soldAt'),false);assert.equal(Object.hasOwn(s.saved.p_vehicle,'soldPrice'),false);
+});
+test('operator same-status and unrelated edits preserve the recorded contract date without backfilling legacy rows',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-01T01:00:00Z')});
+ for(const dated of [true,false])for(const patch of [{status:'계약중'},{model:'계약 차량 수정'}]){
+  const vehicle={id:SOURCE.carId,ownerId:alias(OWNER),model:'합성 계약 차량',status:'계약중',buy:100,sell:150,...(dated?{contractAt:'2026-11-20'}:{})};
+  const s=fixture(t,{vehicle}),r=await call({action:'vehicle-update',...scopeBody,expected:7,patch,moneyUnit:'KRW',requestId:REQUEST});
+  assert.equal(r.status,200);assert.equal(s.saved.p_vehicle.status,'계약중');assert.equal(Object.hasOwn(s.saved.p_vehicle,'contractAt'),dated);if(dated)assert.equal(s.saved.p_vehicle.contractAt,'2026-11-20');
+ }
+});
+test('operator return to selling retains history and a later recontract records the new Korean date',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-29T14:59:59Z')});
+ const s=fixture(t,{vehicle:{id:SOURCE.carId,ownerId:alias(OWNER),model:'합성 재계약 차량',status:'계약중',contractAt:'2026-11-20',buy:100,sell:150}});
+ s.override=(entry,state)=>{if(!entry.url.pathname.endsWith('/snote_operator_vehicle_save'))return;assert.equal(entry.body.p_expected,state.revision||7);state.saved=entry.body;state.vehicle=clone(entry.body.p_vehicle);state.revision=(state.revision||7)+1;return json({...scopeBody,vehicle:state.vehicle,revision:state.revision});};
+ let r=await call({action:'vehicle-save',...scopeBody,expected:7,patch:{status:'판매중'},moneyUnit:'KRW',requestId:REQUEST});
+ assert.equal(r.status,200);assert.equal(s.vehicle.status,'판매중');assert.equal(s.vehicle.contractAt,'2026-11-20');
+ t.mock.timers.setTime(Date.parse('2026-11-29T15:00:00Z'));
+ r=await call({action:'vehicle-update',...scopeBody,expected:8,patch:{status:'계약중'},moneyUnit:'KRW',requestId:NEWCAR});
+ assert.equal(r.status,200);assert.equal(s.vehicle.status,'계약중');assert.equal(s.vehicle.contractAt,'2026-11-30');assert.equal(s.revision,9);
+});
+test('operator contract date cannot be supplied by callers and stale or unauthorized transitions cannot write',async t=>{
+ for(const patch of [{contractAt:'2000-01-01'},{status:'계약중',contractAt:'2000-01-01'}]){
+  const s=fixture(t),r=await call({action:'vehicle-save',...scopeBody,expected:7,patch,moneyUnit:'KRW',requestId:REQUEST});assert.equal(r.status,400);assert.equal(s.saved,undefined);assert.equal(s.calls.some(entry=>entry.url.pathname.endsWith('/snote_operator_vehicle_save')),false);
+ }
+ for(const extra of [{revision:8},{allowed:false},{sessionLive:false},{authStatus:401,user:{error:'expired'}}]){
+  const s=fixture(t,{vehicle:{id:SOURCE.carId,status:'판매중'},...extra}),r=await call({action:'vehicle-save',...scopeBody,expected:7,patch:{status:'계약중'},moneyUnit:'KRW',requestId:REQUEST});
+  assert([401,403,409].includes(r.status));assert.equal(s.saved,undefined);assert.equal(s.vehicle.status,'판매중');assert.equal(Object.hasOwn(s.vehicle,'contractAt'),false);assert.equal(s.calls.some(entry=>entry.url.pathname.endsWith('/snote_operator_vehicle_save')),false);
+ }
 });
 test('invalid owner/cipher/float patches and stale revisions never invoke the privileged write RPC',async t=>{
  for(const patch of [{ownerId:RECIPIENT},{identityCipher:'replace'},{buy:1.5},{costs:{private:1}},{repairItems:[{memo:'x',amount:-1}]},{year:9999},{status:'unknown'}]){

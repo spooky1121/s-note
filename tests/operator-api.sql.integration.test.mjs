@@ -63,6 +63,15 @@ test('actual API + actual SQL copy cross-owner media/customer/costs, move to rec
  const newFile=await scalar(db,'select file_path from public.zc_media where company_id=$1 and owner_id=$2 and car_id=$3',[FOREIGN,OUTSIDER,copiedId]);assert.deepEqual(objects.get(newFile),BODY);assert.deepEqual(objects.get(filePath),BODY);
  result=await call('transfer-commit',{requestId:copyId});assert.equal(result.duplicate,true);assert.equal(await scalar(db,"select jsonb_array_length(payload) from public.zc_datasets where company_id=$1 and owner_id=$2 and dataset='cars'",[FOREIGN,OUTSIDER]),1);
  const read=await call('vehicle-detail',{companyId:FOREIGN,ownerId:OUTSIDER,carId:copiedId});result=await call('vehicle-save',{companyId:FOREIGN,ownerId:OUTSIDER,carId:copiedId,expected:read.revision,moneyUnit:'KRW',requestId:randomUUID(),patch:{buy:1234567,customCosts:{[custom]:98765}}});assert.equal(result.vehicle.buy,1234567);assert.equal(result.vehicle.customCosts[custom],98765);
+ // The actual worker's status date survives the existing full-JSON SQL write.
+ const copiedScope={companyId:FOREIGN,ownerId:OUTSIDER,carId:copiedId};
+ const readCopied=()=>scalar(db,"select x from public.zc_datasets d cross join lateral jsonb_array_elements(d.payload)x where d.company_id=$1 and d.owner_id=$2 and d.dataset='cars' and x->>'id'=$3",[FOREIGN,OUTSIDER,copiedId]);
+ const beforeContract=await readCopied();
+ const contracting=await call('vehicle-save',{...copiedScope,expected:result.revision,moneyUnit:'KRW',requestId:randomUUID(),patch:{status:'계약중'}});
+ const contracted=await readCopied();assert.equal(contracted.status,'계약중');assert.match(contracted.contractAt,/^\d{4}-\d{2}-\d{2}$/);
+ const {status:contractStatus,contractAt:contractDay,...contractFields}=contracted,{status:previousStatus,...previousFields}=beforeContract;assert.deepEqual(contractFields,previousFields,'Status dating preserves every other stored vehicle field');
+ await call('vehicle-update',{...copiedScope,expected:contracting.revision,moneyUnit:'KRW',requestId:randomUUID(),patch:{status:'판매중'}});
+ assert.deepEqual(await readCopied(),{...contracted,status:'판매중'},'Returning to stock retains the exact recorded date without changing other data');
  const original=await call('vehicle-detail',{companyId:COMPANY,ownerId:OWNER,carId}),moveId=randomUUID();await call('transfer-plan',{requestId:moveId,mode:'move',source:{companyId:COMPANY,ownerId:OWNER,carId,revision:original.revision,coversRevision:original.coversRevision},target:{companyId:FOREIGN,ownerId:OUTSIDER}});
  result=await call('transfer-commit',{requestId:moveId});assert.equal(result.status,'committed');assert.equal(result.mode,'move');assert(result.recycleId);assert.equal(await scalar(db,"select jsonb_array_length(payload) from public.zc_datasets where company_id=$1 and owner_id=$2 and dataset='cars'",[COMPANY,OWNER]),0);assert(objects.has(filePath));
  await call('vehicle-restore',{companyId:COMPANY,entryId:result.recycleId,requestId:randomUUID()});assert.equal(await scalar(db,"select jsonb_array_length(payload) from public.zc_datasets where company_id=$1 and owner_id=$2 and dataset='cars'",[COMPANY,OWNER]),1);
