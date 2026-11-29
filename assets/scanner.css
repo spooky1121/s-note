@@ -229,3 +229,25 @@
 }
 @media screen and (prefers-reduced-motion:reduce){#snote-scanner :is(tr.is-added,.snote-scanner-session-tile,.snote-scanner-device){animation:none}#snote-scanner *{transition:none!important;scroll-behavior:auto!important}}
 @media print{#snote-scanner{display:none!important}}
+@media screen{
+ #snote-scanner .snote-scanner-session-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
+ #snote-scanner .snote-scanner-selected-count{color:var(--scanner-muted);font-size:10.5px;white-space:nowrap}
+ #snote-scanner #snote-scanner-save-selected{min-height:31px;padding:5px 13px;font-size:11px;line-height:19px}
+ #snote-scanner .snote-scanner-session-tile{cursor:default;padding:7px}
+ #snote-scanner .snote-scanner-session-tile.is-selected{border-color:#6bb8df;background:#f8fcff;box-shadow:0 0 0 2px #e1f3fd}
+ #snote-scanner .snote-scanner-draft-top{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;min-height:23px;margin:-2px 0 5px}
+ #snote-scanner .snote-scanner-draft-choice{display:inline-flex;align-items:center;gap:5px;min-width:0;min-height:23px;margin:0;color:var(--scanner-muted);font-size:10px;cursor:pointer}
+ #snote-scanner .snote-scanner-draft-choice input{display:block;flex:none;width:15px;height:15px;min-height:15px;margin:0;padding:0;accent-color:var(--scanner-accent)}
+ #snote-scanner .snote-scanner-draft-top .snote-scanner-icon-button{width:24px;height:24px;min-width:24px;min-height:24px;padding:5px}
+ #snote-scanner .snote-scanner-draft-top .snote-scanner-icon-button svg{width:14px;height:14px}
+ #snote-scanner .snote-scanner-saved-label{color:#6b8292;font-size:10px;line-height:23px}
+ #snote-scanner .snote-scanner-session-preview{display:flex;flex-direction:column;align-items:stretch;min-width:0;width:100%;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+ #snote-scanner .snote-scanner-session-preview:hover:enabled .snote-scanner-session-thumb{border-color:#bbd3e3}
+ #snote-scanner .snote-scanner-session-tile[data-scanner-analysis-state=error] .snote-scanner-document-kind{color:#a45260}
+}
+@media screen and (max-width:600px){
+ #snote-scanner .snote-scanner-session-actions{gap:4px}
+ #snote-scanner .snote-scanner-selected-count{font-size:10px}
+ #snote-scanner .snote-scanner-draft-choice{min-height:30px}
+ #snote-scanner .snote-scanner-draft-top .snote-scanner-icon-button{width:30px;height:30px;min-width:30px;min-height:30px}
+}

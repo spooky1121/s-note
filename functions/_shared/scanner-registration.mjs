@@ -1,10 +1,15 @@
-// Registration-header OCR only. The input is the upright upper 30% derivative.
+// Strict registration-header OCR and explicitly classified transient draft OCR.
 // Never return the document text, an address, or an unconfirmed plate candidate.
 const REGIONS = '서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주';
 const HANGUL = '가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호';
 const PLATE = new RegExp('^(?:(?:' + REGIONS + ')[0-9]{1,3}|[0-9]{2,3})[' + HANGUL + '][0-9]{4}$', 'u');
 const PLATE_LIKE = new RegExp('^(?:(?:' + REGIONS + ')[0-9]{1,3}|[0-9]{2,3})[가-힣A-Za-z?？][0-9]{4}$', 'u');
-const LABEL = /^(?:[0-9]{1,2})?자동차등록번호$/u;
+function labelRules(names) {
+  const alternatives = names.join('|');
+  return Object.freeze({ names: Object.freeze(names), label: new RegExp('^(?:[0-9]{1,2})?(?:' + alternatives + ')$', 'u'), joined: new RegExp('^(?:[0-9]{1,2})?(?:' + alternatives + ')(.+)$', 'u') });
+}
+const REGISTRATION_RULES = labelRules(['자동차등록번호']);
+const PERFORMANCE_RULES = labelRules(['자동차등록번호', '차량번호', '등록번호']);
 const BOUNDARY = /^(?:[0-9]{1,2})?(?:차명|차대번호|자동차의종류|자동차종류|차종|소유자|성명|주소|사용본거지|용도|원동기형식|원동기의형식|형식및모델연도|형식및모델년도|형식|모델연도|모델년도|최초등록일|최초등록일자|등록일|등록일자|비고)$/u;
 const MAX_NODES = 16000, MAX_WORDS = 4096, MAX_TEXT = 32000;
 const MIN_LABEL_CONFIDENCE = .7, MIN_VALUE_CONFIDENCE = .85;
@@ -54,13 +59,21 @@ function bounds(points) {
   return { left, right, top, bottom, height: Math.max(1, bottom - top), middle: (top + bottom) / 2 };
 }
 
+function rotatePoint(point, rotation, width, height) {
+  if (rotation === 90) return { x: height - point.y, y: point.x };
+  if (rotation === 180) return { x: width - point.x, y: height - point.y };
+  if (rotation === 270) return { x: point.y, y: width - point.x };
+  return { x: point.x, y: point.y };
+}
+
 function union(words) {
   const box = bounds(words.flatMap(word => [{ x: word.left, y: word.top }, { x: word.right, y: word.bottom }]));
   return { ...box, ids: new Set(words.flatMap(word => [...word.ids])), confidence: Math.min(...words.map(word => word.confidence)) };
 }
 
-function collect(annotation, width, height) {
+function collect(annotation, width, height, rules, rotation, headerFraction) {
   const page = annotation.pages[0], words = [];
+  const uprightHeight = rotation % 180 ? width : height, headerHeight = Math.ceil(uprightHeight * headerFraction);
   let nodes = 0, textSize = 0, count = 0, truncated = false;
   const visit = () => { if (++nodes > MAX_NODES) { truncated = true; return false; } return true; };
   outer: for (const block of Array.isArray(page.blocks) ? page.blocks : []) {
@@ -81,16 +94,21 @@ function collect(annotation, width, height) {
         }
         textSize += text.length;
         if (textSize > MAX_TEXT) { truncated = true; break outer; }
-        const points = polygon(raw.boundingBox, width, height);
+        const originalPoints = polygon(raw.boundingBox, width, height);
+        const points = originalPoints?.map(point => rotatePoint(point, rotation, width, height));
         if (!text || !points) continue;
+        // Full-image registration OCR may see the document body, but it can
+        // only supply words that the upright upper-30% derivative contains.
+        // A word crossing the physical crop boundary is not a safe candidate.
+        if (headerFraction < 1 && bounds(points).bottom > headerHeight) continue;
         const confidence = certainty({ ...raw, symbols });
         // A merged label/value word is only separable when actual character
         // boxes prove where the label ends and the right-hand value starts.
-        const normalized = compactLabel(text), joined = /^(?:[0-9]{1,2})?자동차등록번호(.+)$/u.exec(normalized);
+        const normalized = compactLabel(text), joined = rules.joined.exec(normalized);
         if (joined && PLATE_LIKE.test(joined[1])) {
           const chars = [], geometry = [];
           for (const symbol of symbols) {
-            const clean = compactLabel(symbol.text), positions = polygon(symbol.boundingBox, width, height);
+            const clean = compactLabel(symbol.text), sourcePositions = polygon(symbol.boundingBox, width, height), positions = sourcePositions?.map(point => rotatePoint(point, rotation, width, height));
             for (const char of clean) { chars.push(char); geometry.push(positions); }
           }
           const cut = chars.join('').length - joined[1].length;
@@ -133,7 +151,21 @@ function sameRow(a, b) {
   return overlap >= Math.min(a.height, b.height) * .45 || Math.abs(a.middle - b.middle) <= Math.max(a.height, b.height) * .4;
 }
 
-function labelGroups(words) {
+function compoundAlias(part, words, rules) {
+  if (rules.names.length === 1) return false;
+  const name = compactLabel(part.map(word => word.text).join('')).replace(/^[0-9]{1,2}/u, '');
+  if (name !== '차량번호' && name !== '등록번호') return false;
+  const first = part[0];
+  // A short alias is not an independent label when OCR split a longer field
+  // such as 사업자 등록번호 into touching fragments. The longer recognized
+  // 자동차 + 등록번호 group still qualifies as its own complete label.
+  return words.some(word => !part.includes(word) && /\p{L}$/u.test(compactLabel(word.text)) && (
+    sameRow(first, word) && word.right <= first.left + first.height * .2 && first.left - word.right <= Math.max(first.height, word.height) * 2 ||
+    word.bottom <= first.top + first.height * .2 && first.top - word.bottom <= Math.max(first.height, word.height) * .7 && Math.abs(word.left - first.left) <= Math.max(first.height, word.height) * .7
+  ));
+}
+
+function labelGroups(words, rules) {
   const groups = [];
   const lines = [];
   for (const word of [...words].sort((a, b) => a.middle - b.middle || a.left - b.left)) {
@@ -145,7 +177,7 @@ function labelGroups(words) {
     for (let start = 0; start < line.length; start++) for (let length = 1; length <= 8 && start + length <= line.length; length++) {
       const part = line.slice(start, start + length);
       if (part.some((word, index) => index && word.left - part[index - 1].right > Math.max(word.height, part[index - 1].height) * 2)) break;
-      if (LABEL.test(compactLabel(part.map(word => word.text).join('')))) groups.push(union(part));
+      if (rules.label.test(compactLabel(part.map(word => word.text).join(''))) && !compoundAlias(part, words, rules)) groups.push(union(part));
     }
   }
   // Some labels wrap within their narrow cell. Only adjacent, left-aligned
@@ -153,11 +185,11 @@ function labelGroups(words) {
   let verticalStarts = 0;
   for (const first of words) {
     const prefix = compactLabel(first.text).replace(/^[0-9]{1,2}/u, '');
-    if (!prefix || !'자동차등록번호'.startsWith(prefix)) continue;
+    if (!prefix || !rules.names.some(name => name.startsWith(prefix))) continue;
     if (++verticalStarts > 64) return []; // Ambiguous/dense input needs review.
     const part = [first];
     for (let depth = 0; depth < 3; depth++) {
-      if (LABEL.test(compactLabel(part.map(word => word.text).join('')))) groups.push(union(part));
+      if (rules.label.test(compactLabel(part.map(word => word.text).join(''))) && !compoundAlias(part, words, rules)) groups.push(union(part));
       const last = part.at(-1), next = words.filter(word => !part.includes(word) && word.top >= last.bottom - last.height * .2 && word.top - last.bottom <= last.height * .7 && Math.abs(word.left - first.left) <= Math.max(first.height, word.height) * .7).sort((a, b) => a.top - b.top || a.left - b.left)[0];
       if (!next) break;
       part.push(next);
@@ -167,29 +199,47 @@ function labelGroups(words) {
   return groups.filter((group, index) => !groups.some((other, at) => at !== index && [...group.ids].every(id => other.ids.has(id)) && (other.ids.size > group.ids.size || at < index)));
 }
 
-export function extractScannerRegistration(annotation, dimensions = {}) {
+function extractAnchoredPlate(annotation, dimensions, rules, rotation, headerFraction) {
   if (!annotation || !Array.isArray(annotation.pages) || annotation.pages.length !== 1) return review();
   const page = annotation.pages[0];
   const width = dimension(page?.width) || dimension(dimensions.width), height = dimension(page?.height) || dimension(dimensions.height);
   if (!page || !width || !height) return review();
-  const source = collect(annotation, width, height);
+  const source = collect(annotation, width, height, rules, rotation, headerFraction);
   if (source.truncated) return review();
-  const words = layout(source.words), labels = labelGroups(words);
+  const words = layout(source.words), labels = labelGroups(words, rules);
   if (labels.length !== 1 || labels[0].confidence < MIN_LABEL_CONFIDENCE) return review();
-  const label = labels[0], reach = Math.max(label.height * 10, width * .35);
+  const uprightWidth = rotation % 180 ? height : width, label = labels[0], reach = Math.max(label.height * 10, uprightWidth * .35);
   const row = words.filter(word => ![...word.ids].some(id => label.ids.has(id)) && word.left >= label.right - label.height * .2 && word.left - label.right <= reach && sameRow(label, word)).sort((a, b) => a.left - b.left);
   const boundary = row.findIndex(word => BOUNDARY.test(compactLabel(word.text)));
   const candidates = boundary < 0 ? row : row.slice(0, boundary);
   const matches = [];
   for (let start = 0; start < candidates.length; start++) for (let length = 1; length <= 8 && start + length <= candidates.length; length++) {
     const part = candidates.slice(start, start + length);
-    if (part.some((word, index) => index && word.left - part[index - 1].right > Math.max(word.height * 2, width * .035))) break;
+    if (part.some((word, index) => index && word.left - part[index - 1].right > Math.max(word.height * 2, uprightWidth * .035))) break;
     const value = compactPlate(part.map(word => word.text).join(''));
     if (PLATE_LIKE.test(value)) matches.push({ value, start, end: start + length, confidence: Math.min(...part.map(word => word.confidence)) });
   }
   const longest = matches.filter(match => !matches.some(other => other !== match && other.start <= match.start && other.end >= match.end && other.end - other.start > match.end - match.start));
   if (longest.length !== 1 || longest[0].start !== 0 || !isRegistrationPlate(longest[0].value) || longest[0].confidence < MIN_VALUE_CONFIDENCE) return review();
   return { plate: longest[0].value, plateNeedsReview: false };
+}
+
+// The durable registration endpoint keeps its original contract: an already
+// upright upper-30% crop, and only the exact 자동차등록번호 field label.
+export function extractScannerRegistration(annotation, dimensions = {}) {
+  return extractAnchoredPlate(annotation, dimensions, REGISTRATION_RULES, 0, 1);
+}
+
+// Transient draft OCR is explicitly typed by the server's document classifier.
+// rotation is the clockwise correction from original image to upright canvas.
+// Performance sheets may put their anchored plate anywhere on the page; an
+// unknown/unclassified document never gains their wider label vocabulary.
+export function extractScannerDocumentPlate(annotation, dimensions = {}, options = {}) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) return review();
+  const { documentType, scope, rotation = 0 } = options;
+  if (!['registration', 'performance-1', 'performance-2'].includes(documentType) || !['full-page', 'upper30-crop'].includes(scope) || ![0, 90, 180, 270].includes(rotation) || scope === 'upper30-crop' && rotation !== 0) return review();
+  const rules = documentType === 'registration' ? REGISTRATION_RULES : PERFORMANCE_RULES;
+  return extractAnchoredPlate(annotation, dimensions, rules, rotation, scope === 'full-page' && documentType === 'registration' ? .3 : 1);
 }
 
 export function registrationFilename(createdAt, plate) {

@@ -41,6 +41,13 @@ async function cleanup(c,scope){try{const pending=await action(c,scope,'cleanup_
  }catch{/* Cleanup must never turn a committed scan into a failed save. */}}
 function queueCleanup(context,c,scope){if(typeof context.waitUntil==='function')context.waitUntil(cleanup(c,scope));}
 async function readJSON(request){const bytes=await readBoundedBytes(request,4096);try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('INVALID_REQUEST');}}
+// Read-only office authorization for unsaved images. It never reserves an
+// inbox object, invokes scanner actions, queues cleanup or writes metadata.
+export async function openScannerScope(env,jwt,companyId){
+ if(typeof jwt!=='string'||jwt.length>8193||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt))fail('UNAUTHORIZED');
+ const c=config(env),scope=await authorize(c,jwt,uuid(companyId));
+ return Object.freeze({...scope,async check(){const current=await authorize(c,jwt,scope.companyId);if(current.actorId!==scope.actorId||current.sessionId!==scope.sessionId||current.companyId!==scope.companyId)fail('FORBIDDEN');return current;}});
+}
 // Server-only reader for derived scanner features. Callers can never provide a
 // Storage path; every use resolves the live office ACL and immutable scan first.
 export async function openScannerImage(env,jwt,value){
