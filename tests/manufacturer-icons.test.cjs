@@ -26,6 +26,20 @@ test('legacy vehicle titles only infer a brand at a complete leading name bounda
     assert.equal(f.api.resolve('', '차량 BMW 320i'), null);
   } finally { f.close(); }
 });
+test('manufacturer subtitles keep stored names, safely identify legacy titles and distinguish missing data', () => {
+  const f = fixture(); try {
+    const node = f.w.document.createElement('div');
+    for (const [make, model, label, icons] of [
+      ['현대자동차', '현대 쏘나타', '현대자동차', 1], ['', 'BMW iX3', 'BMW', 1],
+      ['직접 등록 상표', 'BMW iX3', '직접 등록 상표', 0], ['', '알 수 없는 차명', '제조사 미입력', 0]
+    ]) {
+      node.innerHTML = f.api.manufacturerHtml(make, model);
+      assert.equal(node.textContent, label); assert.equal(node.querySelectorAll('img').length, icons);
+    }
+    node.innerHTML = f.api.manufacturerHtml('포르쉐', '포르쉐 911');
+    assert.match(node.querySelector('img').src, /\/porsche\.svg\?v=2\.270$/);
+  } finally { f.close(); }
+});
 test('HTML labels keep literal text and local decorative artwork with a fixed slot', () => {
   const f = fixture(); try {
     const label = '현대 <script>alert(1)</script> & "차량"', host = f.w.document.createElement('div');

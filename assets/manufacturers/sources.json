@@ -123,21 +123,21 @@
       "height": 768
     },
     {
+      "repository": "cardog-ai/icons",
+      "commit": "05c4001e83a09a189721a0851546291f71f7e31c",
+      "sourcePath": "core/optimized/Porsche Icon.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/cardog-ai/icons/05c4001e83a09a189721a0851546291f71f7e31c/core/optimized/Porsche%20Icon.svg",
+      "gitBlobSha": "c316cf170b8bf7b3a965015a6689d3e4f7ed6004",
+      "sha256": "c33a21688d274ca7ed1ce95183f4b803dbe6a23f6b7d8993dda54ed8f3bfb237",
+      "bytes": 76583,
       "brand": "porsche",
       "slug": "porsche",
-      "filename": "porsche.png",
-      "repository": "filippofilip95/car-logos-dataset",
-      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
-      "sourcePath": "logos/optimized/porsche.png",
-      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/porsche.png",
-      "upstreamImageSource": "https://www.carlogos.org/car-logos/porsche-logo-2014-full-640.png",
-      "gitBlobSha": "2bf9e70ef06b65b5b89180c62758937e5977b4e9",
-      "sha256": "0435bf0ad58432089b5484df1578ac3c5f9a28f79ad62693cdf3c93e8dfb8485",
-      "bytes": 18808,
-      "format": "PNG",
+      "filename": "porsche.svg",
+      "format": "SVG",
       "transparent": true,
-      "width": 640,
-      "height": 426
+      "width": 512,
+      "height": 512,
+      "selectionReason": "Unmodified crest-only original; internal shield lettering retained, no separate lower wordmark."
     },
     {
       "brand": "tesla",
@@ -595,6 +595,26 @@
       "transparent": true,
       "width": 640,
       "height": 426
+    }
+  ],
+  "legacyAssets": [
+    {
+      "brand": "porsche",
+      "slug": "porsche",
+      "filename": "porsche.png",
+      "repository": "filippofilip95/car-logos-dataset",
+      "commit": "e3abce1356030bda9f4a611f632d96127ae1a93a",
+      "sourcePath": "logos/optimized/porsche.png",
+      "sourceUrl": "https://raw.githubusercontent.com/filippofilip95/car-logos-dataset/e3abce1356030bda9f4a611f632d96127ae1a93a/logos/optimized/porsche.png",
+      "upstreamImageSource": "https://www.carlogos.org/car-logos/porsche-logo-2014-full-640.png",
+      "gitBlobSha": "2bf9e70ef06b65b5b89180c62758937e5977b4e9",
+      "sha256": "0435bf0ad58432089b5484df1578ac3c5f9a28f79ad62693cdf3c93e8dfb8485",
+      "bytes": 18808,
+      "format": "PNG",
+      "transparent": true,
+      "width": 640,
+      "height": 426,
+      "retainedReason": "Compatibility for already open v2.269 clients; v2.270 uses the crest-only SVG."
     }
   ]
 }
