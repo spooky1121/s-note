@@ -50,7 +50,7 @@ function base64(bytes) {
 }
 // Browser decoders may already apply EXIF, while Vision's documented bounding
 // boxes don't specify an EXIF coordinate contract. Avoid applying it twice.
-function exifNeedsReview(bytes, mime) {
+export function exifNeedsReview(bytes, mime) {
   const ascii = (at, text) => [...text].every((c, i) => bytes[at + i] === c.charCodeAt(0));
   function tiff(start, end) {
     if (end - start >= 6 && ascii(start, 'Exif\0\0')) start += 6;

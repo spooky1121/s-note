@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.260">
+<html lang="ko" data-snote-release="2.261">
 <head>
 <meta charset="utf-8" />
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
@@ -3202,7 +3202,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.260"></script>
+<script src="assets/feature-loader.js?v=2.261"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -3261,7 +3261,7 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/accountant-navigation.css?v=2.246">
 <link rel="stylesheet" href="assets/accountant-information.css?v=2.246">
 <link rel="stylesheet" href="assets/accountant-business-pages.css?v=2.246">
-<link rel="stylesheet" href="assets/scanner.css?v=2.260">
+<link rel="stylesheet" href="assets/scanner.css?v=2.261">
 <link rel="stylesheet" href="assets/contract-office.css?v=2.246">
 <link rel="stylesheet" href="assets/workspace-ledgers.css?v=2.136">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/snote-favicon.png?v=2.226">
@@ -9818,12 +9818,14 @@ async function snote247ScannerRequest(context,value,isCurrent=()=>true,analysis=
  try{
   const bound=await Promise.race([snoteProfilePinned(saved.profile),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(snote247ScannerError('NETWORK')),10000);})]);clearTimeout(authTimer);snote247ScannerAssert(context,isCurrent);
   if(bound.user.id!==context.userId||snoteIdleSessionId(bound.session)!==saved.sessionId)throw snote247ScannerError('SCANNER_CONTEXT_CHANGED');
-  let body;const headers={Authorization:'Bearer '+bound.token,Accept:value.action==='read'?'image/jpeg,image/png,image/webp':'application/json'};
-  if(analysis==='registration'){body=new FormData();body.append('companyId',context.companyId);body.append('id',value.id);body.append('revision',String(value.revision));body.append('file',value.file,'registration-header.jpg');}
+  let body;const scopedSave=value.action==='upload'&&typeof value.proof==='string',headers={Authorization:'Bearer '+bound.token,Accept:value.action==='read'?'image/jpeg,image/png,image/webp':'application/json'};
+  if(analysis==='draft'){body=new FormData();body.append('phase',value.phase);body.append('companyId',context.companyId);body.append('requestId',value.requestId);body.append('file',value.file,value.file.name||'registration-header.jpg');if(value.phase==='registration')body.append('proof',value.proof);}
+  else if(scopedSave){body=new FormData();body.append('companyId',context.companyId);body.append('requestId',value.requestId);body.append('file',value.file);body.append('proof',value.proof);}
+  else if(analysis==='registration'){body=new FormData();body.append('companyId',context.companyId);body.append('id',value.id);body.append('revision',String(value.revision));body.append('file',value.file,'registration-header.jpg');}
   else if(value.action==='upload'){body=new FormData();body.append('action','upload');body.append('companyId',context.companyId);body.append('requestId',value.requestId);body.append('file',value.file);}
   else{headers['Content-Type']='application/json';body=JSON.stringify(analysis?{companyId:context.companyId,id:value.id,revision:value.revision}:{...value,companyId:context.companyId});}
-  requestTimer=setTimeout(()=>controller.abort(),analysis?90000:30000);sent=true;
-  const response=await fetch(analysis==='registration'?'/api/scanner-registration':analysis?'/api/scanner-analysis':'/api/scanner',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers,body,signal:controller.signal});snote247ScannerAssert(context,isCurrent);
+  requestTimer=setTimeout(()=>controller.abort(),analysis||scopedSave?90000:30000);sent=true;
+  const response=await fetch(analysis==='draft'?'/api/scanner-draft':scopedSave?'/api/scanner-save':analysis==='registration'?'/api/scanner-registration':analysis?'/api/scanner-analysis':'/api/scanner',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers,body,signal:controller.signal});snote247ScannerAssert(context,isCurrent);
   const reader=response.body?.getReader();if(!reader)throw snote247ScannerError('SCANNER_INVALID_RESPONSE',mutation);
   const chunks=[],limit=value.action==='read'&&response.ok?5*1024*1024:65536;let size=0;
   try{for(;;){const part=await reader.read();snote247ScannerAssert(context,isCurrent);if(part.done)break;size+=part.value.byteLength;if(size>limit)throw snote247ScannerError('SCANNER_INVALID_RESPONSE',mutation);chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
@@ -9831,7 +9833,7 @@ async function snote247ScannerRequest(context,value,isCurrent=()=>true,analysis=
   if(value.action==='read'&&response.ok){const type=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();if(!['image/jpeg','image/png','image/webp'].includes(type))throw snote247ScannerError('SCANNER_INVALID_RESPONSE');return new Blob([bytes],{type});}
   let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw snote247ScannerError('SCANNER_INVALID_RESPONSE',mutation);}
   if(!response.ok){
-   const statuses={UNAUTHORIZED:401,FORBIDDEN:403,INVALID_REQUEST:400,CONFLICT:409,BUSY:429,LIMIT:429,PAYLOAD_TOO_LARGE:413,UNSUPPORTED_MEDIA_TYPE:415,SETUP_REQUIRED:503,NETWORK:502,METHOD_NOT_ALLOWED:405,OCR_SETUP_REQUIRED:503,OCR_RATE_LIMITED:429,OCR_UPSTREAM:502};
+   const statuses={UNAUTHORIZED:401,FORBIDDEN:403,INVALID_REQUEST:400,CONFLICT:409,DRAFT_EXPIRED:409,BUSY:429,LIMIT:429,PAYLOAD_TOO_LARGE:413,UNSUPPORTED_MEDIA_TYPE:415,SETUP_REQUIRED:503,NETWORK:502,METHOD_NOT_ALLOWED:405,OCR_SETUP_REQUIRED:503,OCR_RATE_LIMITED:429,OCR_UPSTREAM:502};
    const code=Object.hasOwn(statuses,data?.code)&&statuses[data.code]===response.status?data.code:response.status===401||response.status===403?'FORBIDDEN':response.status===409?'CONFLICT':'NETWORK';
    if(['UNAUTHORIZED','FORBIDDEN'].includes(code))snote247ScannerRevoke(context);
    throw snote247ScannerError(code,mutation&&code==='NETWORK');
@@ -9840,7 +9842,7 @@ async function snote247ScannerRequest(context,value,isCurrent=()=>true,analysis=
  }catch(error){
   if(!snote247ScannerCurrent(context)||!isCurrent())throw snote247ScannerError('SCANNER_CONTEXT_CHANGED');
   if(error?.code==='42501'){snote247ScannerRevoke(context);throw snote247ScannerError('FORBIDDEN');}
-  if(typeof error?.code==='string'&&/^(?:SCANNER_[A-Z_]+|OCR_SETUP_REQUIRED|OCR_RATE_LIMITED|OCR_UPSTREAM|NETWORK|CONFLICT|BUSY|LIMIT|FORBIDDEN|UNAUTHORIZED|INVALID_REQUEST|UNSUPPORTED_MEDIA_TYPE|PAYLOAD_TOO_LARGE|SETUP_REQUIRED|METHOD_NOT_ALLOWED)$/.test(error.code))throw error;
+  if(typeof error?.code==='string'&&/^(?:SCANNER_[A-Z_]+|OCR_SETUP_REQUIRED|OCR_RATE_LIMITED|OCR_UPSTREAM|DRAFT_EXPIRED|NETWORK|CONFLICT|BUSY|LIMIT|FORBIDDEN|UNAUTHORIZED|INVALID_REQUEST|UNSUPPORTED_MEDIA_TYPE|PAYLOAD_TOO_LARGE|SETUP_REQUIRED|METHOD_NOT_ALLOWED)$/.test(error.code))throw error;
   throw snote247ScannerError('NETWORK',mutation&&sent);
  }finally{clearTimeout(authTimer);clearTimeout(requestTimer);controller.abort();snote247ScannerRequests.delete(controller);}
 }
@@ -9851,6 +9853,8 @@ function snote247Scans(){
  return snote247ScannerClient;
 }
 window.snoteScannerBridge=Object.freeze({context:snote247ScannerContext,current:snote247ScannerCurrent,
+ draft(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);if(!value||!['analyze','registration'].includes(value.phase)||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.requestId||'')||!(value.file instanceof Blob)||value.file.size<1||value.file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(value.file.type)||value.phase==='registration'&&(value.file.type!=='image/jpeg'||typeof value.proof!=='string'||!value.proof||value.proof.length>4096))throw snote247ScannerError('INVALID_REQUEST');return snote247ScannerRequest(context,value,isCurrent,'draft');},
+ async saveDraft(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);if(typeof value?.proof!=='string'||!value.proof||value.proof.length>4096)throw snote247ScannerError('INVALID_REQUEST');const ack=await snote247Scans().upload(context,value,isCurrent);snote247ScannerAssert(context,isCurrent);if(ack.linkage?.status==='linked'){snote238RegistrationReset();snote174VehicleDocumentSnapshot=null;}return ack;},
  list(context,options,isCurrent){snote247ScannerAssert(context,isCurrent);return snote247Scans().list(context,options,isCurrent);},
  analyze(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);if(!value||value.revision!==1||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.id||''))throw snote247ScannerError('INVALID_REQUEST');return snote247ScannerRequest(context,{id:value.id,revision:value.revision},isCurrent,true);},
  registration(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);if(!value||value.revision!==1||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.id||'')||!(value.file instanceof Blob)||value.file.type!=='image/jpeg'||value.file.size<1||value.file.size>5*1024*1024)throw snote247ScannerError('INVALID_REQUEST');return snote247ScannerRequest(context,value,isCurrent,'registration');},
@@ -13091,7 +13095,7 @@ window.zc86Cloud={getAccessToken:async()=>{const client=S.client,user=S.user,com
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.260" defer></script>
+<script src="assets/release-info.js?v=2.261" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.162">
 <script src="assets/encar-id.js?v=2.255" defer></script>
 <script src="assets/company-purchase.js?v=2.172" defer></script>

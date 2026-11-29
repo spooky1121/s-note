@@ -47,12 +47,13 @@
   async function upload(context,value,check=()=>true){
    const s=ensure(context);assert(context,s,check);
    if(!value||!id(value.requestId)||!(value.file instanceof root.Blob)||!validFilename(value.file.name)||!Object.hasOwn(TYPES,value.file.type)||value.file.size<1||value.file.size>MAX)throw fail('SCANNER_INVALID_INPUT',false);
+   if(Object.hasOwn(value,'proof')&&(typeof value.proof!=='string'||!value.proof||value.proof.length>4096))throw fail('SCANNER_INVALID_INPUT',false);
    if(s.mutating)throw fail('BUSY',false);s.mutating=true;s.version++;
    try{
-    const data=envelope(context,await options.request(context,{action:'upload',requestId:value.requestId,file:value.file},check));assert(context,s,check);const row=record(data.item);
+    const data=envelope(context,await options.request(context,{action:'upload',requestId:value.requestId,file:value.file,...(value.proof?{proof:value.proof}:{})},check));assert(context,s,check);const row=record(data.item);
     if(typeof data.duplicate!=='boolean'||row.filename!==value.file.name||row.mimeType!==value.file.type||row.size!==value.file.size)throw fail('SCANNER_INVALID_RESPONSE',true);
     if(s.deleted.has(row.id))throw fail('CONFLICT');const known=s.rows.get(row.id);if(known&&JSON.stringify(known)!==JSON.stringify(row))throw fail('SCANNER_INVALID_RESPONSE',true);
-    s.rows.set(row.id,row);return {ok:true,companyId:data.companyId,item:row,duplicate:data.duplicate};
+    s.rows.set(row.id,row);return {ok:true,companyId:data.companyId,item:row,duplicate:data.duplicate,...(value.proof?{...(data.analysis?{analysis:data.analysis}:{}),linkage:data.linkage}:{})};
    }catch(error){throw mutationError(error);}finally{if(state===s)s.mutating=false;}
   }
   async function remove(context,value,check=()=>true){
