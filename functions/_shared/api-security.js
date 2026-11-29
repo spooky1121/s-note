@@ -15,7 +15,7 @@ export const API_POLICIES = Object.freeze({
   '/api/scanner': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['application/json', 'multipart/form-data'] },
   '/api/scanner-analysis': { methods: ['POST'], limit: 30, maximum: 4096 },
   '/api/scanner-registration': { methods: ['POST'], limit: 30, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
-  '/api/scanner-draft': { methods: ['POST'], limit: 30, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
+  '/api/scanner-draft': { methods: ['POST'], limit: 60, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
   '/api/scanner-save': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['multipart/form-data'] },
   '/api/operator-ocr': { methods: ['POST'], limit: 20, maximum: 6 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
   '/api/account-recovery': { methods: ['POST'], limit: 60, maximum: 4096, publicPost: true },
