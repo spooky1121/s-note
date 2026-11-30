@@ -16,7 +16,9 @@ before(async()=>{f=await createScannerFixture();original=globalThis.fetch;global
  const url=new URL(input),h=new Headers(init.headers);assert.equal(url.origin,ENV.SUPABASE_URL,'No live HTTP access');assert.equal(init.redirect,'manual');assert.equal(init.cache,'no-store');state.calls.push({path:url.pathname,method:init.method});
  if(url.pathname.startsWith('/rest/v1/rpc/')){const b=JSON.parse(init.body);try{
   if(url.pathname.endsWith('/snote_office_context')){assert.equal(h.get('apikey'),ENV.SUPABASE_PUBLISHABLE_KEY);const actor=[ACCOUNTANT,ADMIN,OWNER].find(a=>h.get('authorization')==='Bearer '+jwt(a));if(!actor)return reply({code:'42501'},403);return reply(await f.context(actor,b.p_company));}
-  assert(url.pathname.endsWith('/snote_scanner_action'));assert.equal(h.get('apikey'),ENV.SUPABASE_SERVICE_ROLE_KEY);assert.equal(h.get('authorization'),'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);
+  assert.equal(h.get('apikey'),ENV.SUPABASE_SERVICE_ROLE_KEY);assert.equal(h.get('authorization'),'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);
+  if(url.pathname.endsWith('/snote_scanner_analysis_v1')){assert.equal(b.p_payload.format,'v2282');return reply(await f.analysis(b.p_action,b.p_payload,b.p_actor,b.p_company,{session:b.p_session}));}
+  assert(url.pathname.endsWith('/snote_scanner_action'));
   const data=await f.act(b.p_action,b.p_payload,b.p_actor,b.p_company,{session:b.p_session});if(state.lost===b.p_action){state.lost=null;throw Object.assign(Error('Synthetic lost ACK'),{lost:true});}return reply(data);
  }catch(e){if(e.lost)throw e;return reply({code:e.code,message:e.message},e.code==='42501'?403:e.code==='40001'?409:400);}}
  assert.equal(h.get('authorization'),'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);assert(url.pathname.startsWith('/storage/v1/object/snote-scanner-inbox'));

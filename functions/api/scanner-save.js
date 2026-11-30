@@ -67,7 +67,7 @@ export async function onRequest(context) {
       if (source.sha256 !== sha256) fail('CONFLICT');
       const { documentType, label, rotation, orientation, needsReview, plate, plateNeedsReview, plateStatus } = verified.analysis;
       const value = { documentType, label, rotation, orientation, needsReview };
-      if (['registration', 'performance-1'].includes(documentType)) Object.assign(value, { plate, plateNeedsReview, plateStatus });
+      if (['registration', 'performance-1', 'performance-insurance'].includes(documentType)) Object.assign(value, { plate, plateNeedsReview, plateStatus });
       analysis = await saveScannerAnalysis(source, value);
     } catch (error) { if (['FORBIDDEN', 'UNAUTHORIZED'].includes(error?.code)) throw error; /* The original ACK remains durable; analysis can be retried explicitly. */ }
     await scope.check();

@@ -147,7 +147,7 @@ async function googleAnalysis(image, key, telemetry) {
   return readScannerVision(image, key, telemetry, annotation => {
     const analysis = analyzeScannerDocument(annotation, { width: image.width, height: image.height });
     const value = exifNeedsReview(image.bytes, image.mimeType) ? { ...analysis, rotation: 0, orientation: 'unknown', needsReview: true } : analysis;
-    if (value.documentType !== 'performance-1') return Object.freeze(value);
+    if (!['performance-1', 'performance-insurance'].includes(value.documentType)) return Object.freeze(value);
     const plate = !value.needsReview && value.orientation !== 'unknown'
       ? extractScannerDocumentPlate(annotation, image, { documentType: value.documentType, scope: 'full-page', rotation: value.rotation })
       : { plate: null, plateNeedsReview: true };
@@ -155,12 +155,13 @@ async function googleAnalysis(image, key, telemetry) {
   });
 }
 
-const DOCUMENT_LABELS = Object.freeze({ registration: '자동차 등록증', 'performance-1': '자동차 성능지 1장', 'performance-2': '자동차 성능지 2장', unclassified: '미분류' });
+const DOCUMENT_LABELS = Object.freeze({ registration: '자동차 등록증', 'performance-1': '자동차 성능지 1장', 'performance-2': '자동차 성능지 2장', 'performance-insurance': '성능기록부 보험확인서', unclassified: '미분류' });
 const PLATE_STATUS = new Set(['pending', 'ready', 'review', 'error', 'not-applicable']);
 export function publicScannerAnalysis(value) {
   if (!plain(value) || typeof value.documentType !== 'string' || !Object.hasOwn(DOCUMENT_LABELS, value.documentType) || value.label !== DOCUMENT_LABELS[value.documentType] || ![0, 90, 180, 270].includes(value.rotation) || !['portrait', 'landscape', 'square', 'unknown'].includes(value.orientation) || typeof value.needsReview !== 'boolean' || typeof value.plateNeedsReview !== 'boolean' || !PLATE_STATUS.has(value.plateStatus) || !(value.plate === null || isRegistrationPlate(value.plate)) || !(value.filename === null || typeof value.filename === 'string' && value.filename.length <= 180 && !/[\\/\u0000-\u001f\u007f]/u.test(value.filename))) fail('NETWORK');
-  const numbered = ['registration', 'performance-1'].includes(value.documentType);
-  if (value.plateStatus === 'ready' && (!numbered || !value.plate || value.plateNeedsReview || !value.filename)) fail('NETWORK');
+  const insurance = value.documentType === 'performance-insurance', numbered = ['registration', 'performance-1', 'performance-insurance'].includes(value.documentType);
+  if (insurance && (!['ready', 'review', 'error'].includes(value.plateStatus) || value.filename !== null || value.plateStatus === 'ready' && (value.needsReview || value.orientation === 'unknown'))) fail('NETWORK');
+  if (value.plateStatus === 'ready' && (!numbered || !value.plate || value.plateNeedsReview || !insurance && !value.filename)) fail('NETWORK');
   if (value.plateStatus !== 'ready' && (value.plate !== null || value.filename !== null)) fail('NETWORK');
   if (numbered && value.plateStatus !== 'ready' && value.plateStatus !== 'not-applicable' && !value.plateNeedsReview) fail('NETWORK');
   if (value.documentType === 'registration' && value.plateStatus === 'not-applicable') fail('NETWORK');
@@ -175,8 +176,8 @@ export async function getScannerAnalysisRecord(source) {
   return { analysis: value.analysis === null ? null : publicScannerAnalysis(value.analysis), source: details ? { width: details.width, height: details.height, mimeType: details.mimeType, createdAt: details.createdAt } : null };
 }
 export async function getScannerAnalysis(source) { return (await getScannerAnalysisRecord(source)).analysis; }
-export async function saveScannerAnalysis(source, analysis) {
-  const value = await source.analysis('save', { id: source.id, revision: source.revision, sha256: source.sha256, analysis });
+export async function saveScannerAnalysis(source, analysis, { reclassify = false } = {}) {
+  const value = await source.analysis('save', { id: source.id, revision: source.revision, sha256: source.sha256, analysis, ...(reclassify ? { reclassify: true } : {}) });
   if (!plain(value) || value.ok !== true || value.companyId !== source.companyId) fail('NETWORK');
   return publicScannerAnalysis(value.analysis);
 }
@@ -217,16 +218,17 @@ export async function onRequest(context) {
     let body;
     const bytes = await readBoundedBytes(request, 4096);
     try { body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { fail('INVALID_REQUEST'); }
-    if (!plain(body) || Object.keys(body).length !== 3 || !['companyId', 'id', 'revision'].every(key => Object.hasOwn(body, key))) fail('INVALID_REQUEST');
+    const reclassify = plain(body) && Object.hasOwn(body, 'reclassify');
+    if (!plain(body) || Object.keys(body).length !== (reclassify ? 4 : 3) || !['companyId', 'id', 'revision'].every(key => Object.hasOwn(body, key)) || reclassify && (body.reclassify !== true || request.headers.get('X-Snote-Scanner-Format') !== 'v2282')) fail('INVALID_REQUEST');
     telemetry.stage('auth');
-    const source = await openScannerImage(env, bearer.slice(7), body);
+    const source = await openScannerImage(env, bearer.slice(7), { companyId: body.companyId, id: body.id, revision: body.revision });
     telemetry.authorized({ userId: source.actorId });
     const stored = await getScannerAnalysis(source);
     // The UI requests another analysis of a stored, unresolved page-one image
     // only after an explicit click. Do not reuse an unresolved provider cache.
     const retryPlate = stored?.documentType === 'performance-1' && stored.plateStatus !== 'ready';
-    const reusable = stored && !retryPlate;
-    const analysis = reusable ? stored : await saveScannerAnalysis(source, await analysisFor(source, scannerVisionKey(env), telemetry, retryPlate));
+    const reusable = stored && !retryPlate && !reclassify;
+    const analysis = reusable ? stored : await saveScannerAnalysis(source, await analysisFor(source, scannerVisionKey(env), telemetry, retryPlate || reclassify), { reclassify });
     // All callers, including cache hits and joined requests, must still possess
     // the live office permission and unchanged document at response time.
     await source.check();

@@ -3,7 +3,7 @@
  'use strict';
  const MAX=5*1024*1024,TTL=30*60*1000,NIL='00000000-0000-0000-0000-000000000000';
  const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
- const LABELS=Object.freeze({registration:'자동차 등록증','performance-1':'자동차 성능지 1장','performance-2':'자동차 성능지 2장',unclassified:'미분류'});
+ const LABELS=Object.freeze({registration:'자동차 등록증','performance-1':'자동차 성능지 1장','performance-2':'자동차 성능지 2장','performance-insurance':'성능기록부 보험확인서',unclassified:'미분류'});
  const TYPES=new Set(['image/jpeg','image/png','image/webp']);
  const PLATE=/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\d{1,3}|\d{2,3})[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\d{4}$/;
  const ANALYSIS=['documentType','label','rotation','orientation','needsReview','plate','plateNeedsReview','plateStatus'];
@@ -93,10 +93,10 @@
   function savedAnalysis(value,item){
    if(!exact(value,[...ANALYSIS,'filename']))throw fail('SCANNER_INVALID_RESPONSE');
    const parser=options.analysis||root.SnoteScannerAnalysis?.analysis;
-   const supported=['registration','performance-1'].includes(value.documentType),legacy=value.documentType==='performance-1'&&value.plateStatus==='not-applicable',input={...value};delete input.filename;
+   const insurance=value.documentType==='performance-insurance',supported=['registration','performance-1'].includes(value.documentType)||insurance,legacy=value.documentType==='performance-1'&&value.plateStatus==='not-applicable',input={...value};delete input.filename;
    if(!supported||legacy){if(value.plate!==null||value.plateNeedsReview||value.plateStatus!=='not-applicable'||value.filename!==null)throw fail('SCANNER_INVALID_RESPONSE');input.plateNeedsReview=value.documentType!=='unclassified';input.plateStatus=value.documentType==='unclassified'?'not-applicable':'review';}
    analysis(input);
-   if(supported&&value.plateStatus==='ready'){
+   if(supported&&!insurance&&value.plateStatus==='ready'){
     if(typeof value.filename!=='string')throw fail('SCANNER_INVALID_RESPONSE');
     const old=value.documentType==='registration'&&new RegExp('^스캔-\\d{8}자동차등록증'+value.plate+'\\.jpg$').test(value.filename);
     const date=old?value.filename.slice(3,7)+'-'+value.filename.slice(7,9)+'-'+value.filename.slice(9,11):value.filename.match(/\(스캔(\d{4}-\d{2}-\d{2})\)\.(?:jpg|png|webp)$/)?.[1];

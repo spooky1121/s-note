@@ -4,7 +4,7 @@ import { isRegistrationPlate } from './scanner-registration.mjs';
 export const SCANNER_DRAFT_TTL_MS = 30 * 60 * 1000;
 const PURPOSE = 'snote-scanner-draft:v1', MAX_PROOF = 4096;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u;
-const LABELS = Object.freeze({ registration: '자동차 등록증', 'performance-1': '자동차 성능지 1장', 'performance-2': '자동차 성능지 2장', unclassified: '미분류' });
+const LABELS = Object.freeze({ registration: '자동차 등록증', 'performance-1': '자동차 성능지 1장', 'performance-2': '자동차 성능지 2장', 'performance-insurance': '성능기록부 보험확인서', unclassified: '미분류' });
 const ANALYSIS_KEYS = ['documentType', 'label', 'rotation', 'orientation', 'needsReview', 'plate', 'plateNeedsReview', 'plateStatus'];
 const SOURCE_KEYS = ['sha256', 'width', 'height', 'mimeType'];
 const fail = code => { throw Object.assign(new Error(code), { code }); };
