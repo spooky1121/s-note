@@ -250,3 +250,14 @@ export function registrationFilename(createdAt, plate) {
   if (!/^\d{4}$/u.test(parts.year)) return null;
   return '스캔-' + parts.year + parts.month + parts.day + '자동차등록증' + plate + '.jpg';
 }
+
+// Display/download names use the immutable scan date in Korea and retain the
+// original MIME extension; inbox bytes and original upload ACKs stay unchanged.
+export function scannerDocumentFilename(createdAt, plate, documentType, mimeType) {
+  const legacy = registrationFilename(createdAt, plate);
+  const prefix = { registration: '자동차등록증', 'performance-1': '성능기록부 1장' }[documentType];
+  const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mimeType];
+  if (!legacy || !prefix || !extension) return null;
+  const stamp = legacy.slice(3, 11);
+  return prefix + plate + '(스캔' + stamp.slice(0, 4) + '-' + stamp.slice(4, 6) + '-' + stamp.slice(6, 8) + ').' + extension;
+}

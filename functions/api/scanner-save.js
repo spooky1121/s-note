@@ -4,6 +4,7 @@ import { verifyScannerDraftProof } from '../_shared/scanner-draft-proof.mjs';
 import { linkScannerDraft, cleanupScannerLinks } from '../_shared/scanner-link.mjs';
 import { onRequest as scannerRequest, openScannerScope, openScannerImage } from './scanner.js';
 import { saveScannerAnalysis } from './scanner-analysis.js';
+import { scannerAnalysisForRequest } from '../_shared/scanner-analysis-format.mjs';
 
 const MAX_FILE = 5 * 1024 * 1024, MAX_BODY = 6 * 1024 * 1024;
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -43,11 +44,14 @@ export async function onRequest(context) {
     const scope = await openScannerScope(env, bearer.slice(7), companyId);
     const verified = await verifyScannerDraftProof(env, scope, proof, { requestId, sha256, width: info.width, height: info.height, mimeType: file.type });
     if (request.signal.aborted) fail('NETWORK');
-    // The vehicle slot is resolved and filled before the original scanner inbox
-    // save. Neither operation can run from the temporary analysis route.
-    let linkage;
-    try { linkage = await linkScannerDraft(env, scope, { requestId, source: verified.source, analysis: verified.analysis, bytes, filename: file.name }); }
-    catch (error) { if (['FORBIDDEN', 'UNAUTHORIZED'].includes(error?.code)) throw error; linkage = { status: 'error' }; }
+    // Registration and performance-page-one originals are saved first. Their
+    // vehicle slots are filled only by a later, explicitly selected transfer.
+    // Page two keeps its established automatic-link behavior.
+    let linkage = { status: 'not-applicable' };
+    if (verified.analysis.documentType === 'performance-2') {
+      try { linkage = await linkScannerDraft(env, scope, { requestId, source: verified.source, analysis: verified.analysis, bytes, filename: file.name }); }
+      catch (error) { if (['FORBIDDEN', 'UNAUTHORIZED'].includes(error?.code)) throw error; linkage = { status: 'error' }; }
+    }
     await scope.check();
     if (request.signal.aborted) fail('NETWORK');
     const original = new FormData(); original.append('action', 'upload'); original.append('companyId', companyId); original.append('requestId', requestId); original.append('file', file, file.name);
@@ -63,12 +67,12 @@ export async function onRequest(context) {
       if (source.sha256 !== sha256) fail('CONFLICT');
       const { documentType, label, rotation, orientation, needsReview, plate, plateNeedsReview, plateStatus } = verified.analysis;
       const value = { documentType, label, rotation, orientation, needsReview };
-      if (documentType === 'registration') Object.assign(value, { plate, plateNeedsReview, plateStatus });
+      if (['registration', 'performance-1'].includes(documentType)) Object.assign(value, { plate, plateNeedsReview, plateStatus });
       analysis = await saveScannerAnalysis(source, value);
     } catch (error) { if (['FORBIDDEN', 'UNAUTHORIZED'].includes(error?.code)) throw error; /* The original ACK remains durable; analysis can be retried explicitly. */ }
     await scope.check();
     if (typeof context.waitUntil === 'function') context.waitUntil(cleanupScannerLinks(env, scope));
-    return json({ ...ack, ...(analysis ? { analysis } : {}), linkage });
+    return json({ ...ack, ...(analysis ? { analysis: scannerAnalysisForRequest(request, analysis, ack.item.createdAt) } : {}), linkage });
   } catch (error) {
     const code = Object.hasOwn(ERRORS, error?.code) ? error.code : 'NETWORK', [status, message] = ERRORS[code];
     return json({ ok: false, code, error: message }, status);

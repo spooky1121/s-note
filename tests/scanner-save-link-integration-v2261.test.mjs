@@ -10,6 +10,7 @@ import { issueScannerDraftProof } from '../functions/_shared/scanner-draft-proof
 
 const require = createRequire(import.meta.url);
 const { createLinkFixture, COMPANY, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-draft-link.sql.cjs');
+const TRANSFER_SQL = fs.readFileSync(new URL('../supabase/migrations/20261130081847_scanner_confirmed_document_transfer.sql', import.meta.url), 'utf8');
 const ENV = { SUPABASE_URL: 'https://real-sql-fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-public', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' };
 const ORIGIN = 'https://real-sql-fixture.example', IMAGE = fs.readFileSync(new URL('./fixtures/scanner-registration-v2260/original.png', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -20,7 +21,7 @@ const rpc = work => { const task = turn.then(work); turn = task.catch(() => {});
 const token = actor => Buffer.from('{"alg":"HS256"}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: actor, session_id: f.sessions.get(actor) })).toString('base64url') + '.synthetic';
 
 before(async () => {
-  f = await createLinkFixture(); originalFetch = globalThis.fetch;
+  f = await createLinkFixture(); await f.db.exec(TRANSFER_SQL); originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input), headers = new Headers(init.headers);
     assert.equal(url.origin, ENV.SUPABASE_URL, 'Save cannot contact Google or another external service');
@@ -113,28 +114,22 @@ async function save(value) {
 }
 const mediaRows = () => f.db.query('select * from public.zc_media order by group_name,id').then(result => result.rows);
 
-test('real signed save executes real SQL link plan/copy/finish before real inbox publish and fills canonical registration slot', async () => {
+test('real signed registration save persists immutable inbox and confirmed analysis but creates no automatic vehicle media', async () => {
   const value = await draft(), body = await save(value);
-  assert.deepEqual(body.linkage, { status: 'linked', group: 'registration' });
-  assert(state.events.indexOf('link:finish') < state.events.indexOf('inbox:prepare'));
-  assert(state.events.indexOf('zc-vehicle-private:POST') < state.events.indexOf('snote-scanner-inbox:POST'));
-  const rows = await mediaRows(); assert.equal(rows.length, 1);
-  const [row] = rows, [plan] = state.plans.values();
-  assert.equal(row.company_id, COMPANY); assert.equal(row.owner_id, ACCOUNTANT); assert.equal(plan.ownerId, OWNER);
-  assert.equal(row.car_id, 'synthetic car / 1'); assert.equal(row.group_name, 'registration');
-  assert.equal(row.id, plan.mediaId); assert.equal(row.file_path, plan.path); assert.equal(row.original_name, 'synthetic-selected.png');
-  assert.equal(row.mime_type, 'image/png'); assert.equal(row.file_size, IMAGE.length);
-  assert.equal(row.meta.scannerDraftId, value.requestId); assert.equal(row.meta.scannerSourceSha256, sha(IMAGE));
-  assert.equal(sha(state.bytes.get('zc-vehicle-private/' + row.file_path).bytes), sha(IMAGE));
+  assert.deepEqual(body.linkage, { status: 'not-applicable' });
+  assert(!state.events.includes('link:prepare')); assert(!state.events.includes('link:finish'));
+  assert.equal((await mediaRows()).length, 0); assert.equal(state.privatePosts, 0);
   assert.deepEqual((await f.act('read', { id: body.item.id, revision: 1 })).item, body.item);
   assert.equal(body.item.filename, 'synthetic-selected.png'); assert.equal(body.analysis.plateStatus, 'ready');
-  assert.equal(await f.value('select count(*)::int from snote_scanner_private.vehicle_links where status=\'linked\''), 1);
+  const metadata = (await f.analysis('get', { id: body.item.id, revision: 1, sha256: sha(IMAGE), format: 'v2280' })).analysis;
+  assert.equal(metadata.plate, '123가4567'); assert.match(metadata.filename, /^자동차등록증123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/);
+  assert.equal(await f.value('select count(*)::int from snote_scanner_private.vehicle_links'), 0);
 });
 
 test('real SQL receipts recover lost private upload and link ACKs and duplicate save never recopies or inserts a second item', async () => {
   state.losePrivateAck = true; state.loseFinishAck = true;
-  const value = await draft(), first = await save(value), repeated = await save(value);
-  assert.deepEqual(first.linkage, { status: 'linked', group: 'registration' }); assert.deepEqual(repeated.linkage, first.linkage);
+  const value = await draft('performance-2'), first = await save(value), repeated = await save(value);
+  assert.deepEqual(first.linkage, { status: 'linked', group: 'inspection2' }); assert.deepEqual(repeated.linkage, first.linkage);
   assert.equal(repeated.duplicate, true); assert.deepEqual(repeated.item, first.item);
   assert(state.events.includes('link:status')); assert(state.events.includes('zc-vehicle-private:GET'));
   assert.equal(state.privatePosts, 1); assert.equal(state.inboxPosts, 1); assert.equal((await mediaRows()).length, 1);
@@ -143,23 +138,24 @@ test('real SQL receipts recover lost private upload and link ACKs and duplicate 
 });
 
 test('a new selected draft with an occupied document slot is skipped by real SQL without touching original vehicle media', async () => {
-  const first = await save(await draft()), before = await mediaRows();
+  const first = await save(await draft('performance-2')), before = await mediaRows();
   const original = state.bytes.get('zc-vehicle-private/' + before[0].file_path).bytes.slice();
-  const second = await save(await draft());
-  assert.deepEqual(second.linkage, { status: 'existing', group: 'registration' });
+  const second = await save(await draft('performance-2'));
+  assert.deepEqual(second.linkage, { status: 'existing', group: 'inspection2' });
   assert.notEqual(first.item.id, second.item.id); assert.equal(second.duplicate, false);
   assert.deepEqual(await mediaRows(), before); assert.deepEqual(state.bytes.get('zc-vehicle-private/' + before[0].file_path).bytes, original);
   assert.equal(state.privatePosts, 1); assert.equal(state.inboxPosts, 2);
   assert.equal(await f.value('select count(*)::int from snote_scanner_private.vehicle_links where reason=\'existing-document\''), 1);
 });
 
-test('real signed performance pages attach to separate canonical slots while legacy analysis9 stays classification only', async () => {
+test('real performance page one awaits selection and page two keeps its existing automatic canonical slot', async () => {
   for (const [type, group] of [['performance-1', 'inspection1'], ['performance-2', 'inspection2']]) {
     const body = await save(await draft(type));
-    assert.deepEqual(body.linkage, { status: 'linked', group });
+    assert.deepEqual(body.linkage, type === 'performance-1' ? { status: 'not-applicable' } : { status: 'linked', group });
     assert.equal(body.analysis.documentType, type); assert.equal(body.analysis.plate, null);
     assert.equal(body.analysis.filename, null); assert.equal(body.analysis.plateStatus, 'not-applicable');
   }
-  assert.deepEqual((await mediaRows()).map(row => row.group_name), ['inspection1', 'inspection2']);
-  assert.equal(state.privatePosts, 2); assert.equal(state.inboxPosts, 2);
+  assert.deepEqual((await mediaRows()).map(row => row.group_name), ['inspection2']);
+  assert.equal(state.privatePosts, 1); assert.equal(state.inboxPosts, 2);
+  const metadata = await f.value("select plate_status from snote_scanner_private.analyses where document_type='performance-1'"); assert.equal(metadata, 'ready');
 });

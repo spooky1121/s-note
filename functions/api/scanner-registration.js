@@ -4,6 +4,7 @@ import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 import { extractScannerRegistration } from '../_shared/scanner-registration.mjs';
 import { openScannerImage } from './scanner.js';
 import { getScannerAnalysisRecord, saveScannerAnalysis, scannerVisionKey, readScannerVision } from './scanner-analysis.js';
+import { scannerAnalysisForRequest } from '../_shared/scanner-analysis-format.mjs';
 
 const MAX_FILE = 5 * 1024 * 1024, MAX_BODY = MAX_FILE + 65536, MAX_INFLIGHT = 2;
 const pending = new Map();
@@ -98,7 +99,7 @@ export async function onRequest(context) {
     await source.check();
     if (request.signal.aborted) fail('NETWORK');
     telemetry.stage('complete');
-    return respond({ ok: true, analysis: result });
+    return respond({ ok: true, analysis: scannerAnalysisForRequest(request, result, source.createdAt) });
   } catch (error) {
     const code = Object.hasOwn(ERRORS, error?.code) ? error.code : 'NETWORK', [status, message] = ERRORS[code];
     return respond({ ok: false, code, error: message }, status);

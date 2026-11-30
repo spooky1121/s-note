@@ -3,6 +3,9 @@
  'use strict';
  const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,NIL='00000000-0000-0000-0000-000000000000',MAX=5*1024*1024,PAGE=30,TYPES=Object.freeze({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'});
  const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value),id=value=>typeof value==='string'&&UUID.test(value)&&value!==NIL;
+ const exact=(value,keys)=>plain(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+ const PLATE=/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\d{1,3}|\d{2,3})[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\d{4}$/;
+ const TRANSFER_FIELDS=['id','revision','documentType','group','plate','dealerName','status','targetOwnerId','carId'],GROUPS=Object.freeze({registration:'registration','performance-1':'inspection1','performance-2':'inspection2',unclassified:null});
  const fail=(code,uncertain)=>Object.assign(Error(code),{code,...(typeof uncertain==='boolean'?{uncertain}:{})});
  function timestamp(value){
   if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(value)||value.startsWith('0000'))throw fail('SCANNER_INVALID_RESPONSE');
@@ -14,6 +17,12 @@
   if(!plain(value)||!id(value.id)||!Number.isSafeInteger(value.revision)||value.revision!==1||!validFilename(value.filename)||!Object.hasOwn(TYPES,value.mimeType)||!Number.isSafeInteger(value.size)||value.size<1||value.size>MAX)throw fail('SCANNER_INVALID_RESPONSE');
   const createdAt=timestamp(value.createdAt),updatedAt=timestamp(value.updatedAt);if(timeKey(updatedAt)<timeKey(createdAt))throw fail('SCANNER_INVALID_RESPONSE');
   return Object.freeze({id:value.id.toLowerCase(),revision:value.revision,filename:value.filename,mimeType:value.mimeType,size:value.size,createdAt,updatedAt});
+ }
+ function transferRecord(value){
+  if(!exact(value,TRANSFER_FIELDS)||!id(value.id)||value.revision!==1||!Object.hasOwn(GROUPS,value.documentType)||!(value.group===null||value.group===GROUPS[value.documentType])||!['ready','linked','existing','unmatched','ambiguous','review','not-applicable'].includes(value.status)||!(value.plate===null||typeof value.plate==='string'&&PLATE.test(value.plate))||!(value.dealerName===null||typeof value.dealerName==='string'&&!!value.dealerName.trim()&&Array.from(value.dealerName).length<=120&&!/[\u0000-\u001f\u007f]/.test(value.dealerName))||!(value.targetOwnerId===null&&value.carId===null||id(value.targetOwnerId)&&typeof value.carId==='string'&&!!value.carId&&value.carId.length<=200&&!/[\u0000-\u001f\u007f]/.test(value.carId)))throw fail('SCANNER_INVALID_RESPONSE');
+  if(['ready','linked','existing'].includes(value.status)&&(!value.plate||!value.group||!value.dealerName||!id(value.targetOwnerId)||!value.carId))throw fail('SCANNER_INVALID_RESPONSE');
+  if(value.status==='ready'&&!['registration','performance-1'].includes(value.documentType))throw fail('SCANNER_INVALID_RESPONSE');
+  return Object.freeze({...value,id:value.id.toLowerCase(),targetOwnerId:value.targetOwnerId?.toLowerCase()||null});
  }
  function cursor(value){if(value===null||value===undefined)return null;if(!plain(value)||Object.keys(value).length!==2||!id(value.id))throw fail('SCANNER_INVALID_CURSOR');return Object.freeze({createdAt:timestamp(value.createdAt),id:value.id.toLowerCase()});}
  const sortKey=value=>timeKey(value.createdAt)+'/'+value.id;
@@ -44,6 +53,24 @@
    return task.then(data=>{assert(context,s,check);return data;});
   }
   function target(s,value){if(!plain(value)||!id(value.id)||value.revision!==1)throw fail('SCANNER_INVALID_INPUT');const row=s.rows.get(value.id.toLowerCase());if(!row||row.revision!==value.revision||s.deleted.has(row.id))throw fail('CONFLICT');return row;}
+  async function listTransfers(context,value,check=()=>true){
+   const s=ensure(context);assert(context,s,check);if(!exact(value,['items'])||!Array.isArray(value.items)||value.items.length>PAGE)throw fail('SCANNER_INVALID_INPUT');
+   const rows=value.items.map(item=>target(s,item)),seen=new Set();for(const row of rows){if(seen.has(row.id))throw fail('SCANNER_INVALID_INPUT');seen.add(row.id);}if(!rows.length)return Object.freeze({items:Object.freeze([])});
+   const data=envelope(context,await options.request(context,{action:'list-transfers',items:rows.map(({id,revision})=>({id,revision}))},check));assert(context,s,check);
+   if(!exact(data,['ok','companyId','items'])||!Array.isArray(data.items)||data.items.length!==rows.length)throw fail('SCANNER_INVALID_RESPONSE');
+   const items=data.items.map(transferRecord),returned=new Set();for(const item of items){if(!seen.has(item.id)||returned.has(item.id)||target(s,item).revision!==item.revision)throw fail('SCANNER_INVALID_RESPONSE');returned.add(item.id);}
+   return Object.freeze({items:Object.freeze(items)});
+  }
+  async function transferDocument(context,value,check=()=>true){
+   const s=ensure(context);assert(context,s,check);if(!exact(value,['id','revision','requestId','targetOwnerId','carId','documentType','plate'])||!id(value.requestId)||!id(value.targetOwnerId)||typeof value.carId!=='string'||!value.carId||value.carId.length>200||/[\u0000-\u001f\u007f]/.test(value.carId)||!['registration','performance-1'].includes(value.documentType)||typeof value.plate!=='string'||!PLATE.test(value.plate))throw fail('SCANNER_INVALID_INPUT',false);
+   const row=target(s,value);if(s.mutating)throw fail('BUSY',false);s.mutating=true;s.version++;
+   try{
+    const data=envelope(context,await options.request(context,{action:'transfer-document',...value,id:row.id,revision:row.revision},check));assert(context,s,check);
+    if(!exact(data,['ok','companyId','requestId','item','duplicate'])||data.requestId!==value.requestId||typeof data.duplicate!=='boolean')throw fail('SCANNER_INVALID_RESPONSE',true);
+    const item=transferRecord(data.item);if(item.id!==row.id||item.revision!==row.revision||item.status==='ready'||['linked','existing'].includes(item.status)&&(item.targetOwnerId!==value.targetOwnerId||item.carId!==value.carId||item.documentType!==value.documentType||item.plate!==value.plate))throw fail('SCANNER_INVALID_RESPONSE',true);
+    return Object.freeze({ok:true,companyId:data.companyId,requestId:data.requestId,item,duplicate:data.duplicate});
+   }catch(error){throw mutationError(error);}finally{if(state===s)s.mutating=false;}
+  }
   async function upload(context,value,check=()=>true){
    const s=ensure(context);assert(context,s,check);
    if(!value||!id(value.requestId)||!(value.file instanceof root.Blob)||!validFilename(value.file.name)||!Object.hasOwn(TYPES,value.file.type)||value.file.size<1||value.file.size>MAX)throw fail('SCANNER_INVALID_INPUT',false);
@@ -80,7 +107,8 @@
    if(!current())return false;const a=(options.document||root.document).createElement('a');a.href=url;let filename=row.filename;const extension=row.mimeType==='image/jpeg'?/\.jpe?g$/i:row.mimeType==='image/png'?/\.png$/i:/\.webp$/i;if(!extension.test(filename))filename+='.'+TYPES[row.mimeType];a.download=filename;(options.document||root.document).body.append(a);try{a.click();return true;}finally{a.remove();}
   }
   async function presentation(context,s,row,blob,style,check){
-   if(!style)return {row,blob};if(!plain(style)||style.jpeg!==true||!validFilename(style.filename)||!style.filename.endsWith('.jpg')||![0,90,180,270].includes(style.rotation)||typeof root.SnoteScannerImage?.jpeg!=='function')throw fail('SCANNER_INVALID_INPUT');
+   if(!style)return {row,blob};if(plain(style)&&style.jpeg===false&&validFilename(style.filename)&&style.filename.endsWith('.'+TYPES[row.mimeType]))return {row:{...row,filename:style.filename},blob};
+   if(!plain(style)||style.jpeg!==true||!validFilename(style.filename)||!style.filename.endsWith('.jpg')||![0,90,180,270].includes(style.rotation)||typeof root.SnoteScannerImage?.jpeg!=='function')throw fail('SCANNER_INVALID_INPUT');
    const jpeg=await root.SnoteScannerImage.jpeg(blob,style.rotation,()=>state===s&&guard(context,check)&&!s.deleted.has(row.id));assert(context,s,check);return {row:{...row,filename:style.filename,mimeType:'image/jpeg'},blob:jpeg};
   }
   async function open(context,value,origin,check=()=>true,style=null){
@@ -98,7 +126,7 @@
    try{return saveFile(url,shown.row,()=>state===s&&guard(context,check)&&!s.deleted.has(row.id));}finally{valueURL.timer=root.setTimeout(()=>{if(downloads.delete(valueURL))revokeURL(url);},1000);}
   }
   async function read(context,value,check=()=>true){const s=ensure(context),row=target(s,value);assert(context,s,check);return readAsset(context,s,row,check);}
-  return Object.freeze({list,upload,remove,open,download,read,reset});
+  return Object.freeze({list,upload,remove,open,download,read,listTransfers,transferDocument,reset});
  }
- return Object.freeze({create,record,cursor,validFilename,MAX_BYTES:MAX,PAGE_SIZE:PAGE});
+ return Object.freeze({create,record,transferRecord,cursor,validFilename,MAX_BYTES:MAX,PAGE_SIZE:PAGE});
 });
