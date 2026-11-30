@@ -233,8 +233,12 @@
 @media screen{
  #snote-scanner .snote-scanner-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;overflow:hidden}
  #snote-scanner .snote-scanner-settings-pane{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 12px;border-right:1px solid var(--scanner-line)}
- #snote-scanner .snote-scanner-settings-pane>.snote-scanner-card-head{align-items:center;gap:5px}
+ #snote-scanner .snote-scanner-settings-pane>.snote-scanner-card-head{align-items:center;flex-wrap:wrap;gap:5px}
  #snote-scanner .snote-scanner-settings-pane #snote-scanner-device-settings{padding:4px;font-size:10.5px}
+ #snote-scanner .snote-scanner-connection-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:2px 6px;min-width:0;max-width:100%;margin-left:auto}
+ #snote-scanner .snote-scanner-connection-actions .snote-scanner-helper-link{min-height:32px;padding:4px;color:#54768f;font-size:10.5px;text-decoration:none;white-space:nowrap}
+ #snote-scanner .snote-scanner-connection-actions .snote-scanner-helper-link:hover{background:#f1f6fa;color:#2d6d94}
+ #snote-scanner .snote-scanner-connection-actions .snote-scanner-helper-link:focus-visible{outline:2px solid #80c7ed;outline-offset:3px}
  #snote-scanner .snote-scanner-settings-pane [data-scanner-device-host]{flex:1;max-height:none;min-height:0;overflow:auto;padding:0 3px 4px;scrollbar-width:thin}
  #snote-scanner .snote-scanner-settings-pane .snote-scanner-device{padding:0;border:0;animation:none}
  #snote-scanner .snote-scanner-device[data-embedded-settings]>.snote-scanner-device-heading{display:none}

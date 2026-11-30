@@ -2259,7 +2259,7 @@ function snote135GetOrderStore(){
 window.snoteWorkspaceOrderBridge=Object.freeze({context:snote135OrderContext,current:snote135OrderCurrent,read(context,section){const store=snote135GetOrderStore();if(!store)throw Error('메뉴 순서 저장을 준비하고 있습니다.');return store.read(context,section);},save(context,section,ids){const store=snote135GetOrderStore();if(!store)throw Error('메뉴 순서 저장을 준비하고 있습니다.');return store.save(context,section,ids);}});
 
 // Personal schedules use their own verified identity, independent of finance grants.
-let snote205SchedulerEpoch=0,snote205SchedulerIdentity=null,snote205SchedulerAuthInvalid=false,snote206VehicleCalendarLoadedScope=null;
+let snote205SchedulerEpoch=0,snote205SchedulerIdentity=null,snote205SchedulerAuthInvalid=false,snote206VehicleCalendarLoadedScope=null,snote279VehicleCalendarCache=null;
 function snote205SchedulerError(code){
  const messages={CONTEXT_CHANGED:'로그인 또는 상사가 변경되었습니다.',FORBIDDEN:'개인 일정의 이용 권한을 확인해 주세요.',EVENT_UNAVAILABLE:'일정이 변경되었거나 삭제되었습니다. 다시 불러와 주세요.',CONFLICT:'다른 화면에서 일정이 변경되었습니다. 입력한 내용을 확인한 뒤 다시 저장해 주세요.',INVALID_DATA:'일정의 날짜와 입력 내용을 확인해 주세요.',INVALID_RESPONSE:'일정의 서버 응답을 확인하지 못했습니다.',SETUP_REQUIRED:'일정 저장 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',NETWORK:'일정 처리 결과를 확인하지 못했습니다. 입력한 내용은 유지됩니다.'};
  return Object.assign(new Error(messages[code]||messages.NETWORK),{code:code==='EVENT_UNAVAILABLE'?'SCHEDULE_EVENT_UNAVAILABLE':code});
@@ -2276,7 +2276,7 @@ function snote205SchedulerContext(){
 function snote205SchedulerCurrent(expected){const now=snote205SchedulerContext();return !!now&&!!expected&&['key','actorId','companyId','role','ready'].every(field=>now[field]===expected[field]);}
 function snote205SchedulerAssert(expected){if(!snote205SchedulerCurrent(expected))throw snote205SchedulerError('CONTEXT_CHANGED');}
 window.snoteResetDealerScheduler=()=>{
- snote205SchedulerEpoch++;snote205SchedulerIdentity=null;snote206VehicleCalendarLoadedScope=null;
+ snote205SchedulerEpoch++;snote205SchedulerIdentity=null;snote206VehicleCalendarLoadedScope=null;snote279VehicleCalendarCache=null;
  window.SnoteDealerSchedulerUI?.reset?.();
 };
 async function snote205SchedulerRpc(expected,name,args){
@@ -2317,8 +2317,8 @@ window.snoteDealerSchedulerBridge=Object.freeze({
  remove(expected,id,revision){return snote205SchedulerRpc(expected,'snote_schedule_delete',{p_expected_company_id:expected.companyId,p_event_id:id,p_expected_revision:revision});}
 });
 
-// Reuse verified vehicle metadata only; personal schedules keep their own identity.
-// Accountants receive contracting dates only, never dealer purchase/sale schedules.
+// Personal calendars never consume company-wide dealer vehicle schedules.
+// Readonly vehicle dates require the current dealer/admin's verified owner UUID.
 window.snote206VehicleCalendarLoaded=()=>{
  const member=S.members.find(row=>row.user_id===S.user?.id&&row.company_id===S.company?.id&&row.active===true&&['admin','dealer'].includes(row.role));
  snote206VehicleCalendarLoadedScope=member&&S.client&&currentUser?.username===ownerAlias(S.user.id)&&currentUser.role===member.role?
@@ -2326,30 +2326,36 @@ window.snote206VehicleCalendarLoaded=()=>{
 };
 function snote206VehicleCalendarContext(){
  if(route!=='dashboard')return null;
- const actor=snote205SchedulerContext(),scope=snotePurchaseContext(),loaded=snote206VehicleCalendarLoadedScope;
- if(actor?.role==='accountant'){
-  if(!scope||typeof scope.key!=='string'||!scope.key||scope.role!=='accountant'||scope.companyId!==actor.companyId||scope.userId!==actor.actorId||scope.ownerAlias!==currentUser?.username||scope.canRead!==true||window.snoteCompanyPurchaseBridge?.current?.(scope)!==true)return null;
-  return {key:JSON.stringify([actor.key,scope.key,'contracts-only']),contractsOnly:true,loading:!snoteWorkspaceSalesReady||scope.ready!==true||window.snoteCompanyPurchaseIsReady?.()!==true};
- }
- if(!actor||!scope||typeof scope.key!=='string'||scope.ownerAlias!==currentUser?.username||!loaded||
+ const actor=snote205SchedulerContext();
+ if(!actor||!['dealer','admin'].includes(actor.role)||actor.ready!==true||actor.actorId!==S.user?.id||actor.companyId!==S.company?.id||currentUser?.role!==actor.role||currentUser.username!==ownerAlias(actor.actorId))return null;
+ const owners=snoteCompanyOwnerRows().filter(row=>row.company_id===actor.companyId&&typeof row.user_id==='string'&&ownerAlias(row.user_id)===currentUser.username);
+ if(owners.length!==1||owners[0].user_id!==actor.actorId)return null;
+ const scope=snotePurchaseContext(),loaded=snote206VehicleCalendarLoadedScope;
+ if(!scope||typeof scope.key!=='string'||!scope.key||scope.role!==actor.role||scope.userId!==actor.actorId||scope.companyId!==actor.companyId||scope.ownerAlias!==currentUser.username||window.snoteCompanyPurchaseBridge?.current?.(scope)!==true||!loaded||
   loaded.client!==S.client||loaded.actor!==currentUser||loaded.userId!==actor.actorId||loaded.companyId!==actor.companyId||loaded.role!==actor.role||loaded.epoch!==snote220CatalogEpoch)return null;
  return {key:JSON.stringify([actor.key,scope.key]),loading:!snoteWorkspaceSalesReady||scope.ready!==true};
 }
 window.snoteDealerVehicleCalendarBridge=Object.freeze({
  snapshot(){
-  const context=snote206VehicleCalendarContext();if(!context)return null;
+  const context=snote206VehicleCalendarContext();if(!context){snote279VehicleCalendarCache=null;return null;}
+  if(context.loading){snote279VehicleCalendarCache=null;return {...context,rows:[]};}
+  const dataset=cloudKey('cars',S.user.id),revision=S.revisions.get(dataset);
+  if(!S.revisions.has(dataset)){snote279VehicleCalendarCache=null;return {...context,rows:[]};}
+  const raw=localStorage.getItem(storageKey('cars',currentUser.username))||'[]',cached=snote279VehicleCalendarCache;
+  if(cached?.key===context.key&&cached.loaded===snote206VehicleCalendarLoadedScope&&cached.revision===revision&&cached.raw===raw)return {...context,rows:cached.rows};
   const value=(input,max)=>typeof input==='string'?input.slice(0,max):'';
-  const rows=context.loading?[]:cars.filter(car=>{
+  // Initial login/reload builds global cars before S.ready, without owner scopes.
+  // Read the verified own dataset after readiness instead of inferring its owner.
+  const rows=snoteReadCompanyOwnerCars(currentUser.username).filter(car=>{
    if(!car||(car.companyId&&car.companyId!==S.company.id)||(car.company_id&&car.company_id!==S.company.id))return false;
    const source=S.carScopes.get(car);
-   if(context.contractsOnly)return car.status==='계약중'&&!!source&&source.companyId===S.company.id&&source.carId===String(car.id)&&source.epoch===snote220CatalogEpoch&&window.snoteCompanyPurchaseBridge?.carAllowed?.(car)===true;
    if(car.ownerId!==currentUser.username)return false;
-   return !source||(source.companyId===S.company.id&&source.ownerId===S.user.id&&source.carId===String(car.id)&&source.epoch===snote220CatalogEpoch);
+   return !!source&&source.companyId===S.company.id&&source.ownerId===S.user.id&&source.carId===String(car.id)&&source.epoch===snote220CatalogEpoch;
   }).map(car=>({
-    ...(context.contractsOnly?{ownerId:value(S.carScopes.get(car)?.ownerId,36)}:{}),
     id:value(String(car.id??''),200),model:value(car.model,200),plate:value(car.plate,32),
-    purchaseAt:context.contractsOnly?'':value(car.purchaseAt,32),soldAt:context.contractsOnly?'':value(car.soldAt,32),contractAt:value(car.contractAt,32),status:['판매완료','계약중'].includes(car.status)?car.status:''
-   }));
+    purchaseAt:value(car.purchaseAt,32),soldAt:value(car.soldAt,32),contractAt:value(car.contractAt,32),status:['판매완료','계약중'].includes(car.status)?car.status:''
+   })).map(Object.freeze);
+  Object.freeze(rows);snote279VehicleCalendarCache={key:context.key,loaded:snote206VehicleCalendarLoadedScope,revision,raw,rows};
   return {...context,rows};
  },
  current(key){const context=snote206VehicleCalendarContext();return !!context&&!context.loading&&context.key===key;}

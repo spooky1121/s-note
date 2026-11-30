@@ -2,18 +2,20 @@
 // Controller-only synthetic tests: no native helper, account or network calls.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {JSDOM}=require('./encar/node_modules/jsdom');
+const DEVICE=require('../assets/scanner-device.js');
 const SOURCE=fs.readFileSync(require.resolve('../assets/scanner-device.js'),'utf8');
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setTimeout(resolve,0));};
-function fixture({devices=[{id:'wia-one',name:'합성 복합기',sources:['flatbed','feeder']}],selection=null,accept=true,platform='Win32',maxPages=10,publish=true}={}){
- const dom=new JSDOM('<button id="return-focus">장치 연결</button><div id="host"></div>',{url:'https://s-note.kr/',runScripts:'outside-only'}),w=dom.window;
+function fixture({devices=[{id:'wia-one',name:'합성 복합기',sources:['flatbed','feeder']}],selection=null,accept=true,platform='Win32',maxPages=10,publish=true,helperHost=false}={}){
+ const dom=new JSDOM('<div id="helper-host"><button id="return-focus">장치 연결</button></div><div id="host"></div>',{url:'https://s-note.kr/',runScripts:'outside-only'}),w=dom.window;
  w.eval(SOURCE);
  const f={w,alive:true,connected:false,probes:0,connections:0,lists:0,scans:[],acquired:[],saved:[],hold:null,canAcquire:true,cancelled:0,probeError:null};
  const file=new w.File([new Uint8Array([255,216,255,217])],'synthetic.jpg',{type:'image/jpeg'});
  const client={probe:async()=>{f.probes++;if(f.probeError)throw f.probeError;},connect:async()=>{f.connections++;f.connected=true;},connected:()=>f.connected,devices:async()=>{f.lists++;return devices;},features:()=>({multiPage:true,maxPages:10}),loadSelection:async()=>selection,saveSelection:value=>{f.saved.push({...value});},exportConnection:()=>null,
   scan:async value=>{f.scans.push({...value});if(f.hold)await f.hold;return {files:[file],warning:null};},cancel:()=>{f.cancelled++;},forget:()=>{f.connected=false;}};
  const options={host:w.document.getElementById('host'),returnFocus:w.document.getElementById('return-focus'),embeddedSettings:true,inlinePreview:true,platform,client,scopeKey:'synthetic-scope',isCurrent:()=>f.alive,maxPages:()=>maxPages,canAcquire:()=>f.canAcquire,onSave:()=>true};
+ if(helperHost)options.helperHost=w.document.getElementById('helper-host');
  if(publish)options.onAcquired=files=>{f.acquired.push(files);return accept;};
- f.controller=w.SnoteScannerDevice.createController(options);f.q=selector=>w.document.querySelector(selector);f.choose=(selector,value)=>{const control=f.q(selector);control.value=value;control.dispatchEvent(new w.Event('change'));};f.close=()=>{f.controller.dispose();w.close();};return f;
+ f.controller=w.SnoteScannerDevice.createController(options);f.q=selector=>w.document.querySelector(selector);f.choose=(selector,value)=>{const control=f.q(selector);control.value=value;control.dispatchEvent(new w.Event('change'));};f.remount=()=>{f.controller.dispose();f.controller=w.SnoteScannerDevice.createController(options);};f.close=()=>{f.controller.dispose();w.close();};return f;
 }
 test('embedded controls mount passively without probing, connecting or pretending a device is available',()=>{
  const f=fixture();try{
@@ -76,4 +78,20 @@ test('embedded actions return keyboard focus to a visible device field or caller
  const failed=fixture();try{failed.probeError=Object.assign(Error('Synthetic connection failure'),{code:'NETWORK'});await failed.controller.activate({settings:true});assert.equal(failed.w.document.activeElement,failed.q('#return-focus'));assert.equal(failed.q('[data-scanner-device-connect]').closest('[hidden]')!==null,true);}finally{failed.close();}
  const unsupported=fixture({platform:'MacIntel'});try{await unsupported.controller.start();assert.equal(unsupported.w.document.activeElement,unsupported.q('#return-focus'));assert.equal(unsupported.q('[data-scanner-device-cancel]').hidden,true);}finally{unsupported.close();}
  const blockedTarget=fixture({platform:'MacIntel'});try{blockedTarget.q('#return-focus').disabled=true;await blockedTarget.controller.start();assert.equal(blockedTarget.w.document.activeElement,blockedTarget.controller.element);assert.equal(blockedTarget.controller.element.tabIndex,-1);assert.equal(blockedTarget.controller.element.hidden,false);}finally{blockedTarget.close();}
+});
+test('the existing helper installer stays beside the caller connection action without starting a native operation',async()=>{
+ const f=fixture({helperHost:true});try{
+  const link=f.q('[data-scanner-device-helper]'),connect=f.q('#return-focus');assert(link);assert.equal(connect.nextElementSibling,link);assert.equal(link.textContent,'연결 도우미');assert.equal(link.href,DEVICE.DOWNLOAD);assert.equal(link.target,'_blank');assert.equal(link.rel,'noopener noreferrer');assert.equal(link.getAttribute('aria-label'),'Windows 연결 도우미 설치');
+  assert.equal(f.probes+f.connections+f.lists+f.scans.length,0,'Showing an installer link cannot activate a scanner');
+  assert.equal(f.q('.snote-scanner-device-guide a').href,DEVICE.DRIVER,'The original Windows scan guide remains in the help details');
+  await f.controller.activate({settings:true});assert.equal(f.scans.length,0);assert.equal(f.q('.snote-scanner-device-guide').hidden,true);assert.equal(link.isConnected,true);assert.equal(link.closest('[hidden]'),null,'Connecting a device cannot hide the header installer link');
+  f.controller.cancel();assert.equal(link.isConnected,true);
+ }finally{f.close();}
+});
+test('helper access remains available on unsupported platforms and controller disposal owns only its installer link',async()=>{
+ const f=fixture({helperHost:true,platform:'MacIntel'});try{
+  const first=f.q('[data-scanner-device-helper]');await f.controller.start();assert.equal(f.probes+f.connections+f.lists+f.scans.length,0);assert.equal(f.q('.snote-scanner-device-guide').hidden,true);assert.equal(first.closest('[hidden]'),null);
+  f.remount();assert.equal(first.isConnected,false);assert.equal(f.w.document.querySelectorAll('[data-scanner-device-helper]').length,1);assert.equal(f.q('[data-scanner-device-helper]').href,DEVICE.DOWNLOAD);assert.equal(f.q('#return-focus').isConnected,true);
+  f.controller.dispose();assert.equal(f.w.document.querySelectorAll('[data-scanner-device-helper]').length,0);assert.equal(f.q('#return-focus').isConnected,true,'Disposal must retain caller-owned header controls');
+ }finally{f.close();}
 });
