@@ -32,8 +32,8 @@
  #snote-scanner .snote-scanner-status{min-height:20px;margin:8px 0 10px;color:var(--scanner-muted);font-size:11px;line-height:20px;overflow-wrap:anywhere}
  #snote-scanner .snote-scanner-status[data-tone=error]{color:#a45260}
  #snote-scanner .snote-scanner-status[data-tone=success]{color:#32765c}
- #snote-scanner .snote-scanner-studio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:16px;min-width:0;margin:0 0 20px}
- #snote-scanner :is(.snote-scanner-preview-card,.snote-scanner-session-card){display:flex;flex-direction:column;min-width:0;height:var(--scanner-card-height);padding:16px;border:1px solid var(--scanner-line);border-radius:16px;background:#fff;box-shadow:0 2px 7px #263c4b03}
+ #snote-scanner .snote-scanner-studio{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);align-items:start;gap:16px;min-width:0;margin:0 0 20px}
+ #snote-scanner :is(.snote-scanner-workspace,.snote-scanner-session-card){display:flex;flex-direction:column;min-width:0;height:var(--scanner-card-height);padding:16px;border:1px solid var(--scanner-line);border-radius:16px;background:#fff;box-shadow:0 2px 7px #263c4b03}
  #snote-scanner .snote-scanner-card-head{display:flex;align-items:center;justify-content:space-between;flex:none;gap:10px;min-width:0;min-height:25px;margin:0 0 10px}
  #snote-scanner .snote-scanner-card-head h2,#snote-scanner .snote-scanner-history-head h2{min-width:0;margin:0;color:#344f65;font-size:13px;font-weight:600;line-height:22px;letter-spacing:-.2px}
  #snote-scanner .snote-scanner-card-head :is(small,p){min-width:0;margin:0;color:var(--scanner-muted);font-size:10.5px;line-height:17px}
@@ -157,7 +157,7 @@
 }
 @media screen and (max-width:760px){
  #snote-scanner .snote-scanner-studio{grid-template-columns:minmax(0,1fr);gap:13px;margin-bottom:17px}
- #snote-scanner :is(.snote-scanner-preview-card,.snote-scanner-session-card){height:auto;min-height:0;padding:13px;border-radius:14px}
+ #snote-scanner :is(.snote-scanner-workspace,.snote-scanner-session-card){height:auto;min-height:0;padding:13px;border-radius:14px}
  #snote-scanner .snote-scanner-preview-stage{flex:none;height:340px;min-height:250px;padding:12px}
  #snote-scanner .snote-scanner-session-grid{grid-template-columns:repeat(3,minmax(0,1fr));flex:none;max-height:315px;gap:10px}
  #snote-scanner .snote-scanner-session-empty{min-height:130px;padding:17px 12px}
@@ -229,6 +229,58 @@
 }
 @media screen and (prefers-reduced-motion:reduce){#snote-scanner :is(tr.is-added,.snote-scanner-session-tile,.snote-scanner-device){animation:none}#snote-scanner *{transition:none!important;scroll-behavior:auto!important}}
 @media print{#snote-scanner{display:none!important}}
+/* Settings and document canvas share one card; the contact sheet stays compact. */
+@media screen{
+ #snote-scanner .snote-scanner-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;overflow:hidden}
+ #snote-scanner .snote-scanner-settings-pane{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 12px;border-right:1px solid var(--scanner-line)}
+ #snote-scanner .snote-scanner-settings-pane>.snote-scanner-card-head{align-items:center;gap:5px}
+ #snote-scanner .snote-scanner-settings-pane #snote-scanner-device-settings{padding:4px;font-size:10.5px}
+ #snote-scanner .snote-scanner-settings-pane [data-scanner-device-host]{flex:1;max-height:none;min-height:0;overflow:auto;padding:0 3px 4px;scrollbar-width:thin}
+ #snote-scanner .snote-scanner-settings-pane .snote-scanner-device{padding:0;border:0;animation:none}
+ #snote-scanner .snote-scanner-device[data-embedded-settings]>.snote-scanner-device-heading{display:none}
+ #snote-scanner .snote-scanner-device[data-embedded-settings]>.snote-scanner-device-notice:empty{min-height:0;margin:0}
+ #snote-scanner .snote-scanner-device[data-embedded-settings] .snote-scanner-device-settings{gap:7px 8px}
+ #snote-scanner .snote-scanner-device[data-embedded-settings]>details.snote-scanner-device-guide{margin:0 0 10px;color:var(--scanner-muted);font-size:10.5px}
+ #snote-scanner .snote-scanner-device[data-embedded-settings]>details>summary{cursor:pointer;color:#54768f;line-height:22px}
+ #snote-scanner .snote-scanner-device[data-embedded-settings]>details[open]>p{padding-top:7px}
+ #snote-scanner .snote-scanner-settings-actions{display:flex;flex:none;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--scanner-line)}
+ #snote-scanner .snote-scanner-settings-actions>.snote-scanner-button{flex:1 1 120px;min-width:0;padding-inline:8px}
+ #snote-scanner .snote-scanner-settings-actions>#snote-scanner-device-scan{flex-basis:78px}
+ #snote-scanner .snote-scanner-preview-card{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 12px}
+ #snote-scanner .snote-scanner-preview-card>.snote-scanner-card-head{flex-wrap:wrap;align-items:flex-start;gap:3px}
+ #snote-scanner .snote-scanner-preview-card>.snote-scanner-card-head small{flex-basis:100%;font-size:10px}
+ #snote-scanner .snote-scanner-preview-stage.snote-scanner-dropzone{flex-wrap:nowrap;gap:0;margin:0;padding:10px;border-style:dashed;text-align:inherit}
+ #snote-scanner .snote-scanner-preview-stage.snote-scanner-dropzone[data-disabled=true]{opacity:1}
+ #snote-scanner .snote-scanner-preview-placeholder{padding:16px 8px;gap:7px}
+ #snote-scanner .snote-scanner-preview-placeholder small{font-size:10px;line-height:17px}
+ #snote-scanner .snote-scanner-session-card{height:calc(var(--scanner-card-height)/2)}
+ #snote-scanner .snote-scanner-session-card>.snote-scanner-card-head{flex-wrap:wrap;gap:5px}
+ #snote-scanner .snote-scanner-session-empty{min-height:0;gap:4px;padding:10px 8px;font-size:10.5px;line-height:17px}
+ #snote-scanner .snote-scanner-session-empty>svg{width:27px;height:27px}
+ #snote-scanner .snote-scanner-session-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:3px}
+ #snote-scanner .snote-scanner-history-filters>#snote-scanner-reload{display:inline-grid;place-items:center;flex:none;width:34px;min-height:34px;padding:6px}
+ #snote-scanner .snote-scanner-history-filters>#snote-scanner-reload svg{width:17px;height:17px}
+ #snote-scanner .snote-scanner-status:empty{min-height:0;margin:0}
+}
+@media screen and (max-width:1050px) and (min-width:761px){
+ #snote-scanner .snote-scanner-studio{grid-template-columns:minmax(0,2fr) minmax(230px,1fr);gap:12px}
+ #snote-scanner .snote-scanner-session-card{padding:12px}
+ #snote-scanner .snote-scanner-preview-card,#snote-scanner .snote-scanner-settings-pane{padding:12px 10px}
+}
+@media screen and (max-width:760px){
+ #snote-scanner .snote-scanner-workspace{height:460px;padding:0}
+ #snote-scanner .snote-scanner-session-card{height:230px}
+ #snote-scanner .snote-scanner-preview-stage{flex:1;height:auto;min-height:100px}
+ #snote-scanner .snote-scanner-session-grid{flex:1;max-height:none;min-height:0}
+}
+@media screen and (max-width:600px){
+ #snote-scanner .snote-scanner-workspace{grid-template-columns:minmax(0,1fr);height:auto}
+ #snote-scanner .snote-scanner-settings-pane{padding:14px;border-right:0;border-bottom:1px solid var(--scanner-line)}
+ #snote-scanner .snote-scanner-preview-card{height:370px;padding:14px}
+ #snote-scanner .snote-scanner-settings-pane [data-scanner-device-host]{overflow:visible;flex:none;padding:0}
+ #snote-scanner .snote-scanner-session-card{height:220px}
+ #snote-scanner .snote-scanner-settings-actions>.snote-scanner-button{min-height:42px}
+}
 @media screen{
  #snote-scanner .snote-scanner-session-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;min-width:0}
  #snote-scanner .snote-scanner-selected-count{color:var(--scanner-muted);font-size:10.5px;white-space:nowrap}
