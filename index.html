@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.276">
+<html lang="ko" data-snote-release="2.277">
 <head>
 <meta charset="utf-8" />
 <script id="snote-runtime-gate">
@@ -11,7 +11,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.276">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.277">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.271">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.276">
 
@@ -3604,7 +3604,7 @@ button, input, select, textarea { font-family: inherit; }
   <img id="zoom-image" alt="선택한 차량 이미지 크게 보기" hidden />
   <p id="zoom-status" role="status" aria-live="polite" hidden></p>
   <div class="vehicle-image-actions" role="group" aria-label="이미지 작업">
-   <button id="zoom-print" type="button" aria-label="자동차등록증 인쇄" title="자동차등록증 인쇄" onclick="window.SnoteVehicleImageViewer?.print()" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h.01"/></svg></button>
+   <button id="zoom-print" type="button" aria-label="차량 서류 인쇄" title="차량 서류 인쇄" onclick="window.SnoteVehicleImageViewer?.print()" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6zM18 12h.01"/></svg></button>
    <button id="zoom-share" type="button" aria-label="자동차등록증 공유" onclick="window.SnoteVehicleImageViewer?.share()" hidden disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg></button>
    <button id="zoom-download" type="button" aria-label="이미지 다운로드" onclick="window.SnoteVehicleImageViewer?.download()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></button>
    <button id="zoom-close" class="snote-popup-close" type="button" aria-label="이미지 닫기" onclick="closeZoom({animate:true})">×</button>
@@ -3697,7 +3697,7 @@ button, input, select, textarea { font-family: inherit; }
 </div>
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
 <script src="assets/manufacturer-icons.js?v=2.272"></script>
-<script src="snote-app-core.js?v=2.276" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.277" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4693,12 +4693,12 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/mobile-document-editor.css?v=2.184">
 <script src="assets/mobile-document-bootstrap.js?v=2.184" defer></script>
 <link rel="stylesheet" href="assets/shared-vehicle-detail.css?v=2.174">
-<script src="assets/shared-vehicle-detail.js?v=2.273" defer></script>
+<script src="assets/shared-vehicle-detail.js?v=2.277" defer></script>
 <script src="assets/shared-contract-work.js?v=2.188" defer></script>
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">
 <link rel="stylesheet" href="assets/vehicle-image-viewer.css?v=2.273">
-<script src="assets/vehicle-image-viewer.js?v=2.273" defer></script>
+<script src="assets/vehicle-image-viewer.js?v=2.277" defer></script>
 
 <!-- Explicit screen typography; new feature sheets are not enlarged a second time. -->
 <link rel="stylesheet" href="assets/design-system.css?v=2.184" data-snote-type-scale>
