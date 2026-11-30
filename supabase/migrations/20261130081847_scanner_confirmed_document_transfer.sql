@@ -149,7 +149,7 @@ begin
   else
    owner_value:=(target->>'ownerId')::uuid;car_value:=target->>'carId';
    select left(regexp_replace(coalesce(nullif(btrim(m.display_name),''),'이전 직원'),'[[:cntrl:]]','','g'),120) into dealer from public.zc_members m where m.user_id=owner_value and m.company_id=p_scan.company_id;
-   dealer:=coalesce(dealer,'이전 직원');
+   dealer:=coalesce(nullif(btrim(dealer),''),'이전 직원');
    select exists(
     select 1 from snote_scanner_private.transfer_requests t
     join snote_scanner_private.vehicle_links l on l.draft_id=t.id and l.company_id=t.company_id and l.actor_id=t.actor_id and l.session_id=t.session_id and l.status='linked'

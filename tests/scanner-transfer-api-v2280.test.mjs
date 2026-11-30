@@ -50,6 +50,15 @@ test('candidate lookup is read-only and returns exactly safe server-derived deal
   assert(!f.state().events.includes('snote-scanner-inbox:GET'));
 });
 
+test('blank Unicode dealer display values use a safe fallback without changing the stored profile', async () => {
+  const original = '\u00a0\u3000'; await f.db.query('update public.zc_members set display_name=$1 where user_id=$2', [original, OWNER]);
+  try {
+    const body = await stored(), row = await candidate(body); assert.equal(row.dealerName, '이전 직원');
+    const sent = await send(input(row)); assert.equal(sent.status, 200, JSON.stringify(sent.body)); assert.equal(sent.body.item.dealerName, '이전 직원');
+    assert.equal(await f.value('select display_name from public.zc_members where user_id=$1', [OWNER]), original);
+  } finally { await f.db.query('update public.zc_members set display_name=$1 where user_id=$2', ['Synthetic dealer', OWNER]); }
+});
+
 for (const [type, group] of [['registration', 'registration'], ['performance-1', 'inspection1']]) test(type + ' explicit confirmation copies the original to only its empty canonical vehicle slot', async () => {
   const body = await stored(type), row = await candidate(body), result = await send(input(row));
   assert.equal(result.status, 200, JSON.stringify({ body: result.body, errors: f.state().sqlErrors })); assert.equal(result.body.item.status, 'linked'); noPrivateLeak(result);

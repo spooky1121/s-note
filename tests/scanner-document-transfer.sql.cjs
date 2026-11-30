@@ -80,6 +80,14 @@ async function main(){const f=await createTransferFixture(),{db,value,transfer,s
   assert.deepEqual(await value("select jsonb_build_object('links',(select count(*) from snote_scanner_private.vehicle_links),'transfers',(select count(*) from snote_scanner_private.transfer_requests),'media',(select count(*) from public.zc_media))"),before);
   for(const word of['sha256','path','proof','filename','rawText'])assert(!JSON.stringify(item).includes(word));
  });
+ await test('control-only dealer names use a bounded nonempty display fallback without modifying the member profile',async()=>{
+  const original=await value('select display_name from public.zc_members where user_id=$1 and company_id=$2',[OWNER,COMPANY]);
+  try{
+   await db.query('update public.zc_members set display_name=chr(9)||chr(10) where user_id=$1 and company_id=$2',[OWNER,COMPANY]);
+   const row=await saved();assert.equal((await list(row))[0].dealerName,'이전 직원');const p=await prepare(row);assert.equal(p.item.dealerName,'이전 직원');assert.equal(p.status,'prepared');
+   assert.equal(await value('select display_name from public.zc_members where user_id=$1 and company_id=$2',[OWNER,COMPANY]),'\t\n');
+  }finally{await db.query('update public.zc_members set display_name=$1 where user_id=$2 and company_id=$3',[original,OWNER,COMPANY]);}
+ });
  await test('list bounds reject duplicates, unknown/deleted/foreign or stale scan revisions and extra fields',async()=>{
   for(const payload of[{items:[{id:initial.o.id,revision:2}]},{items:[{id:randomUUID(),revision:1}]},{items:[{id:initial.o.id,revision:1},{id:initial.o.id,revision:1}]}])await denied(()=>transfer('list',payload),payload.items.length===2?['22023']:['40001']);
   for(const payload of[{items:Array.from({length:31},()=>({id:randomUUID(),revision:1}))},{items:[],path:'forged'},{items:[{id:initial.o.id,revision:1,plate:'12가3456'}]},{items:[{id:initial.o.id,revision:2147483648}]}])await denied(()=>transfer('list',payload),['22023']);

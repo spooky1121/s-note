@@ -16,6 +16,9 @@ const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA
 
 export function publicScannerTransferItem(value) {
   if (!exact(value, KEYS) || !UUID.test(value.id || '') || !Number.isInteger(value.revision) || value.revision < 1 || value.revision >= 2147483647 || !TYPES.has(value.documentType) || !STATUSES.has(value.status)) fail('NETWORK');
+  // PostgreSQL btrim removes ASCII spaces; older operator profiles may contain
+  // only other Unicode whitespace. Normalize this display value, not the row.
+  if (typeof value.dealerName === 'string' && !value.dealerName.trim()) value = { ...value, dealerName: '이전 직원' };
   if (!(value.group === null || value.group === GROUPS[value.documentType]) || !(value.plate === null || isRegistrationPlate(value.plate)) || !(value.dealerName === null || typeof value.dealerName === 'string' && value.dealerName.trim() && value.dealerName.length <= 120 && !/[\u0000-\u001f\u007f]/u.test(value.dealerName))) fail('NETWORK');
   if (!(value.targetOwnerId === null && value.carId === null || UUID.test(value.targetOwnerId || '') && typeof value.carId === 'string' && value.carId.length >= 1 && value.carId.length <= 200 && !/[\u0000-\u001f\u007f]/u.test(value.carId))) fail('NETWORK');
   if (['ready', 'linked', 'existing'].includes(value.status) && (!value.plate || !value.group || !value.targetOwnerId || !value.carId || !value.dealerName)) fail('NETWORK');
