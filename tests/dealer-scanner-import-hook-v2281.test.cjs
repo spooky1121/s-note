@@ -45,6 +45,11 @@ test('a changed actor or reopened registration during lazy loading suppresses a 
 test('an import cancellation preserves the saved vehicle and does not request another confirmation or save',async()=>{
  const f=fixture({offer:async()=>false});await f.save();assert.equal(f.attempt.completed,true);assert.equal(f.box.cars[0],f.row);assert.equal(f.events.filter(value=>value==='server-confirm').length,1);assert.equal(f.offers(),1);assert.equal(f.notices.length,0);
 });
+test('focus restoration resolves the current vehicle row after media rendering replaces its DOM node',async()=>{
+ let f;const first={dataset:{registrationCarId:'new-own-car'},getClientRects:()=>[{}]},replacement={...first};let nodes=[first];
+ f=fixture({offer:async value=>{assert.equal(typeof value.returnFocus,'function');assert.equal(value.returnFocus(),first);nodes=[replacement];assert.equal(value.returnFocus(),replacement);f.box.currentUser={...f.actor};assert.equal(value.returnFocus(),null);return false;}});
+ f.box.document.querySelectorAll=()=>nodes;await f.save();assert.equal(f.attempt.completed,true);assert.equal(f.offers(),1);
+});
 test('an older offer finally identifies its own lease and cannot clear a newer offer',async()=>{
  const f=fixture(),a=deferred(),b=deferred();let count=0,active=null;const resets=[];
  await f.box.closeAdd();f.box.route='buy';f.box.window.snoteScannerVehicleImportBridge={context:id=>active={id},current:context=>active===context};

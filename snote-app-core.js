@@ -3182,7 +3182,7 @@ async function snote281OfferScannerDocuments({id,actor,valid,target}){
   if(!window.SnoteScannerVehicleImport)await window.SnoteFeatures.load('scannerVehicleImport');
   if(!permitted())return false;
   if(typeof window.SnoteScannerVehicleImport?.offer!=='function')throw Error('SCANNER_IMPORT_UNAVAILABLE');
-  const returnFocus=[...document.querySelectorAll('[data-registration-car-id]')].find(node=>node.dataset.registrationCarId===id&&node.getClientRects().length)||document.activeElement;
+  const returnFocus=()=>permitted()?([...document.querySelectorAll('[data-registration-car-id]')].find(node=>node.dataset.registrationCarId===id&&node.getClientRects().length)||document.activeElement):null;
   return await window.SnoteScannerVehicleImport.offer({context,bridge,isCurrent:current,returnFocus});
  }catch(error){
   if(permitted()&&!['SCANNER_CONTEXT_CHANGED','CONTEXT_CHANGED'].includes(error?.code))toast('차량은 등록되었습니다. 서버 서류를 불러오지 못했습니다.');
