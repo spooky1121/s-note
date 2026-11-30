@@ -339,6 +339,9 @@
 }
 @media screen and (max-width:600px){
  #snote-scanner .snote-scanner-table{min-width:0}
+ #snote-scanner .snote-scanner-table td.snote-scanner-file{display:flex;align-items:flex-start;gap:8px;width:100%;max-width:100%;white-space:normal}
+ #snote-scanner .snote-scanner-file>svg{flex:none;margin:2px 0 0}
+ #snote-scanner .snote-scanner-file>.snote-scanner-filename{display:block;flex:1 1 0;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
  #snote-scanner .snote-scanner-plate-number{grid-column:1;grid-row:4}
  #snote-scanner .snote-scanner-dealer-name{grid-column:2;grid-row:4;text-align:right}
  #snote-scanner .snote-scanner-transfer-state{grid-column:1/-1;grid-row:5}
