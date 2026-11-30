@@ -17,6 +17,7 @@
   salesOverview:['sales-overview.js?v=2.255'],
   purchaseOverview:['purchase-overview.js?v=2.255'],
   customerList:['customer-list.js?v=2.249'],
+  dealerForms:['image-print.js?v=2.274','dealer-forms-client.js?v=2.274','dealer-forms.js?v=2.274'],
   recycle:['recycle-bin.js?v=2.172'],
   companyPurchase:['company-purchase.js?v=2.172'],
   dashboardNews:['dashboard-news.js?v=2.241'],
@@ -48,7 +49,7 @@
  window.SnoteFeatures=Object.freeze({load,module,loaded:name=>loaded.has(name)});
  // Only view tools are deferred. The caller owns authorization, financial
  // locks, dirty-form confirmation and the first owned/shared data snapshot.
- const routeGroups=Object.freeze({buy:['listWorkflow','purchaseOverview'],sell:['listWorkflow'],users:['customerList'],recycle:['recycle'],companyBuy:['companyPurchase','listWorkflow']});
+ const routeGroups=Object.freeze({buy:['listWorkflow','purchaseOverview'],sell:['listWorkflow'],users:['customerList'],dealerForms:['dealerForms'],recycle:['recycle'],companyBuy:['companyPurchase','listWorkflow']});
  const routeRoles=new Set(['dealer','admin','accountant']);
  function required(page,context={}){
   if(typeof page!=='string'||!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(page)||!routeRoles.has(context?.role))throw Object.assign(Error('메뉴 준비 정보를 확인해 주세요.'),{code:'INVALID_ROUTE_FEATURE_CONTEXT'});
