@@ -8,7 +8,8 @@ import { issueScannerDraftProof, SCANNER_DRAFT_TTL_MS } from '../functions/_shar
 import { registrationFilename } from '../functions/_shared/scanner-registration.mjs';
 
 const require = createRequire(import.meta.url);
-const { createAnalysisFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-analysis-metadata.sql.cjs');
+const { createLinkFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-draft-link.sql.cjs');
+const TRANSFER_SQL = fs.readFileSync(new URL('../supabase/migrations/20261130081847_scanner_confirmed_document_transfer.sql', import.meta.url), 'utf8');
 const ENV = { SUPABASE_URL: 'https://save-fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-public', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' }, ORIGIN = 'https://save-fixture.example';
 const dir = new URL('./fixtures/scanner-registration-v2260/', import.meta.url), IMAGE = fs.readFileSync(new URL('original.png', dir)), OTHER = fs.readFileSync(new URL('original-landscape.png', dir));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex'), reply = (body, status = 200) => Response.json(body, { status });
@@ -21,7 +22,7 @@ const analysis = (documentType = 'registration', patch = {}) => ({ documentType,
 const source = (bytes = IMAGE) => ({ sha256: sha(bytes), width: 1000, height: 1000, mimeType: 'image/png' });
 
 before(async () => {
-  f = await createAnalysisFixture(); originalFetch = globalThis.fetch;
+  f = await createLinkFixture(); await f.db.exec(TRANSFER_SQL); originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input), headers = new Headers(init.headers);
     if (url.origin !== ENV.SUPABASE_URL) { state.unexpected.push(url.origin); throw Error('External requests are forbidden in this save-only test'); }
@@ -135,28 +136,28 @@ function privateResponse(result) {
 }
 const inboxAck = body => Object.fromEntries(['ok', 'companyId', 'item', 'duplicate'].map(key => [key, body[key]]));
 
-test('verified registration links private vehicle media before saving immutable inbox bytes and preserves the canonical original ACK', async () => {
+test('verified registration saves immutable inbox bytes and analysis while deferring vehicle media until explicit selection', async () => {
   const value = await draft(), result = await call(value); assert.equal(result.status, 200, JSON.stringify(result.body));
-  assert.deepEqual(result.body.linkage, { status: 'linked', group: 'registration' });
-  assert(state.events.indexOf('link:finish') < state.events.indexOf('inbox:prepare')); assert(state.events.indexOf('private:POST') < state.events.indexOf('inbox-storage:POST'));
+  assert.deepEqual(result.body.linkage, { status: 'not-applicable' });
+  assert.equal(state.linkPrepares.length, 0); assert.equal(state.privatePosts, 0); assert(!state.events.includes('link:finish'));
   const row = result.body.item, read = await f.act('read', { id: row.id, revision: row.revision });
   assert.deepEqual(row, read.item); assert.equal(row.filename, 'synthetic-original.png'); assert.equal(row.mimeType, 'image/png'); assert.equal(row.size, IMAGE.length); assert.equal(result.body.duplicate, false);
-  assert.deepEqual([...state.inboxFiles.values()][0].bytes, new Uint8Array(IMAGE)); assert.deepEqual([...state.privateFiles.values()][0].bytes, new Uint8Array(IMAGE));
+  assert.deepEqual([...state.inboxFiles.values()][0].bytes, new Uint8Array(IMAGE)); assert.equal(state.privateFiles.size, 0);
   assert.deepEqual(Object.keys(result.body.analysis).sort(), ['documentType', 'label', 'rotation', 'orientation', 'needsReview', 'plate', 'plateNeedsReview', 'plateStatus', 'filename'].sort());
   assert.equal(result.body.analysis.filename, registrationFilename(row.createdAt, '123가4567')); assert.equal(result.body.analysis.plateStatus, 'ready');
   assert.deepEqual(inboxAck(result.body), { ok: true, companyId: COMPANY, item: row, duplicate: false }); privateResponse(result);
 });
 test('repeated verified save and lost inbox acknowledgements retain one original item without duplicate private uploads', async () => {
   state.inboxUploadLost = true; state.inboxPublishLost = true;
-  const value = await draft(), first = await call(value), repeated = await call(value);
+  const value = await draft({ metadata: analysis('performance-2') }), first = await call(value), repeated = await call(value);
   assert.equal(first.status, 200, JSON.stringify(first.body)); assert.equal(repeated.status, 200, JSON.stringify(repeated.body)); assert.equal(repeated.body.duplicate, true);
   assert.deepEqual(repeated.body.item, first.body.item); assert.equal(state.inboxPosts, 1); assert.equal(state.privatePosts, 1); assert.equal(state.linked.size, 1);
   assert.equal(await f.value('select count(*)::int from snote_scanner_private.scans'), 1); privateResponse(repeated);
 });
 test('no match, existing document and ambiguous targets skip private media but still save the selected original', async () => {
   for (const [reason, status] of [['not-found', 'unmatched'], ['existing-document', 'existing'], ['ambiguous', 'ambiguous'], ['invalid-target', 'unmatched'], ['vehicle-changed', 'unmatched']]) {
-    state.linkReason = reason; const result = await call(await draft()); assert.equal(result.status, 200, JSON.stringify(result.body));
-    assert.deepEqual(result.body.linkage, { status, group: 'registration' }); privateResponse(result);
+    state.linkReason = reason; const result = await call(await draft({ metadata: analysis('performance-2') })); assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.deepEqual(result.body.linkage, { status, group: 'inspection2' }); privateResponse(result);
   }
   assert.equal(state.privatePosts, 0); assert.equal(state.inboxPosts, 5);
 });
@@ -180,35 +181,35 @@ test('expired result and expired or deactivated office login are denied before p
 });
 test('private object collision and lost upload or finish ACK require exact byte verification before linking', async () => {
   for (const mode of ['collision', 'lost']) {
-    state.privateMode = mode; state.finishLost = true; const result = await call(await draft()); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.equal(result.body.linkage.status, 'linked'); privateResponse(result);
+    state.privateMode = mode; state.finishLost = true; const result = await call(await draft({ metadata: analysis('performance-2') })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.equal(result.body.linkage.status, 'linked'); privateResponse(result);
   }
   assert.equal(state.privateGets, 2); assert.equal(state.events.filter(value => value === 'link:status').length, 2); assert.equal(state.linked.size, 2);
 });
 test('mismatched private SHA, byte length, MIME and forged target path never finish a link while inbox ACK stays durable', async () => {
   for (const mode of ['mismatch', 'length', 'mime', 'forged']) {
-    state.privateMode = mode; state.forgedPlan = mode === 'forged'; const result = await call(await draft()); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.deepEqual(result.body.linkage, { status: 'error' }); privateResponse(result);
+    state.privateMode = mode; state.forgedPlan = mode === 'forged'; const result = await call(await draft({ metadata: analysis('performance-2') })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.deepEqual(result.body.linkage, { status: 'error' }); privateResponse(result);
   }
   assert.equal(state.linked.size, 0); assert.equal(state.events.filter(value => value === 'link:finish').length, 0); assert.equal(state.inboxPosts, 4); assert.equal(state.privatePosts, 3);
 });
 test('partial link or analysis failures preserve the already committed original ACK without leaking backend errors', async () => {
-  state.linkFail = true; const first = await call(await draft()); assert.equal(first.status, 200, JSON.stringify(first.body)); assert.deepEqual(first.body.linkage, { status: 'error' }); assert(first.body.analysis); privateResponse(first);
-  state.linkFail = false; state.analysisFail = true; const second = await call(await draft()); assert.equal(second.status, 200, JSON.stringify(second.body)); assert.equal(second.body.linkage.status, 'linked'); assert(!Object.hasOwn(second.body, 'analysis'));
+  state.linkFail = true; const first = await call(await draft({ metadata: analysis('performance-2') })); assert.equal(first.status, 200, JSON.stringify(first.body)); assert.deepEqual(first.body.linkage, { status: 'error' }); assert(first.body.analysis); privateResponse(first);
+  state.linkFail = false; state.analysisFail = true; const second = await call(await draft({ metadata: analysis('performance-2') })); assert.equal(second.status, 200, JSON.stringify(second.body)); assert.equal(second.body.linkage.status, 'linked'); assert(!Object.hasOwn(second.body, 'analysis'));
   assert.deepEqual((await f.act('read', { id: second.body.item.id, revision: 1 })).item, second.body.item); privateResponse(second);
 });
 test('authority revoked after private link aborts inbox persistence and does not return its bytes or a success ACK', async () => {
-  state.revokeAfterLink = true; const result = await call(await draft()); assert.equal(result.status, 403, JSON.stringify(result.body)); assert.equal(result.body.ok, false); assert(!result.body.item);
+  state.revokeAfterLink = true; const result = await call(await draft({ metadata: analysis('performance-2') })); assert.equal(result.status, 403, JSON.stringify(result.body)); assert.equal(result.body.ok, false); assert(!result.body.item);
   assert.equal(state.linked.size, 1); assert.equal(state.inboxPosts, 0); assert(!state.events.includes('inbox:prepare')); assert.equal(await f.value('select count(*)::int from snote_scanner_private.scans'), 0); privateResponse(result);
 });
-test('performance proofs fill their distinct vehicle slots but durable metadata remains the existing classification-only nine-field contract', async () => {
+test('performance page one defers transfer while page two retains automatic linking and old browser response compatibility', async () => {
   for (const type of ['performance-1', 'performance-2']) {
-    const result = await call(await draft({ metadata: analysis(type) })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.deepEqual(result.body.linkage, { status: 'linked', group: groups[type] });
-    assert.deepEqual(state.analysisWrites.at(-1), { documentType: type, label: labels[type], rotation: 0, orientation: 'square', needsReview: false });
+    const result = await call(await draft({ metadata: analysis(type) })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.deepEqual(result.body.linkage, type === 'performance-1' ? { status: 'not-applicable' } : { status: 'linked', group: groups[type] });
+    assert.deepEqual(state.analysisWrites.at(-1), { documentType: type, label: labels[type], rotation: 0, orientation: 'square', needsReview: false, ...(type === 'performance-1' ? { plate: '123가4567', plateNeedsReview: false, plateStatus: 'ready' } : {}) });
     assert.equal(result.body.analysis.documentType, type); assert.equal(result.body.analysis.plate, null); assert.equal(result.body.analysis.filename, null); assert.equal(result.body.analysis.plateStatus, 'not-applicable'); assert.equal(result.body.analysis.plateNeedsReview, false); privateResponse(result);
   }
 });
 test('review and unclassified proofs save original scans without attempting a vehicle slot', async () => {
   const cases = [analysis('registration', { plate: null, plateNeedsReview: true, plateStatus: 'review' }), analysis('performance-2', { plate: null, plateNeedsReview: true, plateStatus: 'review' }), analysis('unclassified', { plate: null, plateNeedsReview: false, plateStatus: 'not-applicable', needsReview: true })];
-  for (const metadata of cases) { const result = await call(await draft({ metadata })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.equal(result.body.linkage.status, metadata.documentType === 'unclassified' ? 'not-applicable' : 'review'); privateResponse(result); }
+  for (const metadata of cases) { const result = await call(await draft({ metadata })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.equal(result.body.linkage.status, metadata.documentType === 'performance-2' ? 'review' : 'not-applicable'); privateResponse(result); }
   assert.equal(state.linkPrepares.length, 0); assert.equal(state.privatePosts, 0); assert.equal(state.inboxPosts, 3);
 });
 test('cross-origin, malformed, duplicate and unsafe filename save requests fail before any persistence', async () => {

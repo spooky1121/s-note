@@ -90,15 +90,18 @@
     if(['documentType','label','rotation','orientation','needsReview'].some(key=>next.analysis[key]!==result.analysis[key])||!['ready','review','error'].includes(next.analysis.plateStatus))throw fail('SCANNER_INVALID_RESPONSE');return next;
    }catch(error){check();if(['SCANNER_CONTEXT_CHANGED','FORBIDDEN','UNAUTHORIZED','AUTH_REQUIRED','42501','DRAFT_EXPIRED'].includes(error?.code))throw error;return pending(result,state);}
   }
-  function savedAnalysis(value){
+  function savedAnalysis(value,item){
    if(!exact(value,[...ANALYSIS,'filename']))throw fail('SCANNER_INVALID_RESPONSE');
    const parser=options.analysis||root.SnoteScannerAnalysis?.analysis;
-   const registration=value.documentType==='registration',input={...value};delete input.filename;
-   if(!registration){if(value.plate!==null||value.plateNeedsReview||value.plateStatus!=='not-applicable'||value.filename!==null)throw fail('SCANNER_INVALID_RESPONSE');input.plateNeedsReview=value.documentType!=='unclassified';input.plateStatus=value.documentType==='unclassified'?'not-applicable':'review';}
+   const supported=['registration','performance-1'].includes(value.documentType),legacy=value.documentType==='performance-1'&&value.plateStatus==='not-applicable',input={...value};delete input.filename;
+   if(!supported||legacy){if(value.plate!==null||value.plateNeedsReview||value.plateStatus!=='not-applicable'||value.filename!==null)throw fail('SCANNER_INVALID_RESPONSE');input.plateNeedsReview=value.documentType!=='unclassified';input.plateStatus=value.documentType==='unclassified'?'not-applicable':'review';}
    analysis(input);
-   if(registration&&value.plateStatus==='ready'){
-    if(typeof value.filename!=='string'||!new RegExp('^스캔-\\d{8}자동차등록증'+value.plate+'\\.jpg$').test(value.filename))throw fail('SCANNER_INVALID_RESPONSE');
-    const stamp=value.filename.slice(3,11),date=stamp.slice(0,4)+'-'+stamp.slice(4,6)+'-'+stamp.slice(6,8);if(!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw fail('SCANNER_INVALID_RESPONSE');
+   if(supported&&value.plateStatus==='ready'){
+    if(typeof value.filename!=='string')throw fail('SCANNER_INVALID_RESPONSE');
+    const old=value.documentType==='registration'&&new RegExp('^스캔-\\d{8}자동차등록증'+value.plate+'\\.jpg$').test(value.filename);
+    const date=old?value.filename.slice(3,7)+'-'+value.filename.slice(7,9)+'-'+value.filename.slice(9,11):value.filename.match(/\(스캔(\d{4}-\d{2}-\d{2})\)\.(?:jpg|png|webp)$/)?.[1];
+    if(!date||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw fail('SCANNER_INVALID_RESPONSE');
+    if(!old){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(item.createdAt)).map(p=>[p.type,p.value])),stamp=parts.year+'-'+parts.month+'-'+parts.day,extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[item.mimeType],title=value.documentType==='registration'?'자동차등록증':'성능기록부 1장';if(value.filename!==title+value.plate+'(스캔'+stamp+').'+extension)throw fail('SCANNER_INVALID_RESPONSE');}
    }else if(value.filename!==null)throw fail('SCANNER_INVALID_RESPONSE');
    return typeof parser==='function'?parser(value):Object.freeze({...Object.fromEntries(ANALYSIS.map(key=>[key,value[key]])),filename:value.filename});
   }
@@ -112,7 +115,7 @@
     if(!plain(value.linkage)||Object.keys(value.linkage).some(key=>!['status','group'].includes(key))||!['linked','existing','unmatched','ambiguous','review','not-applicable','error'].includes(value.linkage.status)||Object.hasOwn(value.linkage,'group')&&!['registration','inspection1','inspection2'].includes(value.linkage.group))throw fail('SCANNER_INVALID_RESPONSE',true);
     if(!fallback)linkage={status:value.linkage.status,...(Object.hasOwn(value.linkage,'group')?{group:value.linkage.group}:{})};
    }
-   return Object.freeze({ok:true,item:Object.freeze({...item,id:item.id.toLowerCase(),createdAt,updatedAt}),duplicate:value.duplicate,...(Object.hasOwn(value,'analysis')?{analysis:savedAnalysis(value.analysis)}:{}),linkage:Object.freeze(linkage)});
+   return Object.freeze({ok:true,item:Object.freeze({...item,id:item.id.toLowerCase(),createdAt,updatedAt}),duplicate:value.duplicate,...(Object.hasOwn(value,'analysis')?{analysis:savedAnalysis(value.analysis,item)}:{}),linkage:Object.freeze(linkage)});
   }
   async function save(context,value,current=()=>true){
    const state={...prepare(context,value,current),context},check=state.check,fallback=value.result===null;

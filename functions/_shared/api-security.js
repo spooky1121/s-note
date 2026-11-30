@@ -18,6 +18,7 @@ export const API_POLICIES = Object.freeze({
   '/api/scanner-registration': { methods: ['POST'], limit: 30, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
   '/api/scanner-draft': { methods: ['POST'], limit: 60, maximum: 5 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
   '/api/scanner-save': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['multipart/form-data'] },
+  '/api/scanner-transfer': { methods: ['POST'], limit: 60, maximum: 16384, contentTypes: ['application/json'] },
   '/api/operator-ocr': { methods: ['POST'], limit: 20, maximum: 6 * 1024 * 1024 + 65536, contentTypes: ['multipart/form-data'] },
   '/api/account-recovery': { methods: ['POST'], limit: 60, maximum: 4096, publicPost: true },
   '/api/income-settlement': { methods: ['GET', 'POST'], limit: 240, maximum: 64 * 1024 },
@@ -28,7 +29,7 @@ export const API_POLICIES = Object.freeze({
 });
 // Public credential recovery and cached news never create observed API events.
 // Keep logging policy separate from request authorization and payload limits.
-export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !['/api/account-recovery', '/api/automotive-columns', '/api/office-documents', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/operator-ocr'].includes(path)));
+export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !['/api/account-recovery', '/api/automotive-columns', '/api/office-documents', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/operator-ocr'].includes(path)));
 const MESSAGES = {
   FORBIDDEN: [403, '허용되지 않은 요청입니다. S-NOTE에서 다시 시도해 주세요.'],
   UNAUTHORIZED: [401, '로그인이 필요합니다. 다시 로그인해 주세요.'],

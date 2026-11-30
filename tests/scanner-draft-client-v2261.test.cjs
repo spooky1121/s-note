@@ -103,6 +103,14 @@ test('saved legacy analysis keeps registration filename and leaves performance p
  for(const analysis of [{...ready(),filename:'../bad.jpg'},{...ready(),filename:'스캔-20260230자동차등록증123가4567.jpg'},{...ready(),documentType:'performance-1',label:'자동차 성능지 1장',filename:null},{...baseAnalysis(),filename:null,rawText:'forbidden'}]){let f;f=fixture({saveDraft:()=>f.ack({analysis})});await assert.rejects(f.save(await f.analyze()),e=>e.code==='SCANNER_INVALID_RESPONSE');}
 });
 
+test('saved registration and performance1 names use the acknowledged Korean date and original MIME extension',async()=>{
+ for(const documentType of ['registration','performance-1']){let f;const parsed={...ready(),documentType,label:documentType==='registration'?'자동차 등록증':'자동차 성능지 1장'};f=fixture({draft:()=>f.envelope(parsed),saveDraft:()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(f.ack().item.createdAt)).map(p=>[p.type,p.value]));const stamp=parts.year+'-'+parts.month+'-'+parts.day;return f.ack({analysis:{...parsed,filename:(documentType==='registration'?'자동차등록증':'성능기록부 1장')+parsed.plate+'(스캔'+stamp+').png'}});}});const saved=await f.save(await f.analyze());assert.equal(saved.item.filename,f.file.name,'Durable raw image ACK retains the original name and byte identity');assert.match(saved.analysis.filename,documentType==='registration'?/^자동차등록증123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/:/^성능기록부 1장123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/);assert.equal(saved.analysis.plate,'123가4567');}
+});
+
+test('new saved names reject an unrelated plate, wrong format, MIME suffix or save date',async()=>{
+ for(const change of ['plate','format','mime','date']){let f;f=fixture({saveDraft:()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(f.ack().item.createdAt)).map(p=>[p.type,p.value])),date=parts.year+'-'+parts.month+'-'+parts.day;let name='자동차등록증123가4567(스캔'+date+').png';if(change==='plate')name=name.replace('123가4567','234나5678');if(change==='format')name='등록증123가4567(스캔'+date+').png';if(change==='mime')name=name.replace('.png','.jpg');if(change==='date')name=name.replace(date,date==='2000-01-01'?'2000-01-02':'2000-01-01');return f.ack({analysis:{...ready(),filename:name}});}});await assert.rejects(f.save(await f.analyze()),error=>error.code==='SCANNER_INVALID_RESPONSE');}
+});
+
 test('container dimensions cover JPEG, PNG and WebP without decoding or external calls',async()=>{
  const jpeg=Buffer.from([255,216,255,192,0,11,8,0,3,0,2,1,1,17,0,255,217]);
  const webp=Buffer.alloc(26);webp.write('RIFF');webp.writeUInt32LE(18,4);webp.write('WEBPVP8L',8);webp.writeUInt32LE(5,16);webp[20]=47;webp.writeUInt32LE(1+(2<<14),21);

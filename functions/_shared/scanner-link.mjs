@@ -109,3 +109,7 @@ export async function cleanupScannerLinks(env, scope) {
     }
   } catch { /* Cleanup cannot change an acknowledged save into a failure. */ }
 }
+
+// Shared only by server-side scanner transfer routes. No credentials or
+// private object plans are exposed in their public response envelopes.
+export { configuration as scannerLinkConfiguration, request as scannerLinkRequest, validatedPlan as validateScannerLinkPlan };

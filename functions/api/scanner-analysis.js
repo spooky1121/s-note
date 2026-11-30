@@ -1,8 +1,9 @@
 import { hardenAPIResponse, readBoundedBytes, sameOriginRequest } from '../_shared/api-security.js';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 import { analyzeScannerDocument } from '../_shared/scanner-ocr.mjs';
-import { isRegistrationPlate } from '../_shared/scanner-registration.mjs';
+import { isRegistrationPlate, extractScannerDocumentPlate } from '../_shared/scanner-registration.mjs';
 import { openScannerImage } from './scanner.js';
+import { scannerAnalysisForRequest } from '../_shared/scanner-analysis-format.mjs';
 
 const ERRORS = {
   UNAUTHORIZED: [401, '다시 로그인해 주세요.'],
@@ -145,7 +146,12 @@ export async function readScannerVision(image, key, telemetry, parse) {
 async function googleAnalysis(image, key, telemetry) {
   return readScannerVision(image, key, telemetry, annotation => {
     const analysis = analyzeScannerDocument(annotation, { width: image.width, height: image.height });
-    return Object.freeze(exifNeedsReview(image.bytes, image.mimeType) ? { ...analysis, rotation: 0, orientation: 'unknown', needsReview: true } : analysis);
+    const value = exifNeedsReview(image.bytes, image.mimeType) ? { ...analysis, rotation: 0, orientation: 'unknown', needsReview: true } : analysis;
+    if (value.documentType !== 'performance-1') return Object.freeze(value);
+    const plate = !value.needsReview && value.orientation !== 'unknown'
+      ? extractScannerDocumentPlate(annotation, image, { documentType: value.documentType, scope: 'full-page', rotation: value.rotation })
+      : { plate: null, plateNeedsReview: true };
+    return Object.freeze({ ...value, plate: plate.plate, plateNeedsReview: plate.plateNeedsReview, plateStatus: plate.plate && !plate.plateNeedsReview ? 'ready' : 'review' });
   });
 }
 
@@ -153,10 +159,12 @@ const DOCUMENT_LABELS = Object.freeze({ registration: '자동차 등록증', 'pe
 const PLATE_STATUS = new Set(['pending', 'ready', 'review', 'error', 'not-applicable']);
 export function publicScannerAnalysis(value) {
   if (!plain(value) || typeof value.documentType !== 'string' || !Object.hasOwn(DOCUMENT_LABELS, value.documentType) || value.label !== DOCUMENT_LABELS[value.documentType] || ![0, 90, 180, 270].includes(value.rotation) || !['portrait', 'landscape', 'square', 'unknown'].includes(value.orientation) || typeof value.needsReview !== 'boolean' || typeof value.plateNeedsReview !== 'boolean' || !PLATE_STATUS.has(value.plateStatus) || !(value.plate === null || isRegistrationPlate(value.plate)) || !(value.filename === null || typeof value.filename === 'string' && value.filename.length <= 180 && !/[\\/\u0000-\u001f\u007f]/u.test(value.filename))) fail('NETWORK');
-  if (value.plateStatus === 'ready' && (value.documentType !== 'registration' || !value.plate || value.plateNeedsReview || !value.filename)) fail('NETWORK');
+  const numbered = ['registration', 'performance-1'].includes(value.documentType);
+  if (value.plateStatus === 'ready' && (!numbered || !value.plate || value.plateNeedsReview || !value.filename)) fail('NETWORK');
   if (value.plateStatus !== 'ready' && (value.plate !== null || value.filename !== null)) fail('NETWORK');
-  if (value.documentType === 'registration' && value.plateStatus !== 'ready' && !value.plateNeedsReview) fail('NETWORK');
-  if (value.documentType !== 'registration' && (value.plate !== null || value.filename !== null || value.plateStatus !== 'not-applicable' || value.plateNeedsReview)) fail('NETWORK');
+  if (numbered && value.plateStatus !== 'ready' && value.plateStatus !== 'not-applicable' && !value.plateNeedsReview) fail('NETWORK');
+  if (value.documentType === 'registration' && value.plateStatus === 'not-applicable') fail('NETWORK');
+  if ((!numbered || value.plateStatus === 'not-applicable') && (value.plate !== null || value.filename !== null || value.plateStatus !== 'not-applicable' || value.plateNeedsReview)) fail('NETWORK');
   return Object.freeze(Object.fromEntries(['documentType', 'label', 'rotation', 'orientation', 'needsReview', 'plate', 'plateNeedsReview', 'plateStatus', 'filename'].map(key => [key, value[key]])));
 }
 export async function getScannerAnalysisRecord(source) {
@@ -173,11 +181,11 @@ export async function saveScannerAnalysis(source, analysis) {
   return publicScannerAnalysis(value.analysis);
 }
 
-async function analysisFor(source, key, telemetry) {
+async function analysisFor(source, key, telemetry, fresh = false) {
   // Neither IDs nor checksums are logged or returned to the provider. The key
   // identifies exactly one immutable stored document, within its company.
   const id = [source.companyId, source.id, source.revision, source.sha256].join(':');
-  const hit = cached(id);
+  const hit = fresh ? null : cached(id);
   if (hit) return hit;
   if (inflight.has(id)) return inflight.get(id);
   if (blockedUntil > Date.now() || inflight.size >= MAX_INFLIGHT) fail('OCR_RATE_LIMITED');
@@ -214,13 +222,17 @@ export async function onRequest(context) {
     const source = await openScannerImage(env, bearer.slice(7), body);
     telemetry.authorized({ userId: source.actorId });
     const stored = await getScannerAnalysis(source);
-    const analysis = stored || await saveScannerAnalysis(source, await analysisFor(source, scannerVisionKey(env), telemetry));
+    // The UI requests another analysis of a stored, unresolved page-one image
+    // only after an explicit click. Do not reuse an unresolved provider cache.
+    const retryPlate = stored?.documentType === 'performance-1' && stored.plateStatus !== 'ready';
+    const reusable = stored && !retryPlate;
+    const analysis = reusable ? stored : await saveScannerAnalysis(source, await analysisFor(source, scannerVisionKey(env), telemetry, retryPlate));
     // All callers, including cache hits and joined requests, must still possess
     // the live office permission and unchanged document at response time.
     await source.check();
     if (request.signal.aborted) fail('NETWORK');
     telemetry.stage('complete');
-    return respond({ ok: true, analysis });
+    return respond({ ok: true, analysis: scannerAnalysisForRequest(request, analysis, source.createdAt) });
   } catch (error) {
     const code = ERRORS[error?.code] ? error.code : 'NETWORK';
     const [status, message] = ERRORS[code];

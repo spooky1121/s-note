@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { API_POLICIES, createBurstLimiter, inspectAPIRequest, readBoundedBytes } from '../functions/_shared/api-security.js';
+import { API_POLICIES, API_OBSERVATION_PATHS, createBurstLimiter, inspectAPIRequest, readBoundedBytes } from '../functions/_shared/api-security.js';
 import { onRequest } from '../functions/api/_middleware.js';
 const ORIGIN = 'https://s-note.example';
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl';
@@ -10,6 +10,17 @@ const post = (headers = {}) => request('/api/ocr', { method: 'POST', headers: { 
 test('every deployed API has an explicit middleware policy', () => {
   const names = readdirSync(new URL('../functions/api/', import.meta.url)).filter(n => n.endsWith('.js') && n !== '_middleware.js').map(n => '/api/' + n.slice(0, -3));
   assert.deepEqual(names.sort(), Object.keys(API_POLICIES).sort());
+});
+test('scanner transfer dispatch is authenticated, bounded JSON and excluded from observed API events', async () => {
+  const make = (headers = {}) => request('/api/scanner-transfer', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Authorization: 'Bearer ' + JWT, ...headers }, body: '{}' });
+  let called = false;
+  const response = await onRequest({ request: make(), next: () => { called = true; return Response.json({ ok: true }); } });
+  assert.equal(called, true); assert.equal(response.status, 200); assert.equal(API_OBSERVATION_PATHS.includes('/api/scanner-transfer'), false);
+  assert.equal(inspectAPIRequest(make({ Authorization: '' })).response.status, 401);
+  assert.equal(inspectAPIRequest(make({ Origin: 'https://foreign.invalid' })).response.status, 403);
+  assert.equal(inspectAPIRequest(make({ 'Content-Type': 'multipart/form-data; boundary=untrusted' })).response.status, 415);
+  assert.equal(inspectAPIRequest(make({ 'Content-Length': '16385' })).response.status, 413);
+  assert.equal(inspectAPIRequest(request('/api/scanner-transfer')).response.status, 405);
 });
 test('reject cross-origin and same-site subdomains before dispatch', async () => {
   for (const headers of [{ Origin: 'https://attacker.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': 'same-site' }]) {
