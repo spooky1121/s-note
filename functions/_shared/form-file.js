@@ -1,6 +1,6 @@
 // Bounded format inspection for private form attachments. This is not a malware
 // scanner or an Office/PDF renderer; non-image documents are served as downloads.
-import { inspectOfficeImage } from './office-image.js';
+import { inspectFormImage } from '../../assets/form-image-inspection.js';
 
 const MAX_FILE=5*1024*1024,MAX_EXPANDED=64*1024*1024;
 export const FORM_FILE_TYPES=Object.freeze({
@@ -11,9 +11,9 @@ export const FORM_FILE_TYPES=Object.freeze({
  'application/vnd.ms-powerpoint':'ppt','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'
 });
 const BY_EXTENSION=Object.fromEntries(Object.entries(FORM_FILE_TYPES).map(([mime,extension])=>[extension,mime]));
-BY_EXTENSION.jpeg='image/jpeg';
+BY_EXTENSION.jpeg='image/jpeg';BY_EXTENSION.jpe='image/jpeg';BY_EXTENSION.jfif='image/jpeg';
 const ZIP_TYPES=new Set(['docx','xlsx','pptx','hwpx']),OLE_TYPES=new Set(['doc','xls','ppt','hwp']);
-const ALIASES=Object.freeze({'application/haansofthwp':'application/x-hwp','application/hwp':'application/x-hwp','application/vnd.hancom.hwp':'application/x-hwp','application/hwp+zip':'application/vnd.hancom.hwpx','application/haansofthwpx':'application/vnd.hancom.hwpx'});
+const ALIASES=Object.freeze({'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-jpeg':'image/jpeg','image/x-png':'image/png','image/x-webp':'image/webp','application/haansofthwp':'application/x-hwp','application/hwp':'application/x-hwp','application/vnd.hancom.hwp':'application/x-hwp','application/hwp+zip':'application/vnd.hancom.hwpx','application/haansofthwpx':'application/vnd.hancom.hwpx'});
 const fail=()=>{throw Object.assign(Error('UNSUPPORTED_MEDIA_TYPE'),{code:'UNSUPPORTED_MEDIA_TYPE'});};
 const u16=(b,n)=>b[n]+b[n+1]*256,u32=(b,n)=>(b[n]+b[n+1]*256+b[n+2]*65536+b[n+3]*16777216)>>>0;
 const ascii=(b,n,s)=>n+s.length<=b.length&&[...s].every((c,i)=>b[n+i]===c.charCodeAt(0));
@@ -111,7 +111,7 @@ function ole(bytes,extension){
 export function inspectFormFile(bytes,options={}){
  if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>MAX_FILE)throw Object.assign(Error('PAYLOAD_TOO_LARGE'),{code:'PAYLOAD_TOO_LARGE'});
  const descriptor=describeFormFile(options);
- if(descriptor.mediaKind==='image')return {...descriptor,...inspectOfficeImage(bytes,descriptor.mimeType)};
+ if(descriptor.mediaKind==='image')return {...descriptor,...inspectFormImage(bytes,descriptor.mimeType)};
  if(descriptor.extension==='pdf')pdf(bytes);else if(ZIP_TYPES.has(descriptor.extension))zip(bytes,descriptor.extension);else ole(bytes,descriptor.extension);
  return descriptor;
 }

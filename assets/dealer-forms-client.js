@@ -2,15 +2,15 @@
 (function(root,factory){'use strict';const api=factory(root);if(typeof module==='object'&&module.exports)module.exports=api;else root.SnoteDealerFormsClient=api;})(typeof window==='object'?window:globalThis,function(root){
  'use strict';
  const TYPES=Object.freeze({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','application/x-hwp':'hwp','application/vnd.hancom.hwpx':'hwpx','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.ms-excel':'xls','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','application/vnd.ms-powerpoint':'ppt','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'}),MAX_BYTES=5*1024*1024,MAX_DOCUMENTS=100,TITLE_LIMIT=120,UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
- const EXTENSIONS=Object.freeze(Object.fromEntries([...Object.entries(TYPES).map(([mime,ext])=>[ext,mime]),['jpeg','image/jpeg']])),ZIP_TYPES=new Set(['docx','xlsx','pptx','hwpx']),OLE_TYPES=new Set(['doc','xls','ppt','hwp']);
- const ALIASES=Object.freeze({'application/haansofthwp':'application/x-hwp','application/vnd.hancom.hwp':'application/x-hwp','application/hwp':'application/x-hwp','application/hwp+zip':'application/vnd.hancom.hwpx','application/haansofthwpx':'application/vnd.hancom.hwpx'});
+ const EXTENSIONS=Object.freeze(Object.fromEntries([...Object.entries(TYPES).map(([mime,ext])=>[ext,mime]),['jpeg','image/jpeg'],['jpe','image/jpeg'],['jfif','image/jpeg']])),ZIP_TYPES=new Set(['docx','xlsx','pptx','hwpx']),OLE_TYPES=new Set(['doc','xls','ppt','hwp']);
+ const ALIASES=Object.freeze({'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-jpeg':'image/jpeg','image/x-png':'image/png','image/x-webp':'image/webp','application/haansofthwp':'application/x-hwp','application/vnd.hancom.hwp':'application/x-hwp','application/hwp':'application/x-hwp','application/hwp+zip':'application/vnd.hancom.hwpx','application/haansofthwpx':'application/vnd.hancom.hwpx'});
  const fail=code=>Object.assign(Error(code),{code});
  const uuid=value=>typeof value==='string'&&UUID.test(value)?value.toLowerCase():null;
  const text=(value,max,filename=false)=>typeof value==='string'&&!!value.trim()&&Array.from(value).length<=max&&!(filename?/[\\/\u0000-\u001f\u007f]/:/[\u0000-\u001f\u007f]/).test(value);
  const extension=name=>typeof name==='string'?name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase()||null:null;
  function describeFile(file){
   if(!text(file?.name,180,true))throw fail('CLIENT_INVALID_INPUT');
-  const ext=extension(file.name),mimeType=Object.hasOwn(EXTENSIONS,ext)?EXTENSIONS[ext]:null,declared=Object.hasOwn(ALIASES,file.type)?ALIASES[file.type]:file.type;
+  const ext=extension(file.name),mimeType=Object.hasOwn(EXTENSIONS,ext)?EXTENSIONS[ext]:null,rawType=typeof file.type==='string'?file.type.trim().toLowerCase():file.type,declared=Object.hasOwn(ALIASES,rawType)?ALIASES[rawType]:rawType;
   if(!(file instanceof root.Blob)||!mimeType||file.size<1||file.size>MAX_BYTES||!(declared===mimeType||declared===''||declared==='application/octet-stream'||(['application/zip','application/x-zip-compressed'].includes(declared)&&ZIP_TYPES.has(ext))||(['application/x-ole-storage','application/vnd.ms-office','application/x-cfb'].includes(declared)&&OLE_TYPES.has(ext))))throw fail('CLIENT_INVALID_FILE');
   return Object.freeze({mimeType,extension:TYPES[mimeType],mediaKind:mimeType.startsWith('image/')?'image':mimeType==='application/pdf'?'pdf':'document'});
  }

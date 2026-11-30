@@ -17,7 +17,7 @@
   salesOverview:['sales-overview.js?v=2.255'],
   purchaseOverview:['purchase-overview.js?v=2.255'],
   customerList:['customer-list.js?v=2.249'],
-  dealerForms:['image-print.js?v=2.274','dealer-forms-client.js?v=2.276','dealer-forms.js?v=2.276'],
+  dealerForms:['image-print.js?v=2.274','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.278'],
   recycle:['recycle-bin.js?v=2.172'],
   companyPurchase:['company-purchase.js?v=2.172'],
   dashboardNews:['dashboard-news.js?v=2.241'],
