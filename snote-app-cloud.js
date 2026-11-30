@@ -2317,8 +2317,8 @@ window.snoteDealerSchedulerBridge=Object.freeze({
  remove(expected,id,revision){return snote205SchedulerRpc(expected,'snote_schedule_delete',{p_expected_company_id:expected.companyId,p_event_id:id,p_expected_revision:revision});}
 });
 
-// Reuse verified vehicle metadata only; personal schedules keep their own identity.
-// Accountants receive contracting dates only, never dealer purchase/sale schedules.
+// Personal calendars never consume company-wide dealer vehicle schedules.
+// Readonly vehicle dates require the current dealer/admin's verified owner UUID.
 window.snote206VehicleCalendarLoaded=()=>{
  const member=S.members.find(row=>row.user_id===S.user?.id&&row.company_id===S.company?.id&&row.active===true&&['admin','dealer'].includes(row.role));
  snote206VehicleCalendarLoadedScope=member&&S.client&&currentUser?.username===ownerAlias(S.user.id)&&currentUser.role===member.role?
@@ -2326,12 +2326,10 @@ window.snote206VehicleCalendarLoaded=()=>{
 };
 function snote206VehicleCalendarContext(){
  if(route!=='dashboard')return null;
- const actor=snote205SchedulerContext(),scope=snotePurchaseContext(),loaded=snote206VehicleCalendarLoadedScope;
- if(actor?.role==='accountant'){
-  if(!scope||typeof scope.key!=='string'||!scope.key||scope.role!=='accountant'||scope.companyId!==actor.companyId||scope.userId!==actor.actorId||scope.ownerAlias!==currentUser?.username||scope.canRead!==true||window.snoteCompanyPurchaseBridge?.current?.(scope)!==true)return null;
-  return {key:JSON.stringify([actor.key,scope.key,'contracts-only']),contractsOnly:true,loading:!snoteWorkspaceSalesReady||scope.ready!==true||window.snoteCompanyPurchaseIsReady?.()!==true};
- }
- if(!actor||!scope||typeof scope.key!=='string'||scope.ownerAlias!==currentUser?.username||!loaded||
+ const actor=snote205SchedulerContext();
+ if(!actor||!['dealer','admin'].includes(actor.role)||actor.ready!==true||actor.actorId!==S.user?.id||actor.companyId!==S.company?.id||currentUser?.role!==actor.role||currentUser.username!==ownerAlias(actor.actorId))return null;
+ const scope=snotePurchaseContext(),loaded=snote206VehicleCalendarLoadedScope;
+ if(!scope||typeof scope.key!=='string'||!scope.key||scope.role!==actor.role||scope.userId!==actor.actorId||scope.companyId!==actor.companyId||scope.ownerAlias!==currentUser.username||window.snoteCompanyPurchaseBridge?.current?.(scope)!==true||!loaded||
   loaded.client!==S.client||loaded.actor!==currentUser||loaded.userId!==actor.actorId||loaded.companyId!==actor.companyId||loaded.role!==actor.role||loaded.epoch!==snote220CatalogEpoch)return null;
  return {key:JSON.stringify([actor.key,scope.key]),loading:!snoteWorkspaceSalesReady||scope.ready!==true};
 }
@@ -2342,13 +2340,11 @@ window.snoteDealerVehicleCalendarBridge=Object.freeze({
   const rows=context.loading?[]:cars.filter(car=>{
    if(!car||(car.companyId&&car.companyId!==S.company.id)||(car.company_id&&car.company_id!==S.company.id))return false;
    const source=S.carScopes.get(car);
-   if(context.contractsOnly)return car.status==='계약중'&&!!source&&source.companyId===S.company.id&&source.carId===String(car.id)&&source.epoch===snote220CatalogEpoch&&window.snoteCompanyPurchaseBridge?.carAllowed?.(car)===true;
    if(car.ownerId!==currentUser.username)return false;
-   return !source||(source.companyId===S.company.id&&source.ownerId===S.user.id&&source.carId===String(car.id)&&source.epoch===snote220CatalogEpoch);
+   return !!source&&source.companyId===S.company.id&&source.ownerId===S.user.id&&source.carId===String(car.id)&&source.epoch===snote220CatalogEpoch;
   }).map(car=>({
-    ...(context.contractsOnly?{ownerId:value(S.carScopes.get(car)?.ownerId,36)}:{}),
     id:value(String(car.id??''),200),model:value(car.model,200),plate:value(car.plate,32),
-    purchaseAt:context.contractsOnly?'':value(car.purchaseAt,32),soldAt:context.contractsOnly?'':value(car.soldAt,32),contractAt:value(car.contractAt,32),status:['판매완료','계약중'].includes(car.status)?car.status:''
+    purchaseAt:value(car.purchaseAt,32),soldAt:value(car.soldAt,32),contractAt:value(car.contractAt,32),status:['판매완료','계약중'].includes(car.status)?car.status:''
    }));
   return {...context,rows};
  },

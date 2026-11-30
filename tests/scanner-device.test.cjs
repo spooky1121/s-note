@@ -53,11 +53,11 @@ test('the parent prepares passive controls, starts only on user action, and retr
   w.fetch=()=>{calls.network++;throw Error('The parent must not contact a helper directly');};w.eval(fs.readFileSync(path.join(__dirname,'../assets/scanner.js'),'utf8'));
   const context={ready:true,key:'current-view',deviceKey:'current-session'},bridge={context:()=>context,current:c=>c===context,list:async()=>({ok:true,items:[],nextCursor:null})};
   assert(w.SnoteScanner.mount(w.document.getElementById('host'),{bridge}));
-  const install=()=>{w.SnoteScannerDevice={createController:options=>{calls.created++;assert.equal(options.embeddedSettings,true);assert.equal(options.inlinePreview,true);return{start:async()=>{calls.start++;},activate:async value=>{assert.deepEqual({...value},{settings:true});calls.activate++;},setBlocked:()=>{},busy:()=>false,pending:()=>false,dispose:()=>{}};}};};
+  const install=()=>{w.SnoteScannerDevice={createController:options=>{calls.created++;assert.equal(options.embeddedSettings,true);assert.equal(options.inlinePreview,true);assert.equal(options.helperHost,w.document.querySelector('[data-scanner-device-helper-host]'));assert.equal(options.helperHost.firstElementChild.id,'snote-scanner-device-settings');return{start:async()=>{calls.start++;},activate:async value=>{assert.deepEqual({...value},{settings:true});calls.activate++;},setBlocked:()=>{},busy:()=>false,pending:()=>false,dispose:()=>{}};}};};
   return{w,timers,calls,install,close(){w.SnoteScanner.reset();dom.window.close();}};
  };
  const passive=make();try{
-  await settle();const script=passive.w.document.querySelector('script');assert.equal(passive.w.document.querySelectorAll('script').length,1);assert(script.src.endsWith('/assets/scanner-device.js?v=2.275'));
+  await settle();const script=passive.w.document.querySelector('script');assert.equal(passive.w.document.querySelectorAll('script').length,1);assert(script.src.endsWith('/assets/scanner-device.js?v=2.279'));
   passive.install();script.onload();await settle();assert.deepEqual(passive.calls,{created:1,start:0,activate:0,network:0},'Entering the menu constructs settings without activating any native operation');
   passive.w.document.getElementById('snote-scanner-device-settings').click();await settle();assert.equal(passive.calls.activate,1);assert.equal(passive.calls.start,0);
   passive.w.document.getElementById('snote-scanner-device-scan').click();await settle();assert.equal(passive.calls.start,1);assert.equal(passive.calls.activate,1,'Scan uses the dedicated start action');assert.equal(passive.calls.network,0);
