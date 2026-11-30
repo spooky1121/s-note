@@ -6,6 +6,7 @@
   dashboard:freeze({label:'대시보드',icon:'home'}),
   contractArchive:freeze({label:'차량서류',icon:'car'}),
   contractOffice:freeze({label:'양식지',icon:'form'}),
+  dealerForms:freeze({label:'양식지함',icon:'form'}),
   buy:freeze({label:'매입·매도',icon:'trade'}),
   sell:freeze({label:'매입·매도',icon:'trade'}),
   acctCustomers:freeze({label:'매입·매도',icon:'trade'}),
@@ -27,7 +28,7 @@
  const leaf=(page,aliases=[])=>freeze({page,aliases:freeze(aliases)});
  const menu=freeze([
   leaf('dashboard'),
-  freeze({group:'documents',label:'서류함',icon:'folder',children:freeze([leaf('contractArchive'),leaf('contractOffice'),leaf('buy',['sell','acctCustomers']),leaf('acctOperations')])}),
+  freeze({group:'documents',label:'서류함',icon:'folder',children:freeze([leaf('contractArchive'),leaf('contractOffice'),leaf('dealerForms'),leaf('buy',['sell','acctCustomers']),leaf('acctOperations')])}),
   leaf('acctScanner'),
   leaf('acctBank'),leaf('acctTax'),leaf('inventoryFinance',['prestock']),leaf('acctLookup'),
   freeze({group:'settlement',label:'정산',icon:'income',children:freeze([leaf('acctDealerIncome'),leaf('monthly')])}),

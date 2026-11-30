@@ -288,29 +288,30 @@ window.snoteScannerBridge=Object.freeze({context:snote247ScannerContext,current:
 window.addEventListener('snote:auth-reset',()=>snote247ScannerReset({clearDenied:true}));window.addEventListener('pagehide',()=>snote247ScannerReset({clearDenied:true}));
 window.addEventListener('snote:route-changed',event=>{if(event.detail?.page!=='acctScanner')snote247ScannerReset();});
 
-// Personal forms are separate from company office documents and vehicle media.
+// Company form library is separate from office workflow documents and vehicle media.
 let snote274FormsEpoch=0,snote274FormsIdentity=null,snote274FormsDenied=null,snote274FormsClient=null;
 const snote274FormsContexts=new WeakMap(),snote274FormsRequests=new Set();
-function snote274FormsError(code,uncertain=false){return Object.assign(Error('양식지 요청을 완료하지 못했습니다.'),{code,uncertain});}
+function snote274FormsError(code,uncertain=false){return Object.assign(Error('양식지함 요청을 완료하지 못했습니다.'),{code,uncertain});}
 function snote274FormsContext(){
  if(route!=='dealerForms'||!snoteWorkspaceVisible()||!S.ready||S.loading)return null;
  const member=snoteCompanyActor(),profile=snoteProfileContext(),sessionId=snoteIdleVerifiedSessions.get(S.client)?.sessionId;
- if(!profile||!member||!['dealer','admin'].includes(member.role)||member.role!==currentUser?.role||currentUser.username!==ownerAlias(S.user?.id)||typeof sessionId!=='string'||!sessionId)return null;
+ if(!profile||!member||!['dealer','admin','accountant'].includes(member.role)||member.role!==currentUser?.role||currentUser.username!==ownerAlias(S.user?.id)||typeof sessionId!=='string'||!sessionId)return null;
  const identityKey=JSON.stringify([profile.key,member.role,sessionId,snoteNavigationSession]);if(snote274FormsDenied===identityKey)return null;
  if(!snote274FormsIdentity||snote274FormsIdentity.key!==identityKey||snote274FormsIdentity.actor!==currentUser||snote274FormsIdentity.client!==S.client){snote274FormsIdentity={key:identityKey,actor:currentUser,client:S.client};snote274FormsEpoch++;}
- const context=Object.freeze({ready:true,key:JSON.stringify([identityKey,snote274FormsEpoch]),companyId:profile.companyId,ownerId:profile.userId,role:member.role});
+ const context=Object.freeze({ready:true,key:JSON.stringify([identityKey,snote274FormsEpoch]),companyId:profile.companyId,ownerId:profile.userId,role:member.role,canManage:member.role==='accountant'});
  snote274FormsContexts.set(context,{identity:snote274FormsIdentity,epoch:snote274FormsEpoch,profile,sessionId});return context;
 }
 function snote274FormsCurrent(context){const saved=context&&snote274FormsContexts.get(context);if(!saved)return false;const now=snote274FormsContext();return !!now&&saved.identity===snote274FormsIdentity&&saved.epoch===snote274FormsEpoch&&now.key===context.key&&snoteProfileCurrent(saved.profile);}
 function snote274FormsAssert(context,isCurrent=()=>true){if(!snote274FormsCurrent(context)||isCurrent()!==true)throw snote274FormsError('FORMS_CONTEXT_CHANGED');}
 function snote274FormsReset({clearDenied=false}={}){snote274FormsEpoch++;snote274FormsIdentity=null;if(clearDenied)snote274FormsDenied=null;for(const controller of snote274FormsRequests)controller.abort();snote274FormsRequests.clear();snote274FormsClient?.reset();snote274FormsClient=null;}
-function snote274FormsRevoke(context){const saved=snote274FormsContexts.get(context);if(!saved||saved.identity!==snote274FormsIdentity)return;snote274FormsDenied=saved.identity.key;snote274FormsReset();window.SnoteDealerForms?.reset();if(route==='dealerForms')$('alt-content').textContent='양식지 이용 권한을 확인하지 못했습니다. 다시 로그인해 주세요.';}
+function snote274FormsRevoke(context){const saved=snote274FormsContexts.get(context);if(!saved||saved.identity!==snote274FormsIdentity)return;snote274FormsDenied=saved.identity.key;snote274FormsReset();window.SnoteDealerForms?.reset();if(route==='dealerForms')$('alt-content').textContent='양식지함 이용 권한을 확인하지 못했습니다. 다시 로그인해 주세요.';}
+const snote276FormsMimeTypes=Object.freeze(["image/jpeg","image/png","image/webp","application/pdf","application/x-hwp","application/vnd.hancom.hwpx","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.ms-excel","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/vnd.ms-powerpoint","application/vnd.openxmlformats-officedocument.presentationml.presentation"]);
 async function snote274FormsRequest(context,value,isCurrent=()=>true){
  snote274FormsAssert(context,isCurrent);const saved=snote274FormsContexts.get(context),controller=new AbortController(),mutation=['upload','delete'].includes(value.action);snote274FormsRequests.add(controller);let sent=false,authTimer,timer;
  try{
   const bound=await Promise.race([snoteProfilePinned(saved.profile),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(snote274FormsError('NETWORK')),10000);})]);clearTimeout(authTimer);snote274FormsAssert(context,isCurrent);
   if(bound.user.id!==context.ownerId||snoteIdleSessionId(bound.session)!==saved.sessionId)throw snote274FormsError('FORMS_CONTEXT_CHANGED');
-  const headers={Authorization:'Bearer '+bound.token,Accept:value.action==='read'?'image/jpeg,image/png,image/webp':'application/json'};let body;
+  const headers={Authorization:'Bearer '+bound.token,Accept:value.action==='read'?snote276FormsMimeTypes.join(','):'application/json'};let body;
   if(value.action==='upload'){body=new FormData();body.append('action','upload');body.append('companyId',context.companyId);body.append('requestId',value.requestId);body.append('title',value.title);body.append('file',value.file);}
   else{headers['Content-Type']='application/json';body=JSON.stringify({...value,companyId:context.companyId});}
   timer=setTimeout(()=>controller.abort(),45000);sent=true;
@@ -318,7 +319,7 @@ async function snote274FormsRequest(context,value,isCurrent=()=>true){
   const reader=response.body?.getReader(),limit=value.action==='read'&&response.ok?5*1024*1024:256*1024;if(!reader)throw snote274FormsError('FORMS_INVALID_RESPONSE',mutation);const chunks=[];let size=0;
   try{for(;;){const part=await reader.read();snote274FormsAssert(context,isCurrent);if(part.done)break;size+=part.value.byteLength;if(size>limit)throw snote274FormsError('FORMS_INVALID_RESPONSE',mutation);chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
   const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength;}snote274FormsAssert(context,isCurrent);
-  if(value.action==='read'&&response.ok){const type=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();if(!['image/jpeg','image/png','image/webp'].includes(type))throw snote274FormsError('FORMS_INVALID_RESPONSE');return new Blob([bytes],{type});}
+  if(value.action==='read'&&response.ok){const type=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();if(!snote276FormsMimeTypes.includes(type))throw snote274FormsError('FORMS_INVALID_RESPONSE');return new Blob([bytes],{type});}
   let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw snote274FormsError('FORMS_INVALID_RESPONSE',mutation);}
   if(!response.ok){const statuses={UNAUTHORIZED:401,FORBIDDEN:403,INVALID_REQUEST:400,CONFLICT:409,BUSY:429,LIMIT:429,PAYLOAD_TOO_LARGE:413,UNSUPPORTED_MEDIA_TYPE:415,SETUP_REQUIRED:503,NETWORK:502,METHOD_NOT_ALLOWED:405},code=Object.hasOwn(statuses,data?.code)&&statuses[data.code]===response.status?data.code:response.status===401||response.status===403?'FORBIDDEN':response.status===409?'CONFLICT':'NETWORK';if(['UNAUTHORIZED','FORBIDDEN'].includes(code))snote274FormsRevoke(context);throw snote274FormsError(code,mutation&&code==='NETWORK');}
   return data;
@@ -333,8 +334,8 @@ async function snote274FormsRequest(context,value,isCurrent=()=>true){
 function snote274FormsStore(){if(!snote274FormsClient){if(!window.SnoteDealerFormsClient)throw snote274FormsError('SETUP_REQUIRED');snote274FormsClient=window.SnoteDealerFormsClient.create({current:snote274FormsCurrent,companyId:context=>context.companyId,ownerId:context=>context.ownerId,request:snote274FormsRequest});}return snote274FormsClient;}
 window.snoteDealerFormsBridge=Object.freeze({context:snote274FormsContext,current:snote274FormsCurrent,
  load(context){snote274FormsAssert(context);return snote274FormsStore().load(context);},
- upload(context,value,isCurrent){snote274FormsAssert(context,isCurrent);return snote274FormsStore().upload(context,value,isCurrent);},
- remove(context,value,isCurrent){snote274FormsAssert(context,isCurrent);return snote274FormsStore().remove(context,value,isCurrent);},
+ upload(context,value,isCurrent){snote274FormsAssert(context,isCurrent);if(context.canManage!==true)throw snote274FormsError('FORBIDDEN');return snote274FormsStore().upload(context,value,isCurrent);},
+ remove(context,value,isCurrent){snote274FormsAssert(context,isCurrent);if(context.canManage!==true)throw snote274FormsError('FORBIDDEN');return snote274FormsStore().remove(context,value,isCurrent);},
  read(context,value,isCurrent){snote274FormsAssert(context,isCurrent);return snote274FormsStore().read(context,value,isCurrent);}
 });
 window.addEventListener('snote:auth-reset',()=>{snote274FormsReset({clearDenied:true});window.SnoteDealerForms?.reset();});window.addEventListener('pagehide',()=>snote274FormsReset({clearDenied:true}));
