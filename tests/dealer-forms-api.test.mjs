@@ -70,3 +70,7 @@ test('renamed ZIP/CFB files, filename MIME mismatches and unsupported attachment
  const samples=[['wrong.docx','application/zip',syntheticOpenXml('pptx')],['wrong.doc','application/msword',syntheticOle('xls')],['wrong.hwpx','application/vnd.hancom.hwpx',syntheticOpenXml('docx')],['wrong.pdf','application/pdf',syntheticOpenXml('docx')],['wrong.docx','application/pdf',syntheticOpenXml('docx')],['wrong.exe','application/octet-stream',syntheticPdf()],['x.constructor','application/octet-stream',syntheticPdf()]];
  for(const[filename,type,bytes]of samples){const result=await call(form({filename,type,bytes}));assert.equal(result.status,415,JSON.stringify(result.body));privateResponse(result);}assert.equal(state.uploads,0);
 });
+
+test('JPG and scanner image MIME aliases keep their original bytes under canonical stored metadata',async()=>{
+ for(const[bytes,type,filename,mime]of[[JPEG,'image/jpg','camera.JPG','image/jpeg'],[JPEG,'image/pjpeg','scan.jfif','image/jpeg'],[JPEG,'image/x-jpeg','scan.jpe','image/jpeg'],[PNG,'image/x-png','scan.png','image/png'],[WEBP,'image/x-webp','scan.webp','image/webp']]){const saved=await call(form({bytes,type,filename}));assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.document.mimeType,mime);assert.equal(saved.body.document.filename,filename);const downloaded=await read(saved.body.document,{actor:OWNER});assert.equal(downloaded.status,200);assert.deepEqual(downloaded.body,new Uint8Array(bytes));}
+});

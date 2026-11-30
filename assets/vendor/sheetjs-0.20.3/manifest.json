@@ -1,0 +1,40 @@
+{
+  "name": "SheetJS Community Edition",
+  "version": "0.20.3",
+  "license": "Apache-2.0",
+  "officialDocumentation": "https://docs.sheetjs.com/docs/getting-started/installation/standalone/",
+  "officialTarball": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+  "retrievalNote": "Official CDN and SheetJS-owned sheet.lol mirror returned HTTP 403 in the build environment. The original release tarball was retrieved from the SheetXL mirror and verified against its independently published original-release SHA-512 and pinned Git blob. Runtime loads only the local vendored bundle.",
+  "mirrorCommit": "4ffbd44d59452385b09171776c7ed3ea31d4cda1",
+  "mirrorTarball": "https://raw.githubusercontent.com/sheetxl/vendor-xlsx/4ffbd44d59452385b09171776c7ed3ea31d4cda1/xlsx-0.20.3.tgz",
+  "mirrorReadme": "https://github.com/sheetxl/vendor-xlsx/blob/4ffbd44d59452385b09171776c7ed3ea31d4cda1/README.md",
+  "mirrorReadmeGitBlob": "bca6476281edc77531532bb2def6ed4d47966d3a",
+  "tarballGitBlob": "b9df84a5c07d3bb78d75e310b7931e3dbf56783e",
+  "tarballIntegrity": "sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==",
+  "files": {
+    "xlsx.full.min.js": {
+      "sha256": "cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41",
+      "bytes": 951904
+    },
+    "LICENSE": {
+      "sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+      "bytes": 11355
+    },
+    "DIST-LICENSE": {
+      "sha256": "4d2a38ac35cda06a555c84074a819d413339cd3691b822cae50f8f322fe01f64",
+      "bytes": 11355
+    }
+  },
+  "releaseNotices": [
+    "package/dist/LICENSE",
+    "package/LICENSE"
+  ],
+  "noticeNote": "The original release contains package/LICENSE and package/dist/LICENSE; both are preserved. No separate NOTICE file is included. The original bundle copyright/license header is preserved.",
+  "independentLockCorroboration": {
+    "url": "https://github.com/Language-Research-Technology/corpus-tools-cooee/blob/30d1d2f9dec997de3ac35582ac1bd16b06272cde/package-lock.json",
+    "entry": "node_modules/xlsx",
+    "resolved": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "integrity": "sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==",
+    "note": "Independent public package lock corroborates the original CDN tarball checksum; this is not an official signature."
+  }
+}

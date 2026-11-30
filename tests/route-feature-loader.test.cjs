@@ -19,12 +19,12 @@ function fixture({eagerModel=true,domReady=true,fail=()=>false,hold=()=>null}={}
  const context=vm.createContext(sandbox);
  sandbox.__import=async href=>{
   const url=new URL(href);assert.equal(url.origin,'https://route-feature.example');assert.equal(url.pathname.split('/').slice(0,-1).join('/'),'/assets');
-  const file=path.basename(url.pathname);assert(['sales-overview.js','purchase-overview.js','customer-list.js','recycle-bin.js','company-purchase.js','dashboard-news.js','vehicle-list-workflow.js','image-print.js','dealer-forms-client.js','dealer-forms.js'].includes(file),'Only explicit optional route modules may load');
+  const file=path.basename(url.pathname);assert(['sales-overview.js','purchase-overview.js','customer-list.js','recycle-bin.js','company-purchase.js','dashboard-news.js','vehicle-list-workflow.js','image-print.js','dealer-forms-client.js','dealer-forms-image.js','forms-spreadsheet-preview.js','dealer-forms.js'].includes(file),'Only explicit optional route modules may load');
   requests.push(url.pathname+url.search);const wait=hold(file,url);if(wait)await wait;
   if(fail(file,url))throw Error('PRIVATE IMPORT ERROR '+href);
   if(file==='purchase-overview.js')assert(window.SnoteSalesOverviewModel,'Sales model must be available before purchase module execution');
   if(file==='sales-overview.js')window.SnoteSalesOverviewModel={syntheticLoaded:true};
-  const globals={'purchase-overview.js':'SnotePurchaseOverviewModel','customer-list.js':'SnoteCustomerList','recycle-bin.js':'SnoteRecycleBin','company-purchase.js':'snoteEnsureCompanyPurchase','dashboard-news.js':'SnoteDashboardNews','vehicle-list-workflow.js':'SnoteVehicleListWorkflow','image-print.js':'SnoteImagePrint','dealer-forms-client.js':'SnoteDealerFormsClient','dealer-forms.js':'SnoteDealerForms'};
+  const globals={'purchase-overview.js':'SnotePurchaseOverviewModel','customer-list.js':'SnoteCustomerList','recycle-bin.js':'SnoteRecycleBin','company-purchase.js':'snoteEnsureCompanyPurchase','dashboard-news.js':'SnoteDashboardNews','vehicle-list-workflow.js':'SnoteVehicleListWorkflow','image-print.js':'SnoteImagePrint','dealer-forms-client.js':'SnoteDealerFormsClient','dealer-forms.js':'SnoteDealerForms','dealer-forms-image.js':'SnoteFormImagePreparation','forms-spreadsheet-preview.js':'SnoteFormsSpreadsheetPreview'};
   if(globals[file])window[globals[file]]={synthetic:true};
   executions.push(file);counts[file]=(counts[file]||0)+1;return Object.freeze({});
  };
@@ -127,7 +127,7 @@ run('a failed list-workflow prerequisite blocks purchase UI and retries without 
 run('shared forms prepare once for every workspace role and keep company preparation for accountants',async()=>{
  for(const role of ['dealer','admin','accountant']){
   const f=fixture();assert.equal(await f.prepare('dealerForms',f.role(role)),true);
-  assert.deepEqual(f.executions,role==='accountant'?['company-purchase.js','image-print.js','dealer-forms-client.js','dealer-forms.js']:['image-print.js','dealer-forms-client.js','dealer-forms.js']);
+  assert.deepEqual(f.executions,role==='accountant'?['company-purchase.js','image-print.js','dealer-forms-client.js','dealer-forms-image.js','forms-spreadsheet-preview.js','dealer-forms.js']:['image-print.js','dealer-forms-client.js','dealer-forms-image.js','forms-spreadsheet-preview.js','dealer-forms.js']);
   assert.equal(await f.prepare('dealerForms',f.role(role)),true);assert.equal(f.counts['dealer-forms.js'],1);assert.equal(f.window.SnoteRouteFeatures.ready('dealerForms',{role}),true);
  }
 });

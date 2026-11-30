@@ -120,3 +120,8 @@ test('a same-key capability loss before an upload or delete response cannot chan
   if(action==='delete')assert.equal(await f.client.read(ctx,{id:ID,revision:1}),png);else await assert.rejects(f.client.read(ctx,{id:ID,revision:1}),{code:'CONFLICT'});
  }
 });
+
+test('JPG/scanner MIME aliases and Windows JPEG extensions preserve the exact submitted file',async()=>{
+ const cases=[['image/jpg','camera.JPG','image/jpeg'],['image/pjpeg','scan.jfif','image/jpeg'],['image/x-jpeg','scan.jpe','image/jpeg'],['image/x-png','scan.png','image/png'],['image/x-webp','scan.webp','image/webp']];
+ for(const[type,name,mime]of cases){const file=new File([bytesFor(mime)],name,{type});assert.equal(describeFile(file).mimeType,mime);assert.equal(describeFile(file).extension,TYPES[mime]);const f=fixture(async(_ctx,value)=>{assert.equal(value.file,file);return uploaded(row({filename:name,mimeType:mime,size:file.size}));});assert.equal((await f.client.upload(context,input({file}))).document.mimeType,mime);assert.equal(f.calls.length,1);}
+});
