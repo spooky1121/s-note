@@ -237,7 +237,7 @@ export function extractScannerRegistration(annotation, dimensions = {}) {
 export function extractScannerDocumentPlate(annotation, dimensions = {}, options = {}) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) return review();
   const { documentType, scope, rotation = 0 } = options;
-  if (!['registration', 'performance-1', 'performance-2'].includes(documentType) || !['full-page', 'upper30-crop'].includes(scope) || ![0, 90, 180, 270].includes(rotation) || scope === 'upper30-crop' && rotation !== 0) return review();
+  if (!['registration', 'performance-1', 'performance-2', 'performance-insurance'].includes(documentType) || !['full-page', 'upper30-crop'].includes(scope) || ![0, 90, 180, 270].includes(rotation) || scope === 'upper30-crop' && (rotation !== 0 || documentType === 'performance-insurance')) return review();
   const rules = documentType === 'registration' ? REGISTRATION_RULES : PERFORMANCE_RULES;
   return extractAnchoredPlate(annotation, dimensions, rules, rotation, scope === 'full-page' && documentType === 'registration' ? .3 : 1);
 }

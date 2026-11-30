@@ -2,7 +2,7 @@
 (function(root,factory){'use strict';const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SnoteScannerAnalysis=api;})(typeof window==='object'?window:globalThis,function(){
  'use strict';
  const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,NIL='00000000-0000-0000-0000-000000000000',LIMIT=200;
- const LABELS=Object.freeze({'registration':'자동차 등록증','performance-1':'자동차 성능지 1장','performance-2':'자동차 성능지 2장','unclassified':'미분류'});
+ const LABELS=Object.freeze({'registration':'자동차 등록증','performance-1':'자동차 성능지 1장','performance-2':'자동차 성능지 2장','performance-insurance':'성능기록부 보험확인서','unclassified':'미분류'});
  const ORIENTATIONS=new Set(['portrait','landscape','square','unknown']),ROTATIONS=new Set([0,90,180,270]);
  const ERROR_CODES=new Set(['SETUP_REQUIRED','OCR_SETUP_REQUIRED','OCR_UPSTREAM','OCR_UNAVAILABLE','OCR_FAILED','OCR_TIMEOUT','OCR_RATE_LIMITED','RATE_LIMITED','BUSY','LIMIT','FORBIDDEN','UNAUTHORIZED','CONFLICT','NOT_FOUND','SCANNER_CONTEXT_CHANGED','SCANNER_INVALID_RESPONSE','SCANNER_ANALYSIS_FAILED']);
  const plain=value=>!!value&&typeof value==='object'&&!Array.isArray(value),fail=code=>Object.assign(Error(code),{code});
@@ -30,16 +30,16 @@
   if(plain(value)&&Object.hasOwn(value,'ok')){if(value.ok!==true||!plain(value.analysis))throw fail('SCANNER_INVALID_RESPONSE');value=value.analysis;}
   const fields=['documentType','label','rotation','orientation','needsReview'],extra=['plate','plateNeedsReview','plateStatus','filename'];
   if(!plain(value)||![5,9].includes(Object.keys(value).length)||fields.some(key=>!Object.hasOwn(value,key))||typeof value.documentType!=='string'||!Object.hasOwn(LABELS,value.documentType)||value.label!==LABELS[value.documentType]||!ROTATIONS.has(value.rotation)||!ORIENTATIONS.has(value.orientation)||typeof value.needsReview!=='boolean')throw fail('SCANNER_INVALID_RESPONSE');
-  const registration=value.documentType==='registration',eligible=registration||value.documentType==='performance-1',extended=Object.keys(value).length===9,plate=extended?value.plate:null,plateNeedsReview=extended?value.plateNeedsReview:registration,plateStatus=extended?value.plateStatus:registration?'pending':'not-applicable',filename=extended?value.filename:null;
+  const registration=value.documentType==='registration',insurance=value.documentType==='performance-insurance',eligible=registration||value.documentType==='performance-1'||insurance,extended=Object.keys(value).length===9,plate=extended?value.plate:null,plateNeedsReview=extended?value.plateNeedsReview:registration||insurance,plateStatus=extended?value.plateStatus:registration?'pending':insurance?'review':'not-applicable',filename=extended?value.filename:null;
   if(extended){
    const validPlate=plate===null||typeof plate==='string'&&/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\d{1,3}|\d{2,3})[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\d{4}$/.test(plate);
    if(extra.some(k=>!Object.hasOwn(value,k))||!validPlate||typeof plateNeedsReview!=='boolean'||!['pending','ready','review','error','not-applicable'].includes(plateStatus)||filename!==null&&!filenameDate(filename,value.documentType,plate))throw fail('SCANNER_INVALID_RESPONSE');
    if(!eligible){
     if(plate!==null||filename!==null||plateStatus!=='not-applicable'||plateNeedsReview)throw fail('SCANNER_INVALID_RESPONSE');
    }else if(plateStatus==='ready'){
-    if(!plate||plateNeedsReview||!filename)throw fail('SCANNER_INVALID_RESPONSE');
+    if(!plate||plateNeedsReview||(insurance?filename!==null||value.needsReview||value.orientation==='unknown':!filename))throw fail('SCANNER_INVALID_RESPONSE');
    }else{
-    if(plate!==null||filename!==null||registration&&plateStatus==='not-applicable'||plateNeedsReview!==(plateStatus!=='not-applicable'))throw fail('SCANNER_INVALID_RESPONSE');
+    if(plate!==null||filename!==null||registration&&plateStatus==='not-applicable'||insurance&&!['review','error'].includes(plateStatus)||plateNeedsReview!==(plateStatus!=='not-applicable'))throw fail('SCANNER_INVALID_RESPONSE');
    }
   }
   return Object.freeze({documentType:value.documentType,label:LABELS[value.documentType],rotation:value.rotation,orientation:value.orientation,needsReview:value.needsReview,plate,plateNeedsReview,plateStatus,filename});

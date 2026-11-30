@@ -5,6 +5,7 @@ const LABELS = Object.freeze({
   registration: '자동차 등록증',
   'performance-1': '자동차 성능지 1장',
   'performance-2': '자동차 성능지 2장',
+  'performance-insurance': '성능기록부 보험확인서',
   unclassified: '미분류'
 });
 const MAX_NODES = 30000;
@@ -135,7 +136,8 @@ export function analyzeScannerDocument(annotation, dimensions = {}) {
   const header = certain ? headerText(positioned, correctedHeight) : '';
   const whole = normalize(words.map(word => word.text).join(' '));
   let documentType = 'unclassified';
-  if (header.includes('자동차등록증')) documentType = 'registration';
+  if (['자동차성능', '상태점검책임보험', '보험가입확인서'].every(phrase => whole.includes(phrase))) documentType = 'performance-insurance';
+  else if (header.includes('자동차등록증')) documentType = 'registration';
   else if (header.includes('자동차성능') || header.includes('상태점검기록부')) documentType = 'performance-1';
   else if (whole.includes('상태고지자') || whole.includes('상태점검자')) documentType = 'performance-2';
   return {

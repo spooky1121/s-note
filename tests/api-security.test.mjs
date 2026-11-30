@@ -22,6 +22,17 @@ test('scanner transfer dispatch is authenticated, bounded JSON and excluded from
   assert.equal(inspectAPIRequest(make({ 'Content-Length': '16385' })).response.status, 413);
   assert.equal(inspectAPIRequest(request('/api/scanner-transfer')).response.status, 405);
 });
+test('dealer scanner imports dispatch through an isolated authenticated JSON policy without observation', async () => {
+  const make = (headers = {}) => request('/api/dealer-scanner-documents', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Authorization: 'Bearer ' + JWT, ...headers }, body: '{}' });
+  let dispatched = false;
+  const response = await onRequest({ request: make(), next: () => { dispatched = true; return Response.json({ ok: true }); } });
+  assert.equal(dispatched, true); assert.equal(response.status, 200); assert.equal(API_OBSERVATION_PATHS.includes('/api/dealer-scanner-documents'), false);
+  assert.equal(inspectAPIRequest(make({ Authorization: '' })).response.status, 401);
+  assert.equal(inspectAPIRequest(make({ Origin: 'https://foreign.invalid' })).response.status, 403);
+  assert.equal(inspectAPIRequest(make({ 'Content-Length': '8193' })).response.status, 413);
+  assert.equal(inspectAPIRequest(make({ 'Content-Type': 'multipart/form-data; boundary=unsupported' })).response.status, 415);
+  assert.equal(inspectAPIRequest(request('/api/dealer-scanner-documents')).response.status, 405);
+});
 test('reject cross-origin and same-site subdomains before dispatch', async () => {
   for (const headers of [{ Origin: 'https://attacker.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': 'same-site' }]) {
     let called = false;

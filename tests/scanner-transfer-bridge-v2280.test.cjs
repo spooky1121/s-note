@@ -13,13 +13,15 @@ function fixture(options={}){
   snoteProfilePinned:async()=>{options.pin?.(()=>{live=false;});return{user:{id:options.userId||actor},session:{id:options.sessionId||'fixture-session'},token:'synthetic.jwt.token'};},
   fetch:async(url,init)=>{calls.push({url,init,body:JSON.parse(init.body)});return options.fetch?options.fetch(calls.at(-1),()=>{live=false;}):Response.json({ok:true,companyId:company,items:[]});}};
  vm.createContext(box);vm.runInContext(source,box);
- return{calls,requests,context,run:(value,check)=>box.snote247ScannerRequest(context,value,check),revokeCount:()=>revoked};
+ const analyzeSource=cloud.match(/\n analyze\(context,value,isCurrent\)\{[^\n]+\},/)[0].trim().replace(/,$/,'');
+ vm.runInContext('var actualBridge={'+analyzeSource+'};',box);
+ return{calls,requests,context,run:(value,check,analysis)=>box.snote247ScannerRequest(context,value,check,analysis),analyze:value=>box.actualBridge.analyze(context,value),revokeCount:()=>revoked};
 }
 test('candidate reads and explicit transfers use the same-origin JSON endpoint with the pinned company',async()=>{
  for(const [action,wire]of[['list-transfers','list'],['transfer-document','transfer']]){
   const f=fixture(),value={action,companyId:'foreign-client-value',items:[],id:'scan',revision:1,requestId:'attempt',targetOwnerId:actor,carId:'car',documentType:'performance-1',plate:'123가4567'};
   await f.run(value);const c=f.calls[0];assert.equal(c.url,'/api/scanner-transfer');assert.equal(c.body.action,wire);assert.equal(c.body.companyId,company);assert.equal(c.body.documentType,value.documentType);assert.equal(c.body.plate,value.plate);
-  assert.equal(c.init.headers.Authorization,'Bearer synthetic.jwt.token');assert.equal(c.init.headers['X-Snote-Scanner-Format'],'v2280');assert.equal(c.init.credentials,'omit');assert.equal(c.init.cache,'no-store');assert.equal(c.init.redirect,'error');assert.equal(c.init.referrerPolicy,'no-referrer');assert.equal(c.init.signal.aborted,true);assert.equal(f.requests.size,0);
+  assert.equal(c.init.headers.Authorization,'Bearer synthetic.jwt.token');assert.equal(c.init.headers['X-Snote-Scanner-Format'],'v2282');assert.equal(c.init.credentials,'omit');assert.equal(c.init.cache,'no-store');assert.equal(c.init.redirect,'error');assert.equal(c.init.referrerPolicy,'no-referrer');assert.equal(c.init.signal.aborted,true);assert.equal(f.requests.size,0);
  }
 });
 test('an actor or session mismatch prevents every transfer request before sending',async()=>{
@@ -38,4 +40,12 @@ test('oversized transfer responses are bounded and cannot appear as an acknowled
 });
 test('authorization rejection revokes the scanner context and exposes no upstream payload',async()=>{
  const f=fixture({fetch:()=>Response.json({code:'FORBIDDEN',error:'private provider body'},{status:403})});await assert.rejects(f.run({action:'transfer-document'}),e=>e.code==='SCANNER_CONTEXT_CHANGED'&&!e.message.includes('private'));assert.equal(f.revokeCount(),1);assert.equal(f.requests.size,0);
+});
+test('only an explicit boolean reclassification request reaches saved analysis with the pinned company',async()=>{
+ const id='33333333-3333-4333-8333-333333333333';
+ for(const reclassify of[undefined,false,true]){
+  const f=fixture();await f.analyze({id,revision:1,companyId:'untrusted',reclassify});const c=f.calls[0];
+  assert.equal(c.url,'/api/scanner-analysis');assert.deepEqual(c.body,{companyId:company,id,revision:1,...(reclassify===true?{reclassify:true}:{})});assert.equal(c.init.headers['X-Snote-Scanner-Format'],'v2282');
+ }
+ for(const reclassify of['true',1,null,{}]){const f=fixture();assert.throws(()=>f.analyze({id,revision:1,reclassify}),e=>e.code==='INVALID_REQUEST');assert.equal(f.calls.length,0);}
 });

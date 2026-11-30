@@ -7,6 +7,7 @@ import { extractScannerDocumentPlate } from '../_shared/scanner-registration.mjs
 import { issueScannerDraftProof, verifyScannerDraftProof } from '../_shared/scanner-draft-proof.mjs';
 import { openScannerScope } from './scanner.js';
 import { exifNeedsReview, readScannerVision, scannerVisionKey } from './scanner-analysis.js';
+import { scannerDraftAnalysisForRequest } from '../_shared/scanner-analysis-format.mjs';
 
 const MAX_FILE = 5 * 1024 * 1024, MAX_BODY = MAX_FILE + 65536, CACHE_LIMIT = 64, MAX_INFLIGHT = 2;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iu;
@@ -108,7 +109,9 @@ export async function onRequest({ request, env }) {
     const response = phase === 'analyze' ? await analyze(env, scope, requestId, image) : await registration(env, scope, requestId, form.get('proof'), image);
     // Every cache/join caller rechecks their own still-current session.
     await scope.check(); if (request.signal.aborted) fail('NETWORK');
-    return json(response);
+    // The signed proof keeps the actual classification. An older browser only
+    // receives its supported public analysis enum and can still save originals.
+    return json({ ...response, analysis: scannerDraftAnalysisForRequest(request, response.analysis) });
   } catch (error) {
     const code = Object.hasOwn(ERRORS, error?.code) ? error.code : 'NETWORK', [status, message] = ERRORS[code];
     return json({ ok: false, code, error: message }, status);
