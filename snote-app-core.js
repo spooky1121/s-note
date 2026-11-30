@@ -3172,6 +3172,23 @@ function closeAdd({animate=false}={}){
  if(animate&&root.classList.contains('open')&&window.snoteDrawerMotion)return window.snoteDrawerMotion.close(root,finish,valid);
  window.SnotePurchaseRegistration?.cancelClose();window.snoteDrawerMotion?.cancel(root);return finish();
 }
+async function snote281OfferScannerDocuments({id,actor,valid,target}){
+ const current=()=>{try{return currentUser===actor&&actor?.role==='dealer'&&valid()===true&&route===target&&!$('overlay').classList.contains('open');}catch{return false;}};
+ let bridge,context;const permitted=()=>{try{return current()&&!!context&&bridge.current(context)===true;}catch{return false;}};
+ try{
+  if(!current())return false;
+  bridge=window.snoteScannerVehicleImportBridge;context=bridge?.context?.(id);
+  if(!permitted())return false;
+  if(!window.SnoteScannerVehicleImport)await window.SnoteFeatures.load('scannerVehicleImport');
+  if(!permitted())return false;
+  if(typeof window.SnoteScannerVehicleImport?.offer!=='function')throw Error('SCANNER_IMPORT_UNAVAILABLE');
+  const returnFocus=[...document.querySelectorAll('[data-registration-car-id]')].find(node=>node.dataset.registrationCarId===id&&node.getClientRects().length)||document.activeElement;
+  return await window.SnoteScannerVehicleImport.offer({context,bridge,isCurrent:current,returnFocus});
+ }catch(error){
+  if(permitted()&&!['SCANNER_CONTEXT_CHANGED','CONTEXT_CHANGED'].includes(error?.code))toast('차량은 등록되었습니다. 서버 서류를 불러오지 못했습니다.');
+  return false;
+ }finally{if(context)window.snoteResetScannerVehicleImport?.(context);}
+}
 async function saveCar(e){
  e.preventDefault();if(!currentUser||isAccountant()){toast('딜러 계정에서 차량을 등록해주세요.');return;}
  const form=e.target,button=form.querySelector('[type="submit"]');if(button?.disabled)return;
@@ -3237,9 +3254,11 @@ async function saveCar(e){
   if(!finished||!valid())return;
   attempt.completed=true;if(snotePurchaseRegistrationAttempt===attempt)snotePurchaseRegistrationAttempt=null;
   form.reset();window.SnotePurchaseRegistration?.reset();buildStats();
-  if(window.SnotePurchaseRegistrationSuccess?.complete)await window.SnotePurchaseRegistrationSuccess.complete({id:attempt.row.id,actor,valid,target:attempt.mode==='sale'?'sell':'buy'});
-  else if(valid()){const moved=await navigate(attempt.mode==='sale'?'sell':'buy');if(moved===true&&valid()){if(attempt.mode==='sale')snote226SetSalesMonth(snote226SoldMonth(attempt.row)||'undated');toast('저장 되었습니다.');}}
+  let revealed=false;const target=attempt.mode==='sale'?'sell':'buy';
+  if(window.SnotePurchaseRegistrationSuccess?.complete)revealed=await window.SnotePurchaseRegistrationSuccess.complete({id:attempt.row.id,actor,valid,target});
+  else if(valid()){const moved=await navigate(target);if(moved===true&&valid()){revealed=true;if(attempt.mode==='sale')snote226SetSalesMonth(snote226SoldMonth(attempt.row)||'undated');toast('저장 되었습니다.');}}
   if(!catalogSaved&&valid())toast('차량은 저장되었습니다. 차종 목록은 안내의 다시 확인 버튼으로 재시도해 주세요.');
+  if(revealed===true&&attempt.cloud&&valid())await snote281OfferScannerDocuments({id:attempt.row.id,actor,valid,target});
  }catch(error){
   if(currentUser===actor&&registrationSession===snote220RegistrationSession&&$('overlay').classList.contains('open'))toast(error?.message||'차량 등록 실패');
  }finally{

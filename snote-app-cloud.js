@@ -291,6 +291,112 @@ window.snoteScannerBridge=Object.freeze({context:snote247ScannerContext,current:
 window.addEventListener('snote:auth-reset',()=>snote247ScannerReset({clearDenied:true}));window.addEventListener('pagehide',()=>snote247ScannerReset({clearDenied:true}));
 window.addEventListener('snote:route-changed',event=>{if(event.detail?.page!=='acctScanner')snote247ScannerReset();});
 
+// Dealer registration imports only confirmed scanner documents into the new own vehicle.
+let snote281ScannerImportEpoch=0,snote281ScannerImportLease=null,snote281ScannerImportDenied=null,snote281ScannerImportClient=null,snote281ScannerImportWatch=null,snote281ScannerImportObserver=null;
+const snote281ScannerImportContexts=new WeakMap(),snote281ScannerImportRequests=new Set();
+const snote281ScannerImportGroups=Object.freeze({registration:'registration','performance-1':'inspection1','performance-2':'inspection2'});
+function snote281ScannerImportError(code,uncertain=false){return Object.assign(Error('스캔 서류 요청을 완료하지 못했습니다.'),{code,uncertain});}
+function snote281ScannerImportId(value){return typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)&&value!=='00000000-0000-0000-0000-000000000000';}
+function snote281ScannerImportPlate(value){
+ if(typeof value!=='string'||value.length>64)return '';
+ const plate=value.normalize('NFKC').replace(/[\s\p{Z}\p{Cf}\-‐‑‒–—]/gu,'');
+ return /^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\d{1,3}|\d{2,3})[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\d{4}$/.test(plate)?plate:'';
+}
+function snote281ScannerImportState(carId){
+ if(typeof carId!=='string'||!carId||carId.length>200||/[\u0000-\u001f\u007f]/.test(carId)||!['buy','sell'].includes(route)||!S.ready||S.loading||!S.client||!snote281ScannerImportId(S.user?.id)||!snote281ScannerImportId(S.company?.id)||currentUser?.role!=='dealer'||currentUser.username!==ownerAlias(S.user.id)||!snoteWorkspaceVisible()||gate.hidden!==true)return null;
+ if(byId('auth-shell')?.classList.contains('hidden')!==true||byId('overlay')?.classList.contains('open')||byId('vehicle-overlay')?.classList.contains('open')||byId('zc-auto-reg-overlay')?.hidden===false)return null;
+ const members=S.members.filter(member=>member.user_id===S.user.id&&member.company_id===S.company.id&&member.active===true&&member.role==='dealer');
+ if(members.length!==1||S.members.some(member=>member.company_id===S.company.id&&member.user_id!==S.user.id&&typeof member.user_id==='string'&&ownerAlias(member.user_id)===currentUser.username))return null;
+ const matches=cars.filter(car=>String(car?.id)===carId);if(matches.length!==1)return null;
+ const car=matches[0],plate=snote281ScannerImportPlate(car.plate);
+ if(car.ownerId!==currentUser.username||!plate||car.companyId&&car.companyId!==S.company.id||car.company_id&&car.company_id!==S.company.id)return null;
+ const profile=snoteProfileContext(),verified=snoteIdleVerifiedSessions.get(S.client),sessionId=verified?.sessionId;
+ if(!profile||profile.userId!==S.user.id||profile.companyId!==S.company.id||profile.client!==S.client||verified?.userId!==S.user.id||typeof sessionId!=='string'||!sessionId||sessionId.length>256||typeof snoteNavigationSession!=='string'||!snoteNavigationSession||!Number.isSafeInteger(snote220RegistrationSession)||!Number.isSafeInteger(snote220CatalogEpoch))return null;
+ return {car,plate,profile,sessionId,actor:currentUser,user:S.user,client:S.client,companyId:S.company.id,ownerId:S.user.id,carId,page:route,navigation:snoteNavigationSession,registration:snote220RegistrationSession,catalog:snote220CatalogEpoch,
+  identityKey:JSON.stringify([S.company.id,S.user.id,profile.key,sessionId,snoteNavigationSession,snote220RegistrationSession,snote220CatalogEpoch,route,carId,plate])};
+}
+function snote281ScannerImportReset(expected,{clearDenied=false}={}){
+ if(expected!==undefined&&(!expected||snote281ScannerImportContexts.get(expected)?.lease!==snote281ScannerImportLease))return false;
+ const previous=snote281ScannerImportLease;snote281ScannerImportLease=null;snote281ScannerImportEpoch++;if(clearDenied)snote281ScannerImportDenied=null;
+ clearInterval(snote281ScannerImportWatch);snote281ScannerImportWatch=null;snote281ScannerImportObserver?.disconnect();snote281ScannerImportObserver=null;
+ for(const controller of snote281ScannerImportRequests)controller.abort();snote281ScannerImportRequests.clear();
+ snote281ScannerImportClient?.reset();snote281ScannerImportClient=null;
+ if(previous)try{window.SnoteScannerVehicleImport?.cancel();}catch{}
+ return true;
+}
+function snote281ScannerImportCurrent(context){
+ const saved=context&&snote281ScannerImportContexts.get(context),lease=snote281ScannerImportLease;
+ if(!saved||!lease||saved.lease!==lease||context!==lease.context)return false;
+ const now=snote281ScannerImportState(context.carId),base=lease.base;
+ const current=!!now&&now.identityKey===base.identityKey&&now.actor===base.actor&&now.user===base.user&&now.client===base.client&&now.car===base.car&&snoteProfileCurrent(base.profile);
+ if(!current&&snote281ScannerImportLease===lease)snote281ScannerImportReset(context);
+ return current;
+}
+function snote281ScannerImportContext(carId){
+ const base=snote281ScannerImportState(carId);if(!base||snote281ScannerImportDenied===base.identityKey)return null;
+ const previous=snote281ScannerImportLease;
+ if(previous?.base.identityKey===base.identityKey&&snote281ScannerImportCurrent(previous.context))return previous.context;
+ snote281ScannerImportReset();
+ const context=Object.freeze({ready:true,key:JSON.stringify([base.identityKey,snote281ScannerImportEpoch]),companyId:base.companyId,ownerId:base.ownerId,carId:base.carId,plate:base.plate});
+ const lease={context,base};snote281ScannerImportLease=lease;snote281ScannerImportContexts.set(context,{lease});
+ const check=()=>{if(snote281ScannerImportLease===lease)snote281ScannerImportCurrent(context);};
+ snote281ScannerImportWatch=setInterval(check,100);
+ if(typeof MutationObserver==='function'){
+  snote281ScannerImportObserver=new MutationObserver(check);
+  for(const [id,attribute]of[['overlay','class'],['vehicle-overlay','class'],['zc-auto-reg-overlay','hidden'],['auth-shell','class'],['zc-cloud-gate','hidden']]){const host=byId(id);if(host)snote281ScannerImportObserver.observe(host,{attributes:true,attributeFilter:[attribute]});}
+ }
+ return context;
+}
+function snote281ScannerImportAssert(context,isCurrent=()=>true){let allowed=false;try{allowed=isCurrent()===true;}catch{}if(!snote281ScannerImportCurrent(context)||!allowed)throw snote281ScannerImportError('SCANNER_CONTEXT_CHANGED');}
+function snote281ScannerImportRevoke(context){const saved=snote281ScannerImportContexts.get(context);if(!saved||saved.lease!==snote281ScannerImportLease)return;snote281ScannerImportDenied=saved.lease.base.identityKey;snote281ScannerImportReset(context);}
+async function snote281ScannerImportRequest(context,value,isCurrent=()=>true){
+ snote281ScannerImportAssert(context,isCurrent);
+ const saved=snote281ScannerImportContexts.get(context),action=value?.action,mutation=action==='import';
+ if(!['candidates','import'].includes(action))throw snote281ScannerImportError('INVALID_REQUEST');
+ if(mutation&&(!snote281ScannerImportId(value.requestId)||!snote281ScannerImportId(value.id)||!Number.isSafeInteger(value.revision)||value.revision<1||!Object.hasOwn(snote281ScannerImportGroups,value.documentType)||snote281ScannerImportGroups[value.documentType]!==value.group))throw snote281ScannerImportError('INVALID_REQUEST');
+ const controller=new AbortController();snote281ScannerImportRequests.add(controller);let sent=false,revoked=false,authTimer,requestTimer,reader;
+ try{
+  const aborted=new Promise((_,reject)=>{controller.signal.addEventListener('abort',()=>reject(snote281ScannerImportError('NETWORK')),{once:true});});
+  const bound=await Promise.race([snoteProfilePinned(saved.lease.base.profile),aborted,new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(snote281ScannerImportError('NETWORK')),10000);})]);clearTimeout(authTimer);snote281ScannerImportAssert(context,isCurrent);
+  if(bound?.user?.id!==context.ownerId||bound.session?.user?.id!==context.ownerId||snoteIdleSessionId(bound.session)!==saved.lease.base.sessionId||typeof bound.token!=='string'||!bound.token||bound.token.length>32768)throw snote281ScannerImportError('FORBIDDEN');
+  const body={action,companyId:context.companyId,carId:context.carId,plate:context.plate};
+  if(mutation)for(const key of ['requestId','id','revision','documentType','group'])body[key]=value[key];
+  requestTimer=setTimeout(()=>controller.abort(),mutation?90000:30000);sent=true;
+  const response=await fetch('/api/dealer-scanner-documents',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+bound.token,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});snote281ScannerImportAssert(context,isCurrent);
+  if([401,403].includes(response.status)){revoked=true;snote281ScannerImportRevoke(context);throw snote281ScannerImportError(response.status===401?'UNAUTHORIZED':'FORBIDDEN');}
+  reader=response.body?.getReader();if(!reader)throw snote281ScannerImportError('SCANNER_INVALID_RESPONSE',mutation);
+  const chunks=[];let size=0;
+  for(;;){const part=await reader.read();snote281ScannerImportAssert(context,isCurrent);if(part.done)break;size+=part.value.byteLength;if(size>65536)throw snote281ScannerImportError('SCANNER_INVALID_RESPONSE',mutation);chunks.push(part.value);}
+  const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength;}snote281ScannerImportAssert(context,isCurrent);
+  let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw snote281ScannerImportError('SCANNER_INVALID_RESPONSE',mutation);}
+  if(!response.ok){
+   const statuses={UNAUTHORIZED:401,FORBIDDEN:403,INVALID_REQUEST:400,CONFLICT:409,BUSY:429,NETWORK:502,SETUP_REQUIRED:503,PAYLOAD_TOO_LARGE:413,UNSUPPORTED_MEDIA_TYPE:415,METHOD_NOT_ALLOWED:405};
+   const code=Object.hasOwn(statuses,data?.code)&&statuses[data.code]===response.status?data.code:'NETWORK';throw snote281ScannerImportError(code,mutation&&code==='NETWORK');
+  }
+  return data;
+ }catch(error){
+  if(revoked)throw error;
+  try{snote281ScannerImportAssert(context,isCurrent);}catch{throw snote281ScannerImportError('SCANNER_CONTEXT_CHANGED');}
+  if(error?.code==='42501'||[401,403].includes(Number(error?.status))||['FORBIDDEN','UNAUTHORIZED'].includes(error?.code)){snote281ScannerImportRevoke(context);throw snote281ScannerImportError('FORBIDDEN');}
+  if(['SCANNER_CONTEXT_CHANGED','SCANNER_INVALID_RESPONSE','INVALID_REQUEST','CONFLICT','BUSY','NETWORK','SETUP_REQUIRED','PAYLOAD_TOO_LARGE','UNSUPPORTED_MEDIA_TYPE','METHOD_NOT_ALLOWED'].includes(error?.code))throw snote281ScannerImportError(error.code,error.uncertain===true||mutation&&sent&&error.code==='NETWORK');
+  throw snote281ScannerImportError('NETWORK',mutation&&sent);
+ }finally{clearTimeout(authTimer);clearTimeout(requestTimer);snote281ScannerImportRequests.delete(controller);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch{}}
+}
+function snote281ScannerImports(){
+ if(!snote281ScannerImportClient){if(typeof window.SnoteScannerImportClient?.create!=='function')throw snote281ScannerImportError('SETUP_REQUIRED');snote281ScannerImportClient=window.SnoteScannerImportClient.create({current:snote281ScannerImportCurrent,companyId:context=>context.companyId,ownerId:context=>context.ownerId,request:snote281ScannerImportRequest});}
+ return snote281ScannerImportClient;
+}
+window.snoteScannerVehicleImportBridge=Object.freeze({context:snote281ScannerImportContext,current:snote281ScannerImportCurrent,
+ candidates(context,isCurrent){snote281ScannerImportAssert(context,isCurrent);return snote281ScannerImports().candidates(context,isCurrent);},
+ async importDocument(context,value,isCurrent){snote281ScannerImportAssert(context,isCurrent);const ack=await snote281ScannerImports().importDocument(context,value,isCurrent);snote281ScannerImportAssert(context,isCurrent);if(['linked','existing'].includes(ack.status)){snote238RegistrationReset();snote174VehicleDocumentSnapshot=null;}return ack;},
+ async refresh(context,isCurrent){snote281ScannerImportAssert(context,isCurrent);try{await serverMediaRefresh();snote281ScannerImportAssert(context,isCurrent);return true;}catch(error){snote281ScannerImportAssert(context,isCurrent);throw snote281ScannerImportError('NETWORK');}}
+});
+window.snoteResetScannerVehicleImport=snote281ScannerImportReset;
+window.addEventListener('snote:auth-reset',()=>snote281ScannerImportReset(undefined,{clearDenied:true}));
+window.addEventListener('pagehide',()=>snote281ScannerImportReset(undefined,{clearDenied:true}));
+window.addEventListener('snote:route-changed',()=>snote281ScannerImportReset());
+// End dealer scanner document import bridge.
+
 // Company form library is separate from office workflow documents and vehicle media.
 let snote274FormsEpoch=0,snote274FormsIdentity=null,snote274FormsDenied=null,snote274FormsClient=null;
 const snote274FormsContexts=new WeakMap(),snote274FormsRequests=new Set();

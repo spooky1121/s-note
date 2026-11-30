@@ -1,0 +1,48 @@
+/* A dealer chooses saved company scanner documents after vehicle registration. */
+@media screen{
+ .snote-scanner-import-dialog{width:min(680px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 40px);margin:auto;padding:0;border:1px solid #dce6ed;border-radius:17px;background:#fff;color:#405e75;box-shadow:0 22px 80px #17364c30;font-family:inherit;overflow:hidden}
+ .snote-scanner-import-dialog[open]{display:flex;flex-direction:column}
+ .snote-scanner-import-dialog::backdrop{background:#18384f66;backdrop-filter:blur(2px)}
+ .snote-scanner-import-header{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;padding:21px 22px 14px}
+ .snote-scanner-import-header h2{margin:0;color:#294b64;font-size:16px;font-weight:600;line-height:26px}
+ .snote-scanner-import-subtitle{margin:5px 0 0;color:#7b8f9f;font-size:11.5px;line-height:20px;overflow-wrap:anywhere}
+ .snote-scanner-import-header .snote-popup-close{position:static;display:inline-grid;place-items:center;flex:none;width:32px;height:32px;min-height:32px;margin:0;padding:0;border:1px solid #dce6ed;border-radius:50%;background:#fff;color:#6b8295;font-size:23px;line-height:1;cursor:pointer}
+ .snote-scanner-import-body{flex:1;min-width:0;min-height:0;max-height:58dvh;padding:0 22px 4px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbd7df transparent}
+ .snote-scanner-import-group{min-width:0;margin:0 0 13px;padding:12px;border:1px solid #dfe8ef;border-radius:12px;background:#fcfdfe}
+ .snote-scanner-import-group legend{max-width:100%;padding:0 6px;color:#315a75;font-size:12px;font-weight:600;line-height:22px;overflow-wrap:anywhere}
+ .snote-scanner-import-question{margin:0 0 10px;color:#5d768a;font-size:12px;line-height:22px;word-break:keep-all;overflow-wrap:anywhere}
+ .snote-scanner-import-choices{display:grid;gap:7px;min-width:0}
+ .snote-scanner-import-option{display:flex;align-items:flex-start;gap:10px;min-width:0;margin:0;padding:11px 10px;border:1px solid #e2eaf0;border-radius:9px;background:#fff;cursor:pointer}
+ .snote-scanner-import-option:has(input:checked){border-color:#a8cfe4;background:#f1faff}
+ .snote-scanner-import-option.is-none{padding-block:8px;border-color:transparent;background:transparent}
+ .snote-scanner-import-option input[type=radio]{display:block;flex:none;width:16px;height:16px;min-height:16px;margin:3px 0 0;padding:0;accent-color:#087faf}
+ .snote-scanner-import-copy{display:block;flex:1 1 0;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+ .snote-scanner-import-copy strong{display:block;max-width:100%;margin:0;color:#43647b;font-size:11.5px;font-weight:500;line-height:20px;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+ .snote-scanner-import-copy small{display:block;margin-top:3px;color:#8194a3;font-size:10.5px;line-height:18px}
+ .snote-scanner-import-option.is-none .snote-scanner-import-copy{color:#8293a1;font-size:11px;line-height:21px}
+ .snote-scanner-import-result{margin:9px 0 0;color:#34866e;font-size:11px;line-height:19px}
+ .snote-scanner-import-group[data-result=existing] .snote-scanner-import-result{color:#7b8e9e}
+ .snote-scanner-import-footer{flex:none;padding:13px 22px 20px;border-top:1px solid #e7edf2;background:#fff}
+ .snote-scanner-import-status{min-height:0;margin:0 0 9px;color:#647f92;font-size:11.5px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere}
+ .snote-scanner-import-status:empty{display:none}
+ .snote-scanner-import-status[data-tone=error]{color:#a85d64}
+ .snote-scanner-import-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
+ .snote-scanner-import-count{flex:1 1 auto;min-width:0;margin-right:8px;color:#8295a4;font-size:11px;line-height:20px}
+ .snote-scanner-import-button{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:82px;min-height:39px;margin:0;padding:8px 16px;border:1px solid #d9e5ed;border-radius:9px;background:#fff;color:#496b81;font:inherit;font-size:12px;line-height:20px;white-space:nowrap;cursor:pointer}
+ .snote-scanner-import-button.is-primary{border-color:#087faf;background:#087faf;color:#fff}
+ .snote-scanner-import-dialog :is(button,input):disabled{opacity:.5;cursor:default}
+ .snote-scanner-import-dialog :is(button,input):focus-visible{outline:2px solid #80c7ed;outline-offset:3px}
+}
+@media screen and (max-width:480px){
+ .snote-scanner-import-dialog{width:calc(100vw - 24px);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:14px}
+ .snote-scanner-import-header{gap:10px;padding:16px 15px 12px}
+ .snote-scanner-import-header h2{font-size:15px}
+ .snote-scanner-import-body{max-height:57dvh;padding:0 15px 3px}
+ .snote-scanner-import-group{padding:10px}
+ .snote-scanner-import-question{font-size:11.5px;line-height:21px}
+ .snote-scanner-import-option{gap:9px;padding:10px 9px}
+ .snote-scanner-import-footer{padding:12px 15px 16px}
+ .snote-scanner-import-count{flex-basis:100%;margin:0 0 2px;font-size:10.5px}
+ .snote-scanner-import-button{flex:1;min-width:0;min-height:44px}
+}
+@media print{.snote-scanner-import-dialog{display:none!important}}
