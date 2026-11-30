@@ -1,5 +1,6 @@
 /* A dealer chooses saved company scanner documents after vehicle registration. */
 @media screen{
+ .snote-scanner-import-dialog [hidden]{display:none!important}
  .snote-scanner-import-dialog{width:min(680px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 40px);margin:auto;padding:0;border:1px solid #dce6ed;border-radius:17px;background:#fff;color:#405e75;box-shadow:0 22px 80px #17364c30;font-family:inherit;overflow:hidden}
  .snote-scanner-import-dialog[open]{display:flex;flex-direction:column}
  .snote-scanner-import-dialog::backdrop{background:#18384f66;backdrop-filter:blur(2px)}
