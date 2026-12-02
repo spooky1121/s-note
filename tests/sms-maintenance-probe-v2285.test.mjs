@@ -15,11 +15,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GUARD_PATH = path.join(ROOT, 'functions/_shared/sms-maintenance-probe.mjs');
 const API_PATH = path.join(ROOT, 'functions/api/customer-intake.js');
 const GUARD_SOURCE = fs.readFileSync(GUARD_PATH, 'utf8'), API_SOURCE = fs.readFileSync(API_PATH, 'utf8');
-const HASH = 'b61f4c8f994d3c5506af43b3ac3fa24606f193b58858ffd70a78fe845041a53e';
-const EXPIRY = '1796201230660';
+const HASH = '0aa20de66cb159fb82ae675e92fc601f069891ff8f28df7681bf67d7c1ed7fb3';
+const PROOF_PIN = GUARD_SOURCE.match(/const MAINTENANCE_PROOF_HASH = '([^']+)';/)?.[1];
+assert.equal(PROOF_PIN, '1f88a0c5e9f2c4f863db9666c9d1672f7a4fa5ef3a09839ad3c354c2abd3d893');
+const EXPIRY = '1796203308469';
 const NONCE = 'synthetic-maintenance-nonce-for-isolated-tests-only-256-bits';
 const NONCE_HASH = createHash('sha256').update(NONCE).digest('hex');
 const URL = 'https://s-note.pages.dev/api/customer-intake?diagnostic=sms';
+const PROOF = createHmac('sha256', 'synthetic-native-attestor-only-key').update('synthetic-purpose\nsynthetic-project\n' + URL + '\n' + NONCE_HASH + '\n' + EXPIRY).digest('hex');
+const PROOF_HASH = createHash('sha256').update(PROOF).digest('hex');
 const jwt = role => [Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'), Buffer.from(JSON.stringify({ role, ref: 'synthetic-project' })).toString('base64url'), 'synthetic_signature_without_real_authority'].join('.');
 const SERVICE = jwt('service_role'), USER = jwt('authenticated');
 const ENV = { SUPABASE_SERVICE_ROLE_KEY: SERVICE, SOLAPI_API_KEY: '  SYNTHETIC_API_KEY  ', SOLAPI_API_SECRET: '  SyntheticProviderSecretValue999999  ', OTHER_SERVER_SECRET: 'OtherServerSecretValueABCDEF' };
@@ -30,18 +34,19 @@ function imports(source, filename) {
 }
 function moduleUrl(source) { return 'data:text/javascript;base64,' + Buffer.from(source + '\n// isolated synthetic module ' + ++sequence).toString('base64'); }
 async function isolated({ expired = false } = {}) {
-  assert.equal(GUARD_SOURCE.split(HASH).length, 2); assert.equal(GUARD_SOURCE.split(EXPIRY).length, 2);
-  const source = GUARD_SOURCE.replace(HASH, NONCE_HASH).replace(EXPIRY, String(Date.now() + (expired ? -60000 : 60000)));
+  assert.equal(GUARD_SOURCE.split(HASH).length, 2); assert.equal(GUARD_SOURCE.split(PROOF_PIN).length, 2); assert.equal(GUARD_SOURCE.split(EXPIRY).length, 2);
+  const source = GUARD_SOURCE.replace(HASH, NONCE_HASH).replace(PROOF_PIN, PROOF_HASH).replace(EXPIRY, String(Date.now() + (expired ? -60000 : 60000)));
   const guardUrl = moduleUrl(imports(source, GUARD_PATH)), guard = await import(guardUrl);
   const specifier = "'../_shared/sms-maintenance-probe.mjs'"; assert.equal(API_SOURCE.split(specifier).length, 2);
   const api = await import(moduleUrl(imports(API_SOURCE.replace(specifier, JSON.stringify(guardUrl)), API_PATH)));
   return { guard, api };
 }
 const json = (data, status = 200, type = 'application/json') => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': type } });
-function request({ url = URL, method = 'GET', bearer = SERVICE, nonce = NONCE, headers = {} } = {}) {
+function request({ url = URL, method = 'GET', bearer = null, nonce = NONCE, proof = PROOF, headers = {} } = {}) {
   const values = { ...headers };
   if (bearer !== null) values.Authorization = 'Bearer ' + bearer;
   if (nonce !== null) values['x-snote-maintenance'] = nonce;
+  if (proof !== null) values['x-snote-maintenance-proof'] = proof;
   return new Request(url, { method, headers: values });
 }
 async function intercepted(run, reply = () => json({ balance: 987654321, point: 123456789 })) {
@@ -61,16 +66,20 @@ function oneBalanceCall(calls) {
   assert(auth); assert.equal(auth[1], ENV.SOLAPI_API_KEY.trim()); assert.equal(auth[4], createHmac('sha256', ENV.SOLAPI_API_SECRET.trim()).update(auth[2] + auth[3]).digest('hex'));
 }
 
-test('production module keeps the actual nonce hash and deadline immutable and rejects synthetic credentials without I/O', async () => {
+test('production module keeps both proof pins and deadline immutable and rejects synthetic capabilities without I/O', async () => {
   assert(GUARD_SOURCE.includes("const MAINTENANCE_HASH = '" + HASH + "';")); assert(GUARD_SOURCE.includes('const MAINTENANCE_EXPIRES_AT = ' + EXPIRY + ';'));
+  assert(GUARD_SOURCE.includes("const MAINTENANCE_PROOF_HASH = '" + PROOF_PIN + "';"));
   await denied(() => productionProbe(request(), ENV));
-  assert(!GUARD_SOURCE.includes(NONCE)); assert(!GUARD_SOURCE.includes(SERVICE));
+  assert(!GUARD_SOURCE.includes(NONCE)); assert(!GUARD_SOURCE.includes(PROOF));
+  assert(!GUARD_SOURCE.includes('Authorization')); assert(!GUARD_SOURCE.includes('SUPABASE_SERVICE_ROLE_KEY')); assert(!GUARD_SOURCE.includes('serviceRoleKey'));
 });
-test('missing, user/operator JWTs, wrong role key and wrong maintenance secret are denied before every outbound request', async () => {
+test('both pinned maintenance capabilities are required and malformed or mismatching values deny before every outbound request', async () => {
   const { guard } = await isolated();
-  for (const options of [{ bearer: null }, { bearer: USER }, { bearer: jwt('operator') }, { bearer: SERVICE + 'x' }, { nonce: null }, { nonce: 'wrong-nonce-with-enough-synthetic-characters' }, { nonce: 'short' }, { nonce: 'x'.repeat(257) }]) await denied(() => guard.smsMaintenanceProbe(request(options), ENV));
-  await denied(() => guard.smsMaintenanceProbe(request({ bearer: USER }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: USER }));
-  await denied(() => guard.smsMaintenanceProbe(request({ bearer: 'sb_secret_synthetic_only' }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_synthetic_only' }));
+  for (const options of [{ nonce: null }, { nonce: 'wrong-nonce-with-enough-synthetic-characters' }, { nonce: 'short' }, { nonce: 'x'.repeat(257) }, { proof: null }, { proof: '0'.repeat(64) }, { proof: 'a'.repeat(63) }, { proof: 'g'.repeat(64) }, { proof: 'a'.repeat(65) }, { nonce: null, proof: null }]) await denied(() => guard.smsMaintenanceProbe(request(options), ENV));
+  for (const bearer of [null, SERVICE, USER, jwt('operator'), 'sb_secret_synthetic_only']) {
+    await denied(() => guard.smsMaintenanceProbe(request({ bearer, nonce: null }), ENV));
+    await denied(() => guard.smsMaintenanceProbe(request({ bearer, proof: null }), ENV));
+  }
 });
 test('method, exact host/path/query, foreign Origin and cross-site requests never reach provider I/O', async () => {
   const { guard, api } = await isolated();
@@ -153,14 +162,16 @@ test('successful provider responses never expose account-looking code or name va
     assert(!JSON.stringify(body).includes('PrivateAccount')); assert(!JSON.stringify(body).includes('987654321')); assert(!JSON.stringify(body).includes('123456789'));
   }
 });
-test('configured service-role whitespace uses the same effective trimmed key as ordinary intake without accepting another role or key', async () => {
+test('the separate maintenance capability never reads bearer or configured service keys and cannot be granted by role headers', async () => {
   const { guard } = await isolated();
-  for (const [before, after] of [['  ', ' '], ['\n', '\r\n'], ['\t', '\t']]) {
-    const result = await intercepted(() => guard.smsMaintenanceProbe(request(), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: before + SERVICE + after }));
+  for (const configured of [undefined, USER, 'sb_secret_synthetic_only', '\n' + SERVICE + '\t']) {
+    const result = await intercepted(() => guard.smsMaintenanceProbe(request({ bearer: USER }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: configured }));
     oneBalanceCall(result.calls); assert.equal(result.value.status, 200); assert.equal((await result.value.json()).ok, true);
   }
-  await denied(() => guard.smsMaintenanceProbe(request({ bearer: USER }), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: '\n' + USER + '\t' }));
-  await denied(() => guard.smsMaintenanceProbe(request(), { ...ENV, SUPABASE_SERVICE_ROLE_KEY: ' ' + SERVICE + 'x ' }));
+  const headers = request().headers, protectedRequest = { method: 'GET', url: URL, headers: { get(name) { assert.notEqual(name.toLowerCase(), 'authorization'); return headers.get(name); } } };
+  const environment = { SOLAPI_API_KEY: ENV.SOLAPI_API_KEY, SOLAPI_API_SECRET: ENV.SOLAPI_API_SECRET };
+  Object.defineProperty(environment, 'SUPABASE_SERVICE_ROLE_KEY', { get() { throw Error('Guard must not read normal service key'); } });
+  const result = await intercepted(() => guard.smsMaintenanceProbe(protectedRequest, environment)); oneBalanceCall(result.calls); assert.equal(result.value.status, 200);
 });
 test('actual customer-intake dispatcher and method-specific GET export share the same protected read-only probe', async () => {
   const { api } = await isolated();
