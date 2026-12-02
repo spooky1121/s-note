@@ -99,6 +99,32 @@ test('HTTP authentication and rate-limit diagnostics take precedence while arbit
   }
   const result = await scenario(() => json(provider('1030'), 403)); invite(result, 'failed', { reason: 'credentials', providerCode: '1030' });
 });
+test('the exact HTTP 400 expired-key rejection identifies credentials without exposing provider details or retrying', async () => {
+  for (const http of [400, 401, 403, 422, 429]) {
+    const result = await scenario(() => json({ errorCode: 'ExpiredApiKey', errorMessage: MARKERS[0], apiKey: ENV.SOLAPI_API_KEY, token: MARKERS[3], phone: MARKERS[2] }, http));
+    invite(result, 'failed', { reason: 'credentials', providerCode: null });
+    assert(!JSON.stringify(result.body).includes('ExpiredApiKey')); assert.equal(Object.keys(result.body.deliveryFailure).length, 2);
+  }
+  const mixed = await scenario(() => json(provider('1030', { errorCode: 'ExpiredApiKey' }), 400));
+  invite(mixed, 'failed', { reason: 'credentials', providerCode: null });
+});
+test('untrusted expired-key lookalikes and messages cannot invent a credential diagnostic', async () => {
+  for (const data of [
+    { errorCode: 'expiredapikey' }, { errorCode: ' ExpiredApiKey ' }, { errorCode: ['ExpiredApiKey'] },
+    { errorCode: { name: 'ExpiredApiKey' } }, { code: 'ExpiredApiKey' }, { errorMessage: 'ExpiredApiKey ' + MARKERS[0] }
+  ]) {
+    const result = await scenario(() => json(data, 400)); invite(result, 'failed', { reason: 'provider-rejected', providerCode: null });
+    assert(!JSON.stringify(result.body).includes('ExpiredApiKey'));
+  }
+});
+test('unconfirmed expired-key bodies remain unknown on HTTP 200 or server failure and do not return private failure details', async () => {
+  for (const http of [200, 500, 502, 503]) {
+    const result = await scenario(() => json({ errorCode: 'ExpiredApiKey', errorMessage: MARKERS[0] }, http)); invite(result, 'unknown');
+  }
+  const otp = await scenario(() => json({ errorCode: 'ExpiredApiKey', errorMessage: MARKERS[0] }, 400), { action: 'send-code' });
+  assert.equal(otp.body.code, 'SMS_SEND_FAILED'); assert.equal(Object.hasOwn(otp.body, 'deliveryFailure'), false); assert.equal(smsCalls(otp).length, 1);
+  assert(!JSON.stringify(otp.body).includes('ExpiredApiKey')); assert(!JSON.stringify(otp.body).includes('credentials'));
+});
 test('a lost delivery acknowledgement suppresses failure details and keeps the durable invitation uncertain', async () => {
   const result = await scenario(() => json(provider('1030')), { deliveryFails: true }); invite(result, 'unknown', undefined, 'failed');
   assert.equal(result.calls.at(-1).body.p_status, 'failed', 'The failed acknowledgement must not pretend the DB stored uncertainty');

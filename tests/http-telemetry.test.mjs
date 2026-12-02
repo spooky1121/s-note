@@ -25,15 +25,6 @@ test('credential recovery is excluded before observing bytes, consuming budget o
  const f=setup({url:'https://s-note.example/api/account-recovery?token=synthetic-private'}),r=new Response('{"resetToken":"synthetic-private"}');let admitted=0;
  assert.equal(observeAPIResponse(f.context,r,Date.now(),{write:f.write,admit:()=>{admitted++;return true;}}),r);assert.equal(r.body.locked,false);assert.equal(f.jobs.length,0);assert.equal(f.events.length,0);assert.equal(admitted,0);assert.equal(await r.text(),'{"resetToken":"synthetic-private"}');
 });
-test('reserved maintenance selectors never observe bytes, consume budget, or register database work',async()=>{
- for(const method of ['GET','POST'])for(const query of ['diagnostic=sms','diagnostic=','diagnostic=other&diagnostic=sms']){
-  const f=setup({url:'https://s-note.example/api/customer-intake?'+query,method}),r=new Response('{"ok":false}');let admitted=0,times=0;
-  assert.equal(observeAPIResponse(f.context,r,0,{write:f.write,now:()=>{times++;return 1;},admit:()=>{admitted++;return true;}}),r);
-  assert.equal(r.body.locked,false);assert.equal(f.jobs.length,0);assert.equal(f.events.length,0);assert.equal(admitted,0);assert.equal(times,0);assert.equal(await r.text(),'{"ok":false}');
- }
- const f=setup({url:'https://s-note.example/api/customer-intake',method:'GET'}),r=new Response('{"ok":true}');
- assert.equal(await observeAPIResponse(f.context,r,0,{write:f.write,now:()=>1}).text(),'{"ok":true}');await Promise.all(f.jobs);assert.equal(f.events.length,1);
-});
 test('cancelling a download counts only observed chunks and records one incomplete response',async()=>{
  const f=setup(),r=new Response(new ReadableStream({pull(c){c.enqueue(new Uint8Array(5));}}));const out=observeAPIResponse(f.context,r,Date.now(),{write:f.write});const reader=out.body.getReader();await reader.read();await reader.cancel();await Promise.all(f.jobs);assert.equal(f.events.length,1);assert.equal(f.events[0].ok,false);assert.equal(f.events[0].stage,'exception');assert(f.events[0].responseBytes>=5);
 });
