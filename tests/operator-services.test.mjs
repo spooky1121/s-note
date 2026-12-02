@@ -98,6 +98,17 @@ test('documented provider authentication errors retain safe codes even when retu
   }
 });
 
+test('confirmed expired provider keys show only the fixed renewal notice and never raw account details', async () => {
+  const expected = '문자 API 키가 만료되었습니다. SOLAPI에서 키를 갱신·재발급하고 운영 환경에 반영해 주세요.';
+  const f = fixture({ balance: () => reply({ errorCode: 'ExpiredApiKey', errorMessage: 'PRIVATE_PROVIDER_BODY ' + ENV.SOLAPI_API_KEY, account: 'PRIVATE_PROVIDER_BODY' }, 400) });
+  const result = await f.run(), reason = byKey(result).balance.unavailableReason;
+  assert.equal(reason, expected + ' (HTTP 400 · ExpiredApiKey)'); assert.equal(byKey(result).balance.value, null);
+  assert.equal(result.status, 'degraded'); assert.equal(f.calls.length, 3); noSecrets(result);
+  for (const errorCode of ['expiredapikey', ' ExpiredApiKey ', ['ExpiredApiKey'], { code: 'ExpiredApiKey' }]) {
+    const bad = await fixture({ balance: () => reply({ errorCode, errorMessage: 'PRIVATE_PROVIDER_BODY' }, 400) }).run();
+    assert(!byKey(bad).balance.unavailableReason.includes(expected)); assert(!byKey(bad).balance.unavailableReason.includes('ExpiredApiKey')); noSecrets(bad);
+  }
+});
 test('unknown error identifiers and raw provider bodies never reach operator diagnostics', async () => {
   for (const errorCode of ['PRIVATE_PROVIDER_BODY', ENV.SOLAPI_API_SECRET, '__proto__', ['SignatureDoesNotMatch'], { name: 'InvalidAPIKey' }]) {
     const result = await fixture({ balance: () => reply({ errorCode, errorMessage: 'PRIVATE_PROVIDER_BODY', to: 'PRIVATE_PROVIDER_BODY' }, 400) }).run();

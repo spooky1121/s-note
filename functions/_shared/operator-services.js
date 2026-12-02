@@ -25,6 +25,7 @@ const REASONS = Object.freeze({
 const PROVIDER_ERRORS = Object.freeze({
   InvalidAPIKey: '문자 API 키가 유효하지 않습니다. 운영 환경의 키를 확인해 주세요.',
   InvalidApiKey: '문자 API 키가 유효하지 않습니다. 운영 환경의 키를 확인해 주세요.',
+  ExpiredApiKey: '문자 API 키가 만료되었습니다. SOLAPI에서 키를 갱신·재발급하고 운영 환경에 반영해 주세요.',
   SignatureDoesNotMatch: '문자 API 서명 인증에 실패했습니다. 키와 비밀키 설정을 확인해 주세요.',
   RequestTimeTooSkewed: '문자 서비스와 서버의 시간 차이로 인증에 실패했습니다.',
   DuplicatedSignature: '문자 서비스가 중복된 인증 서명을 거절했습니다.',
@@ -102,7 +103,7 @@ async function boundedJson(response, maximum = MAX_RESPONSE) {
   }
 }
 
-async function readSolapi(config, kind, { fetchImpl, at, privateMetadata, canFetch }) {
+async function readSolapi(config, kind, { fetchImpl, at }) {
   // Same HMAC-SHA256 scheme as document-mms.solapi. A narrow GET transport
   // allows injected fetch tests without changing the chargeable-send helper.
   const controller = new AbortController(); let timeout;
@@ -112,22 +113,16 @@ async function readSolapi(config, kind, { fetchImpl, at, privateMetadata, canFet
     const key = await crypto.subtle.importKey('raw', encoder.encode(config.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const signed = await crypto.subtle.sign('HMAC', key, encoder.encode(at + salt));
     const signature = Array.from(new Uint8Array(signed), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (typeof canFetch === 'function' && canFetch() !== true) throw new Error('invalid');
     const response = await fetchImpl(SOLAPI_ORIGIN + SOLAPI_PATHS[kind], {
       method: 'GET', redirect: 'manual', cache: 'no-store', signal: controller.signal,
       headers: { Authorization: `HMAC-SHA256 apiKey=${config.key}, date=${at}, salt=${salt}, signature=${signature}`, Accept: 'application/json' }
     });
-    const capture = data => { if (typeof privateMetadata === 'function') { try { privateMetadata(response, data); } catch { /* Private diagnostics cannot alter the ordinary transport. */ } } };
-    capture(null);
     if (!response?.ok) {
       let data = null;
       try { data = await boundedJson(response, 16 * 1024); } catch { /* HTTP status remains useful for empty or malformed errors. */ }
-      capture(data);
       return { data: null, reason: providerFailure(response?.status, data) };
     }
-    const data = await boundedJson(response);
-    capture(data);
-    return { data, reason: null };
+    return { data: await boundedJson(response), reason: null };
   };
   const deadline = new Promise((resolve, reject) => {
     timeout = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, TIMEOUT_MS);
@@ -138,49 +133,6 @@ async function readSolapi(config, kind, { fetchImpl, at, privateMetadata, canFet
     return { data: null, reason: known ? REASONS[error.message] : error?.name === 'AbortError' ? REASONS.timeout : REASONS.unavailable };
   }
   finally { clearTimeout(timeout); controller.abort(); }
-}
-
-// Temporary server-maintenance result: no balance values, contact data, raw
-// messages, credentials or response headers can cross this private boundary.
-const PROBE_FIELDS = Object.freeze(['errorCode', 'errorMessage', 'statusCode', 'message', 'code', 'error', 'errors', 'name']);
-function privateProbeMetadata(response, data, env) {
-  const status = response?.status, type = response?.headers?.get('Content-Type')?.split(';')[0].trim().toLowerCase() || '';
-  const contentType = type === 'application/json' || /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+\+json$/.test(type) ? 'json'
-    : type === 'text/html' || type === 'application/xhtml+xml' ? 'html' : type.startsWith('text/') ? 'text' : 'other';
-  const fields = record(data) ? PROBE_FIELDS.filter(field => Object.hasOwn(data, field)) : [];
-  const nested = record(data?.error) ? data.error : {};
-  const numericStatus = typeof data?.statusCode === 'string' || typeof data?.statusCode === 'number' ? String(data.statusCode) : '';
-  const candidates = response?.ok ? [] : [data?.errorCode, data?.code, nested.code, nested.errorCode, data?.name, /^\d{4}$/.test(numericStatus) ? numericStatus : null];
-  let errorIdentifier = null;
-  for (const value of candidates) {
-    const candidate = typeof value === 'string' ? value : typeof value === 'number' && Number.isInteger(value) ? String(value) : '';
-    if (!/^(?:[A-Za-z][A-Za-z0-9_-]{0,79}|\d{4})$/.test(candidate)) continue;
-    let redacted = false;
-    try {
-      const lowered = candidate.toLowerCase();
-      const privateValues = [data?.messageId, data?.phone, data?.to, data?.from, data?.token, data?.apiKey, data?.apiSecret,
-        nested.messageId, nested.phone, nested.to, nested.from, nested.token, nested.apiKey, nested.apiSecret];
-      if (/\d{7,}/.test(candidate) || privateValues.some(value => typeof value === 'string' && value && lowered.includes(value.toLowerCase()))) redacted = true;
-      for (const raw of Object.values(env)) {
-        if (typeof raw !== 'string' || !raw) continue;
-        const trimmed = raw.trim(), values = [raw, trimmed];
-        if (trimmed.length >= 12) values.push(trimmed.slice(0, 6), trimmed.slice(-6));
-        if (values.some(secret => secret && lowered.includes(secret.toLowerCase()))) { redacted = true; break; }
-      }
-    } catch { redacted = true; }
-    errorIdentifier = redacted ? null : candidate;
-    break;
-  }
-  return { httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : null, contentType, fields, errorIdentifier };
-}
-export async function operatorBalanceProbe(env = {}, { fetchImpl = fetch, now = Date.now, canFetch } = {}) {
-  env = record(env) ? env : {};
-  let result = { httpStatus: null, contentType: 'other', fields: [], errorIdentifier: null };
-  const config = { key: credential(env.SOLAPI_API_KEY), secret: credential(env.SOLAPI_API_SECRET) };
-  if (!/^[a-z0-9_-]{1,256}$/iu.test(config.key)) config.key = '';
-  if (!config.key || !config.secret || typeof fetchImpl !== 'function') return result;
-  await readSolapi(config, 'balance', { fetchImpl, at: timestamp(now), canFetch, privateMetadata: (response, data) => { result = privateProbeMetadata(response, data, env); } });
-  return result;
 }
 
 async function smsStatus(env, options) {

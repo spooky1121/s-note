@@ -1,7 +1,6 @@
 import '../../assets/money.js';
 /** Customer phone-possession confirmation. This is not a legal-name identity check. */
 import { encryptIdentityCipher, decryptIdentityCipher } from '../_shared/customer-identity-codec.js';
-import { smsMaintenanceProbe } from '../_shared/sms-maintenance-probe.mjs';
 const MAX_BODY = 64 * 1024;
 const LEGACY_MAX_BODY = 16 * 1024;
 const FLOW_VERSION = 'wizard-v1';
@@ -370,6 +369,8 @@ async function sendMessage(config, to, body, invitation) {
       const accepted = typeof data?.messageId === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(data.messageId);
       return { status: accepted ? 'sent' : 'unknown', failure: null };
     }
+    if (response.status >= 400 && response.status < 500 && data?.errorCode === 'ExpiredApiKey')
+      return { status: 'failed', failure: { reason: 'credentials', providerCode: null } };
     if ((response.status >= 400 && response.status < 500) || response.ok && providerCode !== null && /^[123]/.test(providerCode))
       return { status: 'failed', failure: smsFailure(response.status, providerCode) };
     return { status: 'unknown', failure: null };
@@ -522,7 +523,6 @@ async function perform(request, config, body, rrnEncryption) {
 }
 
 export async function onRequestGet({ request, env }) {
-  if (new URL(request.url).searchParams.has('diagnostic')) return smsMaintenanceProbe(request, env);
   try {
     const { config, issues } = inspectConfiguration(env);
     const rrn = await inspectRrnConfiguration(env);
@@ -533,7 +533,6 @@ export async function onRequestGet({ request, env }) {
   } catch (error) { return errorResponse(error); }
 }
 export async function onRequestPost({ request, env }) {
-  if (new URL(request.url).searchParams.has('diagnostic')) return smsMaintenanceProbe(request, env);
   try {
     sameOrigin(request);
     const config = configuration(env); if (!config) fail('SERVICE_UNAVAILABLE'); sameOrigin(request, config);
@@ -543,7 +542,6 @@ export async function onRequestPost({ request, env }) {
   } catch (error) { return errorResponse(error); }
 }
 export function onRequest(context) {
-  if (new URL(context.request.url).searchParams.has('diagnostic')) return smsMaintenanceProbe(context.request, context.env);
   if (context.request.method === 'GET') return onRequestGet(context);
   if (context.request.method === 'POST') return onRequestPost(context);
   return errorResponse(new IntakeError('METHOD_NOT_ALLOWED'));
