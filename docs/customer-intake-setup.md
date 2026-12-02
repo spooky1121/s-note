@@ -95,7 +95,8 @@ Supabase 서버 키는 **Settings → API Keys**에서 해당 프로젝트의 `s
 | DB 준비 안내 또는 저장 함수 오류 | 첫 번째 SQL 전체 실행, 기존 프로젝트 테이블, 동일 프로젝트 URL/키 |
 | 서버의 Supabase 연결 설정 안내 | Cloudflare의 `SUPABASE_SERVICE_ROLE_KEY`에 동일 프로젝트의 서버 전용 legacy service_role JWT 키를 사용했는지 확인 후 재배포 |
 | 설정은 정상인데 문자 요청 결과를 확인하지 못했다는 안내 | v2.11 이후의 `functions/api/customer-intake.js`까지 포함해 재배포했는지 확인. 구버전의 Cloudflare 호출 옵션 호환성 문제를 수정했습니다. 요청을 반복하지 말고 SOLAPI 발송 내역을 먼저 확인합니다. |
-| 문자 접수 실패 | SOLAPI 발신번호 승인, 잔액, API 키 권한, 발송 내역 |
+| 문자 접수 실패 | 화면의 실패 사유와 제공사 코드를 확인합니다. 운영자 로그인 → **문자메세지 서비스**에서 SOLAPI 연결 상태·잔액·최근 발송 내역을 확인합니다. |
+| 운영자 문자 서비스가 확인 불가 | 각 항목 아래 HTTP 상태와 인증 오류명을 확인합니다. `InvalidAPIKey`는 운영 환경의 API 키, `SignatureDoesNotMatch`는 키·비밀키 조합, `RequestTimeTooSkewed`는 서버 시간, `DuplicatedSignature`는 인증 서명 중복을 점검합니다. 조회는 문자를 보내지 않습니다. |
 | 오래된 링크·취소된 링크 | 담당자가 최신 요청을 만들고 있는지, 원래 링크의 유효시간 |
 | 인증번호 오류·횟수 초과 | 최신 문자 사용 여부, 5분·5회 제한, 60초 후 새 번호 요청 |
 | 제출 중 통신 오류 | 입력 화면의 재시도로 접수 결과 확인. 서버가 성공을 확인하기 전에는 완료로 보지 않음 |

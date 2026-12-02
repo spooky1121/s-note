@@ -89,6 +89,30 @@ test('read permission failure and provider 429 retain independently successful m
   }
 });
 
+test('documented provider authentication errors retain safe codes even when returned as HTTP 400', async () => {
+  for (const [errorCode, expected] of [['InvalidAPIKey', /키가 유효하지/u], ['SignatureDoesNotMatch', /서명 인증/u], ['RequestTimeTooSkewed', /시간 차이/u], ['DuplicatedSignature', /중복된 인증/u]]) {
+    const f = fixture({ balance: () => reply({ errorCode, errorMessage: 'PRIVATE_PROVIDER_BODY ' + ENV.SOLAPI_API_SECRET, key: ENV.SOLAPI_API_KEY }, 400) });
+    const result = await f.run(), reason = byKey(result).balance.unavailableReason;
+    assert.match(reason, expected); assert(reason.includes('HTTP 400')); assert(reason.includes(errorCode));
+    assert.equal(byKey(result).mmsUnitPrice.value, 40); assert.equal(f.calls.length, 3); noSecrets(result);
+  }
+});
+
+test('unknown error identifiers and raw provider bodies never reach operator diagnostics', async () => {
+  for (const errorCode of ['PRIVATE_PROVIDER_BODY', ENV.SOLAPI_API_SECRET, '__proto__', ['SignatureDoesNotMatch'], { name: 'InvalidAPIKey' }]) {
+    const result = await fixture({ balance: () => reply({ errorCode, errorMessage: 'PRIVATE_PROVIDER_BODY', to: 'PRIVATE_PROVIDER_BODY' }, 400) }).run();
+    assert.match(byKey(result).balance.unavailableReason, /조회 요청을 거절/u);
+    assert(byKey(result).balance.unavailableReason.includes('HTTP 400')); noSecrets(result);
+  }
+});
+
+test('empty, invalid and oversized error bodies retain only the HTTP status', async () => {
+  for (const body of [() => new Response('', { status: 502 }), () => new Response('<h1>PRIVATE_PROVIDER_BODY</h1>', { status: 502 }), () => reply({ errorCode: 'SignatureDoesNotMatch', padding: 'PRIVATE_PROVIDER_BODY'.repeat(2000) }, 502)]) {
+    const f = fixture({ balance: body }), result = await f.run(), reason = byKey(result).balance.unavailableReason;
+    assert(reason.includes('HTTP 502')); assert(!reason.includes('SignatureDoesNotMatch')); assert.equal(f.calls.length, 3); noSecrets(result);
+  }
+});
+
 test('malformed, empty, non-object and oversized provider replies fail only their metrics', async () => {
   const responses = [
     () => new Response('PRIVATE_PROVIDER_BODY'), () => new Response(''), () => reply([]),
