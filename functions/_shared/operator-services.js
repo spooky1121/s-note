@@ -20,6 +20,25 @@ const REASONS = Object.freeze({
   unavailable: '문자 서비스의 조회 응답을 받지 못했습니다.',
   invalid: '문자 서비스의 조회 응답 형식을 확인하지 못했습니다.'
 });
+// Only documented, fixed error identifiers may leave the provider boundary.
+// Error messages can contain account details and are never reflected.
+const PROVIDER_ERRORS = Object.freeze({
+  InvalidAPIKey: '문자 API 키가 유효하지 않습니다. 운영 환경의 키를 확인해 주세요.',
+  InvalidApiKey: '문자 API 키가 유효하지 않습니다. 운영 환경의 키를 확인해 주세요.',
+  SignatureDoesNotMatch: '문자 API 서명 인증에 실패했습니다. 키와 비밀키 설정을 확인해 주세요.',
+  RequestTimeTooSkewed: '문자 서비스와 서버의 시간 차이로 인증에 실패했습니다.',
+  DuplicatedSignature: '문자 서비스가 중복된 인증 서명을 거절했습니다.',
+  Unauthorized: REASONS.permission,
+  Forbidden: REASONS.permission
+});
+function providerFailure(status, data) {
+  const code = record(data) && typeof data.errorCode === 'string' && Object.hasOwn(PROVIDER_ERRORS, data.errorCode) ? data.errorCode : null;
+  const http = Number.isInteger(status) && status >= 100 && status <= 599 ? `HTTP ${status}` : null;
+  const reason = code ? PROVIDER_ERRORS[code] : [401, 403].includes(status) ? REASONS.permission : status === 429 ? REASONS.limited
+    : status >= 400 && status < 500 ? '문자 서비스가 조회 요청을 거절했습니다.' : '문자 서비스의 조회 응답에 오류가 발생했습니다.';
+  const detail = [http, code].filter(Boolean).join(' · ');
+  return reason + (detail ? ` (${detail})` : '');
+}
 const SMS_METRICS = Object.freeze([
   ['balance', '잔액', 'balance', 'balance', 'SOLAPI'],
   ['points', '포인트', 'balance', 'point', 'SOLAPI'],
@@ -57,9 +76,9 @@ function timestamp(now) {
   catch { return new Date().toISOString(); }
 }
 
-async function boundedJson(response) {
+async function boundedJson(response, maximum = MAX_RESPONSE) {
   const length = Number(response.headers?.get('Content-Length'));
-  if (Number.isFinite(length) && length > MAX_RESPONSE) { cancel(response); throw new Error('invalid'); }
+  if (Number.isFinite(length) && length > maximum) { cancel(response); throw new Error('invalid'); }
   const reader = response.body?.getReader();
   if (!reader) throw new Error('invalid');
   const chunks = []; let size = 0, complete = false;
@@ -67,7 +86,7 @@ async function boundedJson(response) {
     for (;;) {
       const next = await reader.read(); if (next.done) break;
       size += next.value.length;
-      if (size > MAX_RESPONSE) throw new Error('invalid');
+      if (size > maximum) throw new Error('invalid');
       chunks.push(next.value);
     }
     complete = true;
@@ -98,17 +117,16 @@ async function readSolapi(config, kind, { fetchImpl, at }) {
       headers: { Authorization: `HMAC-SHA256 apiKey=${config.key}, date=${at}, salt=${salt}, signature=${signature}`, Accept: 'application/json' }
     });
     if (!response?.ok) {
-      cancel(response);
-      if ([401, 403].includes(response?.status)) throw new Error('permission');
-      if (response?.status === 429) throw new Error('limited');
-      throw new Error('unavailable');
+      let data = null;
+      try { data = await boundedJson(response, 16 * 1024); } catch { /* HTTP status remains useful for empty or malformed errors. */ }
+      return { data: null, reason: providerFailure(response?.status, data) };
     }
-    return boundedJson(response);
+    return { data: await boundedJson(response), reason: null };
   };
   const deadline = new Promise((resolve, reject) => {
     timeout = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, TIMEOUT_MS);
   });
-  try { return { data: await Promise.race([operation(), deadline]), reason: null }; }
+  try { return await Promise.race([operation(), deadline]); }
   catch (error) {
     const known = typeof error?.message === 'string' && Object.hasOwn(REASONS, error.message);
     return { data: null, reason: known ? REASONS[error.message] : error?.name === 'AbortError' ? REASONS.timeout : REASONS.unavailable };

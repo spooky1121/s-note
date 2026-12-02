@@ -339,6 +339,22 @@ async function delivery(config, id, kind, challengeId, status) {
   const result = await rpc(config, 'snote_intake_delivery', { p_id: id, p_kind: kind, p_challenge_id: challengeId, p_status: status });
   if (result.ok !== true) fail('UPSTREAM_ERROR');
 }
+// SOLAPI message lifecycle: accepted, carrier processing, and delivered.
+// https://solapi.com/message-status-codes
+const SMS_ACCEPTED_CODES = new Set(['2000', '3000', '4000']);
+const SMS_FAILURE_REASONS = Object.freeze({
+  1030: 'balance', 2230: 'balance',
+  1062: 'sender-unregistered', 2062: 'sender-unregistered',
+  1060: 'sender-blocked', 1064: 'sender-blocked', 2064: 'sender-blocked', 3112: 'sender-blocked', 3113: 'sender-blocked',
+  3010: 'recipient', 3032: 'recipient',
+  1010: 'message', 1011: 'message', 1013: 'message', 1014: 'message', 1025: 'message', 1027: 'message', 1028: 'message', 1029: 'message', 1031: 'message'
+});
+function smsFailure(httpStatus, providerCode) {
+  const rejectionCode = SMS_ACCEPTED_CODES.has(providerCode) ? null : providerCode;
+  const reason = httpStatus === 401 || httpStatus === 403 ? 'credentials' : httpStatus === 429 ? 'rate-limited'
+    : SMS_FAILURE_REASONS[rejectionCode] || 'provider-rejected';
+  return { reason, providerCode: rejectionCode };
+}
 async function sendMessage(config, to, body, invitation) {
   const date = new Date().toISOString(); const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const signature = await hmac(config.apiSecret, date + salt);
@@ -347,10 +363,16 @@ async function sendMessage(config, to, body, invitation) {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `HMAC-SHA256 apiKey=${config.apiKey}, date=${date}, salt=${salt}, signature=${signature}` },
       body: JSON.stringify({ message: { to, from: config.sender, text: body, type: invitation ? 'LMS' : 'SMS', ...(invitation ? { subject: '고객정보 입력 안내' } : {}) } })
     }, 10000, 16 * 1024);
-    if (response.ok && String(data?.statusCode) === '2000' && typeof data?.messageId === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(data.messageId)) return 'sent';
-    if ((response.status >= 400 && response.status < 500) || (data?.statusCode !== undefined && String(data.statusCode) !== '2000')) return 'failed';
-    return 'unknown';
-  } catch { return 'unknown'; }
+    const rawCode = typeof data?.statusCode === 'string' || typeof data?.statusCode === 'number' ? String(data.statusCode) : '';
+    const providerCode = /^(?:[123]\d{3}|4000)$/.test(rawCode) ? rawCode : null;
+    if (response.ok && SMS_ACCEPTED_CODES.has(providerCode)) {
+      const accepted = typeof data?.messageId === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(data.messageId);
+      return { status: accepted ? 'sent' : 'unknown', failure: null };
+    }
+    if ((response.status >= 400 && response.status < 500) || response.ok && providerCode !== null && /^[123]/.test(providerCode))
+      return { status: 'failed', failure: smsFailure(response.status, providerCode) };
+    return { status: 'unknown', failure: null };
+  } catch { return { status: 'unknown', failure: null }; }
 }
 async function perform(request, config, body, rrnEncryption) {
   const rrnEncryptionKey = rrnEncryption.key;
@@ -366,9 +388,11 @@ async function perform(request, config, body, rrnEncryption) {
     const data = await rpc(config, 'snote_intake_create', { p_car_id: carId, p_phone: recipient, p_token_hash: await sha(rawToken) }, jwt);
     if (data.ok !== true || !UUID.test(data.id || '')) fail('UPSTREAM_ERROR');
     const link = `${invitationOrigin(request, config)}/customer.html#${rawToken}`;
-    let status = await sendMessage(config, recipient, `[S-NOTE] 고객정보 입력 안내\n담당자가 요청한 차량과 안내 내용을 확인하고 입력해 주세요.\n${link}\n24시간 이내 사용 가능합니다.`, true);
+    const outcome = await sendMessage(config, recipient, `[S-NOTE] 고객정보 입력 안내\n담당자가 요청한 차량과 안내 내용을 확인하고 입력해 주세요.\n${link}\n24시간 이내 사용 가능합니다.`, true);
+    let status = outcome.status;
     try { await delivery(config, data.id, 'invitation', null, status); } catch { status = 'unknown'; }
     return { ok: true, request: { id: data.id, car: car(data.car), companyName: data.companyName, expiresAt: data.expiresAt, deliveryStatus: status }, link,
+      ...(status === 'failed' ? { deliveryFailure: outcome.failure } : {}),
       ...(status === 'sent' ? {} : { warning: status === 'failed' ? '안내 문자가 접수되지 않았습니다. 링크를 직접 전달하거나 상태를 확인한 뒤 새로 요청하세요.' : '안내 문자 접수 여부를 확인하지 못했습니다. 자동 재전송하지 않습니다. 중복 발송에 주의하고 상태를 확인하세요.' }) };
   }
   if (action === 'list') {
@@ -437,7 +461,7 @@ async function perform(request, config, body, rrnEncryption) {
     const data = await rpc(config, wizard ? 'snote_intake_challenge_v3' : 'snote_intake_challenge', args);
     if (data.ok !== true || data.challengeId !== challengeId || !UUID.test(data.id || '') || !/^(?:010\d{8}|01[16789]\d{7,8})$/.test(data.phone || '')) fail('UPSTREAM_ERROR');
     if (wizard && data.phone !== args.p_phone) fail('UPSTREAM_ERROR');
-    let status = await sendMessage(config, data.phone, `[S-NOTE] 인증번호: ${code} (5분 내 입력)`, false);
+    let { status } = await sendMessage(config, data.phone, `[S-NOTE] 인증번호: ${code} (5분 내 입력)`, false);
     try { await delivery(config, data.id, 'otp', challengeId, status); } catch {
       status = 'unknown';
       // A pending challenge is unusable. If the acknowledgement was lost after a

@@ -270,6 +270,24 @@
     return '\n' + parts.join(' · ');
   }
 
+  const DELIVERY_FAILURE_MESSAGES = Object.freeze({
+    balance: '문자 서비스 잔액이 부족합니다. 운영자 화면에서 충전 상태를 확인해 주세요.',
+    'sender-unregistered': '문자 서비스의 발신번호 등록·승인 상태를 확인해 주세요.',
+    'sender-blocked': '문자 서비스에서 발신번호 사용이 차단됐습니다. 운영자가 발신번호 상태를 확인해 주세요.',
+    recipient: '고객 휴대전화 번호와 이용 상태를 확인해 주세요.',
+    message: '문자 내용 또는 형식이 서비스 기준에 맞지 않습니다. 운영자에게 제공사 코드를 알려주세요.',
+    credentials: '문자 서비스 API 인증 또는 발송 권한을 확인해 주세요.',
+    'rate-limited': '문자 서비스 요청이 일시적으로 제한됐습니다. 잠시 후 접수 상태를 확인해 주세요.',
+    'provider-rejected': '문자 서비스가 접수를 거절했습니다. 운영자 화면의 문자메세지 서비스에서 연결 상태를 확인해 주세요.'
+  });
+  function deliveryFailureText(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 2 ||
+      !Object.hasOwn(value, 'reason') || !Object.hasOwn(value, 'providerCode') || typeof value.reason !== 'string' ||
+      !Object.hasOwn(DELIVERY_FAILURE_MESSAGES, value.reason) || !(value.providerCode === null ||
+        typeof value.providerCode === 'string' && /^[123]\d{3}$/.test(value.providerCode) && !['2000', '3000'].includes(value.providerCode))) return '';
+    return DELIVERY_FAILURE_MESSAGES[value.reason] + (value.providerCode ? ' (제공사 코드 ' + value.providerCode + ')' : '');
+  }
+
   function failure(error, action) {
     if (error?.code === 'ORIGIN_NOT_ALLOWED')
       return '접속 주소와 고객 입력 서비스의 운영 주소가 일치하지 않습니다. 접속 주소 설정을 확인해 주세요.';
@@ -525,7 +543,7 @@
       renderRequests(s);
       const copyNotice = s.link ? '' : ' 링크 복사는 서비스 주소 설정을 확인한 뒤 이용해 주세요.';
       if (item.deliveryStatus === 'sent') message(s, '문자 접수가 완료되었습니다. 실제 수신 여부는 고객에게 확인해 주세요.' + copyNotice, 'success');
-      else if (item.deliveryStatus === 'failed') message(s, '입력 링크는 생성됐지만 문자 접수에 실패했습니다.' + (s.link ? ' 링크 복사로 전달할 수 있습니다.' : copyNotice), 'error');
+      else if (item.deliveryStatus === 'failed') { const detail = deliveryFailureText(result.deliveryFailure); message(s, '입력 링크는 생성됐지만 문자 접수에 실패했습니다.' + (detail ? ' ' + detail : '') + (s.link ? ' 링크 복사로 전달할 수 있습니다.' : copyNotice), 'error'); }
       else message(s, '입력 링크는 생성됐지만 문자 접수 여부는 확인되지 않았습니다. 중복 발송 전에 고객 수신 여부를 확인해 주세요.' + copyNotice, 'error');
     } catch (error) {
       if (isCurrent(s)) {

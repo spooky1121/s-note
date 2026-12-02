@@ -259,7 +259,7 @@ test('16 KiB limit also rejects streamed requests without a Content-Length', asy
   assert.equal(calls.length, 0);
 });
 
-test('create stores a token hash, authenticates as dealer, and only accepts SOLAPI code 2000 plus a messageId', async t => {
+test('create stores a token hash, authenticates as dealer, and accepts a verified SOLAPI acknowledgement', async t => {
   const calls = mock(t, call => {
     if (call.url.endsWith('/snote_intake_create')) return response({ ok: true, id: ID, car: CAR, companyName: '테스트 상사', expiresAt: '2026-11-02T00:00:00Z' });
     if (call.url.startsWith('https://api.solapi.com/')) return response({ statusCode: '2000', messageId: 'M4V_test_message' });
@@ -369,7 +369,7 @@ test('failed/uncertain OTPs are invalidated; provider or delivery-ack failure ca
   for (const kind of ['rejected', 'uncertain', 'ack-lost']) {
     const calls = mock(t, call => {
       if (call.url.endsWith('/snote_intake_challenge')) return response({ ok: true, id: ID, phone: '01012345678', challengeId: call.body.p_challenge_id });
-      if (call.url.startsWith('https://api.solapi.com/')) { if (kind === 'uncertain') throw new Error('timeout'); return response({ statusCode: kind === 'rejected' ? '3000' : '2000', messageId: 'M4V_test_message' }); }
+      if (call.url.startsWith('https://api.solapi.com/')) { if (kind === 'uncertain') throw new Error('timeout'); return response({ statusCode: kind === 'rejected' ? '1030' : '2000', messageId: 'M4V_test_message' }); }
       if (call.url.endsWith('/snote_intake_delivery')) { if (kind === 'ack-lost' && call.body.p_status === 'sent') throw new Error('ack lost'); return response({ ok: true }); }
       throw new Error('unexpected request');
     });
