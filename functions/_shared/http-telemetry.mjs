@@ -14,11 +14,15 @@ export function createObservationBudget(maximum = 240, periodMs = 60000) {
 const admitObservation = createObservationBudget();
 
 // Observe API response bodies in transit. Never clone/buffer customer documents,
-// inspect a payload or query string, or perform another authentication request.
+// inspect customer payloads or query values, or perform another authentication request.
 export function observeAPIResponse(context, response, startedAt, options = {}) {
   const now = options.now || Date.now, write = options.write || writeHttpTelemetry;
   let endpoint;
-  try { endpoint = new URL(context.request.url).pathname; } catch { return response; }
+  try {
+    const url = new URL(context.request.url); endpoint = url.pathname;
+    // Reserved private maintenance reads must not create a database observation.
+    if (endpoint === '/api/customer-intake' && url.searchParams.has('diagnostic')) return response;
+  } catch { return response; }
   if (!API_OBSERVATION_PATHS.includes(endpoint) || typeof context.waitUntil !== 'function' ||
       typeof context.env?.SUPABASE_SERVICE_ROLE_KEY !== 'string' || !context.env.SUPABASE_SERVICE_ROLE_KEY) return response;
   if (!(options.admit || admitObservation)(now())) return response;
