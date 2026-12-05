@@ -259,18 +259,12 @@ function autopotokPublisherId(sourceUrl, plain, plates, rawMatch, content, plate
   if (indexedPlateMatches(content, sourceUrl, plate)) return id;
   return indexedStandaloneMatches(content, plate) ? id : '';
 }
-function evidence(result, sourceUrl, plate) {
+function primaryFacts(result, sourceUrl) {
   const primary = primaryRaw(result?.raw_content);
-  if (!primary?.trim()) return { sourceUrl, raw: false, matching: false, strong: [], photos: [], multiView: [] };
-  const images = [], visible = withoutImages(primary, images);
+  const raw = !!primary?.trim(), images = [], visible = raw ? withoutImages(primary, images) : '';
   // URLs and reference definitions are not visible plate fields. Extract
   // explicit source targets separately before removing their destinations.
   const plain = plainFields(visible);
-  const plates = new Set([...plain.matchAll(PLATES)].map(match => normalizePlate(match[0])));
-  const rawMatch = plates.size === 1 && plates.has(plate);
-  const indexedMatch = !plates.size && indexedPlateMatches(result?.content, sourceUrl, plate);
-  const publisherId = autopotokPublisherId(sourceUrl, plain, plates, rawMatch, result?.content, plate);
-  if (!rawMatch && !indexedMatch && !publisherId) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [], rawPlateConflict: plates.size > 0 };
   const strong = new Set(labelledIds(plain.split(/\r?\n/u), ENCAR_LABEL));
   if (new URL(sourceUrl).hostname === 'encar.spb.ru') for (const id of labelledIds(plain.split(/\r?\n/u), LOT_LABEL)) strong.add(id);
   for (const match of visible.matchAll(/\[[^\]\n]*\]\(\s*(https?:\/\/[^\s<>()[\]]+)\s*(?:["'][^\n]*["']\s*)?\)/giu)) { const id = originalId(match[1]); if (id) strong.add(id); }
@@ -278,12 +272,12 @@ function evidence(result, sourceUrl, plate) {
     const match = /^(?:(?:source|original(?:\s+encar)?|encar)\s*[:：]?\s*)?(https?:\/\/\S+)\s*$/iu.exec(line.trim());
     if (match) { const id = originalId(match[1]); if (id) strong.add(id); }
   }
-  const photos = new Set(), views = new Map();
+  const photos = new Set(), views = new Map(); let ciImagesPresent = false;
   const addView = (id, value) => {
     let paths = views.get(id); if (!paths) { paths = new Set(); views.set(id, paths); }
     paths.add(new URL(value).pathname);
   };
-  for (const value of images) { const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (id) { photos.add(id); addView(id, original); } }
+  for (const value of images) { const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (id) { ciImagesPresent = true; photos.add(id); addView(id, original); } }
   // Per-result image metadata has no document position and may include single
   // recommendation thumbnails. With mixed IDs require distinct gallery views;
   // raw primary Markdown images above retain their exact section association.
@@ -291,6 +285,7 @@ function evidence(result, sourceUrl, plate) {
   const galleries = new Map();
   for (const value of associatedImages) {
     const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (!id) continue;
+    ciImagesPresent = true;
     let paths = galleries.get(id); if (!paths) { paths = new Set(); galleries.set(id, paths); }
     paths.add(new URL(original).pathname);
   }
@@ -300,30 +295,31 @@ function evidence(result, sourceUrl, plate) {
     photos.add(id); for (const path of paths) addView(id, 'https://ci.encar.com' + path);
   }
   const multiView = [...views].filter(([, paths]) => paths.size >= 2).map(([id]) => id);
+  return { raw, plain, strong: [...strong], photos: [...photos], multiView, ciImagesPresent, imageArrayPresent: Array.isArray(result?.images) };
+}
+function evidence(result, sourceUrl, plate, facts = primaryFacts(result, sourceUrl)) {
+  if (!facts.raw) return { sourceUrl, raw: false, matching: false, strong: [], photos: [], multiView: [] };
+  const { plain, strong, photos, multiView } = facts;
+  const plates = new Set([...plain.matchAll(PLATES)].map(match => normalizePlate(match[0])));
+  const rawMatch = plates.size === 1 && plates.has(plate);
+  const indexedMatch = !plates.size && indexedPlateMatches(result?.content, sourceUrl, plate);
+  const publisherId = autopotokPublisherId(sourceUrl, plain, plates, rawMatch, result?.content, plate);
+  if (!rawMatch && !indexedMatch && !publisherId) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [], rawPlateConflict: plates.size > 0 };
   // Other indexed plate fields still require a same-page multi-view gallery.
   // Autopotok additionally publishes its Encar identifier with an explicit
   // primary Encar-origin assertion and a complete same-page plate identity.
   if (!rawMatch && !multiView.length && !publisherId) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [] };
   return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch, document: rawMatch ? senatDocument(sourceUrl) : null, publisherId };
 }
-function observation(result, sourceUrl, plate, proof, phase, pageIndex) {
-  const host = new URL(sourceUrl).hostname, images = [], primary = primaryRaw(result?.raw_content);
-  const plain = primary?.trim() ? plainFields(withoutImages(primary, images)) : '';
+function observation(result, sourceUrl, plate, proof, phase, pageIndex, facts = primaryFacts(result, sourceUrl)) {
+  const host = new URL(sourceUrl).hostname, plain = facts.plain;
   const indexed = indexedPlain(result?.content), rawPlate = plateState(plain, plate), indexedPlate = plateState(indexed, plate);
   const indexedFieldMatched = indexedPlateMatches(result?.content, sourceUrl, plate);
   const indexedStandaloneMatched = host === 'autopotok.kg' && indexedStandaloneMatches(result?.content, plate);
   const origin = autopotokOrigin(sourceUrl, plain);
   const urlId = host === 'encar.spb.ru' ? /^https:\/\/encar\.spb\.ru\/auto\/([1-9][0-9]{5,11})\/$/u.exec(sourceUrl)?.[1]
     : host === 'autopotok.kg' ? /^https:\/\/autopotok\.kg\/catalog\/korea\/([1-9][0-9]{5,11})$/u.exec(sourceUrl)?.[1] : senatDocument(sourceUrl)?.id;
-  const metadata = Array.isArray(result?.images) ? result.images.map(value => typeof value === 'string' ? value : typeof value?.url === 'string' ? value.url : '') : [];
-  const galleries = new Map(), views = new Map(); let ciImagesPresent = false;
-  const add = (map, value) => { const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (!id) return; ciImagesPresent = true; let paths = map.get(id); if (!paths) { paths = new Set(); map.set(id, paths); } paths.add(new URL(original).pathname); };
-  for (const value of images) add(views, value);
-  for (const value of metadata) add(galleries, value);
-  for (const [id, paths] of galleries) if (galleries.size === 1 || paths.size >= 2) {
-    let all = views.get(id); if (!all) { all = new Set(); views.set(id, all); } for (const path of paths) all.add(path);
-  }
-  const multiViewPresent = [...views.values()].some(paths => paths.size >= 2);
+  const ciImagesPresent = facts.ciImagesPresent, multiViewPresent = facts.multiView.length > 0;
   let reason = 'id_missing';
   if (!proof.raw) reason = 'no_body';
   else if (rawPlate === 'other' || rawPlate === 'multiple') reason = 'raw_plate_conflict';
@@ -339,7 +335,7 @@ function observation(result, sourceUrl, plate, proof, phase, pageIndex) {
     rawContentPresent: present(result?.raw_content),
     // Indexed fields describe the effective same-page content, including a preserved Search snippet.
     indexedContentPresent: present(result?.content), origin, publisherIdHint: !!urlId,
-    imageArrayPresent: Array.isArray(result?.images), ciImagesPresent, multiViewPresent, reason, ...(urlId ? { urlId } : {})
+    imageArrayPresent: facts.imageArrayPresent, ciImagesPresent, multiViewPresent, reason, ...(urlId ? { urlId } : {})
   };
 }
 function usableProofs(page) {
@@ -401,16 +397,21 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
       failedExtractPages: selected.filter(page => page.failedExtract).length
     };
   });
-  let stage = 'configuration', checks = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  let stage = 'configuration', checks = [], candidates = [], upstreamStatus, selectedSource = '';
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
   const apiKey = keyOf(env); if (!apiKey) return output('SEARCH_NOT_CONFIGURED');
   if (typeof fetchImpl !== 'function') return output('SEARCH_UNAVAILABLE');
   const record = (result, page, phase) => {
-    const proof = evidence(result, page.url, plate); page.proofs.push(proof);
-    observations.push({ row: observation(result, page.url, plate, proof, phase, page.index), proof, page });
+    const facts = primaryFacts(result, page.url), proof = evidence(result, page.url, plate, facts); page.proofs.push(proof);
+    const row = observation(result, page.url, plate, proof, phase, page.index, facts);
+    // Preview links remain unverified, including source-bound metadata galleries
+    // when no usable body exists. Known contrary identities block the whole page.
+    page.previewBlocked ||= ['other', 'multiple'].includes(row.rawPlate) || ['other', 'multiple'].includes(row.indexedPlate) || row.source === 'autopotok' && ['other', 'conflicting'].includes(row.origin);
+    page.previewIds ||= new Set(); for (const id of [...facts.strong, ...facts.multiView, ...(proof.matching ? facts.photos : [])]) page.previewIds.add(id);
+    observations.push({ row, proof, page });
   };
   const controller = new AbortController(); let aborted = '';
   const abort = () => { if (!aborted) aborted = remaining() <= 0 ? 'REQUEST_TIMEOUT' : 'REQUEST_ABORTED'; controller.abort(); };
@@ -449,9 +450,14 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
     } finally { clearTimeout(timer); controller.signal.removeEventListener('abort', stop); if (reader) try { reader.releaseLock(); } catch {} local.abort(); }
   }
   const update = () => {
-    const summary = summarize(pages), candidates = [...summary.ids.keys()].slice(0, 6);
-    counts.candidateIds = candidates.length; counts.nativeRequests = candidates.length; counts.verifiedIds = summary.accepted ? 1 : 0;
-    checks = candidates.map(id => ({ id, code: summary.accepted?.id === id ? 'FOUND' : 'ENCAR_STATE_MISSING', stateShape: 'overseas_page', preloadedMarker: false, nextDataMarker: false }));
+    const summary = summarize(pages), strictIds = [...summary.ids.keys()].slice(0, 6), preview = new Map();
+    for (const page of pages.values()) if (!page.previewBlocked) for (const id of page.previewIds || []) {
+      if (!preview.has(id) && preview.size < 6) preview.set(id, SOURCES.find(([, host]) => new URL(page.url).hostname === host)[0]);
+    }
+    const union = new Set([...new Set([...strictIds, ...preview.keys()])].slice(0, 6));
+    counts.candidateIds = union.size; counts.nativeRequests = strictIds.length; counts.verifiedIds = summary.accepted ? 1 : 0;
+    checks = strictIds.map(id => ({ id, code: summary.accepted?.id === id ? 'FOUND' : 'ENCAR_STATE_MISSING', stateShape: 'overseas_page', preloadedMarker: false, nextDataMarker: false }));
+    candidates = [...preview].filter(([id]) => union.has(id)).map(([id, source]) => ({ id, source }));
     selectedSource = summary.sourceUrl; return summary;
   };
   try {
@@ -487,6 +493,10 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
     check(); stage = 'verification'; let summary = update(); check();
     if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
     if (summary.accepted) return output('FOUND', summary.accepted.id);
+    if (candidates.length) {
+      if (searchFailure && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure.code)) stage = 'search';
+      return searchFailure ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
+    }
     if (searchFailure && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure.code)) { stage = 'search'; return failedOutput(); }
     if (!pages.size) { stage = 'search'; return searchFailure ? failedOutput() : output('SEARCH_NO_CANDIDATE'); }
     // Prefer one observed detail per publisher, then fill remaining slots.

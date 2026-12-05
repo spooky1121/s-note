@@ -93,10 +93,10 @@ const run = async (f, options = {}) => {
 const startedBeforeCompletion = (started, pending) => Promise.race([started.promise, pending.then(() => { throw Error('Probe completed before the expected external stage started'); })]);
 function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
-  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'searches') ? ['searches'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
+  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'searches') ? ['searches'] : []), ...(Object.hasOwn(report, 'candidates') ? ['candidates'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
   for (const [name, max] of Object.entries({ searchRequests: 5, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
-  assert.equal(report.counts.candidateIds, report.counts.nativeRequests, 'Legacy nativeRequests counts reviewed IDs, not network traffic');
+  assert(report.counts.candidateIds >= report.counts.nativeRequests, 'Preview IDs may enlarge the bounded union while nativeRequests remains strict reviewed IDs');
   assert(report.counts.verifiedIds <= report.counts.nativeRequests);
   assert(Array.isArray(report.checks) && report.checks.length <= 6); assert.equal(report.checks.length, report.counts.nativeRequests);
   assert.equal(new Set(report.checks.map(value => value.id)).size, report.checks.length);
@@ -137,6 +137,11 @@ function safe(report) {
       if (row.outcome !== 'complete') assert.equal(row.results, 0);
       if (Object.hasOwn(row, 'upstreamStatus')) { assert(Number.isInteger(row.upstreamStatus) && row.upstreamStatus >= 100 && row.upstreamStatus <= 599); if (row.outcome === 'complete') assert(row.upstreamStatus >= 200 && row.upstreamStatus < 300); }
     }
+  }
+  if (Object.hasOwn(report, 'candidates')) {
+    assert(Array.isArray(report.candidates) && report.candidates.length > 0 && report.candidates.length <= 6); assert.equal(new Set(report.candidates.map(row => row.id)).size, report.candidates.length);
+    for (const row of report.candidates) { assert.deepEqual(Object.keys(row).sort(), ['id', 'source']); assert(/^[1-9][0-9]{5,11}$/u.test(row.id)); assert(SOURCES.includes(row.source)); }
+    assert(report.candidates.length <= report.counts.candidateIds);
   }
   if (report.code === 'FOUND') { assert.equal(report.stage, 'complete'); assert(/^[1-9][0-9]{5,11}$/u.test(report.id)); } else assert.equal(Object.hasOwn(report, 'id'), false);
   for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://']) assert.equal(JSON.stringify(report).includes(secret), false);
@@ -222,8 +227,8 @@ test('failed searches expose safe failure kinds and never convert incomplete cov
 
 test('unverified partial coverage can extract once while authentication or quota failures stop extraction', async () => {
   for (const [status, code, extracts] of [[503, 'SEARCH_UNAVAILABLE', 1], [401, 'SEARCH_AUTH_FAILED', 0], [429, 'SEARCH_RATE_LIMITED', 0]]) {
-    const f = fixture({ hostReplies: { 'encar.spb.ru': [record(URLS.trust, gallery())], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status }) } }), report = safe(await run(f));
-    assert.equal(report.code, code); assert.equal(report.counts.candidateIds, 1); assert.equal(f.extractCalls.length, extracts); assert.equal(report.sources.find(row => row.source === 'trust').photoIdPages, 1);
+    const f = fixture({ hostReplies: { 'senatcars.ru': [record(senatDoc('passport'), documentRaw())], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status }) } }), report = safe(await run(f));
+    assert.equal(report.code, code); assert.equal(report.counts.candidateIds, 1); assert.equal(f.extractCalls.length, extracts); assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, 1);
   }
 });
 
@@ -506,6 +511,110 @@ test('same-page veto is visible in observations and application errors retain th
   assert(error); assert.equal(error.code, 'SEARCH_NO_CANDIDATE'); const sameRun = safe(error.report); assert.equal(sameRun.code, error.code); assert.equal(sameRun.counts.searchRequests, 5); assert.equal(empty.calls.length, 5); assert.equal(empty.extractCalls.length, 0);
 });
 
+test('a missing-plate official gallery exposes a public ID preview without verification or extraction', async () => {
+  for (const raw of [autoRaw(), null]) {
+    const f = fixture({ searches: [[record(URLS.auto, raw, { images: [photo(), photoView()] })], []] }), report = safe(await run(f));
+    assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.nativeRequests, 0); assert.equal(report.counts.verifiedIds, 0); assert.deepEqual(report.checks, []); assert.equal(Object.hasOwn(report, 'id'), false); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+  }
+  const f = fixture({ searches: [[record(URLS.auto, autoRaw(), { images: [photo(), photoView()] })], []] }); let error;
+  try { await findOverseasEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl }); } catch (caught) { error = caught; }
+  assert(error); assert.equal(error.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(safe(error.report).candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(f.calls.length, 5); assert.equal(f.extractCalls.length, 0);
+});
+
+test('one primary CI photo previews a strict matching-plate hint but never a missing-plate hint', async () => {
+  const matching = fixture({ searches: [[record(autoListing(), '# Vehicle\n' + PLATE, { images: [photo()] })], []] }), report = safe(await run(matching));
+  assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.nativeRequests, 1); assert.equal(report.counts.verifiedIds, 0); assert.equal(matching.extractCalls.length, 0);
+  const missing = fixture({ searches: [[record(autoListing(), '# Vehicle\nMileage 2000', { images: [photo()] })], []] }), absent = safe(await run(missing));
+  assert.notEqual(absent.code, 'FOUND'); assert.equal(Object.hasOwn(absent, 'candidates'), false); assert.equal(absent.counts.candidateIds, 0); assert.equal(missing.extractCalls.length, 1);
+});
+
+test('primary explicit Encar references and Trust lot fields can preview IDs without borrowing route IDs', async () => {
+  for (const [url, raw, sourceName] of [
+    ['https://encar.spb.ru/auto/' + SECOND + '/', '# Vehicle\n[Original Encar](' + source(ID) + ')', 'trust'],
+    [URLS.makina, '# Vehicle\nEncar ID: ' + ID, 'makina'],
+    ['https://encar.spb.ru/auto/' + SECOND + '/', '# Vehicle\nЛот: ' + ID, 'trust']
+  ]) {
+    const f = fixture({ searches: [[record(url, raw)], []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: sourceName }]); assert.equal(report.counts.nativeRequests, 0); assert.deepEqual(report.checks, []); assert.equal(f.extractCalls.length, 0);
+  }
+});
+
+test('route and document path hints alone never become preview rows', async () => {
+  const urls = [URLS.trust, senatDoc('passport'), senatDoc('certificate'), URLS.auto, URLS.alokar, URLS.makina + '-' + ID];
+  const f = fixture({ searches: [urls.map(url => record(url, '# Vehicle\nMileage 2000')), []] }), report = safe(await run(f));
+  assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.candidateIds, 0); assert.equal(Object.hasOwn(report, 'candidates'), false);
+  const documents = fixture({ searches: [[record(senatDoc('passport'), documentRaw()), record(senatDoc('certificate'), documentRaw())], []] }), strict = safe(await run(documents));
+  assert.equal(strict.code, 'FOUND'); assert.equal(strict.counts.candidateIds, 1); assert.equal(strict.counts.nativeRequests, 1); assert.equal(Object.hasOwn(strict, 'candidates'), false);
+});
+
+test('known other or multiple source plates and other Auto origins block preview evidence', async () => {
+  for (const extra of [
+    { raw_content: '# Vehicle\n' + OTHER }, { raw_content: '# Vehicle\n' + PLATE + '\n' + OTHER },
+    { content: OTHER }, { content: PLATE + '\n' + OTHER },
+    { raw_content: autoRaw().replace('Encar', 'Kcar') }, { raw_content: autoRaw() + '\nОбъявление с корейской площадки Kcar' }
+  ]) {
+    const f = fixture({ searches: [[record(URLS.auto, autoRaw(), { images: [photo(), photoView()], ...extra })], []] }), report = safe(await run(f));
+    assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.candidateIds, 0); assert.equal(Object.hasOwn(report, 'candidates'), false);
+  }
+});
+
+test('same-canonical contradictions suppress previews in either Search order and across Extract records', async () => {
+  const eligible = record(URLS.auto, autoRaw(), { images: [photo(), photoView()] });
+  for (const contrary of [record(URLS.auto, '# Vehicle\n' + OTHER), record(URLS.auto, '# Vehicle\nMileage 2000', { content: OTHER })]) for (const reverse of [false, true]) {
+    const f = fixture({ searches: [reverse ? [contrary, eligible] : [eligible, contrary], []] }), report = safe(await run(f)); assert.equal(report.counts.candidateIds, 0); assert.equal(Object.hasOwn(report, 'candidates'), false);
+  }
+  const rawConflict = fixture({ searches: [[record(URLS.auto, '# Vehicle\n' + OTHER)], []], extraction: { results: [{ url: URLS.auto, raw_content: autoRaw(), images: [photo(), photoView()] }], failed_results: [] } });
+  const blocked = safe(await run(rawConflict)); assert.equal(blocked.counts.candidateIds, 0); assert.equal(Object.hasOwn(blocked, 'candidates'), false); assert.equal(rawConflict.extractCalls.length, 1);
+  const lateConflict = fixture({ searches: [[record(URLS.auto, null)], []], extraction: { results: [{ url: URLS.auto, raw_content: autoRaw(), images: [photo(), photoView()] }, { url: URLS.auto, raw_content: '# Vehicle\n' + OTHER }], failed_results: [] } });
+  const suppressed = safe(await run(lateConflict)); assert.equal(suppressed.counts.candidateIds, 0); assert.equal(Object.hasOwn(suppressed, 'candidates'), false);
+});
+
+test('single-view recommendations, crop aliases and hidden or arbitrary numbers cannot create previews', async () => {
+  for (const [url, raw, extra] of [
+    [URLS.auto, autoRaw(), { images: [photo(), photo() + '?crop=small', photoProxy(photo())] }],
+    [URLS.auto, autoRaw(), { images: [photo(), photo(SECOND), photo('54987654')] }],
+    [URLS.alokar, '# Vehicle\nID: ' + ID + '\nLot: ' + ID, {}],
+    [URLS.trust, '# Vehicle\n```example\nEncar ID: ' + ID + '\n```', {}],
+    [URLS.trust, '# Vehicle\n<div hidden>Encar ID: ' + ID + '</div>', {}],
+    [URLS.trust, '# Vehicle\n![Encar ID: ' + ID + '](https://images.invalid/a.jpg)', {}],
+    [URLS.trust, '# Vehicle\nUnknown primary\n## Similar vehicles\nEncar ID: ' + ID, {}],
+    [URLS.trust, '# Vehicle\nMileage 2000', { title: 'Encar ID: ' + ID }]
+  ]) {
+    const f = fixture({ searches: [[record(url, raw, extra)], []] }), report = safe(await run(f)); assert.equal(report.counts.candidateIds, 0); assert.equal(Object.hasOwn(report, 'candidates'), false);
+  }
+});
+
+test('preview-only IDs stay bounded and stable without manufacturing strict checks', async () => {
+  const rows = Array.from({ length: 8 }, (_, index) => {
+    const id = String(44999000 + index), url = index < 3 ? 'https://encar.spb.ru/auto/' + id + '/' : index < 6 ? URLS.senat + '-preview-' + index : URLS.makina + '-preview-' + index;
+    return record(url, '# Vehicle\nEncar ID: ' + id);
+  });
+  const f = fixture({ searches: [rows, []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.candidateIds, 6); assert.equal(report.counts.nativeRequests, 0); assert.equal(report.counts.verifiedIds, 0); assert.deepEqual(report.checks, []); assert.equal(report.candidates.length, 6); assert.equal(f.extractCalls.length, 0);
+  const again = fixture({ searches: [rows, []] }); assert.deepEqual(safe(await run(again)).candidates, report.candidates);
+});
+
+test('strict publisher-document IDs retain priority in the bounded strict-plus-preview union', async () => {
+  const previews = Array.from({ length: 6 }, (_, index) => {
+    const id = String(44999000 + index), url = index < 3 ? 'https://encar.spb.ru/auto/' + id + '/' : 'https://alokar-cars.com/apicars/car/' + String(27198072 + index) + '/';
+    return record(url, '# Vehicle\nEncar ID: ' + id);
+  });
+  const f = fixture({ searches: [[record(senatDoc('passport'), documentRaw()), record(senatDoc('certificate'), documentRaw()), ...previews], []] }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 6); assert.equal(report.counts.nativeRequests, 1); assert.equal(report.checks.length, 1); assert(report.candidates.length <= 5); assert(!report.candidates.some(row => row.id === ID));
+});
+
+test('preview fast paths retain partial search failures and never start an extra extraction', async () => {
+  for (const [status, code] of [[401, 'SEARCH_AUTH_FAILED'], [429, 'SEARCH_RATE_LIMITED'], [503, 'SEARCH_UNAVAILABLE']]) {
+    const f = fixture({ hostReplies: { 'encar.spb.ru': new Response('PRIVATE_SOURCE', { status }), 'autopotok.kg': [record(URLS.auto, autoRaw(), { images: [photo(), photoView()] })] } }), report = safe(await run(f));
+    assert.equal(report.code, code); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.nativeRequests, 0); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+  }
+});
+
+test('cancelled extraction cannot append a late preview to the returned safe report', async () => {
+  const controller = new AbortController(), started = deferred(), late = deferred();
+  const f = fixture({ searches: [[record(URLS.auto, null)], []], extraction: () => { started.resolve(); return late.promise; } }), pending = run(f, { signal: controller.signal });
+  await startedBeforeCompletion(started, pending); controller.abort(); const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); const snapshot = JSON.stringify(report);
+  late.resolve(Response.json({ results: [{ url: URLS.auto, raw_content: autoRaw(), images: [photo(), photoView()] }], failed_results: [] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
+});
+
 test('search snippets, titles and opaque result IDs cannot become final identity proof', async () => {
   const f = fixture({ searches: [[record(URLS.trust, null, { title: PLATE + ' Encar ID: ' + ID, content: labelled(), id: ID })], []] }), report = safe(await run(f));
   assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1);
@@ -702,9 +811,9 @@ test('per-source diagnostics count unique pages and bound extraction results wit
   const wrong = 'https://encar.spb.ru/auto/43999998/', missing = 'https://encar.spb.ru/auto/43999997/';
   const f = fixture({ searches: [
     [record(URLS.trust, '# Vehicle\nLicense plate: ' + PLATE), record(wrong, explicit(OTHER, SECOND)), record(missing, null)],
-    [record(URLS.alokar, gallery()), record(URLS.makina, null), record(URLS.makina + '?utm_source=duplicate', null)]
+    [record(URLS.alokar, '# Vehicle\nLicense plate: ' + PLATE), record(URLS.makina, null), record(URLS.makina + '?utm_source=duplicate', null)]
   ], extraction: {
-    results: [{ url: missing, raw_content: explicit() }, { url: missing, raw_content: explicit() }, { url: URLS.senat, raw_content: explicit(PLATE, SECOND) }],
+    results: [{ url: missing, raw_content: explicit() }, { url: missing, raw_content: explicit() }, { url: URLS.alokar, raw_content: gallery() }, { url: URLS.senat, raw_content: explicit(PLATE, SECOND) }],
     failed_results: [{ url: URLS.makina, error: 'PRIVATE_SOURCE' }, { url: URLS.makina, error: 'PRIVATE_SOURCE' }, { url: URLS.senat, error: 'PRIVATE_SOURCE' }]
   } });
   const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 1);
@@ -714,7 +823,7 @@ test('per-source diagnostics count unique pages and bound extraction results wit
   assert.deepEqual(report.sources, [
     row('trust', { pages: 3, rawPages: 3, plateMatchedPages: 2, explicitIdPages: 1, extractedPages: 1 }),
     row('senat'), row('autopotok'),
-    row('alokar', { pages: 1, rawPages: 1, plateMatchedPages: 1, photoIdPages: 1 }),
+    row('alokar', { pages: 1, rawPages: 1, plateMatchedPages: 1, photoIdPages: 1, extractedPages: 1 }),
     row('makina', { pages: 1, failedExtractPages: 1 })
   ]);
   for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://', 'raw_content', 'utm_source']) assert.equal(JSON.stringify(report.sources).includes(secret), false);
