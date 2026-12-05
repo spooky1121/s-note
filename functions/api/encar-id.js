@@ -1,10 +1,10 @@
 import { createEncarRequestDiagnostics, createEncarPendingLookup, encarLookupScopeKey } from '../_shared/encar-request-state.mjs';
 import { inspectAPIRequest, hardenAPIResponse, readBoundedBytes } from '../_shared/api-security.js';
-import { findOverseasEncarAdvertisement, probeOverseasEncarLookup, overseasLookupConfigured, validatedOverseasSourceUrl } from '../_shared/encar-id-overseas.mjs';
+import { findOverseasEncarAdvertisement, probeOverseasEncarLookup, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl } from '../_shared/encar-id-overseas.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 
 // Search fixed overseas listing sources and verify their primary full-plate
-// and original Encar ID evidence. No provider payload leaves this route.
+// and original Encar ID evidence. Only bounded evidence and public links leave.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLATE=/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주))?[0-9]{2,3}[가-힣][0-9]{4}$/;
 const MESSAGES={AUTH_REQUIRED:'로그인이 필요합니다.',AUTH_FAILED:'로그인을 다시 확인해 주세요.',STAFF_REQUIRED:'현재 계정의 사용 권한을 확인해 주세요.',AUTH_UNAVAILABLE:'로그인 정보를 확인하지 못했습니다.',INVALID_REQUEST:'차량번호를 확인해 주세요.',LOOKUP_NOT_CONFIGURED:'광고 ID 검색 서버 설정을 확인해 주세요.',BROWSER_UNAVAILABLE:'광고 검색 서버에 연결하지 못했습니다.',BROWSER_BUSY:'다른 광고 검색이 진행 중입니다. 잠시 후 다시 확인해 주세요.',UPSTREAM_RATE_LIMITED:'Cloudflare 검색 브라우저가 요청을 제한했습니다. Cloudflare 사용량·요금제를 확인해 주세요.',NOT_FOUND:'광고 ID를 찾지 못했습니다.',PROVIDERS_UNAVAILABLE:'외부 사이트의 검색 응답을 확인하지 못했습니다.',REQUEST_TIMEOUT:'광고 ID 검색 시간이 초과됐습니다.',REQUEST_ABORTED:'광고 ID 검색을 취소했습니다.'};
@@ -50,7 +50,7 @@ function simpleReport(value){
  const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
  try{
   if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
-  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources,observations:inputObservations,searches:inputSearches,candidates:inputCandidates}=value;
+  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources,observations:inputObservations,searches:inputSearches,candidates:inputCandidates,sourceLinks:inputSourceLinks}=value;
   if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
   const counts={};for(const [key,maximum]of [['searchRequests',5],['searchResults',16],['candidateIds',6],['nativeRequests',6],['verifiedIds',6]]){const count=inputCounts[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();counts[key]=count;}
   if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
@@ -120,6 +120,20 @@ function simpleReport(value){
    }
    report.candidates=candidates;
   }
+  if(inputSourceLinks!==undefined){
+   if(!Array.isArray(inputSourceLinks)||inputSourceLinks.length>3||inputSourceLinks.length>counts.searchResults)return unavailable();
+   const sourceLinks=[],urls=new Set();
+   for(const input of inputSourceLinks){
+    if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
+    const {source,url:inputUrl}=input,url=validatedSenatSearchUrl(inputUrl);
+    if(source!=='senat'||!url||urls.has(url))return unavailable();
+    sourceLinks.push({source:'senat',url});urls.add(url);
+   }
+   report.sourceLinks=sourceLinks;
+   const bytes=()=>new TextEncoder().encode(JSON.stringify(report)).byteLength;
+   while(bytes()>15000&&report.observations?.length)report.observations.pop();
+   if(bytes()>15000)return unavailable();
+  }
   return report;
  }catch{return unavailable();}
 }
@@ -128,7 +142,7 @@ function failureReport(value,code){
  try{const report=simpleReport(value?.report);return report.code===code?report:undefined;}catch{return undefined;}
 }
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
-function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.304'}}));}
+function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.305'}}));}
 function error(code,status=502,retryAfter,report){const body={ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE,...(report?{report}:{})};if(report&&new TextEncoder().encode(JSON.stringify(body)).byteLength>16384)delete body.report;const response=json(body,status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY'||code==='SEARCH_RATE_LIMITED'||code==='ENCAR_RATE_LIMITED')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
 function abortScope(parent,milliseconds){const controller=new AbortController(),deadlineAt=Date.now()+milliseconds,abort=()=>controller.abort(parent?.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(()=>controller.abort(fail('REQUEST_TIMEOUT',504)),milliseconds);return{signal:controller.signal,deadlineAt,dispose(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};}
 async function boundedJson(url,headers,signal){
@@ -160,7 +174,7 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
   const checked=inspectAPIRequest(request);if(checked.response)return finish(checked.response);
   // Presence only: no secret values, Auth traffic, browser launch or vehicle data.
-  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.304'});
+  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.305'});
   const scope=abortScope(request.signal,45000);
   try{
    const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}

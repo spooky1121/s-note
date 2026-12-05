@@ -58,7 +58,7 @@
  .snote-encar-error-details p{margin:3px 0}
  .snote-encar-error-details [data-encar-error-source]{color:#334155;font-weight:600}
  .snote-encar-error-details [data-encar-error-note]{color:#8591a1;font-size:10px}
- .snote-encar-error-details [data-encar-report-candidate-link]{color:#2868bf;text-decoration:underline;text-underline-offset:3px}
+ .snote-encar-error-details :is([data-encar-report-candidate-link],[data-encar-report-source-link]){color:#2868bf;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
  .snote-encar-id-confirm{box-sizing:border-box;width:100%;min-height:38px;border:0;border-radius:9px;background:#edf4ff;color:#2868bf;font:inherit;font-size:13px;cursor:pointer}
  .snote-encar-id-confirm:hover{background:#e3edfc}.snote-encar-id-confirm:focus-visible{outline:2px solid #91b1e4;outline-offset:3px}
 }
