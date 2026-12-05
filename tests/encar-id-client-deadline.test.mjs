@@ -216,7 +216,7 @@ test('successful HTTP responses still require valid JSON, exact vehicle identity
 });
 
 test('official Encar and legacy GLOAR discoveries use the same confirmed-save path while other providers remain rejected',async()=>{
- for(const provider of ['encar','gloar']){
+ for(const provider of ['overseas','encar','gloar']){
   const f=fixture({fetchResponse:()=>Promise.resolve(success('43123456',provider))});assert.equal(await settled(f.start()),true);assert.equal(f.saves.length,1);assert.deepEqual(JSON.parse(JSON.stringify(f.saves[0])),{id:'43123456',plate:PLATE,provider});assert.equal(f.output.value,'43123456');assert.equal(f.link.href,'https://fem.encar.com/cars/detail/43123456?listAdvType=share&adnm=mo_detail_url');assert.equal(f.notifications.at(-1)?.message,'광고 링크를 저장했습니다.');f.api.reset();
  }
  for(const provider of ['trust','encar-api.com','PRIVATE_PROVIDER',null]){
@@ -225,7 +225,22 @@ test('official Encar and legacy GLOAR discoveries use the same confirmed-save pa
 });
 
 test('normal native lookup failures display only fixed search or official verification messages without saving',async()=>{
- for(const [code,source]of [['SEARCH_NOT_CONFIGURED','S-NOTE 서버·인증'],['SEARCH_AUTH_FAILED','차량번호 검색 서비스'],['SEARCH_RATE_LIMITED','차량번호 검색 서비스'],['SEARCH_UNAVAILABLE','차량번호 검색 서비스'],['SEARCH_NO_CANDIDATE','차량번호 검색 서비스'],['ENCAR_ACCESS_BLOCKED','엔카 원본 차량 정보'],['ENCAR_RATE_LIMITED','엔카 원본 차량 정보'],['ENCAR_UNAVAILABLE','엔카 원본 차량 정보'],['ENCAR_ID_UNVERIFIED','엔카 원본 차량 정보'],['ENCAR_AMBIGUOUS','엔카 원본 차량 정보']]){
+ for(const [code,source]of [['SEARCH_NOT_CONFIGURED','S-NOTE 서버·인증'],['SEARCH_AUTH_FAILED','선정 해외 매물 검색'],['SEARCH_RATE_LIMITED','선정 해외 매물 검색'],['SEARCH_UNAVAILABLE','선정 해외 매물 검색'],['SEARCH_NO_CANDIDATE','선정 해외 매물 검색'],['ENCAR_ACCESS_BLOCKED','엔카 원본 차량 정보'],['ENCAR_RATE_LIMITED','엔카 원본 차량 정보'],['ENCAR_UNAVAILABLE','엔카 원본 차량 정보'],['ENCAR_ID_UNVERIFIED','선정 해외 매물 원문'],['ENCAR_AMBIGUOUS','선정 해외 매물 원문']]){
   const f=fixture({fetchResponse:()=>Promise.resolve(Response.json({ok:false,status:'error',code,error:'PRIVATE_PROVIDER_BODY '+PLATE},{status:502}))});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('code'),'오류 코드: '+code);assert.equal(f.diagnostic('source'),'오류 구간: '+source);assert.equal(f.saves.length,0);assert.equal(f.link.hidden,true);assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));assert(!f.notifications.at(-1)?.message.includes('GLOAR'));f.api.reset();
  }
+});
+
+test('only a marked bounded Cloudflare origin envelope can identify the Cloudflare error response',async()=>{
+ const body={cloudflare_error:true,error_code:502,error_category:'origin',message:'PRIVATE_MESSAGE',url:'https://PRIVATE.invalid',raw:'PRIVATE_BODY'};
+ const f=fixture({fetchResponse:()=>Promise.resolve(Response.json(body,{status:502}))});assert.equal(await settled(f.start()),false);
+ assert.equal(f.diagnostic('code'),'오류 코드: CLOUDFLARE_ERROR');assert.equal(f.diagnostic('source'),'오류 구간: Cloudflare 오류 응답');assert.equal(f.diagnostic('cloudflare'),'Cloudflare 응답 코드: 502 · 분류: 원본 연결 (origin)');assert.equal(f.diagnostic('http'),'S-NOTE 응답: HTTP 502');assert.match(f.diagnostic('detail'),/실제 장애 원인은 별도 확인/);assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));assert.equal(f.saves.length,0);assert.equal(f.requests.length,1);f.api.reset();assert.equal(f.diagnostic('cloudflare'),'');
+ const unmarked=[{error_code:502,error_category:'origin'},{cloudflare_error:false,error_code:502,error_category:'origin'},{cloudflare_error:'true',error_code:502,error_category:'origin'},{cloudflare_error:true,error_code:'502',error_category:'origin'},{cloudflare_error:true,error_code:502.5,error_category:'origin'},{cloudflare_error:true,error_code:600,error_category:'origin'},{cloudflare_error:true,error_code:99,error_category:'origin'},{cloudflare_error:true,error_code:502,error_category:'PRIVATE_CATEGORY'},{cloudflare_error:true,error_code:502,error_category:['origin']},{code:'CLOUDFLARE_ERROR'}];
+ for(const value of unmarked){const g=fixture({fetchResponse:()=>Promise.resolve(Response.json(value,{status:502}))});assert.equal(await settled(g.start()),false);assert.equal(g.diagnostic('code'),'오류 코드: HTTP_UNAVAILABLE');assert.equal(g.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(g.diagnostic('cloudflare'),'');assert(!g.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));assert.equal(g.saves.length,0);g.api.reset();}
+ const network=fixture({fetchResponse:()=>{throw Error('CLOUDFLARE_ERROR');}});assert.equal(await settled(network.start()),false);assert.equal(network.diagnostic('code'),'오류 코드: NETWORK_ERROR');assert.equal(network.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(network.diagnostic('cloudflare'),'');assert(!network.notifications.at(-1)?.message.includes('Cloudflare'));network.api.reset();
+});
+
+test('known S-NOTE error codes retain priority over Cloudflare-like extra fields and HTTP 200 cannot mask a failure',async()=>{
+ const envelope={cloudflare_error:true,error_code:502,error_category:'origin'};
+ const f=fixture({fetchResponse:()=>Promise.resolve(Response.json({...envelope,ok:false,code:'GLOAR_INPUT_UNCONFIRMED'},{status:502}))});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('code'),'오류 코드: GLOAR_INPUT_UNCONFIRMED');assert.equal(f.diagnostic('source'),'오류 구간: GLOAR 검색 화면');assert.equal(f.diagnostic('cloudflare'),'');assert.equal(f.saves.length,0);f.api.reset();
+ for(const body of [envelope,{ok:false,status:'error',code:'CLOUDFLARE_ERROR'}]){const g=fixture({fetchResponse:()=>Promise.resolve(Response.json(body))});assert.equal(await settled(g.start()),false);assert.equal(g.diagnostic('code'),'오류 코드: INVALID_RESPONSE');assert.equal(g.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(g.diagnostic('cloudflare'),'');assert.equal(g.saves.length,0);g.api.reset();}
 });

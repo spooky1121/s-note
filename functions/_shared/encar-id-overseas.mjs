@@ -1,0 +1,298 @@
+// These five foreign publishers establish a plate-to-advertisement association.
+// This module never claims native Encar availability, status or current price.
+const BATCHES = Object.freeze([
+  Object.freeze(['encar.spb.ru', 'senatcars.ru', 'autopotok.kg']),
+  Object.freeze(['alokar-cars.com', 'makinakorea.com'])
+]);
+const HOSTS = new Set(BATCHES.flat());
+const SEARCH = 'https://api.tavily.com/search', EXTRACT = 'https://api.tavily.com/extract';
+const MAX_BYTES = 2 * 1024 * 1024;
+const ID = /^[1-9][0-9]{5,11}$/u;
+const PLATE = /^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주))?[0-9]{2,3}[가-힣][0-9]{4}$/u;
+const PLATES = /(?<![0-9가-힣])(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)[ \t\u00a0-]*)?[0-9]{2,3}[ \t\u00a0-]*[가-힣][ \t\u00a0-]*[0-9]{4}(?![0-9가-힣])/gu;
+const RELATED = /^(?:similar|related|recommended|recommendations|other\s+vehicles|you\s+may\s+also|похожие|рекомендуемые|другие\s+(?:автомобили|машины|авто)|смотрите\s+также|(?:추천|유사|관련|다른)\s*(?:차량|매물|자동차))(?=$|[^\p{L}\p{N}_])/iu;
+const ENCAR_LABEL = /^(?:original\s+)?encar\s*(?:(?:advertisement|listing|ad|source|lot)\s*)?(?:id|number|no\.?|#)\s*[:：#№|/–—-]?\s*(.*)$/iu;
+const LOT_LABEL = /^(?:лот(?:\s+объявления)?|номер\s+лота|lot(?:\s*(?:id|number|no\.?|#))?)\s*[:：#№|/–—-]?\s*(.*)$/iu;
+const failure = (code, status) => Object.assign(new Error(code), { code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}) });
+const normalizePlate = value => typeof value === 'string' && value.length <= 40 ? value.normalize('NFKC').replace(/[\s-]+/gu, '') : '';
+const keyOf = env => { const key = typeof env?.TAVILY_API_KEY === 'string' ? env.TAVILY_API_KEY.trim() : ''; return key && key.length <= 4096 && !/[^\x21-\x7e]/u.test(key) ? key : ''; };
+export function overseasLookupConfigured(env = {}) { return !!keyOf(env); }
+function parsedURL(value) {
+  if (typeof value !== 'string' || value.length > 2048 || /[\s\\\u007f-\u009f]/u.test(value)) return null;
+  try {
+    const url = new URL(value), authority = /^https?:\/\/([^/?#]+)/iu.exec(value)?.[1];
+    if (!authority || /[^\x00-\x7f]/u.test(authority) || authority.toLowerCase() !== url.hostname || url.username || url.password || url.port || url.hash || url.pathname.includes('%') || /(?:^|\/)\.{1,2}(?:\/|$)/u.test(value.split(/[?#]/u, 1)[0])) return null;
+    return url;
+  } catch { return null; }
+}
+export function validatedOverseasSourceUrl(value) {
+  const url = parsedURL(value); if (!url || url.protocol !== 'https:') return '';
+  const host = url.hostname.replace(/^www\./u, ''); if (!HOSTS.has(host)) return '';
+  const path = url.pathname.replace(/\/$/u, '');
+  const valid = host === 'encar.spb.ru' ? /^\/auto\/[1-9][0-9]{5,11}$/u.test(path)
+    : host === 'senatcars.ru' ? /^\/korean\/(?:car|documentation\/(?:passport|certificate))\/[A-Za-z0-9][A-Za-z0-9._-]{0,300}$/u.test(path)
+    : host === 'autopotok.kg' ? /^\/catalog\/korea\/[1-9][0-9]{0,11}$/u.test(path)
+    : host === 'alokar-cars.com' ? /^\/apicars\/car\/[1-9][0-9]{0,11}$/u.test(path)
+    : /^\/(?:al\/makina|ru\/avto)\/[A-Za-z0-9][A-Za-z0-9-]{0,300}$/u.test(path);
+  if (!valid) return '';
+  for (const [name, value] of url.searchParams) if (!/^(?:utm_[a-z_]+|gclid|fbclid|srsltid)$/iu.test(name) && !(host === 'senatcars.ru' && /^\/korean\/documentation\/(?:passport|certificate)\//u.test(path) && name === 'id' && value.length <= 512 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value))) return '';
+  return 'https://' + host + path + (host === 'encar.spb.ru' || host === 'alokar-cars.com' ? '/' : '');
+}
+function originalId(value) {
+  const url = parsedURL(value.replace(/&amp;/gu, '&')); if (!url || !['http:', 'https:'].includes(url.protocol) || !['encar.com', 'www.encar.com', 'fem.encar.com', 'm.encar.com'].includes(url.hostname)) return '';
+  const direct = /^\/cars\/detail\/([1-9][0-9]{5,11})\/?$/u.exec(url.pathname)?.[1];
+  if (direct) return direct;
+  if (!/(?:^|\/)(?:dc_)?cardetail(?:view)?\.do$/iu.test(url.pathname)) return '';
+  const values = [...url.searchParams].filter(([name]) => name.toLowerCase() === 'carid').map(([, id]) => id);
+  return values.length && values.every(value => ID.test(value)) && new Set(values).size === 1 ? values[0] : '';
+}
+function photoId(value) {
+  const url = parsedURL(value); if (!url || url.protocol !== 'https:' || url.hostname !== 'ci.encar.com') return '';
+  const match = /^\/carpicture[0-9]{2}\/pic([0-9]{4})\/([1-9][0-9]{5,11})_[0-9]{3}\.jpg$/u.exec(url.pathname);
+  return match && match[1] === match[2].slice(0, 4) ? match[2] : '';
+}
+function endOf(text, at, open, close) {
+  let depth = 1, quote = '';
+  for (let i = at + 1; i < text.length; i++) {
+    if (text[i] === '\\') { i++; continue; }
+    if (open === '(') {
+      if (quote) { if (text[i] === quote) quote = ''; continue; }
+      if (text[i] === '"' || text[i] === "'") { quote = text[i]; continue; }
+    }
+    if (text[i] === open) depth++;
+    else if (text[i] === close && --depth === 0) return i + 1;
+  }
+  return text.length;
+}
+function withoutLinkDestinations(text) {
+  let plain = '', at = 0;
+  while (at < text.length) {
+    const from = text.indexOf('[', at);
+    if (from < 0) { plain += text.slice(at); break; }
+    plain += text.slice(at, from);
+    const labelEnd = endOf(text, from, '[', ']');
+    if (text[labelEnd - 1] !== ']') { plain += text.slice(from); break; }
+    let to = labelEnd; while (/\s/u.test(text[to] || '')) to++;
+    if (text[to] === '(' || text[to] === '[') {
+      // Destinations, titles and reference identifiers are not visible fields.
+      // Keep the visible label and consume an unfinished destination as well.
+      plain += text.slice(from + 1, labelEnd - 1) + '\n';
+      at = endOf(text, to, text[to], text[to] === '(' ? ')' : ']');
+    } else { plain += text.slice(from, labelEnd); at = labelEnd; }
+  }
+  return plain;
+}
+function withoutImages(text, images = []) {
+  let plain = '', at = 0;
+  while (at < text.length) {
+    const image = text.indexOf('![', at);
+    if (image < 0) { plain += text.slice(at); break; }
+    plain += text.slice(at, image) + '\n'; at = endOf(text, image + 1, '[', ']');
+    let to = at; while (/\s/u.test(text[to] || '')) to++;
+    if (text[to] === '(') {
+      at = endOf(text, to, '(', ')');
+      const value = text.slice(to + 1, at - 1).trim().match(/^<?(https?:\/\/[^\s>]+)>?(?:\s+["'][\s\S]*["'])?$/iu)?.[1];
+      if (value) images.push(value);
+    } else if (text[to] === '[') at = endOf(text, to, '[', ']');
+  }
+  return plain;
+}
+function withoutCode(text) {
+  const kept = []; let fence = '', size = 0;
+  for (const line of text.split(/\r?\n/u)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence && marker[1].length >= size && !marker[2].trim()) { fence = ''; size = 0; }
+      kept.push(''); continue;
+    }
+    if (marker) { fence = marker[1][0]; size = marker[1].length; kept.push(''); continue; }
+    let indent = 0;
+    for (const char of line) { if (char === ' ') indent++; else if (char === '\t') indent += 4 - indent % 4; else break; if (indent >= 4) break; }
+    kept.push(indent >= 4 ? '' : line);
+  }
+  const value = kept.join('\n'); let plain = '', at = 0;
+  while (at < value.length) {
+    const from = value.indexOf('`', at); if (from < 0) { plain += value.slice(at); break; }
+    let to = from; while (value[to] === '`') to++;
+    const length = to - from; let close = to;
+    while (true) {
+      close = value.indexOf('`', close); if (close < 0) break;
+      let end = close; while (value[end] === '`') end++;
+      if (end - close === length) break; close = end;
+    }
+    plain += value.slice(at, from) + '\n'; if (close < 0) break; at = close + length;
+  }
+  return plain;
+}
+function primaryRaw(raw) {
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > MAX_BYTES) return null;
+  let text = withoutCode(raw.replace(/<!--[\s\S]*?(?:-->|$)/gu, '\n'));
+  const html = /<\/?[A-Za-z][A-Za-z0-9-]*(?=[\s/>])/u.exec(text); if (html) text = text.slice(0, html.index);
+  const lines = text.split(/\r?\n/u), start = lines.findIndex(line => /^#\s+/u.test(line));
+  const prefix = start > 0 ? lines.slice(0, start).join('\n') : '';
+  const kept = prefix && !withoutImages(prefix).trim() ? [prefix] : []; let first = false;
+  for (const line of lines.slice(start < 0 ? 0 : start)) {
+    const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/u.exec(line), label = (heading ? heading[1] : line).replace(/[*_]/gu, '').trim();
+    if (RELATED.test(label) && (heading || label.length < 100)) break;
+    if (/^#\s+/u.test(line)) { if (first) break; first = true; }
+    kept.push(line);
+  }
+  return kept.join('\n');
+}
+function cleanLine(value) { return value.replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)?/u, '').replace(/\*/gu, '').replace(/^\|\s*|\s*\|$/gu, '').trim().replace(/^_+|_+$/gu, ''); }
+function labelledIds(lines, pattern) {
+  const ids = [];
+  for (let at = 0; at < lines.length; at++) {
+    const match = pattern.exec(cleanLine(lines[at])); if (!match) continue;
+    let value = match[1].trim().replace(/^_+|_+$/gu, ''), next = at;
+    if (!value) { while (++next < lines.length && !cleanLine(lines[next])) {} value = cleanLine(lines[next] || ''); }
+    if (ID.test(value)) ids.push(value);
+  }
+  return ids;
+}
+function evidence(result, sourceUrl, plate) {
+  const primary = primaryRaw(result?.raw_content);
+  if (primary === null) return { sourceUrl, raw: false, matching: false, strong: [], photos: [] };
+  const images = [], visible = withoutImages(primary, images);
+  // URLs and reference definitions are not visible plate fields. Extract
+  // explicit source targets separately before removing their destinations.
+  const plain = withoutLinkDestinations(visible.replace(/^\s{0,3}\[[^\]\n]+\]:[^\n]*$/gmu, '\n')).replace(/https?:\/\/[^\s<>"'\\\[\]]+/giu, '\n').normalize('NFKC');
+  const plates = new Set([...plain.matchAll(PLATES)].map(match => normalizePlate(match[0])));
+  if (plates.size !== 1 || !plates.has(plate)) return { sourceUrl, raw: true, matching: false, strong: [], photos: [] };
+  const strong = new Set(labelledIds(plain.split(/\r?\n/u), ENCAR_LABEL));
+  if (new URL(sourceUrl).hostname === 'encar.spb.ru') for (const id of labelledIds(plain.split(/\r?\n/u), LOT_LABEL)) strong.add(id);
+  for (const match of visible.matchAll(/\[[^\]\n]*\]\(\s*(https?:\/\/[^\s<>()[\]]+)\s*(?:["'][^\n]*["']\s*)?\)/giu)) { const id = originalId(match[1]); if (id) strong.add(id); }
+  for (const line of visible.split(/\r?\n/u)) {
+    const match = /^(?:(?:source|original(?:\s+encar)?|encar)\s*[:：]?\s*)?(https?:\/\/\S+)\s*$/iu.exec(line.trim());
+    if (match) { const id = originalId(match[1]); if (id) strong.add(id); }
+  }
+  const photos = new Set();
+  for (const value of images) { const id = photoId(value); if (id) photos.add(id); }
+  // Per-result image metadata has no document position and may include single
+  // recommendation thumbnails. With mixed IDs require distinct gallery views;
+  // raw primary Markdown images above retain their exact section association.
+  const associatedImages = Array.isArray(result?.images) ? result.images.map(image => typeof image === 'string' ? image : typeof image?.url === 'string' ? image.url : '') : [];
+  const galleries = new Map();
+  for (const value of associatedImages) {
+    const id = photoId(value); if (!id) continue;
+    let paths = galleries.get(id); if (!paths) { paths = new Set(); galleries.set(id, paths); }
+    paths.add(new URL(value).pathname);
+  }
+  // Inspect the whole byte-bounded list before deciding; duplicate URLs and
+  // crop variants cannot turn a single thumbnail into multiple gallery views.
+  for (const [id, paths] of galleries) if (galleries.size === 1 || paths.size >= 2) photos.add(id);
+  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos] };
+}
+function summarize(pages) {
+  const ids = new Map();
+  for (const page of pages.values()) for (const proof of page.proofs) {
+    if (!proof.matching) continue;
+    for (const [type, values] of [['strong', proof.strong], ['photo', proof.photos]]) for (const id of values) {
+      let item = ids.get(id); if (!item) { item = { id, strong: new Set(), photos: new Map() }; ids.set(id, item); }
+      if (type === 'strong') item.strong.add(proof.sourceUrl);
+      else item.photos.set(new URL(proof.sourceUrl).hostname, proof.sourceUrl);
+    }
+  }
+  const ambiguous = ids.size > 1;
+  const only = ids.size === 1 ? [...ids.values()][0] : null;
+  const accepted = !ambiguous && only && (only.strong.size > 0 || only.photos.size >= 2) ? only : null;
+  return { ids, ambiguous, accepted, sourceUrl: accepted ? [...accepted.strong][0] || [...accepted.photos.values()][0] : '' };
+}
+function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
+
+async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fetch } = {}) {
+  const counts = { searchRequests: 0, searchResults: 0, candidateIds: 0, nativeRequests: 0, verifiedIds: 0 };
+  let stage = 'configuration', checks = [], upstreamStatus, selectedSource = '';
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
+  const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
+  if (signal?.aborted) return output('REQUEST_ABORTED');
+  const apiKey = keyOf(env); if (!apiKey) return output('SEARCH_NOT_CONFIGURED');
+  if (typeof fetchImpl !== 'function') return output('SEARCH_UNAVAILABLE');
+  const controller = new AbortController(); let aborted = '';
+  const abort = () => { if (!aborted) aborted = 'REQUEST_ABORTED'; controller.abort(); };
+  signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
+  const overall = setTimeout(() => { if (!aborted) aborted = 'REQUEST_TIMEOUT'; controller.abort(); }, 45000);
+  const check = () => { if (controller.signal.aborted) throw failure(aborted || 'REQUEST_ABORTED'); };
+  async function race(operation, local) {
+    check(); if (local.aborted) throw failure('SEARCH_UNAVAILABLE'); let stop;
+    const stopped = new Promise((resolve, reject) => { stop = () => reject(failure(controller.signal.aborted ? aborted : 'SEARCH_UNAVAILABLE')); local.addEventListener('abort', stop, { once: true }); if (local.aborted) stop(); });
+    try { return await Promise.race([Promise.resolve().then(() => { check(); if (local.aborted) throw failure('SEARCH_UNAVAILABLE'); return operation(); }), stopped]); }
+    finally { local.removeEventListener('abort', stop); }
+  }
+  async function request(url, body, milliseconds) {
+    check(); const local = new AbortController(), stop = () => local.abort();
+    controller.signal.addEventListener('abort', stop, { once: true }); if (controller.signal.aborted) stop();
+    const timer = setTimeout(stop, milliseconds); let response, reader;
+    try {
+      const pending = Promise.resolve().then(() => { check(); if (local.signal.aborted) throw failure('SEARCH_UNAVAILABLE'); return fetchImpl(url, { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), redirect: 'manual', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: local.signal }); });
+      void pending.then(value => { if (local.signal.aborted) cancel(value); }, () => {});
+      response = await race(() => pending, local.signal); check();
+      const status = response.status;
+      if (!response.ok) { cancel(response); throw failure([401, 403].includes(status) ? 'SEARCH_AUTH_FAILED' : [429, 432, 433, 434].includes(status) ? 'SEARCH_RATE_LIMITED' : 'SEARCH_UNAVAILABLE', status); }
+      const length = response.headers.get('Content-Length');
+      if (length !== null && (!/^\d+$/u.test(length) || Number(length) > MAX_BYTES) || !/^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json(?:\s*;|$)/iu.test(response.headers.get('Content-Type') || '')) { cancel(response); throw failure('SEARCH_UNAVAILABLE', status); }
+      reader = response.body?.getReader(); if (!reader) throw failure('SEARCH_UNAVAILABLE', status);
+      const chunks = []; let size = 0;
+      while (true) { const part = await race(() => reader.read(), local.signal); check(); if (part.done) break; size += part.value.byteLength; if (size > MAX_BYTES) throw failure('SEARCH_UNAVAILABLE', status); chunks.push(part.value); }
+      const bytes = new Uint8Array(size); let at = 0; for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
+      try { return { data: JSON.parse(new TextDecoder().decode(bytes)), status }; } catch { throw failure('SEARCH_UNAVAILABLE', status); }
+    } catch (error) {
+      if (reader) try { void reader.cancel().catch(() => {}); } catch {} check();
+      throw failure(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE', error?.upstreamStatus ?? response?.status);
+    } finally { clearTimeout(timer); controller.signal.removeEventListener('abort', stop); if (reader) try { reader.releaseLock(); } catch {} local.abort(); }
+  }
+  const pages = new Map();
+  const update = () => {
+    const summary = summarize(pages), candidates = [...summary.ids.keys()].slice(0, 6);
+    counts.candidateIds = candidates.length; counts.nativeRequests = candidates.length; counts.verifiedIds = summary.accepted ? 1 : 0;
+    checks = candidates.map(id => ({ id, code: summary.accepted?.id === id ? 'FOUND' : 'ENCAR_STATE_MISSING', stateShape: 'overseas_page', preloadedMarker: false, nextDataMarker: false }));
+    selectedSource = summary.sourceUrl; return summary;
+  };
+  try {
+    stage = 'search';
+    const batches = await Promise.all(BATCHES.map(async domains => {
+      counts.searchRequests++;
+      const response = await request(SEARCH, { query: '"' + plate + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_domains: [...domains] }, 10000);
+      if (!Array.isArray(response.data?.results) || response.data.results.length > 8) throw failure('SEARCH_UNAVAILABLE', response.status);
+      return response;
+    }));
+    check();
+    for (const batch of batches) {
+      upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
+      for (const result of batch.data.results) {
+        const url = validatedOverseasSourceUrl(result?.url); if (!url) continue;
+        let page = pages.get(url); if (!page) { page = { url, proofs: [], result }; pages.set(url, page); }
+        page.proofs.push(evidence(result, url, plate));
+      }
+    }
+    stage = 'verification'; let summary = update();
+    if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
+    if (summary.accepted) return output('FOUND', summary.accepted.id);
+    if (!pages.size) { stage = 'search'; return output('SEARCH_NO_CANDIDATE'); }
+    // Prefer one observed detail per publisher, then fill remaining slots.
+    const ordered = [...pages.values()].sort((a, b) => Number(b.proofs.some(value => value.matching)) - Number(a.proofs.some(value => value.matching)));
+    const urls = [], domains = new Set();
+    for (const page of ordered) { const host = new URL(page.url).hostname; if (!domains.has(host)) { domains.add(host); urls.push(page.url); } if (urls.length === 5) break; }
+    for (const page of ordered) if (urls.length < 5 && !urls.includes(page.url)) urls.push(page.url);
+    const extracted = await request(EXTRACT, { urls, extract_depth: 'basic', format: 'markdown', include_images: true }, 15000); check(); upstreamStatus = extracted.status;
+    if (!Array.isArray(extracted.data?.results) || extracted.data.results.length > 5 || extracted.data.failed_results !== undefined && !Array.isArray(extracted.data.failed_results)) throw failure('SEARCH_UNAVAILABLE', extracted.status);
+    for (const result of extracted.data.results) {
+      const url = validatedOverseasSourceUrl(result?.url); if (!url || !urls.includes(url)) continue;
+      pages.get(url).proofs.push(evidence(result, url, plate));
+    }
+    summary = update();
+    return summary.ambiguous ? output('ENCAR_AMBIGUOUS') : summary.accepted ? output('FOUND', summary.accepted.id) : output('ENCAR_ID_UNVERIFIED');
+  } catch (error) {
+    if (Number.isInteger(error?.upstreamStatus)) upstreamStatus = error.upstreamStatus;
+    return output(controller.signal.aborted ? aborted || 'REQUEST_ABORTED' : ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE');
+  } finally { clearTimeout(overall); signal?.removeEventListener('abort', abort); controller.abort(); }
+}
+
+export async function probeOverseasEncarLookup(options = {}) { return (await resolveOverseas(options)).report; }
+export async function findOverseasEncarAdvertisement(options = {}) {
+  const result = await resolveOverseas(options), plate = normalizePlate(options.plate);
+  if (options.signal?.aborted) throw Object.assign(failure('REQUEST_ABORTED'), { name: 'AbortError' });
+  if (result.report.code === 'FOUND' && ID.test(result.report.id) && PLATE.test(plate) && result.sourceUrl && validatedOverseasSourceUrl(result.sourceUrl) === result.sourceUrl) return { status: 'found', plate, id: result.report.id, provider: 'overseas', sourceUrl: result.sourceUrl };
+  const error = failure(result.report.code, result.report.upstreamStatus); if (result.report.code === 'REQUEST_ABORTED') error.name = 'AbortError'; throw error;
+}

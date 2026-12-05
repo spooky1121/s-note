@@ -59,7 +59,7 @@ test('a FOUND diagnostic displays bounded evidence but never saves or applies an
 test('the API-safe unavailable report displays its fixed outcome without echoing provider details',async t=>{
  const unavailable={code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}};
  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(unavailable),{headers:{'X-Private':'PRIVATE_PROVIDER_TOKEN'}}):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
- assert.match(f.text(),/점검 코드: REPORT_UNAVAILABLE/);assert.match(f.text(),/점검 결과를 정리하지 못했습니다/);assert.match(f.text(),/광고 ID 후보: 0개 · 원본 확인 요청: 0회 · 일치 확인: 0개/);assert(!f.text().includes('PRIVATE'));assert(!f.text().includes('INVALID_RESPONSE'));assert.equal(f.writes.length,0);assert.equal(f.requests.length,2);
+ assert.match(f.text(),/점검 코드: REPORT_UNAVAILABLE/);assert.match(f.text(),/점검 결과를 정리하지 못했습니다/);assert.match(f.text(),/광고 ID 후보: 0개 · 후보 확인: 0개 · 일치 확인: 0개/);assert(!f.text().includes('PRIVATE'));assert(!f.text().includes('INVALID_RESPONSE'));assert.equal(f.writes.length,0);assert.equal(f.requests.length,2);
 });
 
 test('completed candidate observations show only fixed labels and public IDs while discarding extra properties',async t=>{
@@ -89,6 +89,26 @@ test('official JSON observations with no legacy markers can confirm a diagnostic
  assert.match(f.text(),/점검 코드: FOUND/);assert.match(f.text(),/정보 형식: 엔카 공식 정보/);assert.match(f.text(),/기존 표식: 없음 · 신규 표식: 없음/);assert.equal(f.result.querySelectorAll('[data-encar-simple-check-row]').length,2);assert.equal(f.writes.length,0);assert.equal(f.w.document.querySelector('[data-encar-ad-link]').hidden,true);assert.equal(f.w.document.querySelector('[data-encar-ad-id]').hidden,true);
 });
 
+test('selected overseas page proof and conflicting associations stay diagnostic-only with source labels',async t=>{
+ for(const ambiguous of [false,true]){
+  const checks=ambiguous?[observation({stateShape:'overseas_page'}),observation({id:'43999999',stateShape:'overseas_page'})]:[observation({code:'FOUND',stateShape:'overseas_page'})];
+  const value=ambiguous?{...checked(checks),code:'ENCAR_AMBIGUOUS'}:{...found(),counts:{searchRequests:2,searchResults:8,candidateIds:1,nativeRequests:1,verifiedIds:1},checks};
+  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(value)):failure())});await f.start();assert.equal(f.button.textContent,'검색 상세 점검');f.click();await until(()=>!f.button.disabled);
+  assert.match(f.text(),/정보 형식: 해외 매물 원문/);assert.match(f.text(),/후보 확인: [12]개/);assert.match(f.text(),ambiguous?/점검 코드: ENCAR_AMBIGUOUS/:/점검 코드: FOUND/);assert(!f.text().includes('INVALID_RESPONSE'));assert.equal(f.writes.length,0);assert.equal(f.w.document.querySelector('[data-encar-ad-link]').hidden,true);assert.equal(f.w.document.querySelector('[data-encar-ad-id]').hidden,true);f.api.reset();
+ }
+});
+
+test('Extract transport failures at the verification stage retain their fixed service codes without applying data',async t=>{
+ for(const [code,upstreamStatus]of [['SEARCH_UNAVAILABLE',503],['SEARCH_AUTH_FAILED',401],['SEARCH_RATE_LIMITED',429]]){
+  const value=report({code,stage:'verification',upstreamStatus,checks:[]});
+  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(value),{headers:{'X-Private':'PRIVATE_EXTRACT_DETAIL'}}):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
+  assert.match(f.text(),new RegExp('점검 코드: '+code));assert.match(f.text(),/확인 단계: 매물 원문 확인/);assert.match(f.text(),new RegExp('외부 응답: HTTP '+upstreamStatus));assert(!f.text().includes('INVALID_RESPONSE'));assert(!f.text().includes('PRIVATE'));assert(!f.text().includes(PLATE));assert.equal(f.writes.length,0);assert.equal(f.requests.length,2);f.api.reset();
+ }
+ for(const value of [report({code:'SEARCH_NO_CANDIDATE',stage:'verification'}),report({code:'SEARCH_NOT_CONFIGURED',stage:'verification'})]){
+  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(value)):failure())});await f.start();f.click();await until(()=>!f.button.disabled);assert.match(f.text(),/점검 코드: INVALID_RESPONSE/);assert.equal(f.writes.length,0);f.api.reset();
+ }
+});
+
 test('missing parsed information can still display its independently observed marker flags',async t=>{
  const checks=[observation({preloadedMarker:true,nextDataMarker:true})];
  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(checked(checks))):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
@@ -98,7 +118,7 @@ test('missing parsed information can still display its independently observed ma
 test('malformed or inconsistent candidate observations reject the report without echoing unsafe fields',async t=>{
  const invalidChecks=[
   null,{},Array.from({length:7},(_,i)=>observation({id:String(43123456+i)})),[null],[[]],[observation({id:43123456})],[observation({id:'12345'})],[observation({id:'1234567890123'})],[observation({id:'https://PRIVATE.invalid'})],
-  [observation({code:'PRIVATE_CODE'})],[observation({code:['ENCAR_STATE_MISSING']})],[observation({stateShape:'PRIVATE_SHAPE'})],[observation({stateShape:['missing']})],[observation({preloadedMarker:'false'})],[observation({nextDataMarker:0})],[{id:ID,code:'ENCAR_STATE_MISSING',stateShape:'missing'}],[observation({stateShape:'preloaded'})],[observation({stateShape:'next_data'})],[observation({stateShape:'official_json',preloadedMarker:true})],[observation({stateShape:'official_json',nextDataMarker:true})],
+  [observation({code:'PRIVATE_CODE'})],[observation({code:['ENCAR_STATE_MISSING']})],[observation({stateShape:'PRIVATE_SHAPE'})],[observation({stateShape:['missing']})],[observation({preloadedMarker:'false'})],[observation({nextDataMarker:0})],[{id:ID,code:'ENCAR_STATE_MISSING',stateShape:'missing'}],[observation({stateShape:'preloaded'})],[observation({stateShape:'next_data'})],[observation({stateShape:'official_json',preloadedMarker:true})],[observation({stateShape:'official_json',nextDataMarker:true})],[observation({stateShape:'overseas_page',preloadedMarker:true})],[observation({stateShape:'overseas_page',nextDataMarker:true})],
   [observation({upstreamStatus:99})],[observation({upstreamStatus:600})],[observation({upstreamStatus:'200'})],[observation(),observation()],[observation({code:'FOUND'})]
  ];
  const base={...checked([observation()]),counts:{searchRequests:2,searchResults:13,candidateIds:6,nativeRequests:6,verifiedIds:0}};

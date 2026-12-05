@@ -2058,7 +2058,7 @@ window.snoteEncarIdBridge=Object.freeze({...window.snoteEncarIdBridge,
  saved(base){try{const scope=snote159EncarScope(base);return snote159EncarSavedCar(scope.car);}catch(_){return null;}},
  plannedPrice:snote159EncarPlanned,
  async saveLink(base,value){
-  if(!value||Object.keys(value).some(key=>!['id','plate','provider'].includes(key))||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!['encar','gloar'].includes(value.provider))throw snote159EncarError('INVALID_DATA','조회된 엔카 광고와 차량번호를 다시 확인해 주세요.');
+  if(!value||Object.keys(value).some(key=>!['id','plate','provider'].includes(key))||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!['overseas','encar','gloar'].includes(value.provider))throw snote159EncarError('INVALID_DATA','조회된 엔카 광고와 차량번호를 다시 확인해 주세요.');
   return snote159EncarSaveMetadata(base,previous=>previous?.id===value.id?previous:{version:2,plate:base.plate,id:value.id,url:snote159EncarUrl(value.id),verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null});
  },
  async savePrice(base,value){
