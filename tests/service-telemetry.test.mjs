@@ -97,6 +97,13 @@ test('actual shared in-flight search still records each freshly authenticated re
   const pending=[handler(a),handler(b)];while(a.held.length+b.held.length<2)await new Promise(resolve=>setImmediate(resolve));release();const responses=await Promise.all(pending);await Promise.all([...a.held,...b.held]);
   assert(responses.every(response=>response.status===200));assert.equal(invocations,1);assert.equal(s.events.length,2);assert.notEqual(s.events[0].requestId,s.events[1].requestId);
 });
+test('a confirmed GLOAR access challenge records blocked without recording page text or a guessed ID', async t => {
+  const s=fixture(t),c=context(encarRequest());
+  const res=await createEncarIdHandler({lookup:()=>{throw Object.assign(Error('PRIVATE_OCR VIN_SECRET'),{code:'GLOAR_ACCESS_BLOCKED'});},logger:()=>{}})(c);
+  assert.equal(res.status,502);assert.equal((await res.json()).code,'GLOAR_ACCESS_BLOCKED');
+  assert.equal(res.headers.get('X-Snote-Lookup-Stage'),'lookup');await Promise.all(c.held);
+  assert.equal(s.events.length,1);assert.equal(s.events[0].stage,'blocked');assert.equal(s.events[0].ok,false);assert.equal(s.events[0].adId,null);assert.equal(s.events[0].httpStatus,502);
+});
 test('actual OCR records only successful usage metadata and retains the existing user_id membership query', async t => {
   for(const purpose of ['', '?purpose=encar-price']) {
     const s=fixture(t),c=context(ocrRequest(png,purpose)),res=await ocr(c);assert.equal(res.status,200);assert.equal((await res.json()).engine,'google-vision');await Promise.all(c.held);

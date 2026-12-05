@@ -185,7 +185,7 @@
   s.timeout=setTimeout(()=>{s.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(context));if(!live(s))return false;if(!token)throw Error('AUTH_REQUIRED');
-   s.phase='request';const response=await abortable(controller.signal,()=>fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({plate:context.plate}),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal}));
+   s.phase='request';const response=await abortable(controller.signal,()=>fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({plate:context.plate}),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal}));
    s.httpStatus=response.status;s.diagnostic=responseDiagnostics(response);s.response=responseMetadata(response);s.phase='response';let data;
    try{data=await json(response,controller.signal);}catch(error){if(!response.ok&&!controller.signal.aborted)throw Error('HTTP_UNAVAILABLE');throw error;}
    if(!live(s))return false;s.phase='result';

@@ -112,9 +112,12 @@ test('diagnostics distinguish the observed GLOAR, Cloudflare and S-NOTE stages w
  }
 });
 
-test('network, unreadable and unknown failures remain unconfirmed and never echo provider diagnostics or raw bodies',async()=>{
+test('network, unreadable and unknown failures request JSON through the protected POST and never echo provider diagnostics or raw bodies',async()=>{
  for(const [fetchResponse,code,http] of [[()=>{throw new TypeError('PRIVATE_NETWORK_TOKEN');},'NETWORK_ERROR','HTTP 응답 없음'],[()=>Promise.resolve(new Response('PRIVATE_BODY',{status:503,headers:{'Content-Type':'application/json'}})),'HTTP_UNAVAILABLE','HTTP 503'],[()=>Promise.resolve(new Response(JSON.stringify({ok:false,code:'PRIVATE_VENDOR_CODE',error:'PRIVATE_VENDOR_BODY',diagnostics:{source:'gloar',detail:'PRIVATE_DETAIL'}}),{status:502,headers:{'Content-Type':'application/json'}})),'UNKNOWN_ERROR','HTTP 502']]){
-  const f=fixture({fetchResponse});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(f.diagnostic('code'),'오류 코드: '+code);assert.equal(f.diagnostic('http'),'S-NOTE 응답: '+http);assert(![...f.notifications.map(note=>note.message),f.status.textContent,...f.diagnostics.children.map(e=>e.textContent)].join(' ').includes('PRIVATE'));f.api.reset();
+  const f=fixture({fetchResponse});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(f.diagnostic('code'),'오류 코드: '+code);assert.equal(f.diagnostic('http'),'S-NOTE 응답: '+http);assert(![...f.notifications.map(note=>note.message),f.status.textContent,...f.diagnostics.children.map(e=>e.textContent)].join(' ').includes('PRIVATE'));
+  assert.equal(f.requests.length,1);const [url,request]=f.requests[0],headers=new Headers(request.headers);
+  assert.equal(url,'/api/encar-id');assert.equal(request.method,'POST');assert.equal(headers.get('Accept'),'application/json');assert.equal(headers.get('Content-Type'),'application/json');assert.equal(headers.get('Authorization'),'Bearer '+TOKEN);
+  assert.deepEqual(JSON.parse(request.body),{plate:PLATE});assert.equal(request.credentials,'same-origin');assert.equal(request.cache,'no-store');assert.equal(request.redirect,'error');assert.equal(request.referrerPolicy,'no-referrer');assert.equal(request.signal.aborted,false);assert.equal(f.saves.length,0);f.api.reset();
  }
 });
 

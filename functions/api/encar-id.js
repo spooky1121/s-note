@@ -71,7 +71,7 @@ export function createEncarIdHandler({lookup=findGloarAdvertisement,logger,now}=
    if(verifiedResult(result,plate)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:'gloar'}),{ok:true,adId:result.id});}
    if(result?.status==='not_found'&&result.plate===plate&&result.code==='NOT_FOUND'){diagnostic.stage('complete');return finish(error('NOT_FOUND',200),{ok:false,stage:'not_found'});}
    return finish(error('GLOAR_ID_UNVERIFIED',502));
-  }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter));}finally{scope.dispose();}
+  }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter),code==='GLOAR_ACCESS_BLOCKED'?{stage:'blocked'}:undefined);}finally{scope.dispose();}
  };
 }
 export const onRequest=createEncarIdHandler();
