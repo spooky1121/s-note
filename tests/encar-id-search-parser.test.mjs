@@ -86,6 +86,34 @@ test('multiple full primary plates or advertisement IDs are explicitly ambiguous
   assert.equal(read('# Vehicle\n' + trustFields() + '\nЛот 43999999').status, 'ambiguous');
   assert.equal(read('# Vehicle\n' + trustFields() + '\n' + source('43999999')).status, 'ambiguous');
 });
+test('raw labelled fields cannot hide a different bare primary plate in either order', () => {
+  for (const fields of [`${OTHER}\nLicense plate: ${PLATE}`, `License plate: ${PLATE}\n${OTHER}`, `${PLATE}\nLicense plate: ${OTHER}`, `License plate: ${OTHER}\n${PLATE}`]) {
+    assert.equal(read('# Vehicle\n' + fields + '\n' + source(ID), GLOAR, { title: 'Vehicle' }).status, 'ambiguous', fields);
+  }
+  for (const fields of [`${OTHER}\nLicense plate:\n\n６６-너 ７２３０`, `License plate:\n\n６６-너 ７２３０\n${OTHER}`]) {
+    assert.equal(read('# Vehicle\n' + fields + '\n' + source(ID), GLOAR, { title: 'Vehicle' }).status, 'ambiguous', fields);
+  }
+});
+test('raw primary conflicts under ordinary headings cannot be accepted before or after the matching section', () => {
+  for (const extra of [OTHER, 'License plate:\n\n' + OTHER]) for (const before of [false, true]) {
+    const matching = '## Advertisement\n' + genericFields(), other = '## More details\n' + extra;
+    const raw = '# Vehicle\n' + (before ? other + '\n' + matching : matching + '\n' + other);
+    assert.equal(read(raw, GLOAR, { title: 'Vehicle' }).status, 'ambiguous', raw);
+  }
+  for (const extra of ['Encar ID: 43999999', source('43999999')]) for (const before of [false, true]) {
+    const matching = '## Advertisement\n' + genericFields(), other = '## More details\n' + extra;
+    const raw = '# Vehicle\n' + (before ? other + '\n' + matching : matching + '\n' + other);
+    assert.equal(read(raw, GLOAR, { title: 'Vehicle' }).status, 'ambiguous', raw);
+  }
+});
+test('repeated matching raw identities remain usable while related identities remain excluded', () => {
+  const primary = '# Vehicle\n' + PLATE + '\nLicense plate:\n\n６６-너 ７２３０\nEncar ID: ' + ID + '\n' + source(ID) + '\n## More details\n' + PLATE + '\nEncar ID: ' + ID;
+  assert.equal(read(primary, GLOAR, { title: 'Vehicle' }).id, ID);
+  for (const heading of ['Similar vehicles', 'Related vehicles', 'Похожие автомобили', '추천 차량']) {
+    assert.equal(read(primary + '\n## ' + heading + '\n' + genericFields(OTHER, '43999999'), GLOAR, { title: 'Vehicle' }).id, ID, heading);
+  }
+  assert.equal(read(primary + '\n## More details\n' + source('43999999'), GLOAR, { title: 'Vehicle' }).status, 'ambiguous');
+});
 test('two original source IDs for the same plate are never resolved by picking the first', () => {
   assert.equal(read('# Vehicle\n' + PLATE + '\n' + source(ID) + '\n' + source('43999999'), GLOAR, { title: 'Vehicle' }).status, 'ambiguous');
 });

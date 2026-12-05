@@ -1,10 +1,10 @@
 import { createEncarRequestDiagnostics, createEncarPendingLookup, encarLookupScopeKey } from '../_shared/encar-request-state.mjs';
 import { inspectAPIRequest, hardenAPIResponse, readBoundedBytes } from '../_shared/api-security.js';
-import { findGloarAdvertisement } from '../_shared/encar-id-gloar.mjs';
+import { findGloarAdvertisementWithIndexedFallback, gloarIndexedFallbackConfigured } from '../_shared/encar-id-gloar-fallback.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 
-// Search GLOAR's actual header field in a server-owned browser. Only a plate
-// enters this route; only a verified original Encar ID leaves it.
+// Search GLOAR's actual header field first, with an optional exact-plate GLOAR
+// index fallback. Only a plate enters; only a verified original Encar ID leaves.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLATE=/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주))?[0-9]{2,3}[가-힣][0-9]{4}$/;
 const MESSAGES={AUTH_REQUIRED:'로그인이 필요합니다.',AUTH_FAILED:'로그인을 다시 확인해 주세요.',STAFF_REQUIRED:'현재 계정의 사용 권한을 확인해 주세요.',AUTH_UNAVAILABLE:'로그인 정보를 확인하지 못했습니다.',INVALID_REQUEST:'차량번호를 확인해 주세요.',LOOKUP_NOT_CONFIGURED:'광고 ID 검색 서버 설정을 확인해 주세요.',BROWSER_UNAVAILABLE:'광고 검색 서버에 연결하지 못했습니다.',BROWSER_BUSY:'다른 광고 검색이 진행 중입니다. 잠시 후 다시 확인해 주세요.',UPSTREAM_RATE_LIMITED:'Cloudflare 검색 브라우저가 요청을 제한했습니다. Cloudflare 사용량·요금제를 확인해 주세요.',NOT_FOUND:'광고 ID를 찾지 못했습니다.',PROVIDERS_UNAVAILABLE:'외부 사이트의 검색 응답을 확인하지 못했습니다.',REQUEST_TIMEOUT:'광고 ID 검색 시간이 초과됐습니다.',REQUEST_ABORTED:'광고 ID 검색을 취소했습니다.'};
@@ -50,14 +50,14 @@ function verifiedResult(result,plate){
  if(result?.status!=='found'||result.plate!==plate||result.provider!=='gloar'||typeof result.id!=='string'||!/^[1-9][0-9]{5,11}$/.test(result.id)||typeof result.sourceUrl!=='string')return false;
  try{const url=new URL(result.sourceUrl);return url.protocol==='https:'&&url.hostname==='gloar-data.com'&&!url.username&&!url.password&&!url.port&&!url.hash&&/^\/[a-z]{2}\/lot\/[^/?#]+\/?$/.test(url.pathname);}catch{return false;}
 }
-export function createEncarIdHandler({lookup=findGloarAdvertisement,logger,now}={}){
+export function createEncarIdHandler({lookup=findGloarAdvertisementWithIndexedFallback,logger,now}={}){
  const join=createEncarPendingLookup();
  return async function onRequest(context){
   const {request,env={}}=context,diagnostic=createEncarRequestDiagnostics({logger,now}),telemetry=createServiceTelemetry(context,{service:'encar',now});
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
   const checked=inspectAPIRequest(request);if(checked.response)return finish(checked.response);
   // Presence only: no secret values, Auth traffic, browser launch or vehicle data.
-  if(request.method==='GET')return json({ok:true,configured:browserConfigured(env),provider:'gloar',release:'2.151'});
+  if(request.method==='GET')return json({ok:true,configured:browserConfigured(env),indexedFallbackConfigured:gloarIndexedFallbackConfigured(env),provider:'gloar',release:'2.151'});
   const scope=abortScope(request.signal,45000);
   try{
    const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}

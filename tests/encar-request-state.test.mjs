@@ -41,8 +41,8 @@ for(const kind of['id','price']){
  });
  test(kind+': scope, identity and deployment credentials cannot share a pending result',async t=>{
   const hold=deferred(),f=harness(t,kind,{lookup:args=>hold.promise.then(()=>kind==='id'?found(args.plate):{id:ID,plate:args.plate,priceWon:3500000,checkedAt:new Date().toISOString(),source:'encar'})});
-  const requests=[f.run(),f.run({token:'two.header.signature'}),f.run({}, {...ENV,CLOUDFLARE_BROWSER_TOKEN:'different-synthetic-token'}),f.run({plate:'34나5678'})];
-  while(f.calls.length<4)await tick();assert.equal(f.reads.length,8);f.state.company=OTHER_COMPANY;requests.push(f.run());while(f.calls.length<5)await tick();hold.resolve();assert((await Promise.all(requests)).every(value=>value.status===200));
+  const requests=[f.run(),f.run({token:'two.header.signature'}),f.run({}, {...ENV,CLOUDFLARE_BROWSER_TOKEN:'different-synthetic-token'}),f.run({plate:'34나5678'}),f.run({}, {...ENV,TAVILY_API_KEY:'different-synthetic-search-token'})];
+  while(f.calls.length<5)await tick();assert.equal(f.reads.length,10);f.state.company=OTHER_COMPANY;requests.push(f.run());while(f.calls.length<6)await tick();hold.resolve();assert((await Promise.all(requests)).every(value=>value.status===200));
  });
  test(kind+': fresh inactive membership is rejected before joining existing work',async t=>{
   const hold=deferred(),f=harness(t,kind,{lookup:args=>hold.promise.then(()=>kind==='id'?found(args.plate):{id:ID,plate:args.plate,priceWon:3500000,checkedAt:new Date().toISOString(),source:'encar'})});const first=f.run();while(!f.calls.length)await tick();f.state.active=false;assert.equal((await f.run()).status,403);assert.equal(f.calls.length,1);assert.equal(f.logs.at(-1).stage,'membership');f.state.active=true;hold.resolve();assert.equal((await first).status,200);

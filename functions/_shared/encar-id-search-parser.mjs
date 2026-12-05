@@ -98,12 +98,28 @@ export function readSearchAdvertisement(result, provider, inputPlate) {
   const title = typeof result.title === 'string' && result.title.length <= 2048 ? result.title.normalize('NFKC') : '';
   const declaredTitlePlates = allPlates(title), declaredTitleIds = titleIds(title, provider);
   if (declaredTitlePlates.length && (declaredTitlePlates.length !== 1 || declaredTitlePlates[0] !== plate)) return { status: 'not_found', code: 'PLATE_MISMATCH' };
+  if (hasRaw) {
+    // A labelled field must not hide another primary identity, including one
+    // under a later ordinary heading. These guards reject conflicts only;
+    // accepting a match still requires plate and ID evidence in one section.
+    const primaryPlates = new Set(), primaryIds = new Set();
+    for (const lines of sections) {
+      const section = lines.join('\n');
+      for (const value of allPlates(section)) primaryPlates.add(value);
+      for (const field of labelled(lines, PLATE_LABEL, value => PLATE.test(normalizePlate(value)) ? normalizePlate(value) : '')) primaryPlates.add(field.value);
+      for (const field of idFields(lines, provider)) primaryIds.add(field.value);
+      for (const match of section.matchAll(/https:\/\/[^\s<>()[\]"]+/gi)) { const id = originalId(match[0]); if (id) primaryIds.add(id); }
+    }
+    if (primaryPlates.size > 1) return { status: 'ambiguous', code: 'AMBIGUOUS' };
+    if (primaryPlates.size === 1 && !primaryPlates.has(plate)) return { status: 'not_found', code: 'PLATE_MISMATCH' };
+    if (primaryIds.size > 1) return { status: 'ambiguous', code: 'AMBIGUOUS' };
+  }
   const matches = new Set(); let primaryPlateSeen = false;
   for (const lines of sections) {
     const section = lines.join('\n'); if (section.length > 18000) continue;
     const fields = labelled(lines, PLATE_LABEL, value => PLATE.test(normalizePlate(value)) ? normalizePlate(value) : '');
     const values = [...new Set(fields.map(field => field.value))];
-    const observed = values.length ? values : hasRaw ? allPlates(section) : [];
+    const observed = hasRaw ? [...new Set([...allPlates(section), ...values])] : values;
     if (!observed.length) continue;
     if (observed.length !== 1) return { status: 'ambiguous', code: 'AMBIGUOUS' };
     if (observed[0] !== plate) { if (!primaryPlateSeen) return { status: 'not_found', code: 'PLATE_MISMATCH' }; break; }
