@@ -7,6 +7,7 @@ import { createEncarIdHandler, onRequest } from '../functions/api/encar-id.js';
 const USER='11111111-1111-4111-8111-111111111111',OTHER='22222222-2222-4222-8222-222222222222',COMPANY='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PLATE='12가3456',TOKEN='eyJhbGciOiJub25lIn0.eyJzdWIiOiJzeW50aGV0aWMifQ.c3ludGhldGlj';
 const ENV={SUPABASE_URL:'https://encar-id-fixture.supabase.co',SUPABASE_PUBLISHABLE_KEY:'fixture-public-key'};
+const report=()=>({code:'FOUND',stage:'complete',counts:{searchRequests:1,searchResults:1,candidateIds:1,nativeRequests:1,verifiedIds:1},upstreamStatus:200,id:'43123456'});
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 const member={user_id:USER,company_id:COMPANY,role:'dealer',active:true};
 const originals=new WeakMap();
@@ -14,19 +15,22 @@ function request(body={plate:PLATE},{method='POST',headers={},signal,raw}={}){
  return new Request('https://snote.example/api/encar-id',{method,headers:{Origin:'https://snote.example','Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Authorization:'Bearer '+TOKEN,...headers},...(method==='GET'||method==='HEAD'?{}:{body:raw??JSON.stringify(body)}),...(signal?{signal}:{})});
 }
 function fixture(t,config={}){
- const state={calls:[],providers:[]};
+ const state={calls:[],providers:[],probes:[],events:[]};
  if(!originals.has(t)){originals.set(t,globalThis.fetch);t.after(()=>{globalThis.fetch=originals.get(t);originals.delete(t);});}
  globalThis.fetch=async(input,options={})=>{
-  const url=new URL(input);state.calls.push({url:url.href,options});assert.equal(url.origin,ENV.SUPABASE_URL,'No direct external, search, Korean Encar, price or write endpoint is permitted in this fixture');assert.equal(options.method,'GET');assert.equal(options.cache,'no-store');assert.equal(options.redirect,'manual');assert.equal(options.headers.apikey,ENV.SUPABASE_PUBLISHABLE_KEY);assert.equal(options.headers.Authorization,'Bearer '+TOKEN);
+  const url=new URL(input);assert.equal(url.origin,ENV.SUPABASE_URL,'No direct external, search, Korean Encar, price or write endpoint is permitted in this fixture');
+  if(url.pathname==='/rest/v1/rpc/snote_service_event'){assert.equal(config.telemetry,true);assert.equal(options.method,'POST');assert.equal(options.headers.apikey,'synthetic-service-key');assert.equal(options.headers.Authorization,'Bearer synthetic-service-key');state.events.push(JSON.parse(options.body).p_event);return json({ok:true});}
+  state.calls.push({url:url.href,options});assert.equal(options.method,'GET');assert.equal(options.cache,'no-store');assert.equal(options.redirect,'manual');assert.equal(options.headers.apikey,ENV.SUPABASE_PUBLISHABLE_KEY);assert.equal(options.headers.Authorization,'Bearer '+TOKEN);
   if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');
   if(url.pathname==='/auth/v1/user')return config.authResponse?.()??json(config.user===undefined?{id:USER,user_metadata:{secret:'PRIVATE_METADATA',role:'admin'}}:config.user);
   assert.equal(url.pathname,'/rest/v1/zc_members');assert.equal(url.searchParams.get('user_id'),'eq.'+USER);assert.equal(url.searchParams.get('active'),'eq.true');assert.equal(url.searchParams.get('limit'),'1');assert.equal(url.searchParams.get('select'),'user_id,company_id,role,active');return config.memberResponse?.()??json(config.members===undefined?[member]:config.members);
  };
  state.lookup=async(options)=>{state.providers.push('gloar');assert.deepEqual(Object.keys(options).sort(),['env','plate','signal','waitUntil']);assert.equal(options.plate,PLATE);assert.equal(options.signal.aborted,false);assert.equal(state.calls.length,2,'Auth and active membership precede GLOAR');return config.lookup?config.lookup(options):{status:'found',plate:PLATE,id:'43123456',provider:'gloar',sourceUrl:'https://gloar-data.com/en/lot/vehicle-vin-and-uuid',priceWon:1000000,sellerPhone:'PRIVATE_PHONE'};};
+ state.probe=async(options)=>{state.probes.push(options);assert.deepEqual(Object.keys(options).sort(),['env','plate','signal']);assert.equal(options.plate,PLATE);assert.equal(options.signal.aborted,false);assert(state.calls.length>=2,'Auth and active membership precede a diagnostic check');return config.probe?config.probe(options):report();};
  return state;
 }
 async function run(handler,req=request(),env=ENV){const response=await handler({request:req,env});assert.match(response.headers.get('Cache-Control'),/no-store.*private/);assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff');assert.equal(response.headers.get('Cross-Origin-Resource-Policy'),'same-origin');assert.match(response.headers.get('Content-Type'),/^application\/json/);return{response,status:response.status,body:await response.json()};}
-function noTraffic(state){assert.deepEqual(state.calls,[]);assert.deepEqual(state.providers,[]);}
+function noTraffic(state){assert.deepEqual(state.calls,[]);assert.deepEqual(state.providers,[]);assert.deepEqual(state.probes,[]);assert.deepEqual(state.events,[]);}
 test('configuration GET exposes only Browser Run and optional GLOAR index configuration booleans without traffic',async t=>{
  const s=fixture(t);for(const token of['','synthetic-browser-secret'])for(const [searchKey,indexedFallbackConfigured]of [[undefined,false],['',false],['   ',false],['synthetic-search-secret',true],['  synthetic-search-secret  ',true],['bad\nsecret',false],['x'.repeat(4097),false]]){
   const r=await run(onRequest,request({}, {method:'GET',headers:{Authorization:''}}),{...ENV,CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:token,TAVILY_API_KEY:searchKey});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,configured:!!token,indexedFallbackConfigured,provider:'gloar',release:'2.151'});assert(!JSON.stringify(r.body).includes('synthetic-browser-secret'));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));assert(!JSON.stringify(r.body).includes(ENV.SUPABASE_URL));
@@ -107,4 +111,72 @@ test('invalid server configuration never directs authentication tokens to a user
 test('request cancellation aborts a pending provider and never starts another one',async t=>{
  const controller=new AbortController();const s=fixture(t,{lookup:({signal})=>{queueMicrotask(()=>controller.abort());return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true}));}});
  const r=await run(createEncarIdHandler({lookup:s.lookup}),request({plate:PLATE},{signal:controller.signal}));assert.equal(r.status,408);assert.equal(r.body.code,'REQUEST_ABORTED');assert.deepEqual(s.providers,['gloar']);assert.equal(s.calls.length,2);
+});
+
+test('the explicit simple diagnostic checks Auth and membership first and returns a report without applying an advertisement',async t=>{
+ for(const role of ['admin','dealer','accountant']){
+  const s=fixture(t,{members:[{...member,role}]}),r=await run(createEncarIdHandler({lookup:s.lookup,probe:s.probe}),request({plate:' １２가-３４５６ ',diagnostic:'simple'}));
+  assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'diagnostic',report:report()});assert.equal(s.calls.length,2);assert.equal(s.probes.length,1);assert.equal(s.probes[0].env,ENV);assert.deepEqual(s.providers,[]);
+  for(const value of [PLATE,TOKEN,USER,COMPANY,'sourceUrl','sellerPhone','priceWon'])assert(!JSON.stringify(r.body).includes(value));assert(!Object.hasOwn(r.body,'id'));assert.equal(r.response.headers.get('X-Snote-Lookup-Stage'),'verification');
+ }
+});
+
+test('simple diagnostic reports cannot run through rejected bodies, public GET, foreign origins or unauthorized accounts',async t=>{
+ const s=fixture(t),handler=createEncarIdHandler({lookup:s.lookup,probe:s.probe});
+ for(const body of [{diagnostic:'simple'},{plate:PLATE,diagnostic:'other'},{plate:PLATE,diagnostic:true},{plate:PLATE,diagnostic:null},{plate:PLATE,diagnostic:'simple',url:'https://private.invalid'},{plate:PLATE,diagnostic:'simple',candidateIds:['43123456']}])assert.equal((await run(handler,request(body))).status,400);
+ for(const [headers,status]of [[{Authorization:''},401],[{Origin:'https://foreign.invalid'},403],[{'Sec-Fetch-Site':'cross-site'},403]])assert.equal((await run(handler,request({plate:PLATE,diagnostic:'simple'},{headers}))).status,status);
+ const get=await run(handler,request({}, {method:'GET',headers:{Authorization:''}}));assert.equal(get.status,200);assert(!('report'in get.body));noTraffic(s);
+ for(const [config,status,authCalls]of [[{user:{id:USER,is_anonymous:true}},401,1],[{members:[]},403,2],[{members:[{...member,active:false}]},403,2],[{members:[{...member,role:'viewer'}]},403,2]]){
+  const denied=fixture(t,config),r=await run(createEncarIdHandler({lookup:denied.lookup,probe:denied.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,status);assert.equal(denied.calls.length,authCalls);assert.deepEqual(denied.probes,[]);assert.deepEqual(denied.providers,[]);assert(!('report'in r.body));
+ }
+});
+
+test('normal lookup success and failure never invoke the diagnostic probe or change their result semantics',async t=>{
+ for(const outcome of ['found','error']){
+  const s=fixture(t,{lookup:outcome==='error'?()=>{throw Object.assign(Error('PRIVATE_FAILURE'),{code:'GLOAR_SEARCH_UNCONFIRMED'});}:undefined}),r=await run(createEncarIdHandler({lookup:s.lookup,probe:s.probe}));
+  assert.equal(r.status,outcome==='found'?200:502);assert.equal(r.body.status,outcome==='found'?'found':'error');assert.deepEqual(s.providers,['gloar']);assert.deepEqual(s.probes,[]);assert(!('report'in r.body));if(outcome==='error')assert.equal(r.body.code,'GLOAR_SEARCH_UNCONFIRMED');
+ }
+});
+
+test('diagnostic reports whitelist only fixed outcomes, bounded counts, HTTP status and a confirmed numeric ID',async t=>{
+ const good=report(),failure={code:'SEARCH_AUTH_FAILED',stage:'search',counts:{searchRequests:1,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0},upstreamStatus:401};
+ for(const input of [good,failure,{...failure,id:'PRIVATE_ID',upstreamStatus:'401'}]){
+  const s=fixture(t,{probe:()=>({...input,plate:PLATE,token:TOKEN,sourceUrl:'https://private.invalid',error:'PRIVATE_PROVIDER_BODY',counts:{...input.counts,rawText:'PRIVATE_OCR'}})}),r=await run(createEncarIdHandler({lookup:s.lookup,probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));
+  assert.equal(r.status,200);assert.equal(r.body.status,'diagnostic');assert.equal(r.body.report.code,input.code);assert.deepEqual(r.body.report.counts,input.counts);assert.deepEqual(s.providers,[]);assert(!JSON.stringify(r.body).includes('PRIVATE'));assert(!JSON.stringify(r.body).includes(PLATE));assert(!JSON.stringify(r.body).includes(TOKEN));
+  if(input.code==='FOUND')assert.equal(r.body.report.id,good.id);else assert(!('id'in r.body.report));if(typeof input.upstreamStatus!=='number')assert(!('upstreamStatus'in r.body.report));
+ }
+ const invalid=[null,[],{}, {...good,code:'PRIVATE_VENDOR_ERROR'}, {...good,stage:'PRIVATE_STAGE'}, {...good,id:43123456}, {...good,id:'00000000'}, {...good,stage:'search'}, {...good,counts:{...good.counts,verifiedIds:0}},...Object.keys(good.counts).flatMap(key=>[-1,0.5,99,'1'].map(value=>({...good,counts:{...good.counts,[key]:value}})))];
+ for(const value of invalid){
+  const s=fixture(t,{probe:()=>value}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'diagnostic',report:{code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}}});assert.deepEqual(s.providers,[]);
+ }
+ const throwing=fixture(t,{probe:()=>{throw Error('PRIVATE_TOKEN https://private.invalid');}}),r=await run(createEncarIdHandler({probe:throwing.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,200);assert.equal(r.body.report.code,'REPORT_UNAVAILABLE');assert(!JSON.stringify(r.body).includes('PRIVATE'));
+ let reads=0;const changing=fixture(t,{probe:()=>({...report(),get code(){return reads++===0?'FOUND':'PRIVATE_LATE_CODE';}})}),stable=await run(createEncarIdHandler({probe:changing.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(stable.body.report.code,'FOUND');assert.equal(reads,1);assert(!JSON.stringify(stable.body).includes('PRIVATE'));
+});
+
+test('normal and diagnostic lookups for one plate cannot share an in-flight result',async t=>{
+ const s=fixture(t);let releaseLookup,releaseProbe,lookups=0,probes=0;const held=[];
+ const lookupWait=new Promise(resolve=>releaseLookup=resolve),probeWait=new Promise(resolve=>releaseProbe=resolve),handler=createEncarIdHandler({lookup:async()=>{lookups++;return lookupWait;},probe:async()=>{probes++;return probeWait;}});
+ const context=body=>({request:request(body),env:ENV,waitUntil(promise){held.push(promise);}}),normal=handler(context({plate:PLATE})),diagnostic=handler(context({plate:PLATE,diagnostic:'simple'}));
+ while(lookups+probes<2)await new Promise(resolve=>setImmediate(resolve));assert.equal(s.calls.length,4);assert.equal(lookups,1);assert.equal(probes,1);
+ releaseLookup({status:'found',plate:PLATE,id:'43123456',provider:'gloar',sourceUrl:'https://gloar-data.com/en/lot/independent-normal'});releaseProbe(report());
+ const [a,b]=await Promise.all([normal,diagnostic]),[aBody,bBody]=await Promise.all([a.json(),b.json()]);assert.equal(aBody.status,'found');assert.equal(bBody.status,'diagnostic');assert(!('report'in aBody));assert(!('plate'in bBody));await Promise.all(held);
+});
+
+test('diagnostic usage is recorded as a provider check without a saved advertisement ID',async t=>{
+ for(const code of ['FOUND','SEARCH_NO_CANDIDATE']){
+  const s=fixture(t,{telemetry:true,probe:()=>code==='FOUND'?report():{code,stage:'verification',counts:{searchRequests:1,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}}}),held=[],handler=createEncarIdHandler({probe:s.probe});
+  const response=await handler({request:request({plate:PLATE,diagnostic:'simple'}),env:{...ENV,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key'},waitUntil(promise){held.push(promise);}});assert.equal(response.status,200);assert.equal((await response.json()).status,'diagnostic');await Promise.all(held);
+  assert.equal(s.events.length,1);const event=s.events[0];assert.equal(event.stage,'provider');assert.equal(event.ok,code==='FOUND');assert.equal(event.adId,null);assert.equal(event.httpStatus,200);assert(!JSON.stringify(event).includes(PLATE));assert(!JSON.stringify(event).includes(TOKEN));assert.deepEqual(s.providers,[]);
+ }
+});
+
+test('a cancelled diagnostic settles immediately and ignores a late report before a fresh check',async t=>{
+ let release,invocations=0;const pending=new Promise(resolve=>release=resolve),controller=new AbortController(),s=fixture(t,{probe:()=>++invocations===1?pending:report()}),handler=createEncarIdHandler({probe:s.probe}),old=run(handler,request({plate:PLATE,diagnostic:'simple'},{signal:controller.signal}));
+ while(!s.probes.length)await new Promise(resolve=>setImmediate(resolve));controller.abort();const cancelled=await old;assert.equal(cancelled.status,408);assert.equal(cancelled.body.code,'REQUEST_ABORTED');assert(!('report'in cancelled.body));assert.equal(s.probes[0].signal.aborted,true);
+ const fresh=await run(handler,request({plate:PLATE,diagnostic:'simple'}));assert.equal(fresh.status,200);assert.deepEqual(fresh.body.report,report());release({...report(),id:'43999999'});await new Promise(resolve=>setImmediate(resolve));assert.equal(fresh.body.report.id,'43123456');assert.equal(invocations,2);assert.deepEqual(s.providers,[]);
+});
+
+test('the 45-second diagnostic deadline cannot return an authenticated report from a late provider',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});let release;const pending=new Promise(resolve=>release=resolve),s=fixture(t,{probe:()=>pending}),handler=createEncarIdHandler({probe:s.probe}),waiting=run(handler,request({plate:PLATE,diagnostic:'simple'}));
+ while(!s.probes.length)await new Promise(resolve=>setImmediate(resolve));t.mock.timers.tick(45000);const r=await waiting;assert.equal(r.status,504);assert.equal(r.body.code,'REQUEST_TIMEOUT');assert(!('report'in r.body));assert.equal(s.probes[0].signal.aborted,true);release(report());await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(s.providers,[]);
 });
