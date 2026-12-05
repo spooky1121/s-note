@@ -1,6 +1,7 @@
 import { createEncarRequestDiagnostics, createEncarPendingLookup, encarLookupScopeKey } from '../_shared/encar-request-state.mjs';
 import { inspectAPIRequest, hardenAPIResponse, readBoundedBytes } from '../_shared/api-security.js';
 import { findGloarAdvertisementWithIndexedFallback, gloarIndexedFallbackConfigured } from '../_shared/encar-id-gloar-fallback.mjs';
+import { probeSimpleEncarLookup } from '../_shared/encar-id-simple.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 
 // Search GLOAR's actual header field first, with an optional exact-plate GLOAR
@@ -24,6 +25,22 @@ Object.assign(MESSAGES,{
  GLOAR_UNAVAILABLE:'GLOAR 검색 응답을 확인하지 못했습니다.'
 });
 const STATUS={AUTH_REQUIRED:401,AUTH_FAILED:401,STAFF_REQUIRED:403,AUTH_UNAVAILABLE:502,INVALID_REQUEST:400,LOOKUP_NOT_CONFIGURED:503,BROWSER_UNAVAILABLE:502,BROWSER_AUTH_FAILED:502,BROWSER_BUSY:503,UPSTREAM_RATE_LIMITED:429,BROWSER_DAILY_LIMIT:429,NOT_FOUND:200,PROVIDERS_UNAVAILABLE:502,REQUEST_TIMEOUT:504,REQUEST_ABORTED:408,GLOAR_ACCESS_BLOCKED:502};
+const REPORT_CODES=new Set(['FOUND','INVALID_PLATE','SEARCH_NOT_CONFIGURED','SEARCH_AUTH_FAILED','SEARCH_RATE_LIMITED','SEARCH_UNAVAILABLE','SEARCH_NO_CANDIDATE','ENCAR_ACCESS_BLOCKED','ENCAR_RATE_LIMITED','ENCAR_UNAVAILABLE','ENCAR_ID_UNVERIFIED','ENCAR_AMBIGUOUS','REQUEST_ABORTED','REQUEST_TIMEOUT','REPORT_UNAVAILABLE']);
+const REPORT_STAGES=new Set(['configuration','search','verification','complete']);
+function simpleReport(value){
+ const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
+ try{
+  if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
+  const {code,stage,counts:inputCounts,upstreamStatus,id}=value;
+  if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
+  const counts={};for(const [key,maximum]of [['searchRequests',2],['searchResults',16],['candidateIds',6],['nativeRequests',6],['verifiedIds',6]]){const count=inputCounts[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();counts[key]=count;}
+  if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
+  const report={code,stage,counts};
+  if(Number.isInteger(upstreamStatus)&&upstreamStatus>=100&&upstreamStatus<=599)report.upstreamStatus=upstreamStatus;
+  if(report.code==='FOUND'){if(report.stage!=='complete'||counts.verifiedIds!==1||counts.nativeRequests<1||typeof id!=='string'||!/^[1-9][0-9]{5,11}$/.test(id))return unavailable();report.id=id;}
+  return report;
+ }catch{return unavailable();}
+}
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
 function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.151'}}));}
 function error(code,status=502,retryAfter){const response=json({ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE},status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
@@ -50,8 +67,9 @@ function verifiedResult(result,plate){
  if(result?.status!=='found'||result.plate!==plate||result.provider!=='gloar'||typeof result.id!=='string'||!/^[1-9][0-9]{5,11}$/.test(result.id)||typeof result.sourceUrl!=='string')return false;
  try{const url=new URL(result.sourceUrl);return url.protocol==='https:'&&url.hostname==='gloar-data.com'&&!url.username&&!url.password&&!url.port&&!url.hash&&/^\/[a-z]{2}\/lot\/[^/?#]+\/?$/.test(url.pathname);}catch{return false;}
 }
-export function createEncarIdHandler({lookup=findGloarAdvertisementWithIndexedFallback,logger,now}={}){
+export function createEncarIdHandler({lookup=findGloarAdvertisementWithIndexedFallback,probe=probeSimpleEncarLookup,logger,now}={}){
  const join=createEncarPendingLookup();
+ const simple=async options=>{try{return await probe(options);}catch(e){if(options.signal.aborted)throw e;if(e?.code==='REQUEST_TIMEOUT')throw fail('REQUEST_TIMEOUT',504);if(e?.code==='REQUEST_ABORTED'||e?.name==='AbortError')throw fail('REQUEST_ABORTED',408);return null;}};
  return async function onRequest(context){
   const {request,env={}}=context,diagnostic=createEncarRequestDiagnostics({logger,now}),telemetry=createServiceTelemetry(context,{service:'encar',now});
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
@@ -61,13 +79,16 @@ export function createEncarIdHandler({lookup=findGloarAdvertisementWithIndexedFa
   const scope=abortScope(request.signal,45000);
   try{
    const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}
-   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||typeof body.plate!=='string'||body.plate.length>40)throw fail('INVALID_REQUEST',400);
+   if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.plate!=='string'||body.plate.length>40)throw fail('INVALID_REQUEST',400);
+   const fields=Object.keys(body),diagnosticOnly=fields.length===2&&body.diagnostic==='simple';
+   if(diagnosticOnly?!fields.every(key=>key==='plate'||key==='diagnostic'):fields.length!==1||fields[0]!=='plate')throw fail('INVALID_REQUEST',400);
    const plate=body.plate.normalize('NFKC').replace(/[\s-]+/g,'');if(!PLATE.test(plate))throw fail('INVALID_REQUEST',400);
    diagnostic.stage('auth');const actor=await authorize(request,env,scope.signal,diagnostic);telemetry.authorized(actor);
-   diagnostic.stage('lookup');const key=await encarLookupScopeKey({actor,env,parameters:{plate}}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
-   const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>lookup({plate,env,signal,waitUntil})});
+   diagnostic.stage('lookup');const key=await encarLookupScopeKey({actor,env,parameters:diagnosticOnly?{plate,diagnostic:'simple'}:{plate}}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
+   const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>diagnosticOnly?simple({plate,env,signal}):lookup({plate,env,signal,waitUntil})});
    diagnostic.stage('verification');
    if(scope.signal.aborted)throw fail('REQUEST_ABORTED',408);
+   if(diagnosticOnly){const report=simpleReport(result);if(report.code==='REQUEST_ABORTED'||report.code==='REQUEST_TIMEOUT')throw fail(report.code,STATUS[report.code]);return finish(json({ok:true,status:'diagnostic',report}),{ok:report.code==='FOUND',adId:null,stage:'provider'});}
    if(verifiedResult(result,plate)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:'gloar'}),{ok:true,adId:result.id});}
    if(result?.status==='not_found'&&result.plate===plate&&result.code==='NOT_FOUND'){diagnostic.stage('complete');return finish(error('NOT_FOUND',200),{ok:false,stage:'not_found'});}
    return finish(error('GLOAR_ID_UNVERIFIED',502));

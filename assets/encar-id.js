@@ -2,7 +2,7 @@
 (()=>{'use strict';
  if(window.SnoteEncarId)return;
  const bridge=()=>window.snoteEncarIdBridge,ID=/^[1-9][0-9]{5,11}$/,providers=new Set(['gloar']);
- let session=null,sequence=0,priceJob=null,priceWrite=null,priceState=null,pendingComparison=null,detailScope=null,priceComparison=null;
+ let session=null,sequence=0,priceJob=null,priceWrite=null,priceState=null,pendingComparison=null,detailScope=null,priceComparison=null,simpleJob=null;
  const compared=new Set(),MAX_WON=1000000000000,FRESH_MS=15*60*1000;
  const dialog=document.createElement('dialog');dialog.id='snote-encar-id-dialog';dialog.className='snote-encar-id-dialog snote-popup-native';dialog.setAttribute('aria-labelledby','snote-encar-id-title');
  const title=document.createElement('h2');title.id='snote-encar-id-title';title.textContent='차량 광고 검색';
@@ -15,10 +15,14 @@
  const status=document.createElement('p');status.className='snote-encar-id-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const diagnostics=document.createElement('div');diagnostics.dataset.encarErrorDetails='';diagnostics.className='snote-encar-error-details';diagnostics.hidden=true;diagnostics.setAttribute('role','group');diagnostics.setAttribute('aria-label','오류 진단 결과');
  const diagnosticFields={};for(const field of['source','stage','detail','code','http','request','duration','type','ray','observed','release','note']){const line=document.createElement('p');line.setAttribute('data-encar-error-'+field,'');diagnosticFields[field]=line;diagnostics.append(line);}
+ const simpleCheck=document.createElement('button');simpleCheck.type='button';simpleCheck.className='snote-encar-price-change';simpleCheck.dataset.encarSimpleCheck='';simpleCheck.textContent='처음 방식 점검';simpleCheck.hidden=true;
+ const simpleResult=document.createElement('div');simpleResult.dataset.encarSimpleResult='';simpleResult.hidden=true;simpleResult.setAttribute('role','status');simpleResult.setAttribute('aria-live','polite');
+ const simpleFields={};for(const field of['stage','detail','code','counts','verification','http','id','note']){const line=document.createElement('p');line.setAttribute('data-encar-simple-'+field,'');simpleFields[field]=line;simpleResult.append(line);}diagnostics.append(simpleCheck,simpleResult);
  const confirm=document.createElement('button');confirm.type='button';confirm.className='snote-encar-id-confirm';confirm.textContent='확인';confirm.addEventListener('click',close);
  dialog.append(title,loading,adLink,output,status,diagnostics,confirm);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';}
- function clearDiagnostics(){diagnostics.hidden=true;for(const field of Object.values(diagnosticFields))field.textContent='';}
+ function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='처음 방식 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';if(session)session.simpleEligible=false;}
+ function clearDiagnostics(){clearSimpleProbe();diagnostics.hidden=true;for(const field of Object.values(diagnosticFields))field.textContent='';}
  // Codes identify observed execution stages, not a third-party outage. Never
  // display arbitrary exception text, provider bodies, credentials or car data.
  const serverStages={request:'요청 형식 확인',auth:'로그인 확인',membership:'상사·권한 확인',lookup:'외부 광고 조회',verification:'조회 결과 검증',complete:'조회 완료'};
@@ -75,7 +79,7 @@
   if(s.diagnostic){diagnosticFields.request.textContent='요청 ID: '+s.diagnostic.requestId;diagnosticFields.stage.textContent='확인 단계: '+serverStages[s.diagnostic.stage];diagnosticFields.duration.textContent='소요 시간: '+(s.diagnostic.durationMs/1000).toFixed(2)+'초';}
   if(s.response){diagnosticFields.type.textContent='응답 형식: '+{json:'JSON',html:'HTML',text:'텍스트',other:'기타'}[s.response.type];diagnosticFields.observed.textContent='확인 시각: '+s.response.observedAt;if(s.response.rayId)diagnosticFields.ray.textContent='CF-Ray: '+s.response.rayId;if(s.response.release)diagnosticFields.release.textContent='앱 버전: '+s.response.release;}
   diagnosticFields.note.textContent=info[3]?'해당 처리 결과를 확인했습니다.':'해당 구간에서 중단됐으며, 서버 장애 여부는 확인되지 않았습니다.';
-  diagnostics.hidden=false;
+  diagnostics.hidden=false;s.simpleEligible=true;simpleCheck.hidden=false;
  }
  function busy(active){loading.hidden=!active;if(active)dialog.setAttribute('aria-busy','true');else dialog.removeAttribute('aria-busy');}
  function close(){const active=session;session=null;++sequence;if(active){active.controller.abort();clearTimeout(active.timeout);}if(dialog.open)dialog.close();busy(false);title.textContent='차량 광고 검색';output.value='';output.textContent='';output.hidden=true;clearLink();clearDiagnostics();status.textContent='';sync();queueMicrotask(resumeComparison);}
@@ -87,6 +91,45 @@
   try{return await Promise.race([Promise.resolve().then(()=>{if(signal.aborted)throw Error('ABORTED');return operation();}),interrupted]);}finally{signal.removeEventListener('abort',abort);}
  }
  async function json(response,signal){if(!/application\/json/i.test(response.headers.get('Content-Type')||''))throw Error('INVALID_RESPONSE');const reader=response.body?.getReader();if(!reader)throw Error('INVALID_RESPONSE');let size=0;const chunks=[];try{for(;;){const{done,value}=await abortable(signal,()=>reader.read());if(done)break;size+=value.byteLength;if(size>16384)throw Error('INVALID_RESPONSE');chunks.push(value);}}catch(e){try{void Promise.resolve(reader.cancel()).catch(()=>{});}catch{}throw e;}finally{reader.releaseLock();}const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}return JSON.parse(new TextDecoder().decode(bytes));}
+ const simpleStages={configuration:'검색 서비스 설정',search:'기본 차량번호 검색',verification:'엔카 원본 차량 확인',complete:'점검 완료'};
+ const simpleCodes={FOUND:'차량번호와 원본 광고를 확인했습니다.',INVALID_PLATE:'차량번호 형식을 확인해야 합니다.',SEARCH_NOT_CONFIGURED:'기존 검색 서비스 키가 설정되지 않았습니다.',SEARCH_AUTH_FAILED:'검색 서비스에서 인증을 거절했습니다.',SEARCH_RATE_LIMITED:'검색 서비스에서 요청 제한을 확인했습니다.',SEARCH_UNAVAILABLE:'검색 서비스의 응답을 확인하지 못했습니다.',SEARCH_NO_CANDIDATE:'검색 결과에서 확인할 광고 ID 후보를 얻지 못했습니다.',ENCAR_ACCESS_BLOCKED:'엔카 원본 화면에서 접근 제한을 확인했습니다.',ENCAR_RATE_LIMITED:'엔카 원본 조회에서 요청 제한을 확인했습니다.',ENCAR_UNAVAILABLE:'엔카 원본 화면의 응답을 확인하지 못했습니다.',ENCAR_ID_UNVERIFIED:'엔카 원본의 차량번호와 광고 정보를 확인하지 못했습니다.',ENCAR_AMBIGUOUS:'일치하는 원본 광고가 여러 개여서 확정하지 못했습니다.',REQUEST_ABORTED:'점검 요청이 종료됐습니다.',REQUEST_TIMEOUT:'점검 제한 시간이 초과됐습니다.',REPORT_UNAVAILABLE:'점검 결과를 정리하지 못했습니다. 다시 확인해 주세요.'};
+ const simpleCountLimits={searchRequests:2,searchResults:16,candidateIds:6,nativeRequests:6,verifiedIds:6};
+ function simpleReport(data){
+  const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value),keys=(value,allowed)=>Object.keys(value).every(key=>allowed.includes(key));
+  if(!record(data)||!keys(data,['ok','status','report'])||data.ok!==true||data.status!=='diagnostic'||!record(data.report))return null;
+  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
+  if(Object.keys(report.counts).length!==5||!keys(report.counts,Object.keys(simpleCountLimits)))return null;
+  for(const [name,maximum]of Object.entries(simpleCountLimits))if(!Number.isSafeInteger(report.counts[name])||report.counts[name]<0||report.counts[name]>maximum)return null;
+  if(report.counts.verifiedIds>report.counts.nativeRequests||report.counts.nativeRequests>report.counts.candidateIds)return null;
+  if(Object.hasOwn(report,'upstreamStatus')&&(!Number.isInteger(report.upstreamStatus)||report.upstreamStatus<100||report.upstreamStatus>599))return null;
+  if(report.code==='FOUND'){if(report.stage!=='complete'||typeof report.id!=='string'||!ID.test(report.id)||report.counts.verifiedIds!==1||report.counts.nativeRequests<1)return null;}
+  else if(Object.hasOwn(report,'id'))return null;
+  if((report.code==='INVALID_PLATE'||report.code==='SEARCH_NOT_CONFIGURED')&&report.stage!=='configuration'||report.code.startsWith('SEARCH_')&&report.code!=='SEARCH_NOT_CONFIGURED'&&report.stage!=='search'||report.code.startsWith('ENCAR_')&&report.stage!=='verification'||report.code==='ENCAR_AMBIGUOUS'&&report.counts.verifiedIds<2)return null;
+  return report;
+ }
+ function simpleLive(job){return simpleJob===job&&!job.controller.signal.aborted&&live(job.session)&&job.session.simpleEligible&&!diagnostics.hidden;}
+ function simpleHTTP(job){return '점검 응답: '+(Number.isInteger(job.httpStatus)&&job.httpStatus>=100&&job.httpStatus<=599?'HTTP '+job.httpStatus:'HTTP 응답 없음');}
+ function renderSimpleReport(report,job){
+  const count=report.counts;simpleFields.stage.textContent='처음 방식 점검 · 확인 단계: '+simpleStages[report.stage];simpleFields.detail.textContent=simpleCodes[report.code];simpleFields.code.textContent='점검 코드: '+report.code;
+  simpleFields.counts.textContent='검색 요청: '+count.searchRequests+'회 · 검색 결과: '+count.searchResults+'건';simpleFields.verification.textContent='광고 ID 후보: '+count.candidateIds+'개 · 원본 확인 요청: '+count.nativeRequests+'회 · 일치 확인: '+count.verifiedIds+'개';simpleFields.http.textContent=simpleHTTP(job)+(Object.hasOwn(report,'upstreamStatus')?' · 외부 응답: HTTP '+report.upstreamStatus:'');
+  simpleFields.id.textContent=report.code==='FOUND'?'점검에서 확인한 광고 ID: '+report.id:'';simpleFields.note.textContent='점검 결과이며 차량에 저장하지 않았습니다.';
+ }
+ async function probeSimple(){
+  const s=session;if(!s||!live(s)||!s.simpleEligible||diagnostics.hidden||simpleCheck.hidden||simpleJob)return false;
+  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent='처음 방식 점검 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleFields.stage.textContent='처음 방식 점검 중…';
+  job.timeout=setTimeout(()=>{job.timedOut=true;controller.abort();},55000);
+  try{
+   const token=await abortable(controller.signal,()=>bridge().accessToken(s.context));if(!simpleLive(job))return false;if(typeof token!=='string'||!token)throw Error('AUTH_REQUIRED');
+   const pending=Promise.resolve().then(()=>{if(!simpleLive(job))throw Error('ABORTED');return fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({plate:s.context.plate,diagnostic:'simple'}),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});});
+   void pending.then(response=>{if(!simpleLive(job))try{void Promise.resolve(response?.body?.cancel?.()).catch(()=>{});}catch{}},()=>{});
+   const response=await abortable(controller.signal,()=>pending);job.httpStatus=response.status;const data=await json(response,controller.signal);if(!simpleLive(job))return false;if(response.status!==200||!response.ok)throw Error('HTTP_UNAVAILABLE');
+   const report=simpleReport(data);if(!report)throw Error('INVALID_RESPONSE');renderSimpleReport(report,job);return true;
+  }catch(error){if(simpleLive(job)||job.timedOut&&simpleJob===job&&live(s)){
+   const code=job.timedOut?'REQUEST_TIMEOUT':error?.message==='AUTH_REQUIRED'?'AUTH_REQUIRED':Number.isInteger(job.httpStatus)&&job.httpStatus!==200?'HTTP_UNAVAILABLE':'INVALID_RESPONSE';
+   simpleFields.stage.textContent='처음 방식 점검 · 응답 확인';simpleFields.detail.textContent=code==='REQUEST_TIMEOUT'?'점검 제한 시간이 초과됐습니다.':code==='AUTH_REQUIRED'?'로그인 정보를 다시 확인해 주세요.':'점검 응답을 확인하지 못했습니다.';simpleFields.code.textContent='점검 코드: '+code;simpleFields.http.textContent=simpleHTTP(job);simpleFields.note.textContent='차량에는 아무 정보도 저장하지 않았습니다.';
+  }return false;}finally{clearTimeout(job.timeout);if(simpleJob===job){simpleJob=null;simpleCheck.disabled=false;simpleCheck.textContent='처음 방식 점검';}}
+ }
+ simpleCheck.addEventListener('click',()=>{void probeSimple();});
  const pricePanel=document.createElement('div');pricePanel.id='snote-encar-advertisement';pricePanel.className='snote-encar-advertisement';pricePanel.hidden=true;
  const priceLabel=document.createElement('span');priceLabel.id='snote-encar-ad-price';priceLabel.className='snote-encar-ad-price';
  const priceChange=document.createElement('button');priceChange.id='snote-encar-price-change';priceChange.type='button';priceChange.className='snote-encar-price-change';priceChange.textContent='판매가 변경';
@@ -226,6 +269,7 @@
  const detail=document.getElementById('vehicle-encar-check');detail?.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();void lookup(detail.dataset.encarIdCar,{entry:'detail'});});
  adLink.addEventListener('click',event=>{if(!session||!live(session)||adLink.hidden){event.preventDefault();close();}});
  dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+ dialog.addEventListener('close',()=>{if(session)close();});
  const list=document.getElementById('list-screen');if(list)new MutationObserver(sync).observe(list,{childList:true,subtree:true});
  const overlay=document.getElementById('vehicle-overlay');if(overlay)new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class','aria-hidden'],childList:true,subtree:true});
  setInterval(sync,350);
