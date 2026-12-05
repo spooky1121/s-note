@@ -12,8 +12,8 @@ const source=(id=ID)=>'<a href="https://fem.encar.com/cars/detail/'+id+'">Source
 function dom(html,url=DETAIL){const page=new JSDOM(html,{url,runScripts:'outside-only',pretendToBeVisual:true});Object.defineProperty(page.window.document,'readyState',{get:()=> 'complete'});page.window.HTMLElement.prototype.getClientRects=function(){return this.hidden?[]:[{width:1,height:1}];};return page;}
 function inspect(page,args={}){return page.window.eval('('+gloarAdvertisementPageAction.toString()+')('+JSON.stringify({plate:PLATE,...args})+')');}
 function plain(value){return JSON.parse(JSON.stringify(value));}
-function fixture({results=[DETAIL],primary={},append=false,clearInput=false,redirect=false,empty=false,noChange=false,contextLoss=false,challenge=false,rotating=false,onDetail,onSearchRead}={}){
- let page=dom(FIELD+'<main><a href="'+INITIAL+'">Initial</a></main>',GLOAR_HOME),entered=false,changed=false,lost=false;
+function fixture({results=[DETAIL],primary={},append=false,clearInput=false,redirect=false,empty=false,noChange=false,contextLoss=false,challenge=false,rotating=false,initialHTML,afterEnterHTML,onDetail,onSearchRead}={}){
+ let page=dom(initialHTML??FIELD+'<main><a href="'+INITIAL+'">Initial</a></main>',GLOAR_HOME),entered=false,changed=false,lost=false;
  const state={visits:[],keys:[],prepares:0,pageCloses:0,browserCloses:0,options:null,searchReads:0,detailReads:0,observed:new Set(results)};
  const browser={async close(){state.browserCloses++;},async newPage(){return {
   async goto(url){state.visits.push(url);if(url===GLOAR_HOME)return;assert(state.observed.has(url),'Must visit an observed GLOAR result, never Encar');onDetail?.(url);page.window.close();page=dom(primary[url]??'<main><h1>Any manufacturer/model</h1><p>'+(results.includes(url)?PLATE:OTHER)+'</p>'+source()+'</main>',url);},
@@ -23,7 +23,7 @@ function fixture({results=[DETAIL],primary={},append=false,clearInput=false,redi
    if(expression.includes('"operation":"prepare"'))state.prepares++;
    if(entered&&expression.includes('"operation":"read"')&&page.window.location.href===GLOAR_HOME&&!changed){
     if(contextLoss&&!lost){lost=true;throw Object.assign(new Error('context lost'),{code:'PAGE_CONTEXT_UNAVAILABLE'});}
-    if(!noChange){changed=true;if(redirect){page.window.close();page=dom(primary[DETAIL]??'<main><header><button>'+PLATE+'</button>'+source()+'</header></main>',DETAIL);}else{const main=page.window.document.querySelector('main');if(!append)main.replaceChildren();if(empty)main.innerHTML=typeof empty==='string'?'<div>'+empty+'</div>':'<p>No results found</p>';else main.insertAdjacentHTML('beforeend',results.map(url=>'<a href="'+url+'">Result</a>').join(''));if(clearInput)page.window.document.getElementById('headerSearchInput').value='';}}
+    if(!noChange){changed=true;if(afterEnterHTML!==undefined){page.window.document.body.innerHTML=afterEnterHTML;}else if(redirect){page.window.close();page=dom(primary[DETAIL]??'<main><header><button>'+PLATE+'</button>'+source()+'</header></main>',DETAIL);}else{const main=page.window.document.querySelector('main');if(!append)main.replaceChildren();if(empty)main.innerHTML=typeof empty==='string'?'<div>'+empty+'</div>':'<p>No results found</p>';else main.insertAdjacentHTML('beforeend',results.map(url=>'<a href="'+url+'">Result</a>').join(''));if(clearInput)page.window.document.getElementById('headerSearchInput').value='';}}
    }
    if(entered&&expression.includes('"operation":"read"')){
     if(page.window.location.href===GLOAR_HOME){
@@ -66,6 +66,29 @@ test('styled inline plate fragments work but separate values cannot assemble a p
 test('exact header input receives native setter/input/change and is focused before Enter',()=>{
  const page=dom(FIELD,GLOAR_HOME),events=[],input=page.window.document.getElementById('headerSearchInput');for(const name of ['input','change'])input.addEventListener(name,event=>events.push([event.type,event.target.value]));
  assert.equal(inspect(page,{operation:'prepare'}).prepared,true);assert.equal(inspect(page,{operation:'focus'}).focused,true);assert.equal(page.window.document.activeElement,input);assert.deepEqual(events,[['input',PLATE],['change',PLATE]]);page.window.close();
+});
+test('visible replacement security messages are recognized without a special title or challenge iframe',()=>{
+ for(const message of['<h2>Performing security verification</h2>','<div><span>Verify you are human.</span></div>']){
+  const page=dom('<main><h1>GLOAR DATA</h1>'+message+'</main>',GLOAR_HOME);
+  assert.equal(inspect(page,{operation:'probe'}).error,'GLOAR_ACCESS_BLOCKED');assert.equal(inspect(page).error,'GLOAR_ACCESS_BLOCKED');page.window.close();
+  const detail=dom('<main><h1>GLOAR DATA</h1>'+message+'</main>');assert.equal(inspect(detail).error,'GLOAR_ACCESS_BLOCKED');detail.window.close();
+ }
+ const titled=dom('<main>Please wait</main>',GLOAR_HOME);titled.window.document.title='Performing security verification';assert.equal(inspect(titled,{operation:'probe'}).error,'GLOAR_ACCESS_BLOCKED');titled.window.close();
+});
+test('hidden messages, dealer prose and real listing content are not replacement security screens',()=>{
+ for(const markup of[
+  '<h2 hidden>Performing security verification</h2>',
+  '<div aria-hidden="true"><p>Verify you are human</p></div>',
+  '<div style="display:none">Performing security verification</div>',
+  '<h2><span hidden>Performing security verification</span></h2>',
+  '<p>The dealer note quotes Verify you are human as an example.</p>',
+  '<p>Performing security verification '+('x'.repeat(180))+'</p>',
+  '<article><p>Performing security verification</p></article>'
+ ]){
+  const page=dom('<main>'+markup+'</main>',GLOAR_HOME);assert.equal(inspect(page,{operation:'probe'}).error,undefined);page.window.close();
+ }
+ const home=dom(FIELD+'<main><p>Performing security verification</p></main>',GLOAR_HOME);assert.equal(inspect(home,{operation:'probe'}).ready,true);home.window.close();
+ const detail=dom('<main><p>'+PLATE+'</p>'+source()+'<p>Performing security verification</p></main>');assert.equal(inspect(detail).exact,true);assert.deepEqual(plain(inspect(detail).ids),[ID]);detail.window.close();
 });
 test('controller follows real same-page dropdown results, verifies plate and returns only source ID evidence',async()=>{
  const f=fixture(),result=await searchGloarAdvertisement({plate:PLATE,browser:f.browser,pollMs:0});assert.deepEqual(result,{status:'found',plate:PLATE,id:ID,provider:'gloar',sourceUrl:DETAIL});assert.deepEqual(f.state.visits,[GLOAR_HOME,DETAIL]);assert.deepEqual(f.state.keys,['Enter']);assert.equal(f.state.prepares,1);assert.equal(f.state.pageCloses,1);
@@ -122,6 +145,13 @@ test('confirmed empty results differ from unchanged catalogs and missing origina
 test('wrong plate is not accepted and access challenges are reported without retries or bypasses',async()=>{
  const f=fixture({primary:{[DETAIL]:'<main><p>'+OTHER+'</p>'+source()+'</main>'}});assert.equal((await searchGloarAdvertisement({plate:PLATE,browser:f.browser,pollMs:0})).status,'not_found');
  const g=fixture({challenge:true});await assert.rejects(searchGloarAdvertisement({plate:PLATE,browser:g.browser,pollMs:0}),{code:'GLOAR_ACCESS_BLOCKED'});assert.equal(g.state.keys.length,0);assert.equal(g.state.pageCloses,1);
+});
+test('initial and post-Enter replacement challenges stop immediately and release resources without retries',async()=>{
+ for(const message of['Performing security verification','Verify you are human'])for(const phase of['initial','after_enter']){
+  const html='<main><h1>GLOAR DATA</h1><p>'+message+'</p></main>',f=fixture(phase==='initial'?{initialHTML:html}:{afterEnterHTML:html});
+  await assert.rejects(findGloarAdvertisement({plate:PLATE,createBrowser:f.createBrowser,pollMs:0}),{code:'GLOAR_ACCESS_BLOCKED'});
+  assert.deepEqual(f.state.visits,[GLOAR_HOME]);assert.deepEqual(f.state.keys,phase==='initial'?[]:['Enter']);assert.equal(f.state.prepares,phase==='initial'?0:1);assert.equal(f.state.searchReads,phase==='initial'?0:1);assert.equal(f.state.detailReads,0);assert.equal(f.state.pageCloses,1);assert.equal(f.state.browserCloses,1);
+ }
 });
 test('wrapper requests a GLOAR-only browser and releases page/browser, preserving quota errors',async()=>{
  const f=fixture();const result=await findGloarAdvertisement({plate:PLATE,env:{},createBrowser:f.createBrowser,pollMs:0});assert.equal(result.id,ID);assert.equal(f.state.options.gloarOnly,true);assert.equal(f.state.pageCloses,1);assert.equal(f.state.browserCloses,1);

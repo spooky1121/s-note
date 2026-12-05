@@ -25,9 +25,22 @@ export function gloarAdvertisementPageAction({operation='read',plate}){
   for(let parent=element;parent&&parent.nodeType===1;parent=parent.parentElement){const style=getComputedStyle(parent);if(style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse')return false;}
   return element.getClientRects().length>0;
  };
- const compact=value=>String(value||'').normalize('NFKC').replace(/[\s-]+/gu,'');
- if(/just a moment|access denied|attention required|verify you are human/iu.test(document.title)||
+ const compact=value=>String(value||'').normalize('NFKC').replace(/[\s-]+/gu,''),input=document.getElementById('headerSearchInput');
+ if(/just a moment|access denied|attention required|verify you are human|performing security verification/iu.test(document.title)||
     [...document.querySelectorAll('iframe[src*="challenges.cloudflare.com"],[data-sitekey]')].some(visible))return {error:'GLOAR_ACCESS_BLOCKED'};
+ // Cloudflare can retain an ordinary page title while replacing the page with
+ // these messages. Match complete, short visible messages, never a substring
+ // in a dealer note, hidden text, or an advertisement record.
+ const challengeScreen=(!input||!visible(input))&&[...document.querySelectorAll('h1,h2,h3,p,div,span,[role="heading"]')].slice(0,400).some(element=>{
+  if(!visible(element)||element.closest('article,[data-lot-id],[data-car-id],form,nav,footer'))return false;
+  const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);let node,value='',visited=0;
+  while((node=walker.nextNode())){
+   if(++visited>32)return false;
+   if(!node.parentElement||!visible(node.parentElement)||node.parentElement.closest('article,[data-lot-id],[data-car-id],form,nav,footer'))continue;
+   value+=node.nodeValue||'';if(value.length>160)return false;
+  }
+  return /^(?:performing security verification|verify you are human)[.!]?$/iu.test(value.replace(/\s+/gu,' ').trim());
+ });
  const detailURL=value=>{
   try{const url=new URL(value,location.href),authority=/^https:\/\/([^/?#]+)/iu.exec(url.href)?.[1];
    if(url.href.length>2048||url.protocol!=='https:'||url.hostname!=='gloar-data.com'||authority?.toLowerCase()!=='gloar-data.com'||url.port||url.username||url.password||!/^\/en\/lot\/[A-Za-z0-9_-]+\/?$/u.test(url.pathname))return '';
@@ -36,7 +49,8 @@ export function gloarAdvertisementPageAction({operation='read',plate}){
  };
  const anchors=[...document.querySelectorAll('a[href]')].slice(0,1800),links=[];
  for(const anchor of anchors){const url=detailURL(anchor.href);if(url&&visible(anchor)&&!links.includes(url))links.push(url);if(links.length>=100)break;}
- const fingerprint=links.join('|'),input=document.getElementById('headerSearchInput');
+ const fingerprint=links.join('|');
+ if(challengeScreen&&!detailURL(location.href))return {error:'GLOAR_ACCESS_BLOCKED'};
  const empty=[...document.querySelectorAll('p,h1,h2,h3,span,output')].slice(0,2000).some(element=>visible(element)&&/^(?:no (?:matching )?(?:results|vehicles|lots)(?: found)?[.!]?|nothing found|0 (?:results|vehicles|lots))$/iu.test((element.textContent||'').trim()));
  const ready=document.readyState!=='loading';
  if(operation==='probe')return {ready:ready&&!!input&&visible(input),url:location.href,fingerprint,empty};
@@ -88,6 +102,9 @@ export function gloarAdvertisementPageAction({operation='read',plate}){
  const pattern=/(?<![\d가-힣])(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)[ \t\u00a0]*)?\d{2,3}[ \t\u00a0]*[가-힣][ \t\u00a0]*\d{4}(?![\d가-힣])/gu;
  const platesFrom=value=>[...new Set([...value.matchAll(pattern)].map(match=>compact(match[0])))];
  const plates=platesFrom(text),recordCache=new Map();
+ // A real detail's plate keeps an exact quoted message in its seller text
+ // from being mistaken for a replacement security screen.
+ if(challengeScreen&&!plates.length)return {error:'GLOAR_ACCESS_BLOCKED'};
  const sameRecord=element=>{
   const record=element.closest('article,[data-lot-id],[data-car-id]');if(!record)return true;
   if(!recordCache.has(record)){
