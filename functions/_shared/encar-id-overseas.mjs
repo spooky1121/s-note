@@ -5,6 +5,10 @@ const BATCHES = Object.freeze([
   Object.freeze(['alokar-cars.com', 'makinakorea.com'])
 ]);
 const HOSTS = new Set(BATCHES.flat());
+const SOURCES = Object.freeze([
+  ['trust', 'encar.spb.ru'], ['senat', 'senatcars.ru'], ['autopotok', 'autopotok.kg'],
+  ['alokar', 'alokar-cars.com'], ['makina', 'makinakorea.com']
+]);
 const SEARCH = 'https://api.tavily.com/search', EXTRACT = 'https://api.tavily.com/extract';
 const MAX_BYTES = 2 * 1024 * 1024;
 const ID = /^[1-9][0-9]{5,11}$/u;
@@ -13,6 +17,13 @@ const PLATES = /(?<![0-9가-힣])(?:(?:서울|부산|대구|인천|광주|대전
 const RELATED = /^(?:similar|related|recommended|recommendations|other\s+vehicles|you\s+may\s+also|похожие|рекомендуемые|другие\s+(?:автомобили|машины|авто)|смотрите\s+также|(?:추천|유사|관련|다른)\s*(?:차량|매물|자동차))(?=$|[^\p{L}\p{N}_])/iu;
 const ENCAR_LABEL = /^(?:original\s+)?encar\s*(?:(?:advertisement|listing|ad|source|lot)\s*)?(?:id|number|no\.?|#)\s*[:：#№|/–—-]?\s*(.*)$/iu;
 const LOT_LABEL = /^(?:лот(?:\s+объявления)?|номер\s+лота|lot(?:\s*(?:id|number|no\.?|#))?)\s*[:：#№|/–—-]?\s*(.*)$/iu;
+const INDEXED_PLATE_LABELS = Object.freeze({
+  'encar.spb.ru': '(?:Номер\\s+автомобиля|Номер\\s+авто)',
+  'autopotok.kg': '(?:Номер\\s+автомобиля|Номер\\s+авто)',
+  'senatcars.ru': 'Номер\\s+регистрации',
+  'alokar-cars.com': 'رقم\\s+اللوحة',
+  'makinakorea.com': '(?:Targa\\s+në\\s+Kore|Госномер\\s+в\\s+Корее)'
+});
 const failure = (code, status) => Object.assign(new Error(code), { code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}) });
 const normalizePlate = value => typeof value === 'string' && value.length <= 40 ? value.normalize('NFKC').replace(/[\s-]+/gu, '') : '';
 const keyOf = env => { const key = typeof env?.TAVILY_API_KEY === 'string' ? env.TAVILY_API_KEY.trim() : ''; return key && key.length <= 4096 && !/[^\x21-\x7e]/u.test(key) ? key : ''; };
@@ -150,15 +161,28 @@ function labelledIds(lines, pattern) {
   }
   return ids;
 }
+function plainFields(visible) {
+  return withoutLinkDestinations(visible.replace(/^\s{0,3}\[[^\]\n]+\]:[^\n]*$/gmu, '\n')).replace(/https?:\/\/[^\s<>"'\\\[\]]+/giu, '\n').normalize('NFKC');
+}
+function indexedPlateMatches(content, sourceUrl, plate) {
+  const primary = primaryRaw(content); if (!primary?.trim()) return false;
+  const plain = plainFields(withoutImages(primary)), matches = [...plain.matchAll(PLATES)];
+  if (!matches.length || matches.some(match => normalizePlate(match[0]) !== plate)) return false;
+  const label = INDEXED_PLATE_LABELS[new URL(sourceUrl).hostname];
+  const prefix = new RegExp('(?:^|[\\n.;|·])\\s*' + label + '\\s*[:：.]?\\s*$', 'iu');
+  return matches.some(match => prefix.test(plain.slice(0, match.index)) && /^[ \t]*(?:$|[\n.,;|·])/u.test(plain.slice(match.index + match[0].length)));
+}
 function evidence(result, sourceUrl, plate) {
   const primary = primaryRaw(result?.raw_content);
-  if (primary === null) return { sourceUrl, raw: false, matching: false, strong: [], photos: [] };
+  if (!primary?.trim()) return { sourceUrl, raw: false, matching: false, strong: [], photos: [], multiView: [] };
   const images = [], visible = withoutImages(primary, images);
   // URLs and reference definitions are not visible plate fields. Extract
   // explicit source targets separately before removing their destinations.
-  const plain = withoutLinkDestinations(visible.replace(/^\s{0,3}\[[^\]\n]+\]:[^\n]*$/gmu, '\n')).replace(/https?:\/\/[^\s<>"'\\\[\]]+/giu, '\n').normalize('NFKC');
+  const plain = plainFields(visible);
   const plates = new Set([...plain.matchAll(PLATES)].map(match => normalizePlate(match[0])));
-  if (plates.size !== 1 || !plates.has(plate)) return { sourceUrl, raw: true, matching: false, strong: [], photos: [] };
+  const rawMatch = plates.size === 1 && plates.has(plate);
+  const indexedMatch = !plates.size && indexedPlateMatches(result?.content, sourceUrl, plate);
+  if (!rawMatch && !indexedMatch) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [], rawPlateConflict: plates.size > 0 };
   const strong = new Set(labelledIds(plain.split(/\r?\n/u), ENCAR_LABEL));
   if (new URL(sourceUrl).hostname === 'encar.spb.ru') for (const id of labelledIds(plain.split(/\r?\n/u), LOT_LABEL)) strong.add(id);
   for (const match of visible.matchAll(/\[[^\]\n]*\]\(\s*(https?:\/\/[^\s<>()[\]]+)\s*(?:["'][^\n]*["']\s*)?\)/giu)) { const id = originalId(match[1]); if (id) strong.add(id); }
@@ -166,8 +190,12 @@ function evidence(result, sourceUrl, plate) {
     const match = /^(?:(?:source|original(?:\s+encar)?|encar)\s*[:：]?\s*)?(https?:\/\/\S+)\s*$/iu.exec(line.trim());
     if (match) { const id = originalId(match[1]); if (id) strong.add(id); }
   }
-  const photos = new Set();
-  for (const value of images) { const id = photoId(value); if (id) photos.add(id); }
+  const photos = new Set(), views = new Map();
+  const addView = (id, value) => {
+    let paths = views.get(id); if (!paths) { paths = new Set(); views.set(id, paths); }
+    paths.add(new URL(value).pathname);
+  };
+  for (const value of images) { const id = photoId(value); if (id) { photos.add(id); addView(id, value); } }
   // Per-result image metadata has no document position and may include single
   // recommendation thumbnails. With mixed IDs require distinct gallery views;
   // raw primary Markdown images above retain their exact section association.
@@ -180,30 +208,54 @@ function evidence(result, sourceUrl, plate) {
   }
   // Inspect the whole byte-bounded list before deciding; duplicate URLs and
   // crop variants cannot turn a single thumbnail into multiple gallery views.
-  for (const [id, paths] of galleries) if (galleries.size === 1 || paths.size >= 2) photos.add(id);
-  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos] };
+  for (const [id, paths] of galleries) if (galleries.size === 1 || paths.size >= 2) {
+    photos.add(id); for (const path of paths) addView(id, 'https://ci.encar.com' + path);
+  }
+  const multiView = [...views].filter(([, paths]) => paths.size >= 2).map(([id]) => id);
+  // A complete indexed field can fill a plate omitted by the accepted source
+  // text only with a multi-view gallery from that same canonical source page.
+  if (!rawMatch && !multiView.length) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [] };
+  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch };
+}
+function usableProofs(page) {
+  // A later extraction or duplicate record cannot erase an observed primary
+  // plate contradiction on the same canonical page and reuse its index field.
+  return page.proofs.some(proof => proof.rawPlateConflict) ? page.proofs.filter(proof => !proof.indexed) : page.proofs;
 }
 function summarize(pages) {
   const ids = new Map();
-  for (const page of pages.values()) for (const proof of page.proofs) {
+  for (const page of pages.values()) for (const proof of usableProofs(page)) {
     if (!proof.matching) continue;
     for (const [type, values] of [['strong', proof.strong], ['photo', proof.photos]]) for (const id of values) {
-      let item = ids.get(id); if (!item) { item = { id, strong: new Set(), photos: new Map() }; ids.set(id, item); }
+      let item = ids.get(id); if (!item) { item = { id, strong: new Set(), photos: new Map(), multiView: new Set() }; ids.set(id, item); }
       if (type === 'strong') item.strong.add(proof.sourceUrl);
-      else item.photos.set(new URL(proof.sourceUrl).hostname, proof.sourceUrl);
+      else { item.photos.set(new URL(proof.sourceUrl).hostname, proof.sourceUrl); if (proof.multiView?.includes(id)) item.multiView.add(proof.sourceUrl); }
     }
   }
   const ambiguous = ids.size > 1;
   const only = ids.size === 1 ? [...ids.values()][0] : null;
-  const accepted = !ambiguous && only && (only.strong.size > 0 || only.photos.size >= 2) ? only : null;
+  const accepted = !ambiguous && only && (only.strong.size > 0 || only.multiView.size > 0 || only.photos.size >= 2) ? only : null;
   return { ids, ambiguous, accepted, sourceUrl: accepted ? [...accepted.strong][0] || [...accepted.photos.values()][0] : '' };
 }
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 
 async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fetch } = {}) {
   const counts = { searchRequests: 0, searchResults: 0, candidateIds: 0, nativeRequests: 0, verifiedIds: 0 };
+  const pages = new Map();
+  const sourceCounters = () => SOURCES.map(([source, host]) => {
+    const selected = [...pages.values()].filter(page => new URL(page.url).hostname === host);
+    return {
+      source, pages: selected.length,
+      rawPages: selected.filter(page => page.proofs.some(proof => proof.raw)).length,
+      plateMatchedPages: selected.filter(page => usableProofs(page).some(proof => proof.matching)).length,
+      explicitIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && proof.strong.length)).length,
+      photoIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && proof.photos.length)).length,
+      extractedPages: selected.filter(page => page.extracted).length,
+      failedExtractPages: selected.filter(page => page.failedExtract).length
+    };
+  });
   let stage = 'configuration', checks = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), sources: sourceCounters(), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
@@ -242,7 +294,6 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
       throw failure(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE', error?.upstreamStatus ?? response?.status);
     } finally { clearTimeout(timer); controller.signal.removeEventListener('abort', stop); if (reader) try { reader.releaseLock(); } catch {} local.abort(); }
   }
-  const pages = new Map();
   const update = () => {
     const summary = summarize(pages), candidates = [...summary.ids.keys()].slice(0, 6);
     counts.candidateIds = candidates.length; counts.nativeRequests = candidates.length; counts.verifiedIds = summary.accepted ? 1 : 0;
@@ -253,7 +304,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     stage = 'search';
     const batches = await Promise.all(BATCHES.map(async domains => {
       counts.searchRequests++;
-      const response = await request(SEARCH, { query: '"' + plate + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_domains: [...domains] }, 10000);
+      const response = await request(SEARCH, { query: '"' + plate + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: [...domains] }, 10000);
       if (!Array.isArray(response.data?.results) || response.data.results.length > 8) throw failure('SEARCH_UNAVAILABLE', response.status);
       return response;
     }));
@@ -262,7 +313,8 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
       upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
       for (const result of batch.data.results) {
         const url = validatedOverseasSourceUrl(result?.url); if (!url) continue;
-        let page = pages.get(url); if (!page) { page = { url, proofs: [], result }; pages.set(url, page); }
+        let page = pages.get(url); if (!page) { page = { url, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
+        if (page.content === undefined && typeof result?.content === 'string') page.content = result.content;
         page.proofs.push(evidence(result, url, plate));
       }
     }
@@ -271,7 +323,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     if (summary.accepted) return output('FOUND', summary.accepted.id);
     if (!pages.size) { stage = 'search'; return output('SEARCH_NO_CANDIDATE'); }
     // Prefer one observed detail per publisher, then fill remaining slots.
-    const ordered = [...pages.values()].sort((a, b) => Number(b.proofs.some(value => value.matching)) - Number(a.proofs.some(value => value.matching)));
+    const ordered = [...pages.values()].sort((a, b) => Number(usableProofs(b).some(value => value.matching)) - Number(usableProofs(a).some(value => value.matching)));
     const urls = [], domains = new Set();
     for (const page of ordered) { const host = new URL(page.url).hostname; if (!domains.has(host)) { domains.add(host); urls.push(page.url); } if (urls.length === 5) break; }
     for (const page of ordered) if (urls.length < 5 && !urls.includes(page.url)) urls.push(page.url);
@@ -279,7 +331,11 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     if (!Array.isArray(extracted.data?.results) || extracted.data.results.length > 5 || extracted.data.failed_results !== undefined && !Array.isArray(extracted.data.failed_results)) throw failure('SEARCH_UNAVAILABLE', extracted.status);
     for (const result of extracted.data.results) {
       const url = validatedOverseasSourceUrl(result?.url); if (!url || !urls.includes(url)) continue;
-      pages.get(url).proofs.push(evidence(result, url, plate));
+      const page = pages.get(url); page.extracted = true;
+      page.proofs.push(evidence(typeof result?.content === 'string' ? result : { ...result, content: page.content }, url, plate));
+    }
+    for (const result of extracted.data.failed_results || []) {
+      const url = validatedOverseasSourceUrl(result?.url); if (url && urls.includes(url)) pages.get(url).failedExtract = true;
     }
     summary = update();
     return summary.ambiguous ? output('ENCAR_AMBIGUOUS') : summary.accepted ? output('FOUND', summary.accepted.id) : output('ENCAR_ID_UNVERIFIED');

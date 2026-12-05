@@ -10,8 +10,10 @@ const ENV={SUPABASE_URL:'https://encar-id-fixture.supabase.co',SUPABASE_PUBLISHA
 const source=(id='43123456')=>'https://encar.spb.ru/auto/'+id+'/';
 const DOMAINS=['encar.spb.ru','senatcars.ru','autopotok.kg','alokar-cars.com','makinakorea.com'];
 const BATCHES=[DOMAINS.slice(0,3),DOMAINS.slice(3)];
+const GALLERIES=['https://alokar-cars.com/apicars/car/123456/','https://makinakorea.com/al/makina/synthetic-jeep'];
 const raw=()=>'# Synthetic vehicle\n\nLicense plate: '+PLATE+'\n\nEncar ID: 43123456\n\n[Source](https://fem.encar.com/cars/detail/43123456)\n';
 const report=()=>({code:'FOUND',stage:'complete',counts:{searchRequests:1,searchResults:1,candidateIds:1,nativeRequests:1,verifiedIds:1},upstreamStatus:200,id:'43123456'});
+const sourceRow=(source,extra={})=>({source,pages:0,rawPages:0,plateMatchedPages:0,explicitIdPages:0,photoIdPages:0,extractedPages:0,failedExtractPages:0,...extra});
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 const member={user_id:USER,company_id:COMPANY,role:'dealer',active:true};
 const originals=new WeakMap();
@@ -24,11 +26,14 @@ function fixture(t,config={}){
  globalThis.fetch=async(input,options={})=>{
   const url=new URL(input);
   if(config.foreignFlow&&url.href==='https://api.tavily.com/search'){
-   assert.equal(options.method,'POST');assert.equal(options.headers.Authorization,'Bearer synthetic-search-secret');assert.equal(options.headers.Accept,'application/json');assert.equal(options.redirect,'manual');assert.equal(options.cache,'no-store');assert.equal(state.calls.length,2);const body=JSON.parse(options.body);assert(BATCHES.some(batch=>JSON.stringify(batch)===JSON.stringify(body.include_domains)));assert(!state.searches.some(previous=>JSON.stringify(previous.include_domains)===JSON.stringify(body.include_domains)));state.searches.push(body);assert(state.searches.length<=2);assert.equal(body.max_results,8);assert(body.query.includes(PLATE));
+   assert.equal(options.method,'POST');assert.equal(options.headers.Authorization,'Bearer synthetic-search-secret');assert.equal(options.headers.Accept,'application/json');assert.equal(options.redirect,'manual');assert.equal(options.cache,'no-store');assert.equal(state.calls.length,2);const body=JSON.parse(options.body);assert(BATCHES.some(batch=>JSON.stringify(batch)===JSON.stringify(body.include_domains)));assert(!state.searches.some(previous=>JSON.stringify(previous.include_domains)===JSON.stringify(body.include_domains)));state.searches.push(body);assert(state.searches.length<=2);assert.equal(body.max_results,8);assert.equal(body.include_images,true);assert(body.query.includes(PLATE));
+   if(config.galleryFlow){const results=body.include_domains.includes('alokar-cars.com')?GALLERIES.map(url=>({url,title:'Synthetic vehicle',raw_content:'# Synthetic vehicle\n\nLicense plate: '+PLATE,...(config.topLevelOnly?{}:{images:[{url:'https://ci.encar.com/carpicture05/pic4312/43123456_001.jpg'},{url:'https://ci.encar.com/carpicture05/pic4312/43123456_002.jpg'}]})})):[];return json({results,images:['https://ci.encar.com/carpicture05/pic4399/43999999_001.jpg']});}
    return json({results:body.include_domains.includes('encar.spb.ru')?[{url:source(),title:'Synthetic vehicle',content:'License plate: '+PLATE,raw_content:raw(),sellerPhone:'PRIVATE_SOURCE_PHONE'}]:[]});
   }
   if(config.foreignFlow&&url.href==='https://api.tavily.com/extract'){
-   assert.equal(options.method,'POST');assert.equal(options.headers.Authorization,'Bearer synthetic-search-secret');assert.equal(options.headers.Accept,'application/json');assert.equal(options.redirect,'manual');assert.equal(options.cache,'no-store');const body=JSON.parse(options.body);state.extracts.push(body);assert(state.extracts.length<=1);assert(body.urls.length<=5);assert(body.urls.every(value=>value===source()));
+   assert.equal(options.method,'POST');assert.equal(options.headers.Authorization,'Bearer synthetic-search-secret');assert.equal(options.headers.Accept,'application/json');assert.equal(options.redirect,'manual');assert.equal(options.cache,'no-store');const body=JSON.parse(options.body);state.extracts.push(body);assert(state.extracts.length<=1);assert(body.urls.length<=5);
+   if(config.galleryFlow){assert(body.urls.every(value=>GALLERIES.includes(value)));return json({results:body.urls.map(url=>({url,raw_content:'# Synthetic vehicle\n\nLicense plate: '+PLATE})),images:['https://ci.encar.com/carpicture05/pic4399/43999999_001.jpg'],failed_results:[]});}
+   assert(body.urls.every(value=>value===source()));
    return json({results:[{url:source(),raw_content:raw()}],failed_results:[]});
   }
   assert.equal(url.origin,ENV.SUPABASE_URL,'No unconfigured provider, browser, arbitrary URL, price or write endpoint is permitted in this fixture');
@@ -46,7 +51,7 @@ async function run(handler,req=request(),env=ENV){const response=await handler({
 function noTraffic(state){assert.deepEqual(state.calls,[]);assert.deepEqual(state.providers,[]);assert.deepEqual(state.probes,[]);assert.deepEqual(state.events,[]);assert.deepEqual(state.searches,[]);assert.deepEqual(state.extracts,[]);}
 test('configuration GET exposes search-key presence only without Browser Run requirements or provider traffic',async t=>{
  const s=fixture(t);for(const token of['','synthetic-browser-secret'])for(const [searchKey,configured]of [[undefined,false],['',false],['   ',false],['synthetic-search-secret',true],['  synthetic-search-secret  ',true],['bad\nsecret',false],['x'.repeat(4097),false]]){
-  const r=await run(onRequest,request({}, {method:'GET',headers:{Authorization:''}}),{...ENV,CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:token,TAVILY_API_KEY:searchKey});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,configured,provider:'overseas',release:'2.295'});assert(!JSON.stringify(r.body).includes('synthetic-browser-secret'));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));assert(!JSON.stringify(r.body).includes(ENV.SUPABASE_URL));
+  const r=await run(onRequest,request({}, {method:'GET',headers:{Authorization:''}}),{...ENV,CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:token,TAVILY_API_KEY:searchKey});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,configured,provider:'overseas',release:'2.296'});assert(!JSON.stringify(r.body).includes('synthetic-browser-secret'));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));assert(!JSON.stringify(r.body).includes(ENV.SUPABASE_URL));
  }noTraffic(s);
 });
 test('verified active membership returns only the requested original advertisement ID',async t=>{
@@ -60,7 +65,14 @@ test('production refuses a missing search key after authorization without contac
 test('the production default searches only five overseas sources through bounded Tavily calls without browser or native Encar requests',async t=>{
  for(const browserSettings of [{},{CLOUDFLARE_ACCOUNT_ID:'invalid-ignored-account',CLOUDFLARE_BROWSER_TOKEN:'invalid-ignored-browser-token'}]){
   const s=fixture(t,{foreignFlow:true}),r=await run(onRequest,request(),{...ENV,TAVILY_API_KEY:'synthetic-search-secret',...browserSettings});
-  assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'found',plate:PLATE,id:'43123456',provider:'overseas'});assert.equal(s.calls.length,2);assert.equal(s.searches.length,2);assert.deepEqual(s.searches.flatMap(body=>body.include_domains).sort(),[...DOMAINS].sort());assert(s.extracts.length<=1);assert.deepEqual(s.providers,[]);assert.deepEqual(s.probes,[]);assert.equal(r.response.headers.get('X-Snote-Release'),'2.295');assert(!JSON.stringify(r.body).includes('PRIVATE'));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));
+  assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'found',plate:PLATE,id:'43123456',provider:'overseas'});assert.equal(s.calls.length,2);assert.equal(s.searches.length,2);assert.deepEqual(s.searches.flatMap(body=>body.include_domains).sort(),[...DOMAINS].sort());assert(s.extracts.length<=1);assert.deepEqual(s.providers,[]);assert.deepEqual(s.probes,[]);assert.equal(r.response.headers.get('X-Snote-Release'),'2.296');assert(!JSON.stringify(r.body).includes('PRIVATE'));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));
+ }
+});
+test('the production default accepts source-bound image corroboration and cannot use unbound query images as proof',async t=>{
+ for(const topLevelOnly of [false,true]){
+  const s=fixture(t,{foreignFlow:true,galleryFlow:true,topLevelOnly}),r=await run(onRequest,request(),{...ENV,TAVILY_API_KEY:'synthetic-search-secret'});assert.equal(s.searches.length,2);assert(s.searches.every(body=>body.include_images===true));assert.deepEqual(s.probes,[]);
+  if(topLevelOnly){assert.equal(r.status,422);assert.equal(r.body.code,'ENCAR_ID_UNVERIFIED');assert(!('id'in r.body));assert.equal(s.extracts.length,1);}else{assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'found',plate:PLATE,id:'43123456',provider:'overseas'});assert.equal(s.extracts.length,0);}
+  assert(!('sources'in r.body));assert(!JSON.stringify(r.body).includes('43999999'));
  }
 });
 test('verified overseas lookup receives the originating Pages waitUntil with its proper context',async t=>{
@@ -176,6 +188,32 @@ test('diagnostic reports whitelist only fixed outcomes, bounded counts, HTTP sta
  }
  const throwing=fixture(t,{probe:()=>{throw Error('PRIVATE_TOKEN https://private.invalid');}}),r=await run(createEncarIdHandler({probe:throwing.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,200);assert.equal(r.body.report.code,'REPORT_UNAVAILABLE');assert(!JSON.stringify(r.body).includes('PRIVATE'));
  let reads=0;const changing=fixture(t,{probe:()=>({...report(),get code(){return reads++===0?'FOUND':'PRIVATE_LATE_CODE';}})}),stable=await run(createEncarIdHandler({probe:changing.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(stable.body.report.code,'FOUND');assert.equal(reads,1);assert(!JSON.stringify(stable.body).includes('PRIVATE'));
+});
+
+test('optional source counters retain only fixed publisher names and bounded aggregate outcomes',async t=>{
+ const empty=['trust','senat','autopotok','alokar','makina'].map(value=>sourceRow(value)),sources=empty.map(row=>row.source==='senat'?sourceRow('senat',{pages:2,rawPages:2,plateMatchedPages:1,extractedPages:2,failedExtractPages:1}):row.source==='autopotok'?sourceRow('autopotok',{pages:1,rawPages:1,extractedPages:1,failedExtractPages:1}):row);
+ const failure={code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:2,searchResults:3,candidateIds:0,nativeRequests:0,verifiedIds:0},checks:[],upstreamStatus:200,sources};
+ const overlap={...failure,counts:{...failure.counts,searchResults:16},sources:[sourceRow('trust',{pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5})]};
+ for(const expected of [failure,overlap,{...report(),sources:[sourceRow('trust',{pages:1,rawPages:1,plateMatchedPages:1,explicitIdPages:1})]},{...failure,sources:[]}]){
+  const s=fixture(t,{probe:()=>({...expected,sources:expected.sources.map(row=>({...row,url:'https://private.invalid/?token=PRIVATE_TOKEN',plate:PLATE,vin:'PRIVATE_VIN',rawText:'PRIVATE_BODY',id:'43999999'}))})}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));
+  assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'diagnostic',report:expected});assert(!JSON.stringify(r.body).includes('PRIVATE'));assert(!JSON.stringify(r.body).includes(PLATE));assert(!JSON.stringify(r.body).includes('43999999'));assert.deepEqual(s.providers,[]);assert.deepEqual(s.events,[]);
+ }
+ let reads=0;const changing=sourceRow('trust',{pages:1});Object.defineProperty(changing,'source',{get(){return reads++===0?'trust':'PRIVATE_LATE_SOURCE';}});const s=fixture(t,{probe:()=>({...report(),sources:[changing]})}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.body.report.sources[0].source,'trust');assert.equal(reads,1);assert(!JSON.stringify(r.body).includes('PRIVATE'));
+});
+
+test('malformed, duplicate, excessive or contradictory source counters produce a safe unavailable report',async t=>{
+ const row=sourceRow('trust',{pages:1,rawPages:1,plateMatchedPages:1}),base={code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:2,searchResults:1,candidateIds:0,nativeRequests:0,verifiedIds:0},checks:[]};
+ const invalid=[null,{},[null],[[]],[{...row,source:'PRIVATE_SOURCE'}],[{...row,source:'https://private.invalid'}],[row,row],Array.from({length:6},()=>row),[{...row,rawPages:2}],[{...row,plateMatchedPages:2}],[{...row,explicitIdPages:2}],[{...row,photoIdPages:2}],[{...row,extractedPages:2}],[{...row,failedExtractPages:2}],...Object.keys(row).filter(key=>key!=='source').flatMap(key=>[-1,0.5,99,'1',false,null].map(value=>[{...row,[key]:value}]))];
+ const missing={...row};delete missing.rawPages;invalid.push([missing]);
+ for(const sources of invalid){const s=fixture(t,{probe:()=>({...base,sources})}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,200);assert.equal(r.body.report.code,'REPORT_UNAVAILABLE');assert(!('sources'in r.body.report));assert(!('id'in r.body.report));assert(!JSON.stringify(r.body).includes('PRIVATE'));}
+ for(const [searchResults,sources]of [[1,[row,sourceRow('senat',{pages:1})]],[6,[sourceRow('trust',{pages:5,extractedPages:5}),sourceRow('senat',{pages:1,extractedPages:1})]],[6,[sourceRow('trust',{pages:5,failedExtractPages:5}),sourceRow('senat',{pages:1,failedExtractPages:1})]]]){
+  const s=fixture(t,{probe:()=>({...base,counts:{...base.counts,searchResults},sources})}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.body.report.code,'REPORT_UNAVAILABLE');assert(!('sources'in r.body.report));
+ }
+});
+
+test('cached legacy reports without source counters remain unchanged across checks',async t=>{
+ const cached=Object.freeze({...report(),counts:Object.freeze(report().counts)}),s=fixture(t,{probe:()=>cached}),handler=createEncarIdHandler({probe:s.probe});
+ for(let n=0;n<2;n++){const r=await run(handler,request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'diagnostic',report:cached});assert(!('sources'in r.body.report));}assert(!('sources'in cached));assert.deepEqual(s.providers,[]);
 });
 
 test('completed native diagnostic checks expose only bounded public IDs, fixed reasons and state markers',async t=>{
