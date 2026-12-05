@@ -14,7 +14,8 @@ const byId=id=>document.getElementById(id);
 const gate=byId('zc-cloud-gate'),setup=byId('zc-cloud-setup'),login=byId('zc-cloud-login'),info=byId('zc-cloud-message'),status=byId('zc-cloud-status');
 const keyConfig='zc86-supabase-public-config';
 const snote95RememberKey='snote95-remember-login';
-const snote95Remember=()=>localStorage.getItem(snote95RememberKey)==='1';
+const snote95Remember=()=>{try{return localStorage.getItem(snote95RememberKey)==='1';}catch{return false;}};
+function snote95RememberRestore(project){try{return window.SnoteRememberLogin?.create({project:new URL(project).origin,storage:localStorage})||null;}catch{return null;}}
 window.snoteRecoveryAvailable=()=>!window.SnoteRecoveryRedirecting&&!S.user&&!S.ready&&!S.busy&&!gate.hidden&&gate.dataset.authMode==='login'&&!currentUser;
 const snote95AuthStore={
  getItem:key=>(snote95Remember()?localStorage:sessionStorage).getItem(key),
@@ -845,7 +846,7 @@ window.snoteRegistrationBridge=Object.freeze({
   snoteRegistrationInstalling={token:session.access_token,userId:claims.sub};let installed;try{installed=await operation.client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});}finally{snoteRegistrationInstalling=null;}snoteRegistrationCheck(operation);if(installed.error)throw installed.error;const token=installed.data?.session?.access_token;if(token!==session.access_token||installed.data?.user?.id!==claims.sub)throw Error('REGISTRATION_INVALID_SESSION');
   const verified=await operation.client.auth.getUser(token);snoteRegistrationCheck(operation);if(verified.error)throw verified.error;const user=verified.data?.user;if(user?.id!==claims.sub||String(user.email||'').trim().toLowerCase()!==String(result.email||'').trim().toLowerCase())throw Error('REGISTRATION_INVALID_SESSION');const latest=await operation.client.auth.getSession();snoteRegistrationCheck(operation);if(latest.error||latest.data?.session?.access_token!==token||latest.data?.session?.user?.id!==user.id)throw Error('REGISTRATION_CONTEXT_CHANGED');
   S.user=user;operation.user=user;operation.token=token;S.authPassword=password;await hydrateWorkspace(password,()=>snoteRegistrationCurrent(operation));if(!S.ready)throw Error('가입 정보 연결을 확인한 뒤 다시 로그인해 주세요.');return true;},
- pending(operation,email,unknown=false){snoteRegistrationCheck(operation);byId('zc-cloud-email').value=email;snoteShowAuth('complete',false);byId('snote-signup-complete-message').textContent=unknown?'가입 요청의 처리 상태를 확인하지 못했습니다. '+email+' 주소의 인증 메일을 확인하거나 로그인해 주세요. 가입 요청을 반복해서 보내지 마세요.':email+' 주소로 보낸 인증 메일을 확인한 뒤 로그인해 주세요. 첨부서류는 안전하게 접수되었으며 로그인하면 가입한 업무공간에 연결됩니다.';}
+ pending(operation,email,unknown=false){snoteRegistrationCheck(operation);byId('zc-cloud-email').value=email;snoteShowAuth('complete',false);byId('snote-signup-complete-message').textContent=unknown?'가입 요청의 처리 상태를 확인하지 못했습니다. '+email+' 주소의 인증 메일을 확인하거나 로그인해 주세요. 가입 요청을 반복해서 보내지 마세요.':email+' 주소로 보낸 인증 메일을 확인한 뒤 로그인해 주세요. '+(operation.mode==='admin'?'첨부서류는 안전하게 접수되었으며 로그인하면 가입한 업무공간에 연결됩니다.':'로그인하면 가입한 업무공간에 연결됩니다.');}
 });
 // Optional document identity is never borrowed from another actor or hydration.
 let snote2184ProfileEpoch=0,snote2184ProfileState=null;
@@ -1161,16 +1162,20 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  void refreshMedia();
 }
 async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecoveryRedirecting)return;window.SnoteAccountRecovery?.close?.({restoreFocus:false});S.busy=true;const button=byId('zc-cloud-submit');button.disabled=true;
- const email=byId('zc-cloud-email').value.trim(),pass=byId('zc-cloud-password').value;
+ const email=byId('zc-cloud-email').value.trim(),pass=byId('zc-cloud-password').value,remember=byId('snote95-remember').checked;
+ let restore=null,restoreAttempt=null;
   try{
-  localStorage.setItem(snote95RememberKey,byId('snote95-remember').checked?'1':'0');
+  localStorage.setItem(snote95RememberKey,remember?'1':'0');
+  restore=snote95RememberRestore(S.rpcConfig?.url||(typeof config!=='undefined'?config?.url:null));restoreAttempt=restore?.begin()||null;
   const client=await requireAuthClient();
+  if(restoreAttempt&&snote95RememberRestore(S.rpcConfig?.url)?.key!==restore.key){restore.cancel(restoreAttempt);restore=null;restoreAttempt=null;}
   const {data,error}=await client.auth.signInWithPassword({email,password:pass});if(error)throw error;if(!data?.user)throw Error('로그인 정보를 확인하지 못했습니다');
+ restore?.commit(restoreAttempt,data.session,remember);
  S.user=data.user;S.authPassword=pass;
  await hydrateWorkspace(pass);
  msg(S.company?'':'회사 정보가 없으면 상사 생성 또는 초대 코드를 입력하세요.');
  }catch(e){if(['invalid_credentials','invalid_grant'].includes(e?.code)||/invalid login credentials/i.test(e?.message||''))msg('계정 ID 또는 비밀번호를 확인해주세요.','error');else if(['COMPANY_EXISTS','CONTACT_EXISTS'].includes(e?.code))msg(errMsg(e),'error');else fail(e,'로그인');}
- finally{S.busy=false;button.disabled=false;byId('zc-cloud-password').value='';snoteSetPasswordVisibility(false);}
+ finally{restore?.cancel(restoreAttempt);S.busy=false;button.disabled=false;byId('zc-cloud-password').value='';snoteSetPasswordVisibility(false);}
 }
 async function afterOnboard(kind){
  if(S.busy)return;
@@ -3120,12 +3125,17 @@ byId('zc-cloud-config-change').addEventListener('click',()=>{S.client=null;setup
 async function snote95AutoRestore(){
  if(window.SnoteRecoveryRedirecting)return;
  if(!snote95Remember()||!config||S.ready||S.busy)return;
+ const restore=snote95RememberRestore(config.url),captured=restore?.capture();
+ if(!captured){msg('자동 로그인 유지 기간이 끝났거나 확인되지 않아 다시 로그인이 필요합니다.');return;}
  S.busy=true;
  try{
   msg('저장된 계정 확인 중…');
   const client=await requireAuthClient();
-  const {data,error}=await client.auth.getUser(); // Verified by Supabase Auth, not by IP or a local key alone.
-  if(error||!data?.user){msg('로그인이 만료되었습니다. 다시 로그인하세요.');return;}
+  const saved=await client.auth.getSession();
+  if(saved.error||!restore.matches(captured,saved.data?.session)){msg('자동 로그인 유지 기간이 끝났거나 로그인 계정이 변경되었습니다. 다시 로그인하세요.');return;}
+  const {data,error}=await client.auth.getUser(saved.data.session.access_token); // Verified by Supabase Auth, not by the local marker alone.
+  const latest=await client.auth.getSession();
+  if(error||data?.user?.id!==captured.userId||latest.error||!restore.matches(captured,latest.data?.session)){msg('로그인이 만료되었거나 계정이 변경되었습니다. 다시 로그인하세요.');return;}
   S.user=data.user;
   await hydrateWorkspace(''); // no saved password: sensitive data stays locked until reauthentication
   msg('');

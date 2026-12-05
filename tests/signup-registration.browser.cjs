@@ -54,14 +54,15 @@ async function setup(browser,width=1440){
       const body=request.postDataJSON();assert.deepEqual(Object.keys(body).sort(),['action','companyName']);assert.equal(body.action,'check-company');signup.checks.push(body);const held=signup.holdCheck;if(held){held.arrive?.();await held.promise;}
       return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,available:signup.checkAvailable})});
     }
-    assert(contentType.startsWith('multipart/form-data'),'Signup sends the actual two files as multipart');
+    assert(contentType.startsWith('multipart/form-data'),'Signup sends the profile and required role-specific fields as multipart');
     const form=await new Request(request.url(),{method:'POST',headers:request.headers(),body:request.postDataBuffer()}).formData();
-    assert.deepEqual([...form.keys()].sort(),['businessCertificate','dealerLicense','password','profile']);
     const profile=JSON.parse(form.get('profile'));assert.equal(form.get('password'),PASSWORD);
+    const documentFields=profile.kind==='representative'?['businessCertificate','dealerLicense']:[];
+    assert.deepEqual([...form.keys()].sort(),[...documentFields,'password','profile'].sort());
     assert.deepEqual(Object.keys(profile).sort(),['businessAddress','businessNumber','companyName','displayName','email','kind','phone','representativeName']);
     assert.equal(profile.companyName,COMPANY);assert.equal(profile.businessNumber,'1234567890');assert.equal(profile.representativeName,'합성 대표');assert.equal(profile.businessAddress,signup.expectedBusinessAddress,'The API receives the trimmed base address and detail as one businessAddress');assert.equal(profile.displayName,'합성 가입자');assert.equal(profile.phone,PHONE);assert.equal(profile.email,EMAIL);assert(['representative','dealer'].includes(profile.kind));
-    for(const field of ['businessCertificate','dealerLicense']){const file=form.get(field);assert(file instanceof File);assert.equal(file.type,'image/png');assert(file.size>0&&file.size<=5*1024*1024);assert.deepEqual(Buffer.from(await file.arrayBuffer()),PNG);}
-    signup.posts.push({profile,files:['businessCertificate','dealerLicense']});signup.kind=profile.kind;signup.profile=profile;
+    for(const field of documentFields){const file=form.get(field);assert(file instanceof File);assert.equal(file.type,'image/png');assert(file.size>0&&file.size<=5*1024*1024);assert.deepEqual(Buffer.from(await file.arrayBuffer()),PNG);}
+    signup.posts.push({profile,files:documentFields});signup.kind=profile.kind;signup.profile=profile;
     if(signup.holdRegister){const held=signup.holdRegister;held.arrive?.();await held.promise;}
     if(['COMPANY_EXISTS','CONTACT_EXISTS','AUTH_STATUS_UNKNOWN'].includes(signup.status))return route.fulfill({status:signup.status==='AUTH_STATUS_UNKNOWN'?502:409,contentType:'application/json',body:JSON.stringify({ok:false,code:signup.status,error:signup.status==='COMPANY_EXISTS'?COMPANY_DUPLICATE:signup.status==='CONTACT_EXISTS'?CONTACT_DUPLICATE:'인증 처리 상태를 확인하지 못했습니다. 인증 메일을 확인하거나 로그인해 주세요.'})});
     const session=signup.status==='immediate'?state.issue():null;
@@ -77,14 +78,16 @@ async function open(p,kind='dealer'){
 async function companyCheck(p){await p.locator(PREFIX+'company-check').click();await p.waitForFunction(()=>{const el=document.getElementById('snote-registration-company-status');return el&&/사용|가능|확인/.test(el.textContent)&&!document.getElementById('snote-registration-company-check').disabled;});}
 async function fill(p,{files=true,check=true}={}){
   for(const [field,value]of[['company',COMPANY],['business','123-45-67890'],['owner','합성 대표'],['address',ADDRESS],['address-detail',ADDRESS_DETAIL],['name','합성 가입자'],['phone','010-1122-3344'],['email',EMAIL],['password',PASSWORD],['password-confirm',PASSWORD]])await p.locator(PREFIX+field).fill(value);
-  if(files)for(const field of ['business-certificate','dealer-license'])await p.locator(PREFIX+field).setInputFiles({name:'synthetic-'+field+'.png',mimeType:'image/png',buffer:PNG});
+  if(files&&await p.locator('#zc-cloud-gate').getAttribute('data-auth-mode')==='admin')for(const field of ['business-certificate','dealer-license'])await p.locator(PREFIX+field).setInputFiles({name:'synthetic-'+field+'.png',mimeType:'image/png',buffer:PNG});
   if(check){await companyCheck(p);assert.equal(await p.locator(PREFIX+'company-status').getAttribute('data-state'),'available');assert(await p.locator(PREFIX+'company-status svg').count()>0,'Availability is shown with the requested inline checkmark');}
 }
 async function screenshotForm(p,label){
   await p.locator('#zc-cloud-gate').evaluate(element=>element.scrollTo({top:0,behavior:'instant'}));
   await p.screenshot({path:path.join(OUT,label+'.png'),fullPage:true});
-  await p.locator(PREFIX+'business-certificate').evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
-  await p.screenshot({path:path.join(OUT,label+'-attachments.png'),fullPage:true});
+  if(await p.locator(PREFIX+'business-certificate').isVisible()){
+    await p.locator(PREFIX+'business-certificate').evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
+    await p.screenshot({path:path.join(OUT,label+'-attachments.png'),fullPage:true});
+  }
 }
 async function noSecrets(p){
   const stores=await p.evaluate(()=>({local:Object.fromEntries(Object.entries(localStorage)),session:Object.fromEntries(Object.entries(sessionStorage))}));
@@ -100,15 +103,15 @@ async function layoutAndPending(browser,width){
     const geometry=await p.locator('#snote-registration-form').evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,scroll:document.documentElement.scrollWidth,width:innerWidth}));assert(geometry.left>=0&&geometry.right<=width+1);assert.equal(geometry.scroll>geometry.width,false);
     await screenshotForm(p,'representative-'+width);
     await p.locator(PREFIX+'submit').click();await p.locator('#snote-signup-complete').waitFor({state:'visible'});assert.equal(signup.posts.length,1);assert.equal(signup.posts[0].profile.kind,'representative');assert.equal(signup.setSessions.length,0);assert.equal(signup.completeCalls,0);assert.match(await p.locator('#snote-signup-complete-message').textContent(),/인증|메일/);assert.equal(await p.locator(PREFIX+'password').inputValue(),'');await noSecrets(p);
-    await p.locator('#snote-signup-login').click();await open(p,'dealer');await fill(p);await screenshotForm(p,'dealer-'+width);await p.locator(PREFIX+'submit').click();await p.locator('#snote-signup-complete').waitFor({state:'visible'});assert.equal(signup.posts.length,2);assert.equal(signup.posts[1].profile.kind,'dealer');await noSecrets(p);
+    await p.locator('#snote-signup-login').click();await open(p,'dealer');await fill(p);for(const field of ['business-certificate','dealer-license']){const control=p.locator(PREFIX+field);assert.equal(await control.isVisible(),false);assert.equal(await control.isDisabled(),true);assert.equal(await control.evaluate(el=>el.required),false);}await screenshotForm(p,'dealer-'+width);await p.locator(PREFIX+'submit').click();await p.locator('#snote-signup-complete').waitFor({state:'visible'});assert.equal(signup.posts.length,2);assert.equal(signup.posts[1].profile.kind,'dealer');assert.deepEqual(signup.posts[1].files,[]);assert.doesNotMatch(await p.locator('#snote-signup-complete-message').textContent(),/첨부서류/);await noSecrets(p);
     if(width===1440){await p.locator('#snote-signup-login').click();await p.locator('#zc-cloud-email').fill(EMAIL);await p.locator('#zc-cloud-password').fill(PASSWORD);await p.locator('#zc-cloud-submit').click();await f.ready();assert.equal(signup.completeCalls,1);assert.equal(await p.evaluate(()=>currentUser.role),'dealer');assert.equal(signup.setSessions.length,0,'Email-confirmed return signs in normally without replaying signup');assert.equal(signup.posts.length,2,'Email confirmation login must not resend signup/files');}
-    await f.finish();results.push({kind:'representative/dealer same fields, 2 private file multipart, confirmation-pending, responsive layout',width,passed:true});console.log('PASS signup pending/layout',width);
+    await f.finish();results.push({kind:'representative retains 2 files; dealer has no upload controls or files; confirmation-pending and responsive layout',width,passed:true});console.log('PASS signup pending/layout',width);
   }catch(error){await p.screenshot({path:path.join(OUT,'failure-'+width+'.png'),fullPage:true}).catch(()=>{});await f.context.close();throw error;}
 }
 async function validation(browser){
  const {f,p,signup}=await setup(browser);
  try{
-  await open(p);await fill(p,{files:false});await p.locator(PREFIX+'submit').click();await p.locator('#snote-message-dialog[open]').waitFor();assert.equal(signup.posts.length,0);await p.locator('#snote-message-dialog [data-message-accept]').click();
+  await open(p,'representative');await fill(p,{files:false});await p.locator(PREFIX+'submit').click();await p.locator('#snote-message-dialog[open]').waitFor();assert.equal(signup.posts.length,0);await p.locator('#snote-message-dialog [data-message-accept]').click();
   for(const field of ['business-certificate','dealer-license'])await p.locator(PREFIX+field).setInputFiles({name:'synthetic-'+field+'.png',mimeType:'image/png',buffer:PNG});
   await p.locator(PREFIX+'company').fill('수정된 합성 상사');await p.locator(PREFIX+'submit').click();await p.locator('#snote-message-dialog[open]').waitFor();assert.equal(signup.posts.length,0);await p.locator('#snote-message-dialog [data-message-accept]').click();
   await p.locator(PREFIX+'company').fill(COMPANY);await companyCheck(p);signup.checkAvailable=false;await p.locator(PREFIX+'company').fill('기등록 합성 상사');await p.locator(PREFIX+'company-check').click();await checkPopup(p,COMPANY_DUPLICATE);assert.equal(signup.posts.length,0);
@@ -127,7 +130,7 @@ async function metadataCannotBootstrap(browser){
 async function attachmentLimits(browser){
  const {f,p,signup}=await setup(browser);
  try{
-  await open(p);await fill(p);
+  await open(p,'representative');await fill(p);
   for(const file of [{name:'synthetic-too-large.png',mimeType:'image/png',buffer:Buffer.alloc(5*1024*1024+1)},{name:'synthetic-not-an-image.gif',mimeType:'image/gif',buffer:Buffer.from('GIF89a')}]){
    await p.locator(PREFIX+'business-certificate').setInputFiles(file);await p.locator(PREFIX+'submit').click();await p.locator('#snote-message-dialog[open]').waitFor();assert.equal(signup.posts.length,0,'Unsupported or oversized attachment must not reach registration API');await p.locator('#snote-message-dialog [data-message-accept]').click();
   }

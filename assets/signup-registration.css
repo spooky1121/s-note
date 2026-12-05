@@ -18,6 +18,7 @@
  #zc-cloud-gate #snote-registration-company-status[hidden]{display:none}
  #zc-cloud-gate #snote-registration-company-status svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
  #zc-cloud-gate .snote-registration-attachment{min-width:0}
+ #zc-cloud-gate [data-registration-document][hidden]{display:none!important}
  #zc-cloud-gate #snote-registration-form input[type="file"]{height:auto;min-height:46px;width:100%;padding:7px 8px;font-size:11px;line-height:28px;overflow:hidden}
  #zc-cloud-gate #snote-registration-form input[type="file"]::file-selector-button{margin-right:8px;padding:5px 8px;border:0;border-radius:6px;background:#eaf1fc;color:#2f5a95;font:inherit;line-height:20px}
  #zc-cloud-gate .snote-registration-attachment small{display:block;margin-top:5px;color:#6e7e94;font-size:10px;font-weight:400}

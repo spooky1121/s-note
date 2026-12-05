@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.300">
+<html lang="ko" data-snote-release="2.301">
 <head>
 <meta charset="utf-8" />
 <script id="snote-runtime-gate">
@@ -13,7 +13,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
 <link rel="preload" as="script" href="snote-app-core.js?v=2.277">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.271">
-<link rel="preload" as="script" href="snote-app-cloud.js?v=2.295">
+<link rel="preload" as="script" href="snote-app-cloud.js?v=2.301">
 
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
@@ -4548,7 +4548,7 @@ document.addEventListener('click',async event=>{
     <form id="zc-cloud-login" hidden>
      <label class="zc-field">이메일<input type="email" id="zc-cloud-email" required autocomplete="username" placeholder="이메일 주소를 입력해 주세요" autocapitalize="none" spellcheck="false"></label>
      <div class="zc-field"><label for="zc-cloud-password">비밀번호</label><div class="snote-login-password"><input type="password" id="zc-cloud-password" required autocomplete="current-password" minlength="8" placeholder="비밀번호를 입력해 주세요"><button type="button" id="snote-login-password-toggle" aria-label="비밀번호 표시" aria-controls="zc-cloud-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="snote-login-eye-slash" d="m3 3 18 18"/></svg></button></div></div>
-     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인 유지</span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span></div>
+     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인 유지 (1시간)</span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span></div>
      <button type="submit" class="zc-btn" id="zc-cloud-submit">로그인</button>
      <div class="snote-login-recovery"><button type="button" data-account-recovery="id">아이디 찾기</button><span aria-hidden="true">·</span><button type="button" data-account-recovery="password">비밀번호 찾기</button></div>
      <div class="snote-registration-choices"><button type="button" class="zc-btn snote-auth-secondary" id="zc86-register">상사대표 가입</button><button type="button" class="zc-btn snote-auth-secondary" id="snote-dealer-register">일반딜러 가입</button></div>
@@ -4567,8 +4567,8 @@ document.addEventListener('click',async event=>{
       <label class="zc-field snote-auth-wide" for="snote-registration-email">이메일<input type="email" id="snote-registration-email" name="email" required maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="로그인과 인증 메일에 사용할 주소"></label>
       <label class="zc-field" for="snote-registration-password">비밀번호<input type="password" id="snote-registration-password" name="password" required minlength="10" maxlength="128" autocomplete="new-password" placeholder="10자 이상 입력"></label>
       <label class="zc-field" for="snote-registration-password-confirm">비밀번호 확인<input type="password" id="snote-registration-password-confirm" required minlength="10" maxlength="128" autocomplete="new-password" placeholder="비밀번호를 다시 입력해 주세요"></label>
-      <label class="zc-field snote-registration-attachment" for="snote-registration-business-certificate"><span>상사 사업자등록증</span><input type="file" id="snote-registration-business-certificate" name="businessCertificate" accept="image/jpeg,image/png,image/webp" required><small>JPG · PNG · WebP, 최대 5MB</small></label>
-      <label class="zc-field snote-registration-attachment" for="snote-registration-dealer-license"><span>딜러증(매매사원증)</span><input type="file" id="snote-registration-dealer-license" name="dealerLicense" accept="image/jpeg,image/png,image/webp" required><small>JPG · PNG · WebP, 최대 5MB</small></label>
+      <label class="zc-field snote-registration-attachment" for="snote-registration-business-certificate" data-registration-document hidden><span>상사 사업자등록증</span><input type="file" id="snote-registration-business-certificate" name="businessCertificate" accept="image/jpeg,image/png,image/webp" disabled><small>JPG · PNG · WebP, 최대 5MB</small></label>
+      <label class="zc-field snote-registration-attachment" for="snote-registration-dealer-license" data-registration-document hidden><span>딜러증(매매사원증)</span><input type="file" id="snote-registration-dealer-license" name="dealerLicense" accept="image/jpeg,image/png,image/webp" disabled><small>JPG · PNG · WebP, 최대 5MB</small></label>
      </div>
      <button type="submit" class="zc-btn snote-auth-submit" id="snote-registration-submit">상사대표 가입하기</button>
     </form>
@@ -4636,7 +4636,8 @@ document.addEventListener('click',async event=>{
 </div>
 <button type="button" id="zc-cloud-status" hidden aria-label="클라우드 동기화 상태" title="클릭하여 서버 데이터 다시 불러오기">● 클라우드 연결됨</button>
 
-<script src="snote-app-cloud.js?v=2.295" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="assets/remember-login.js?v=2.301"></script>
+<script src="snote-app-cloud.js?v=2.301" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.284" defer></script>
 <script src="assets/optional-tools.js?v=2.255" defer></script>
@@ -4648,7 +4649,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.300" defer></script>
+<script src="assets/release-info.js?v=2.301" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.162">
 <script src="assets/encar-id.js?v=2.300" defer></script>
 
@@ -4708,8 +4709,8 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <script src="assets/design-purchase.js?v=2.184" defer></script>
 <script src="assets/design-vehicle.js?v=2.269" defer></script>
 <script src="assets/design-settings-office.js?v=2.251" defer></script>
-<link rel="stylesheet" href="assets/signup-registration.css?v=2.191">
-<script src="assets/signup-registration.js?v=2.191" defer></script>
+<link rel="stylesheet" href="assets/signup-registration.css?v=2.301">
+<script src="assets/signup-registration.js?v=2.301" defer></script>
 <link rel="stylesheet" href="assets/workspace-soft-theme.css?v=2.243" data-snote-type-scale>
 <link rel="stylesheet" href="assets/workspace-responsive-shell.css?v=2.237" data-snote-type-scale>
 <script src="assets/workspace-responsive-shell.js?v=2.207" defer></script>
