@@ -19,11 +19,12 @@
  function simpleReportView(original=false){
   const element=document.createElement('div');element.setAttribute(original?'data-encar-original-result':'data-encar-simple-result','');element.hidden=true;element.setAttribute('role','status');element.setAttribute('aria-live','polite');
   const fields={};for(const field of['stage','detail','code','counts','verification','http','id','note']){const line=document.createElement('p');line.setAttribute('data-encar-simple-'+field,'');fields[field]=line;element.append(line);}
+  const searches=document.createElement('div');searches.dataset.encarSimpleSearches='';searches.hidden=true;element.append(searches);
   const checks=document.createElement('div');checks.dataset.encarSimpleChecks='';checks.hidden=true;element.append(checks);
   const sources=document.createElement('div');sources.dataset.encarSimpleSources='';sources.hidden=true;element.append(sources);
   const observations=document.createElement('details');observations.dataset.encarSimpleObservations='';observations.hidden=true;
   const observationSummary=document.createElement('summary');observationSummary.textContent='사이트별 확인 조건';const observationRows=document.createElement('div');observations.append(observationSummary,observationRows);element.append(observations);
-  return{element,fields,checks,sources,observations,observationSummary,observationRows};
+  return{element,fields,searches,checks,sources,observations,observationSummary,observationRows};
  }
  const originalView=simpleReportView(true),simpleView=simpleReportView();
  const simpleResult=simpleView.element,simpleFields=simpleView.fields;
@@ -34,7 +35,7 @@
  dialog.append(title,loading,adLink,output,status,diagnostics,confirm);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';}
  function clearObservations(view){view.observationRows.textContent='';view.observations.hidden=true;view.observations.open=false;view.observationSummary.textContent='사이트별 확인 조건';}
- function clearSimpleView(view){view.element.hidden=true;for(const field of Object.values(view.fields))field.textContent='';view.checks.textContent='';view.checks.hidden=true;view.sources.textContent='';view.sources.hidden=true;clearObservations(view);}
+ function clearSimpleView(view){view.element.hidden=true;for(const field of Object.values(view.fields))field.textContent='';view.searches.textContent='';view.searches.hidden=true;view.checks.textContent='';view.checks.hidden=true;view.sources.textContent='';view.sources.hidden=true;clearObservations(view);}
  function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}originalCopyJob=null;originalCopy.hidden=true;originalCopy.disabled=false;originalCopyStatus.textContent='';simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='검색 상세 점검';clearSimpleView(originalView);clearSimpleView(simpleView);if(session)session.simpleEligible=false;}
  function clearDiagnostics(){clearSimpleProbe();diagnostics.hidden=true;for(const field of Object.values(diagnosticFields))field.textContent='';}
  // Codes identify observed execution stages, not a third-party outage. Never
@@ -127,6 +128,7 @@
  const simpleCheckCodes={FOUND:'일치 확인',ENCAR_ID_MISMATCH:'광고 ID 불일치',ENCAR_PLATE_MISMATCH:'차량번호 불일치',ENCAR_DUMMY:'대체 매물',ENCAR_NOT_ADVERTISING:'광고 중 아님',ENCAR_STATUS_UNVERIFIED:'광고 상태 미확인',ENCAR_STATE_MISSING:'차량 정보 미발견',ENCAR_ACCESS_BLOCKED:'접근 제한',ENCAR_RATE_LIMITED:'요청 제한',ENCAR_UNAVAILABLE:'응답 미확인'};
  const simpleCheckShapes={overseas_page:'해외 매물 원문',official_json:'엔카 공식 정보',preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
  const simpleSourceNames={trust:'Trust Encar',senat:'Senat Cars',autopotok:'Autopotok',alokar:'Alokar Cars',makina:'Makina Korea'};
+ const simpleSearchOutcomes={complete:'조회 완료',timeout:'시간 초과',network_error:'연결 실패',http_error:'HTTP 오류',invalid_response:'응답 형식 오류',aborted:'조회 취소'};
  const simpleSourceLimits={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5};
  const simpleObservationPlates={missing:'없음',target:'일치',other:'다름',multiple:'여러 번호'};
  const simpleObservationOrigins={encar:'엔카',other:'기타',missing:'없음',conflicting:'혼재'};
@@ -135,7 +137,7 @@
  function simpleReport(data){
   const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value),keys=(value,allowed)=>Object.keys(value).every(key=>allowed.includes(key));
   if(!record(data)||!keys(data,['ok','status','report'])||data.ok!==true||data.status!=='diagnostic'||!record(data.report))return null;
-  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks','sources','observations'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
+  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks','sources','observations','searches'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
   if(Object.keys(report.counts).length!==5||!keys(report.counts,Object.keys(simpleCountLimits)))return null;
   for(const [name,maximum]of Object.entries(simpleCountLimits))if(!Number.isSafeInteger(report.counts[name])||report.counts[name]<0||report.counts[name]>maximum)return null;
   if(report.counts.verifiedIds>report.counts.nativeRequests||report.counts.nativeRequests>report.counts.candidateIds)return null;
@@ -159,6 +161,17 @@
   }
   const overseas=checks.length>0&&checks.every(value=>value.stateShape==='overseas_page');
   if(report.code==='ENCAR_AMBIGUOUS'&&report.counts.verifiedIds<2&&!(overseas&&report.counts.candidateIds>=2&&report.counts.verifiedIds===0))return null;
+  const searches=[];
+  if(Object.hasOwn(report,'searches')){
+   if(!Array.isArray(report.searches)||report.searches.length>5)return null;
+   const seen=new Set();
+   for(const value of report.searches){
+    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||seen.has(value.source)||typeof value.outcome!=='string'||!Object.hasOwn(simpleSearchOutcomes,value.outcome)||!Number.isSafeInteger(value.results)||value.results<0||value.results>3||value.outcome!=='complete'&&value.results!==0||!Number.isSafeInteger(value.elapsedMs)||value.elapsedMs<0||value.elapsedMs>45000)return null;
+    const item={source:value.source,outcome:value.outcome,results:value.results,elapsedMs:value.elapsedMs};
+    if(Object.hasOwn(value,'upstreamStatus')){if(!Number.isInteger(value.upstreamStatus)||value.upstreamStatus<100||value.upstreamStatus>599||value.outcome==='complete'&&(value.upstreamStatus<200||value.upstreamStatus>299))return null;item.upstreamStatus=value.upstreamStatus;}
+    seen.add(item.source);searches.push(item);
+   }
+  }
   const sources=[];
   if(Object.hasOwn(report,'sources')){
    if(!Array.isArray(report.sources)||report.sources.length>5)return null;
@@ -181,7 +194,7 @@
     observations.push(item);
    }
   }
-  return {...report,checks,sources,observations};
+  return {...report,checks,sources,observations,searches};
  }
  function simpleLive(job){return simpleJob===job&&!job.controller.signal.aborted&&live(job.session)&&job.session.simpleEligible&&!diagnostics.hidden;}
  function simpleHTTP(job){return '점검 응답: '+(Number.isInteger(job.httpStatus)&&job.httpStatus>=100&&job.httpStatus<=599?'HTTP '+job.httpStatus:'HTTP 응답 없음');}
@@ -190,6 +203,9 @@
   const count=report.counts;simpleFields.stage.textContent=(job.reportLabel||job.label||'검색 상세 점검')+' · 확인 단계: '+simpleStages[report.stage];simpleFields.detail.textContent=simpleCodes[report.code];simpleFields.code.textContent='점검 코드: '+report.code;
   simpleFields.counts.textContent='검색 요청: '+count.searchRequests+'회 · 검색 결과: '+count.searchResults+'건';simpleFields.verification.textContent='광고 ID 후보: '+count.candidateIds+'개 · 후보 확인: '+count.nativeRequests+'개 · 일치 확인: '+count.verifiedIds+'개';simpleFields.http.textContent=simpleHTTP(job)+(Object.hasOwn(report,'upstreamStatus')?' · 외부 응답: HTTP '+report.upstreamStatus:'');
   simpleFields.id.textContent=report.code==='FOUND'?'점검에서 확인한 광고 ID: '+report.id:'';simpleFields.note.textContent='점검 결과이며 차량에 저장하지 않았습니다.';
+  view.searches.textContent='';view.searches.hidden=!report.searches.length;
+  if(report.searches.some(search=>search.outcome!=='complete')){const warning=document.createElement('p');warning.dataset.encarSimpleSearchStatus='';warning.textContent='일부 사이트 조회 실패 · 완료된 조회 결과만 반영했습니다.';view.searches.append(warning);}
+  for(const search of report.searches){const line=document.createElement('p');line.dataset.encarSimpleSearchRow=search.source;line.textContent=simpleSourceNames[search.source]+' · '+simpleSearchOutcomes[search.outcome]+' · 소요 '+(search.elapsedMs/1000).toFixed(2)+'초 · 결과 '+search.results+'건'+(Object.hasOwn(search,'upstreamStatus')?' · HTTP '+search.upstreamStatus:'');view.searches.append(line);}
   simpleChecks.textContent='';simpleChecks.hidden=!report.checks.length;
   for(const check of report.checks){const line=document.createElement('p');line.dataset.encarSimpleCheckRow='';line.textContent='후보 ID '+check.id+' · 판독 상태: '+simpleCheckCodes[check.code]+' ('+check.code+') · 정보 형식: '+simpleCheckShapes[check.stateShape]+' · 기존 표식: '+(check.preloadedMarker?'있음':'없음')+' · 신규 표식: '+(check.nextDataMarker?'있음':'없음')+(Object.hasOwn(check,'upstreamStatus')?' · HTTP '+check.upstreamStatus:'');simpleChecks.append(line);}
   simpleSources.textContent='';simpleSources.hidden=!report.sources.length;
@@ -216,7 +232,7 @@
  originalCopy.addEventListener('click',async()=>{
   const s=session;if(!s||!live(s)||!s.sameRunReport||originalView.element.hidden||originalCopyJob)return;
   const job={session:s};originalCopyJob=job;originalCopy.disabled=true;originalCopyStatus.textContent='';
-  const lines=[...Object.values(diagnosticFields),...Object.values(originalView.fields),...originalView.checks.children,...originalView.sources.children,...originalView.observationRows.querySelectorAll('p')].map(node=>node.textContent.trim()).filter(Boolean);
+  const lines=[...Object.values(diagnosticFields),...Object.values(originalView.fields),...originalView.searches.children,...originalView.checks.children,...originalView.sources.children,...originalView.observationRows.querySelectorAll('p')].map(node=>node.textContent.trim()).filter(Boolean);
   try{if(typeof navigator.clipboard?.writeText!=='function')throw Error('UNAVAILABLE');await navigator.clipboard.writeText(lines.join('\n'));if(originalCopyJob===job&&live(s))originalCopyStatus.textContent='처음 조회 결과를 복사했습니다.';}
   catch{if(originalCopyJob===job&&live(s))originalCopyStatus.textContent='복사하지 못했습니다. 처음 조회 결과의 내용을 직접 선택해 복사해 주세요.';}
   finally{if(originalCopyJob===job){originalCopyJob=null;originalCopy.disabled=false;}}

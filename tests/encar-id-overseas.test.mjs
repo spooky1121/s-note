@@ -78,7 +78,7 @@ function fixture({ searches = [[record()], []], hostReplies, extraction = { resu
     }
     extractCalls.push(body); assert(extractCalls.length <= 1, 'At most one observed-source extraction batch');
     assert.deepEqual(Object.keys(body).sort(), ['urls', 'extract_depth', 'format', 'include_images', 'timeout'].sort());
-    assert.equal(body.extract_depth, 'advanced'); assert.equal(body.format, 'markdown'); assert.equal(body.include_images, true); assert.equal(body.timeout, 20);
+    assert.equal(body.extract_depth, 'advanced'); assert.equal(body.format, 'markdown'); assert.equal(body.include_images, true); assert(Number.isInteger(body.timeout) && body.timeout >= 1 && body.timeout <= 20);
     assert(Array.isArray(body.urls) && body.urls.length > 0 && body.urls.length <= 5); assert.equal(new Set(body.urls).size, body.urls.length);
     for (const target of body.urls) assert.equal(validatedOverseasSourceUrl(target), target, 'Extract only canonical observed detail URLs');
     return typeof extraction === 'function' ? extraction(body, options) : extraction instanceof Response ? extraction : Response.json(extraction);
@@ -93,7 +93,7 @@ const run = async (f, options = {}) => {
 const startedBeforeCompletion = (started, pending) => Promise.race([started.promise, pending.then(() => { throw Error('Probe completed before the expected external stage started'); })]);
 function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
-  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
+  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'searches') ? ['searches'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
   for (const [name, max] of Object.entries({ searchRequests: 5, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
   assert.equal(report.counts.candidateIds, report.counts.nativeRequests, 'Legacy nativeRequests counts reviewed IDs, not network traffic');
@@ -127,6 +127,17 @@ function safe(report) {
       if (Object.hasOwn(row, 'urlId')) assert(/^[1-9][0-9]{5,11}$/u.test(row.urlId));
     }
   }
+  if (Object.hasOwn(report, 'searches')) {
+    assert(Array.isArray(report.searches) && report.searches.length <= 5); assert.equal(new Set(report.searches.map(row => row.source)).size, report.searches.length);
+    assert.deepEqual(report.searches.map(row => row.source), SOURCES.filter(source => report.searches.some(row => row.source === source)));
+    for (const row of report.searches) {
+      assert.deepEqual(Object.keys(row).sort(), ['source', 'outcome', 'results', 'elapsedMs', ...(Object.hasOwn(row, 'upstreamStatus') ? ['upstreamStatus'] : [])].sort());
+      assert(SOURCES.includes(row.source)); assert(['complete', 'timeout', 'network_error', 'http_error', 'invalid_response', 'aborted'].includes(row.outcome));
+      assert(Number.isInteger(row.results) && row.results >= 0 && row.results <= 3); assert(Number.isInteger(row.elapsedMs) && row.elapsedMs >= 0 && row.elapsedMs <= 45000);
+      if (row.outcome !== 'complete') assert.equal(row.results, 0);
+      if (Object.hasOwn(row, 'upstreamStatus')) { assert(Number.isInteger(row.upstreamStatus) && row.upstreamStatus >= 100 && row.upstreamStatus <= 599); if (row.outcome === 'complete') assert(row.upstreamStatus >= 200 && row.upstreamStatus < 300); }
+    }
+  }
   if (report.code === 'FOUND') { assert.equal(report.stage, 'complete'); assert(/^[1-9][0-9]{5,11}$/u.test(report.id)); } else assert.equal(Object.hasOwn(report, 'id'), false);
   for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://']) assert.equal(JSON.stringify(report).includes(secret), false);
   return report;
@@ -158,11 +169,102 @@ test('all five approved singleton hosts are searched in parallel', async () => {
   const f = fixture({ hostReplies });
   const pending = run(f); await startedBeforeCompletion({ promise: Promise.all(started.map(value => value.promise)) }, pending); assert.equal(f.searchCalls.length, 5);
   release.resolve(); const report = safe(await pending); assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(f.extractCalls.length, 0);
+  assert.equal(report.searches.length, 5); assert(report.searches.every(row => row.outcome === 'complete' && row.results === 0));
 });
 
 test('a registered result from the wrong requested host is ignored while its returned record is counted', async () => {
   const f = fixture({ hostReplies: { 'encar.spb.ru': [record(URLS.alokar, explicit())] } }), report = safe(await run(f));
   assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.searchResults, 1); assert.equal(report.counts.candidateIds, 0); assert.equal(f.extractCalls.length, 0); assert(report.sources.every(row => row.pages === 0));
+});
+
+test('fulfilled source proof survives peer HTTP failures after all searches are collected', async () => {
+  for (const status of [401, 429, 503]) {
+    const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status }) } }), report = safe(await run(f));
+    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.searchRequests, 5); assert.equal(report.counts.searchResults, 1); assert.equal(f.extractCalls.length, 0);
+    assert.equal(report.sources.find(row => row.source === 'trust').explicitIdPages, 1); assert(report.observations.some(row => row.source === 'trust' && row.rawPlate === 'target'));
+    const failed = report.searches.find(row => row.source === 'autopotok'); assert.equal(failed.outcome, 'http_error'); assert.equal(failed.upstreamStatus, status); assert.equal(failed.results, 0);
+  }
+});
+
+test('conflicting fulfilled IDs take precedence over a failed peer without choosing an ID', async () => {
+  const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'senatcars.ru': [record(URLS.senat, explicit(PLATE, SECOND))], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status: 401 }) } }), report = safe(await run(f));
+  assert.equal(report.code, 'ENCAR_AMBIGUOUS'); assert.equal(report.counts.candidateIds, 2); assert.equal(report.counts.verifiedIds, 0); assert.equal(Object.hasOwn(report, 'id'), false);
+  assert.equal(report.searches.filter(row => row.outcome === 'complete').length, 4); assert.equal(report.searches.find(row => row.source === 'autopotok').upstreamStatus, 401);
+});
+
+test('a valid source waits for a twenty-second peer timeout and ignores its late conflicting result', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), late = deferred();
+  const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'autopotok.kg': () => { started.resolve(); return late.promise; } } });
+  const pending = run(f); let settled = false; void pending.then(() => { settled = true; }); await startedBeforeCompletion(started, pending); await setImmediate(); assert.equal(settled, false);
+  t.mock.timers.tick(19999); await setImmediate(); assert.equal(settled, false); t.mock.timers.tick(1);
+  const report = safe(await pending); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.searchResults, 1); assert.equal(report.searches.find(row => row.source === 'autopotok').outcome, 'timeout');
+  const snapshot = JSON.stringify(report); late.resolve(Response.json({ results: [record(autoListing(SECOND), explicit(PLATE, SECOND))] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
+});
+
+test('failed searches expose safe failure kinds and never convert incomplete coverage into no candidate', async () => {
+  const cases = [
+    [() => { throw Error('PRIVATE_SOURCE ' + KEY); }, 'network_error', 'SEARCH_UNAVAILABLE', undefined],
+    [() => new Response('PRIVATE_SOURCE', { status: 401 }), 'http_error', 'SEARCH_AUTH_FAILED', 401],
+    [() => new Response('PRIVATE_SOURCE', { status: 429 }), 'http_error', 'SEARCH_RATE_LIMITED', 429],
+    [() => new Response('PRIVATE_SOURCE', { status: 503 }), 'http_error', 'SEARCH_UNAVAILABLE', 503],
+    [() => new Response('{broken PRIVATE_SOURCE', { headers: { 'Content-Type': 'application/json' } }), 'invalid_response', 'SEARCH_UNAVAILABLE', 200],
+    [() => new Response('{}', { headers: { 'Content-Type': 'text/html' } }), 'invalid_response', 'SEARCH_UNAVAILABLE', 200],
+    [() => Response.json({ results: {} }), 'invalid_response', 'SEARCH_UNAVAILABLE', 200],
+    [() => Response.json({ results: Array(4).fill(record()) }), 'invalid_response', 'SEARCH_UNAVAILABLE', 200]
+  ];
+  for (const [reply, outcome, code, status] of cases) {
+    const f = fixture({ hostReplies: { 'encar.spb.ru': reply } }), report = safe(await run(f)); assert.equal(report.code, code); assert.notEqual(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(f.extractCalls.length, 0);
+    const failed = report.searches.find(row => row.source === 'trust'); assert.equal(failed.outcome, outcome); assert.equal(failed.results, 0); assert.equal(failed.upstreamStatus, status); assert.equal(report.searches.length, 5);
+  }
+  const allFailed = fixture({ hostReplies: Object.fromEntries(HOSTS.map(host => [host, () => { throw Error('PRIVATE_SOURCE'); }])) }), report = safe(await run(allFailed));
+  assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert(report.searches.every(row => row.outcome === 'network_error')); assert.equal(report.counts.searchResults, 0);
+});
+
+test('unverified partial coverage can extract once while authentication or quota failures stop extraction', async () => {
+  for (const [status, code, extracts] of [[503, 'SEARCH_UNAVAILABLE', 1], [401, 'SEARCH_AUTH_FAILED', 0], [429, 'SEARCH_RATE_LIMITED', 0]]) {
+    const f = fixture({ hostReplies: { 'encar.spb.ru': [record(URLS.trust, gallery())], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status }) } }), report = safe(await run(f));
+    assert.equal(report.code, code); assert.equal(report.counts.candidateIds, 1); assert.equal(f.extractCalls.length, extracts); assert.equal(report.sources.find(row => row.source === 'trust').photoIdPages, 1);
+  }
+});
+
+test('a search body timeout is distinct from invalid JSON and retains the observed HTTP status', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), body = deferred(); let cancelled = 0, released = 0;
+  const response = { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'application/json' }), body: { getReader: () => ({ read: () => { started.resolve(); return body.promise; }, cancel: async () => { cancelled++; }, releaseLock: () => { released++; } }) } };
+  const f = fixture({ hostReplies: { 'encar.spb.ru': () => response } }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(20000);
+  const report = safe(await pending), failed = report.searches.find(row => row.source === 'trust'); assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert.equal(failed.outcome, 'timeout'); assert.equal(failed.upstreamStatus, 200); assert(cancelled >= 1); assert.equal(released, 1); body.resolve({ done: true });
+});
+
+test('caller cancellation overrides already fulfilled proof while a peer is still pending', async () => {
+  const controller = new AbortController(), started = deferred(), late = deferred();
+  const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'autopotok.kg': () => { started.resolve(); return late.promise; } } }), pending = run(f, { signal: controller.signal });
+  await startedBeforeCompletion(started, pending); await setImmediate(); controller.abort(); const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); assert.equal(report.searches.find(row => row.source === 'autopotok').outcome, 'aborted');
+  const snapshot = JSON.stringify(report); late.resolve(Response.json({ results: [record(autoListing(), explicit())] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
+});
+
+test('finite caller deadlines cannot be extended or turn a late fulfilled source into FOUND', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1700000000000 });
+  const expired = fixture(); assert.equal(safe(await run(expired, { deadlineAt: Date.now() - 1 })).code, 'REQUEST_TIMEOUT'); assert.equal(expired.calls.length, 0);
+  const started = deferred(), late = deferred(), f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'autopotok.kg': () => { started.resolve(); return late.promise; } } });
+  const pending = run(f, { deadlineAt: Date.now() + 5000 }); await startedBeforeCompletion(started, pending); t.mock.timers.tick(5000);
+  const report = safe(await pending); assert.equal(report.code, 'REQUEST_TIMEOUT'); assert.equal(Object.hasOwn(report, 'id'), false); const snapshot = JSON.stringify(report);
+  late.resolve(Response.json({ results: [record(autoListing(), explicit())] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
+});
+
+test('Extract respects the remaining caller budget and skips unusable provider-timeout edges', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1700000000000 });
+  const short = fixture({ searches: [[record(URLS.trust, null)], []] }), skipped = safe(await run(short, { deadlineAt: Date.now() + 1500 }));
+  assert.equal(skipped.code, 'REQUEST_TIMEOUT'); assert.equal(short.extractCalls.length, 0);
+  const edge = fixture({ searches: [[record(URLS.trust, null)], []], extraction: { results: [{ url: URLS.trust, raw_content: explicit() }], failed_results: [] } }), found = safe(await run(edge, { deadlineAt: Date.now() + 1750 }));
+  assert.equal(found.code, 'FOUND'); assert.equal(edge.extractCalls[0].timeout, 1);
+  const started = deferred(), late = deferred(), f = fixture({ searches: [[record(URLS.trust, null)], []], extraction: () => { started.resolve(); return late.promise; } });
+  const pending = run(f, { deadlineAt: Date.now() + 3750 }); await startedBeforeCompletion(started, pending); assert.equal(f.extractCalls[0].timeout, 3); t.mock.timers.tick(3500);
+  const report = safe(await pending); assert.notEqual(report.code, 'FOUND'); const snapshot = JSON.stringify(report); late.resolve(Response.json({ results: [{ url: URLS.trust, raw_content: explicit() }] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
+});
+
+test('a farther caller deadline still retains the original forty-five-second maximum', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1700000000000 }); const started = deferred(), late = deferred();
+  const f = fixture({ hostReplies: { 'encar.spb.ru': () => { started.resolve(); return late.promise; } } }), pending = run(f, { deadlineAt: Date.now() + 60000 }); await startedBeforeCompletion(started, pending); t.mock.timers.tick(45000);
+  assert.equal(safe(await pending).code, 'REQUEST_TIMEOUT'); late.resolve(Response.json({ results: [record()] })); await setImmediate();
 });
 
 test('source URL validation uses only observed detail shapes and canonicalizes approved www hosts', () => {
@@ -748,7 +850,7 @@ test('caller cancellation during parallel search or extraction ignores late sour
 
 test('whole request and stage deadlines settle uncooperative external work', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), late = deferred();
-  const f = fixture({ searches: [() => { started.resolve(); return late.promise; }, []] }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(10000);
+  const f = fixture({ searches: [() => { started.resolve(); return late.promise; }, []] }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(20000);
   assert.equal(safe(await pending).code, 'SEARCH_UNAVAILABLE'); late.resolve(Response.json({ results: [record()] })); await setImmediate();
 });
 

@@ -44,6 +44,7 @@
  .snote-encar-id-status{margin:5px 0 22px;line-height:1.65;font-size:13px;color:#7b8797;word-break:keep-all}
  .snote-encar-id-status:empty{display:none}
  .snote-encar-error-details{margin:-8px 0 18px;padding:11px 12px;border:1px solid #edf1f5;border-radius:10px;background:#f8fafc;color:#64748b;text-align:left;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+ #snote-encar-id-dialog.snote-encar-id-dialog{overflow:auto!important;overscroll-behavior:contain}
  .snote-encar-error-details[hidden]{display:none}
  .snote-encar-error-details p{margin:3px 0}
  .snote-encar-error-details [data-encar-error-source]{color:#334155;font-weight:600}
