@@ -9,6 +9,7 @@ import { onRequest } from '../functions/api/scanner-save.js';
 import { issueScannerDraftProof } from '../functions/_shared/scanner-draft-proof.mjs';
 
 const require = createRequire(import.meta.url);
+const { installScannerPage2Schema } = require('./scanner-page2-schema.cjs');
 const { createLinkFixture, COMPANY, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-draft-link.sql.cjs');
 const TRANSFER_SQL = fs.readFileSync(new URL('../supabase/migrations/20261130081847_scanner_confirmed_document_transfer.sql', import.meta.url), 'utf8');
 const ENV = { SUPABASE_URL: 'https://real-sql-fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-public', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' };
@@ -21,7 +22,7 @@ const rpc = work => { const task = turn.then(work); turn = task.catch(() => {});
 const token = actor => Buffer.from('{"alg":"HS256"}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: actor, session_id: f.sessions.get(actor) })).toString('base64url') + '.synthetic';
 
 before(async () => {
-  f = await createLinkFixture(); await f.db.exec(TRANSFER_SQL); originalFetch = globalThis.fetch;
+  f = await createLinkFixture(); await installScannerPage2Schema(f.db); originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input), headers = new Headers(init.headers);
     assert.equal(url.origin, ENV.SUPABASE_URL, 'Save cannot contact Google or another external service');

@@ -14,7 +14,7 @@
    if(legacy)date=legacy.slice(1).join('-');
   }
   if(!date){
-   const label=documentType==='registration'?'자동차등록증':documentType==='performance-1'?'성능기록부 1장':null;
+   const label={registration:'자동차등록증','performance-1':'성능기록부 1장','performance-2':'성능기록부 2장'}[documentType]||null;
    if(!label)return null;
    date=new RegExp('^'+label+plate+'\\(스캔(\\d{4}-\\d{2}-\\d{2})\\)\\.(?:jpg|png|webp)$').exec(filename)?.[1]||null;
   }
@@ -30,7 +30,7 @@
   if(plain(value)&&Object.hasOwn(value,'ok')){if(value.ok!==true||!plain(value.analysis))throw fail('SCANNER_INVALID_RESPONSE');value=value.analysis;}
   const fields=['documentType','label','rotation','orientation','needsReview'],extra=['plate','plateNeedsReview','plateStatus','filename'];
   if(!plain(value)||![5,9].includes(Object.keys(value).length)||fields.some(key=>!Object.hasOwn(value,key))||typeof value.documentType!=='string'||!Object.hasOwn(LABELS,value.documentType)||value.label!==LABELS[value.documentType]||!ROTATIONS.has(value.rotation)||!ORIENTATIONS.has(value.orientation)||typeof value.needsReview!=='boolean')throw fail('SCANNER_INVALID_RESPONSE');
-  const registration=value.documentType==='registration',eligible=registration||value.documentType==='performance-1',extended=Object.keys(value).length===9,plate=extended?value.plate:null,plateNeedsReview=extended?value.plateNeedsReview:registration,plateStatus=extended?value.plateStatus:registration?'pending':'not-applicable',filename=extended?value.filename:null;
+  const registration=value.documentType==='registration',eligible=registration||['performance-1','performance-2'].includes(value.documentType),extended=Object.keys(value).length===9,plate=extended?value.plate:null,plateNeedsReview=extended?value.plateNeedsReview:registration,plateStatus=extended?value.plateStatus:registration?'pending':'not-applicable',filename=extended?value.filename:null;
   if(extended){
    const validPlate=plate===null||typeof plate==='string'&&/^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\d{1,3}|\d{2,3})[가나다라마거너더러머버서어저고노도로모보소오조구누두루무부수우주아바사자배하허호]\d{4}$/.test(plate);
    if(extra.some(k=>!Object.hasOwn(value,k))||!validPlate||typeof plateNeedsReview!=='boolean'||!['pending','ready','review','error','not-applicable'].includes(plateStatus)||filename!==null&&!filenameDate(filename,value.documentType,plate))throw fail('SCANNER_INVALID_RESPONSE');

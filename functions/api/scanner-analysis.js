@@ -147,7 +147,7 @@ async function googleAnalysis(image, key, telemetry) {
   return readScannerVision(image, key, telemetry, annotation => {
     const analysis = analyzeScannerDocument(annotation, { width: image.width, height: image.height });
     const value = exifNeedsReview(image.bytes, image.mimeType) ? { ...analysis, rotation: 0, orientation: 'unknown', needsReview: true } : analysis;
-    if (value.documentType !== 'performance-1') return Object.freeze(value);
+    if (!['performance-1', 'performance-2'].includes(value.documentType)) return Object.freeze(value);
     const plate = !value.needsReview && value.orientation !== 'unknown'
       ? extractScannerDocumentPlate(annotation, image, { documentType: value.documentType, scope: 'full-page', rotation: value.rotation })
       : { plate: null, plateNeedsReview: true };
@@ -159,7 +159,7 @@ const DOCUMENT_LABELS = Object.freeze({ registration: '자동차 등록증', 'pe
 const PLATE_STATUS = new Set(['pending', 'ready', 'review', 'error', 'not-applicable']);
 export function publicScannerAnalysis(value) {
   if (!plain(value) || typeof value.documentType !== 'string' || !Object.hasOwn(DOCUMENT_LABELS, value.documentType) || value.label !== DOCUMENT_LABELS[value.documentType] || ![0, 90, 180, 270].includes(value.rotation) || !['portrait', 'landscape', 'square', 'unknown'].includes(value.orientation) || typeof value.needsReview !== 'boolean' || typeof value.plateNeedsReview !== 'boolean' || !PLATE_STATUS.has(value.plateStatus) || !(value.plate === null || isRegistrationPlate(value.plate)) || !(value.filename === null || typeof value.filename === 'string' && value.filename.length <= 180 && !/[\\/\u0000-\u001f\u007f]/u.test(value.filename))) fail('NETWORK');
-  const numbered = ['registration', 'performance-1'].includes(value.documentType);
+  const numbered = ['registration', 'performance-1', 'performance-2'].includes(value.documentType);
   if (value.plateStatus === 'ready' && (!numbered || !value.plate || value.plateNeedsReview || !value.filename)) fail('NETWORK');
   if (value.plateStatus !== 'ready' && (value.plate !== null || value.filename !== null)) fail('NETWORK');
   if (numbered && value.plateStatus !== 'ready' && value.plateStatus !== 'not-applicable' && !value.plateNeedsReview) fail('NETWORK');
@@ -222,9 +222,9 @@ export async function onRequest(context) {
     const source = await openScannerImage(env, bearer.slice(7), body);
     telemetry.authorized({ userId: source.actorId });
     const stored = await getScannerAnalysis(source);
-    // The UI requests another analysis of a stored, unresolved page-one image
+    // The UI requests another analysis of a stored, unresolved performance image
     // only after an explicit click. Do not reuse an unresolved provider cache.
-    const retryPlate = stored?.documentType === 'performance-1' && stored.plateStatus !== 'ready';
+    const retryPlate = ['performance-1', 'performance-2'].includes(stored?.documentType) && stored.plateStatus !== 'ready';
     const reusable = stored && !retryPlate;
     const analysis = reusable ? stored : await saveScannerAnalysis(source, await analysisFor(source, scannerVisionKey(env), telemetry, retryPlate));
     // All callers, including cache hits and joined requests, must still possess

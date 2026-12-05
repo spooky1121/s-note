@@ -136,8 +136,8 @@ export function analyzeScannerDocument(annotation, dimensions = {}) {
   const whole = normalize(words.map(word => word.text).join(' '));
   let documentType = 'unclassified';
   if (header.includes('자동차등록증')) documentType = 'registration';
-  else if (header.includes('자동차성능') || header.includes('상태점검기록부')) documentType = 'performance-1';
   else if (whole.includes('상태고지자') || whole.includes('상태점검자')) documentType = 'performance-2';
+  else if (header.includes('자동차성능') || header.includes('상태점검기록부')) documentType = 'performance-1';
   return {
     documentType,
     label: LABELS[documentType],

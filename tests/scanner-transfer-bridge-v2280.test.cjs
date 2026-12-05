@@ -19,7 +19,7 @@ test('candidate reads and explicit transfers use the same-origin JSON endpoint w
  for(const [action,wire]of[['list-transfers','list'],['transfer-document','transfer']]){
   const f=fixture(),value={action,companyId:'foreign-client-value',items:[],id:'scan',revision:1,requestId:'attempt',targetOwnerId:actor,carId:'car',documentType:'performance-1',plate:'123가4567'};
   await f.run(value);const c=f.calls[0];assert.equal(c.url,'/api/scanner-transfer');assert.equal(c.body.action,wire);assert.equal(c.body.companyId,company);assert.equal(c.body.documentType,value.documentType);assert.equal(c.body.plate,value.plate);
-  assert.equal(c.init.headers.Authorization,'Bearer synthetic.jwt.token');assert.equal(c.init.headers['X-Snote-Scanner-Format'],'v2280');assert.equal(c.init.credentials,'omit');assert.equal(c.init.cache,'no-store');assert.equal(c.init.redirect,'error');assert.equal(c.init.referrerPolicy,'no-referrer');assert.equal(c.init.signal.aborted,true);assert.equal(f.requests.size,0);
+  assert.equal(c.init.headers.Authorization,'Bearer synthetic.jwt.token');assert.equal(c.init.headers['X-Snote-Scanner-Format'],'v2302');assert.equal(c.init.credentials,'omit');assert.equal(c.init.cache,'no-store');assert.equal(c.init.redirect,'error');assert.equal(c.init.referrerPolicy,'no-referrer');assert.equal(c.init.signal.aborted,true);assert.equal(f.requests.size,0);
  }
 });
 test('an actor or session mismatch prevents every transfer request before sending',async()=>{

@@ -166,8 +166,9 @@ test('canonical display names keep each original MIME and the immutable Korean s
   for (const [mime, extension] of [['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']]) {
     assert.equal(scannerDocumentFilename('2026-11-28T15:30:00.000123Z', '123가4567', 'registration', mime), '자동차등록증123가4567(스캔2026-11-29).' + extension);
     assert.equal(scannerDocumentFilename('2026-11-28T15:30:00.000123Z', '서울2나1234', 'performance-1', mime), '성능기록부 1장서울2나1234(스캔2026-11-29).' + extension);
+    assert.equal(scannerDocumentFilename('2026-11-28T15:30:00.000123Z', '서울2나1234', 'performance-2', mime), '성능기록부 2장서울2나1234(스캔2026-11-29).' + extension);
   }
-  for (const args of [['bad-date', '123가4567', 'registration', 'image/png'], ['2026-02-30T00:00:00Z', '123가4567', 'registration', 'image/png'], ['2026-11-28T00:00:00Z', '123X4567', 'registration', 'image/png'], ['2026-11-28T00:00:00Z', '123가4567', 'performance-2', 'image/png'], ['2026-11-28T00:00:00Z', '123가4567', 'registration', 'image/gif']]) assert.equal(scannerDocumentFilename(...args), null);
+  for (const args of [['bad-date', '123가4567', 'registration', 'image/png'], ['2026-02-30T00:00:00Z', '123가4567', 'registration', 'image/png'], ['2026-11-28T00:00:00Z', '123X4567', 'registration', 'image/png'], ['2026-11-28T00:00:00Z', '123가4567', 'unclassified', 'image/png'], ['2026-11-28T00:00:00Z', '123가4567', 'registration', 'image/gif']]) assert.equal(scannerDocumentFilename(...args), null);
 });
 
 test('explicit unresolved performance-one analysis upgrades every legacy/error state and bypasses only unresolved provider cache', async () => {

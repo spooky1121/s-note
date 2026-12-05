@@ -74,7 +74,7 @@ function union(words) {
 function collect(annotation, width, height, rules, rotation, headerFraction) {
   const page = annotation.pages[0], words = [];
   const uprightHeight = rotation % 180 ? width : height, headerHeight = Math.ceil(uprightHeight * headerFraction);
-  let nodes = 0, textSize = 0, count = 0, truncated = false;
+  let nodes = 0, textSize = 0, count = 0, truncated = false, invalidGeometry = false;
   const visit = () => { if (++nodes > MAX_NODES) { truncated = true; return false; } return true; };
   outer: for (const block of Array.isArray(page.blocks) ? page.blocks : []) {
     if (!visit()) break;
@@ -96,7 +96,8 @@ function collect(annotation, width, height, rules, rotation, headerFraction) {
         if (textSize > MAX_TEXT) { truncated = true; break outer; }
         const originalPoints = polygon(raw.boundingBox, width, height);
         const points = originalPoints?.map(point => rotatePoint(point, rotation, width, height));
-        if (!text || !points) continue;
+        if (!text) continue;
+        if (!points) { invalidGeometry = true; continue; }
         // Full-image registration OCR may see the document body, but it can
         // only supply words that the upright upper-30% derivative contains.
         // A word crossing the physical crop boundary is not a safe candidate.
@@ -122,7 +123,7 @@ function collect(annotation, width, height, rules, rotation, headerFraction) {
       }
     }
   }
-  return { words, truncated };
+  return { words, truncated, invalidGeometry };
 }
 
 function layout(words) {
@@ -242,6 +243,38 @@ export function extractScannerDocumentPlate(annotation, dimensions = {}, options
   return extractAnchoredPlate(annotation, dimensions, rules, rotation, scope === 'full-page' && documentType === 'registration' ? .3 : 1);
 }
 
+// A failed own-plate reading is not proof that a page contains no plate.
+// Pairing may fill a genuinely absent field, never an unreadable/conflicting one.
+// The raw-text checks are negative evidence only and never extract a plate.
+export function scannerDocumentPlateIsMissing(annotation, dimensions = {}, options = {}) {
+  if (!options || options.documentType !== 'performance-2' || options.scope !== 'full-page' || ![0, 90, 180, 270].includes(options.rotation ?? 0) || !annotation || !Array.isArray(annotation.pages) || annotation.pages.length !== 1) return false;
+  const page = annotation.pages[0], width = dimension(page?.width) || dimension(dimensions.width), height = dimension(page?.height) || dimension(dimensions.height);
+  if (!page || !width || !height) return false;
+  const source = collect(annotation, width, height, PERFORMANCE_RULES, options.rotation ?? 0, 1);
+  if (source.truncated || source.invalidGeometry || !source.words.length || labelGroups(layout(source.words), PERFORMANCE_RULES).length) return false;
+  const plateMention = text => {
+    // Collapse separators first, then use only bounded groups. OCR may split
+    // individual plate characters; low-confidence/question-mark values are
+    // negative evidence too, without an unbounded backtracking expression.
+    const visible = text.normalize('NFKC').replace(/[\s\p{P}\p{Z}\p{Cf}]/gu, char => char === '?' ? '?' : ' ').replace(/ +/gu, ' ');
+    return /(?<![0-9])(?:[0-9] ?){1,3}[가-힣A-Za-z?] ?(?:[0-9] ?){3}[0-9](?![0-9])/u.test(visible);
+  };
+  const fieldMention = (text, shortLabels = true) => {
+    const compact = compactLabel(text);
+    if (compact.includes('자동차등록번호') || compact.includes('차량번호')) return true;
+    return shortLabels && text.split(/[\r\n|]/u).some(line => /^(?:[0-9]{1,2})?등록번호/u.test(compactLabel(line)));
+  };
+  const structured = source.words.map(word => word.text).join('\n');
+  // Structured short aliases use their geometry above, which distinguishes a
+  // split 사업자 + 등록번호 field from the vehicle's own registration field.
+  if (structured.length > MAX_TEXT || plateMention(structured) || fieldMention(structured, false)) return false;
+  if (annotation.text !== undefined) {
+    if (typeof annotation.text !== 'string' || annotation.text.length > MAX_TEXT) return false;
+    if (plateMention(annotation.text) || fieldMention(annotation.text)) return false;
+  }
+  return true;
+}
+
 export function registrationFilename(createdAt, plate) {
   if (!isRegistrationPlate(plate) || typeof createdAt !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|\+00:00)$/u.test(createdAt)) return null;
   const time = new Date(createdAt);
@@ -255,7 +288,7 @@ export function registrationFilename(createdAt, plate) {
 // original MIME extension; inbox bytes and original upload ACKs stay unchanged.
 export function scannerDocumentFilename(createdAt, plate, documentType, mimeType) {
   const legacy = registrationFilename(createdAt, plate);
-  const prefix = { registration: '자동차등록증', 'performance-1': '성능기록부 1장' }[documentType];
+  const prefix = { registration: '자동차등록증', 'performance-1': '성능기록부 1장', 'performance-2': '성능기록부 2장' }[documentType];
   const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[mimeType];
   if (!legacy || !prefix || !extension) return null;
   const stamp = legacy.slice(3, 11);

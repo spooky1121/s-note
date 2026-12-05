@@ -43,12 +43,21 @@ test('a naturally landscape performance document remains landscape after rotatio
   }
 });
 
-test('classification priority is registration, performance first page, performance second page', () => {
+test('second-page signatory markers override a repeated performance title while registration stays distinct', () => {
   const result = words => analyzeScannerDocument(annotation(words));
   assert.equal(result([word('상태 고지자', 80, 1000), word('상태점검기록부'), word('자동차등록증', 80, 100)]).documentType, 'registration');
-  assert.equal(result([word('상태 점검자', 80, 1000), word('상태점검기록부')]).documentType, 'performance-1');
+  assert.equal(result([word('상태 점검자', 80, 1000), word('상태점검기록부')]).documentType, 'performance-2');
   assert.equal(result([word('상태 고지자', 80, 1000)]).documentType, 'performance-2');
   assert.equal(result([word('상태 점검자', 80, 1000)]).documentType, 'performance-2');
+});
+
+test('either normalized signatory label selects page two on rotated pages with a repeated title', () => {
+  for (const degrees of [0, 90, 180, 270]) for (const marker of ['상태 점검자', '상태 고지자', '상태·점검자', '상태\u200b고지자']) {
+    const result = analyzeScannerDocument(annotation([word('자동차성능 상태점검기록부', 80, 50, 500), word(marker, 80, 1000)], { degrees }));
+    assert.equal(result.documentType, 'performance-2');
+    assert.equal(result.label, '자동차 성능지 2장');
+    assert.equal(result.rotation, (360 - degrees) % 360);
+  }
 });
 
 test('body mentions of title keywords are not mistaken for a title in the header', () => {

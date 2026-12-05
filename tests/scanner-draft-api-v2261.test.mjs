@@ -48,6 +48,7 @@ before(async () => {
     assert.equal(url.pathname, '/rest/v1/rpc/snote_office_context', 'Draft analysis may ONLY read office authorization, never scanner/Storage/telemetry');
     assert.equal(headers.get('apikey'), ENV.SUPABASE_PUBLISHABLE_KEY);
     state.auth++;
+    if (state.authHook) await state.authHook();
     const body = JSON.parse(init.body), actor = [ACCOUNTANT, ADMIN, OWNER].find(value => headers.get('authorization') === 'Bearer ' + token(value));
     if (!actor) return reply({ code: '42501' }, 403);
     return rpc(async () => { try { return reply(await f.context(actor, body.p_company)); } catch (error) { return reply({ code: error.code }, 403); } });
@@ -59,9 +60,10 @@ beforeEach(async () => {
   await f.db.exec('update auth.sessions set not_after=null');
   state = { google: 0, auth: 0, sent: [], original: annotation(), header: annotation({ height: 300, header: true }), waitUntilCalls: 0 };
 });
-async function call({ phase = 'analyze', requestId = randomUUID(), proof, data = phase === 'registration' ? HEADER : ORIGINAL, type = data === ORIGINAL || data === LANDSCAPE ? 'image/png' : 'image/jpeg', actor = ACCOUNTANT, companyId = COMPANY, env = ENV, headers = {}, extra, duplicate, method = 'POST', rawBody, query = '' } = {}) {
+async function call({ phase = 'analyze', requestId = randomUUID(), proof, previousProof, data = phase === 'registration' ? HEADER : ORIGINAL, type = data === ORIGINAL || data === LANDSCAPE ? 'image/png' : 'image/jpeg', actor = ACCOUNTANT, companyId = COMPANY, env = ENV, headers = {}, extra, duplicate, method = 'POST', rawBody, query = '' } = {}) {
   const form = new FormData(); form.append('phase', phase); form.append('companyId', companyId); form.append('requestId', requestId);
   if (phase === 'registration') form.append('proof', proof || 'invalid');
+  if (previousProof !== undefined) form.append('previousProof', previousProof);
   form.append('file', new Blob([data], { type }), 'private-client-name.png');
   if (extra) form.append(extra, 'https://forbidden.invalid/source'); if (duplicate) form.append('file', new Blob([data], { type }), 'second.png');
   const request = new Request(ORIGIN + '/api/scanner-draft' + query, { method, headers: { Origin: ORIGIN, Authorization: 'Bearer ' + token(actor), ...headers }, ...(method === 'POST' ? { body: rawBody || form } : {}) });
@@ -69,6 +71,12 @@ async function call({ phase = 'analyze', requestId = randomUUID(), proof, data =
   return { response, status: response.status, body: await response.json(), requestId };
 }
 const source = () => ({ sha256: sha(ORIGINAL), width: 1000, height: 1000, mimeType: 'image/png' });
+const performanceFirst = (patch = {}) => ({ documentType: 'performance-1', label: '자동차 성능지 1장', rotation: 0, orientation: 'portrait', needsReview: false, plate: '123가4567', plateNeedsReview: false, plateStatus: 'ready', ...patch });
+async function previousProof({ analysis = performanceFirst(), requestId = randomUUID(), source: original = source(), scope: patch = {}, env = ENV } = {}) {
+  const scope = await openScannerScope(ENV, token(ACCOUNTANT), COMPANY);
+  const signed = await issueScannerDraftProof(env, { ...scope, ...patch }, { requestId, source: original, analysis, originalPlate: analysis.documentType === 'registration' && analysis.plateStatus === 'ready' ? analysis.plate : null });
+  return { ...signed, requestId, source: original, analysis };
+}
 const noWrites = async () => {
   assert.equal(state.waitUntilCalls, 0);
   for (const table of ['snote_scanner_private.scans', 'snote_scanner_private.requests', 'snote_scanner_private.analyses', 'storage.objects']) assert.equal(await f.value('select count(*)::int from ' + table), 0, table);
@@ -109,6 +117,134 @@ test('performance pages use full original OCR once and keep plates only in draft
     const crop = await call({ phase: 'registration', requestId: result.requestId, proof: result.body.proof }); assert.equal(crop.status, 409);
   }
   assert.equal(state.google, 2); await noWrites();
+});
+test('a signed preceding first page supplies a missing second-page plate without resending the first image', async () => {
+  state.original = annotation({ type: 'performance-1' });
+  const first = await call(); assert.equal(first.status, 200);
+  const secondAnnotation = annotation({ type: 'performance-1', plate: null, label: false });
+  secondAnnotation.pages[0].blocks[0].paragraphs[0].words.push(word('상태 점검자', 100, 900, 250));
+  state.original = secondAnnotation;
+  const second = await call({ data: WHOLE, previousProof: first.body.proof });
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  assert.deepEqual(second.body.analysis, { documentType: 'performance-2', label: '자동차 성능지 2장', rotation: 0, orientation: 'square', needsReview: false, plate: '123가4567', plateNeedsReview: false, plateStatus: 'ready' });
+  assert.deepEqual(state.sent, [ORIGINAL, WHOLE]);
+  const scope = await openScannerScope(ENV, token(ACCOUNTANT), COMPANY);
+  const bound = await verifyScannerDraftProof(ENV, scope, second.body.proof, { requestId: second.requestId, sha256: sha(WHOLE), width: 1000, height: 1000, mimeType: 'image/jpeg' });
+  assert.equal(bound.analysis.plate, '123가4567'); assert.equal(bound.analysis.documentType, 'performance-2'); assert.equal(bound.originalPlate, null);
+  assert.deepEqual(Object.keys(second.body), ['ok', 'requestId', 'source', 'analysis', 'proof', 'expiresAt']);
+  privateResponse(second); await noWrites();
+});
+test('a valid plate printed on page two wins over its preceding first page', async () => {
+  const previous = await previousProof(); state.original = annotation({ type: 'performance-2', plate: '45나6789' });
+  const second = await call({ data: WHOLE, previousProof: previous.proof });
+  assert.equal(second.status, 200, JSON.stringify(second.body)); assert.equal(second.body.analysis.plate, '45나6789'); assert.equal(second.body.analysis.plateStatus, 'ready');
+  assert.equal(state.google, 1); privateResponse(second); await noWrites();
+});
+test('unresolved own plate evidence stays review instead of inheriting a different preceding plate', async () => {
+  const previous = await previousProof();
+  const lowConfidence = annotation({ type: 'performance-2', plate: '45나6789', confidence: .4 });
+  const twoPlates = annotation({ type: 'performance-2', plate: '45나6789' });
+  twoPlates.pages[0].blocks[0].paragraphs[0].words.push(word('자동차등록번호', 40, 700, 230), word('67다8901', 400, 700, 160));
+  const emptyOwnField = annotation({ type: 'performance-2', plate: null });
+  const malformedGeometry = annotation({ type: 'performance-2', plate: '45나6789' });
+  delete malformedGeometry.pages[0].blocks[0].paragraphs[0].words.at(-1).boundingBox;
+  const unanchored = annotation({ type: 'performance-2', plate: '45나6789', label: false, confidence: .2 });
+  const rawOnly = annotation({ type: 'performance-2', plate: null, label: false }); rawOnly.text = '상태 점검자\n차량번호: 45나6789';
+  const rawFragmented = annotation({ type: 'performance-2', plate: null, label: false }); rawFragmented.text = '상태 고지자\n4 5 나 6 7 8 9';
+  const rawUncertain = annotation({ type: 'performance-2', plate: null, label: false }); rawUncertain.text = '상태 고지자\n123?4567';
+  for (const original of [lowConfidence, twoPlates, emptyOwnField, malformedGeometry, unanchored, rawOnly, rawFragmented, rawUncertain]) {
+    state.original = original;
+    const second = await call({ data: WHOLE, previousProof: previous.proof });
+    assert.equal(second.status, 200, JSON.stringify(second.body)); assert.equal(second.body.analysis.documentType, 'performance-2');
+    assert.equal(second.body.analysis.plate, null); assert.equal(second.body.analysis.plateNeedsReview, true); assert.equal(second.body.analysis.plateStatus, 'review');
+    privateResponse(second);
+  }
+  await noWrites();
+});
+test('a split business registration label is not the missing vehicle plate field', async () => {
+  const previous = await previousProof(); state.original = annotation({ type: 'performance-2', plate: null, label: false });
+  state.original.pages[0].blocks[0].paragraphs[0].words.push(word('사업자', 40, 500, 90), word('등록번호', 140, 500, 110), word('1234567890', 400, 500, 200));
+  state.original.text = '상태 고지자\n사업자 등록번호: 1234567890';
+  const second = await call({ data: WHOLE, previousProof: previous.proof });
+  assert.equal(second.status, 200, JSON.stringify(second.body)); assert.equal(second.body.analysis.plate, '123가4567'); assert.equal(second.body.analysis.plateStatus, 'ready'); await noWrites();
+});
+test('a preceding page never supplies plates to other document types or an uncertain second page', async () => {
+  const previous = await previousProof();
+  for (const type of ['registration', 'performance-1', 'unclassified']) {
+    state.original = annotation({ type, plate: type === 'unclassified' ? null : '45나6789' });
+    const second = await call({ data: WHOLE, previousProof: previous.proof });
+    assert.equal(second.status, 200, JSON.stringify(second.body)); assert.equal(second.body.analysis.documentType, type);
+    assert.equal(second.body.analysis.plate, type === 'performance-1' ? '45나6789' : null);
+    assert.equal(second.body.analysis.plateStatus, type === 'registration' ? 'pending' : type === 'performance-1' ? 'ready' : 'not-applicable');
+  }
+  state.original = annotation({ type: 'performance-2', plate: null, label: false });
+  delete state.original.pages[0].blocks[0].paragraphs[0].words[0].boundingBox;
+  const uncertain = await call({ data: WHOLE, previousProof: previous.proof });
+  assert.equal(uncertain.status, 200, JSON.stringify(uncertain.body)); assert.equal(uncertain.body.analysis.documentType, 'performance-2'); assert.equal(uncertain.body.analysis.needsReview, true);
+  assert.equal(uncertain.body.analysis.plate, null); assert.equal(uncertain.body.analysis.plateStatus, 'review'); await noWrites();
+});
+test('parent attestations must be a confirmed distinct first-page image and request', async () => {
+  state.original = annotation({ type: 'performance-2', plate: null, label: false });
+  for (const analysis of [
+    performanceFirst({ documentType: 'registration', label: '자동차 등록증' }),
+    performanceFirst({ documentType: 'performance-2', label: '자동차 성능지 2장' }),
+    performanceFirst({ plate: null, plateNeedsReview: true, plateStatus: 'review' }),
+    performanceFirst({ plate: null, plateNeedsReview: true, plateStatus: 'review', needsReview: true, orientation: 'unknown' })
+  ]) {
+    const previous = await previousProof({ analysis });
+    assert.equal((await call({ data: WHOLE, previousProof: previous.proof })).status, 409);
+  }
+  const previous = await previousProof();
+  assert.equal((await call({ data: WHOLE, requestId: previous.requestId, previousProof: previous.proof })).status, 409);
+  assert.equal((await call({ data: ORIGINAL, previousProof: previous.proof })).status, 409);
+  assert.equal(state.google, 0); await noWrites();
+});
+test('forged, foreign, expired and malformed parent proofs fail before paid OCR', async () => {
+  state.original = annotation({ type: 'performance-2', plate: null, label: false });
+  const previous = await previousProof(), [encoded, signature] = previous.proof.split('.'), payload = JSON.parse(Buffer.from(encoded, 'base64url'));
+  payload.analysis.plate = '45나6789'; const forged = Buffer.from(JSON.stringify(payload)).toString('base64url') + '.' + signature;
+  assert.equal((await call({ data: WHOLE, previousProof: forged })).status, 403);
+  for (const patch of [{ actorId: ADMIN }, { companyId: FOREIGN }, { sessionId: randomUUID() }]) {
+    const foreign = await previousProof({ scope: patch });
+    assert.equal((await call({ data: WHOLE, previousProof: foreign.proof })).status, 403);
+  }
+  const changedKey = await previousProof({ env: { ...ENV, SUPABASE_SERVICE_ROLE_KEY: 'different-parent-key' } });
+  assert.equal((await call({ data: WHOLE, previousProof: changedKey.proof })).status, 403);
+  for (const malformed of ['', 'x'.repeat(4097), new Blob(['not a proof'])]) assert.equal((await call({ data: WHOLE, previousProof: malformed })).status, 400);
+  assert.equal((await call({ phase: 'registration', previousProof: previous.proof })).status, 400);
+  const now = Date.now;
+  try { Date.now = () => now() + SCANNER_DRAFT_TTL_MS + 1; assert.equal((await call({ data: WHOLE, previousProof: previous.proof })).status, 409); } finally { Date.now = now; }
+  assert.equal(state.google, 0); await noWrites();
+});
+test('parent identity separates cached missing-page and differently paired analyses', async () => {
+  const a = await previousProof(), b = await previousProof({ analysis: performanceFirst({ plate: '45나6789' }) });
+  state.original = annotation({ type: 'performance-2', plate: null, label: false });
+  const requestId = randomUUID(), missing = await call({ data: WHOLE, requestId });
+  assert.equal(missing.body.analysis.plate, null);
+  const first = await call({ data: WHOLE, requestId, previousProof: a.proof }); assert.equal(first.body.analysis.plate, '123가4567');
+  const second = await call({ data: WHOLE, requestId, previousProof: b.proof }); assert.equal(second.body.analysis.plate, '45나6789');
+  const cached = await call({ data: WHOLE, requestId, previousProof: a.proof }); assert.equal(cached.body.proof, first.body.proof);
+  assert.equal(state.google, 3);
+  const now = Date.now;
+  try { Date.now = () => now() + SCANNER_DRAFT_TTL_MS + 1; assert.equal((await call({ data: WHOLE, requestId, previousProof: a.proof })).status, 409); } finally { Date.now = now; }
+  assert.equal(state.google, 3); await noWrites();
+});
+test('a parent expiring during OCR or the final scope check cannot mint a usable paired response', async () => {
+  const now = Date.now;
+  try {
+    for (const phase of ['ocr', 'scope']) {
+      const previous = await previousProof(), expiry = Date.parse(previous.expiresAt);
+      Date.now = () => expiry - 1;
+      state.original = annotation({ type: 'performance-2', plate: null, label: false });
+      let completedOCR = false;
+      state.hook = () => { completedOCR = true; if (phase === 'ocr') Date.now = () => expiry; };
+      state.authHook = () => { if (phase === 'scope' && completedOCR) Date.now = () => expiry; };
+      const second = await call({ data: WHOLE, previousProof: previous.proof });
+      assert.equal(second.status, 409, JSON.stringify(second.body)); assert.equal(second.body.code, 'DRAFT_EXPIRED'); assert.equal(second.body.proof, undefined);
+      Date.now = now; state.hook = null; state.authHook = null;
+    }
+  } finally { Date.now = now; }
+  await noWrites();
 });
 test('ambiguous or low-confidence performance plate becomes review; unreadable content stays unclassified', async () => {
   state.original = annotation({ type: 'performance-1', confidence: .4 }); let result = await call(); assert.equal(result.body.analysis.plateStatus, 'review'); assert.equal(result.body.analysis.plate, null);

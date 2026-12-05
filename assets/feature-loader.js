@@ -22,7 +22,7 @@
   companyPurchase:['company-purchase.js?v=2.172'],
   dashboardNews:['dashboard-news.js?v=2.241'],
   listWorkflow:['vehicle-list-workflow.js?v=2.262'],
-  scanner:['scanner-image.js?v=2.260','scanner-client.js?v=2.280','scanner-session.js?v=2.256','scanner-analysis.js?v=2.280','scanner-draft-client.js?v=2.280','scanner.js?v=2.280'],
+  scanner:['scanner-image.js?v=2.260','scanner-client.js?v=2.280','scanner-session.js?v=2.256','scanner-analysis.js?v=2.302','scanner-draft-client.js?v=2.302','scanner.js?v=2.302'],
   mobileDocument:['mobile-document-editor.js?v=2.184'],
   office:['transfer-document-layout.js?v=2.194','transfer-name-seal.js?v=2.192','transfer-company-seal.js?v=2.194','company-assets.js?v=2.192','contract-registration-store.js?v=2.244','contract-office.js?v=2.246']
  });

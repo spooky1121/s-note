@@ -79,7 +79,7 @@
   async function analyze(context,value,current=()=>true){
    const state={...prepare(context,value,current),context},check=state.check;let result;
    if(value.result!==null&&value.result!==undefined){known(value.result,state);result=value.result;}
-   else{const original=await fingerprint(state.file,check);check();if(typeof state.bridge.draft!=='function')throw fail('SETUP_REQUIRED');const response=await wait(check,()=>state.bridge.draft(context,{phase:'analyze',requestId:state.id,file:state.file},current));check();result=validate(response,state,original);}
+   else{const previousProof=value.previousProof,previousSourceSha256=value.previousSourceSha256;if(previousProof!==undefined&&(typeof previousProof!=='string'||previousProof.length<3||previousProof.length>4096||!/^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+$/.test(previousProof))||previousSourceSha256!==undefined&&(previousProof===undefined||typeof previousSourceSha256!=='string'||!/^[a-f0-9]{64}$/.test(previousSourceSha256)))throw fail('SCANNER_INVALID_INPUT',false);const original=await fingerprint(state.file,check);check();const parent=previousProof!==undefined&&previousSourceSha256!==original.sha256?previousProof:undefined;if(typeof state.bridge.draft!=='function')throw fail('SETUP_REQUIRED');const response=await wait(check,()=>state.bridge.draft(context,{phase:'analyze',requestId:state.id,file:state.file,...(parent!==undefined?{previousProof:parent}:{})},current));check();result=validate(response,state,original);}
    if(result.analysis.documentType!=='registration'||result.analysis.plateStatus!=='pending'||result.analysis.orientation==='unknown'||result.analysis.needsReview)return result;
    try{
     const image=options.image||root.SnoteScannerImage;if(typeof image?.header!=='function')throw fail('SETUP_REQUIRED');
@@ -93,7 +93,7 @@
   function savedAnalysis(value,item){
    if(!exact(value,[...ANALYSIS,'filename']))throw fail('SCANNER_INVALID_RESPONSE');
    const parser=options.analysis||root.SnoteScannerAnalysis?.analysis;
-   const supported=['registration','performance-1'].includes(value.documentType),legacy=value.documentType==='performance-1'&&value.plateStatus==='not-applicable',input={...value};delete input.filename;
+   const supported=['registration','performance-1','performance-2'].includes(value.documentType),legacy=['performance-1','performance-2'].includes(value.documentType)&&value.plateStatus==='not-applicable',input={...value};delete input.filename;
    if(!supported||legacy){if(value.plate!==null||value.plateNeedsReview||value.plateStatus!=='not-applicable'||value.filename!==null)throw fail('SCANNER_INVALID_RESPONSE');input.plateNeedsReview=value.documentType!=='unclassified';input.plateStatus=value.documentType==='unclassified'?'not-applicable':'review';}
    analysis(input);
    if(supported&&value.plateStatus==='ready'){
@@ -101,7 +101,7 @@
     const old=value.documentType==='registration'&&new RegExp('^스캔-\\d{8}자동차등록증'+value.plate+'\\.jpg$').test(value.filename);
     const date=old?value.filename.slice(3,7)+'-'+value.filename.slice(7,9)+'-'+value.filename.slice(9,11):value.filename.match(/\(스캔(\d{4}-\d{2}-\d{2})\)\.(?:jpg|png|webp)$/)?.[1];
     if(!date||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw fail('SCANNER_INVALID_RESPONSE');
-    if(!old){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(item.createdAt)).map(p=>[p.type,p.value])),stamp=parts.year+'-'+parts.month+'-'+parts.day,extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[item.mimeType],title=value.documentType==='registration'?'자동차등록증':'성능기록부 1장';if(value.filename!==title+value.plate+'(스캔'+stamp+').'+extension)throw fail('SCANNER_INVALID_RESPONSE');}
+    if(!old){const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(item.createdAt)).map(p=>[p.type,p.value])),stamp=parts.year+'-'+parts.month+'-'+parts.day,extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[item.mimeType],title={registration:'자동차등록증','performance-1':'성능기록부 1장','performance-2':'성능기록부 2장'}[value.documentType];if(value.filename!==title+value.plate+'(스캔'+stamp+').'+extension)throw fail('SCANNER_INVALID_RESPONSE');}
    }else if(value.filename!==null)throw fail('SCANNER_INVALID_RESPONSE');
    return typeof parser==='function'?parser(value):Object.freeze({...Object.fromEntries(ANALYSIS.map(key=>[key,value[key]])),filename:value.filename});
   }

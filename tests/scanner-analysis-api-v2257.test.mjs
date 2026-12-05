@@ -6,6 +6,7 @@ import { onRequest } from '../functions/api/scanner-analysis.js';
 import { onRequest as scanRequest } from '../functions/api/scanner.js';
 import { inspectAPIRequest } from '../functions/_shared/api-security.js';
 const require = createRequire(import.meta.url);
+const { installScannerPage2Schema } = require('./scanner-page2-schema.cjs');
 const { createAnalysisFixture: createScannerFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-analysis-metadata.sql.cjs');
 const ENV = { SUPABASE_URL: 'https://office-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-publishable', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', GOOGLE_VISION_API_KEY: 'synthetic-google-key' };
 const ORIGIN = 'https://office.example';
@@ -22,7 +23,7 @@ function annotation(text = '자동차등록증', turned = false) {
   return { pages: [{ width: 1000, height: 1400, blocks: [{ paragraphs: [{ words: [{ confidence: .99, boundingBox: { vertices }, symbols: [...text].map(text => ({ text })) }] }] }] }], text: 'synthetic-private-text' };
 }
 before(async () => {
-  f = await createScannerFixture(); original = globalThis.fetch;
+  f = await createScannerFixture(); await installScannerPage2Schema(f.db); original = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input), headers = new Headers(init.headers);
     assert.equal(init.redirect, 'manual'); assert.equal(init.cache, 'no-store');

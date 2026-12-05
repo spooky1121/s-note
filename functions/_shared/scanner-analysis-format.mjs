@@ -3,8 +3,13 @@
 import { registrationFilename } from './scanner-registration.mjs';
 
 export function scannerAnalysisForRequest(request, analysis, createdAt) {
-  if (analysis === null || request.headers.get('X-Snote-Scanner-Format') === 'v2280') return analysis;
+  const format = request.headers.get('X-Snote-Scanner-Format');
+  if (analysis === null || format === 'v2302') return analysis;
   if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) throw Object.assign(Error('NETWORK'), { code: 'NETWORK' });
+  if (analysis.documentType === 'performance-2') return Object.freeze({
+    ...analysis, plate: null, plateNeedsReview: false, plateStatus: 'not-applicable', filename: null
+  });
+  if (format === 'v2280') return analysis;
   if (analysis.documentType === 'performance-1') return Object.freeze({
     ...analysis, plate: null, plateNeedsReview: false, plateStatus: 'not-applicable', filename: null
   });
