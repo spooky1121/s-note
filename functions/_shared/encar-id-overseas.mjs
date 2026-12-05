@@ -1,14 +1,10 @@
 // These five foreign publishers establish a plate-to-advertisement association.
 // This module never claims native Encar availability, status or current price.
-const BATCHES = Object.freeze([
-  Object.freeze(['encar.spb.ru', 'senatcars.ru', 'autopotok.kg']),
-  Object.freeze(['alokar-cars.com', 'makinakorea.com'])
-]);
-const HOSTS = new Set(BATCHES.flat());
 const SOURCES = Object.freeze([
   ['trust', 'encar.spb.ru'], ['senat', 'senatcars.ru'], ['autopotok', 'autopotok.kg'],
   ['alokar', 'alokar-cars.com'], ['makina', 'makinakorea.com']
 ]);
+const HOSTS = new Set(SOURCES.map(([, host]) => host));
 const SEARCH = 'https://api.tavily.com/search', EXTRACT = 'https://api.tavily.com/extract';
 const MAX_BYTES = 2 * 1024 * 1024;
 const ID = /^[1-9][0-9]{5,11}$/u;
@@ -61,6 +57,22 @@ function photoId(value) {
   const url = parsedURL(value); if (!url || url.protocol !== 'https:' || url.hostname !== 'ci.encar.com') return '';
   const match = /^\/carpicture[0-9]{2}\/pic([0-9]{4})\/([1-9][0-9]{5,11})_[0-9]{3}\.jpg$/u.exec(url.pathname);
   return match && match[1] === match[2].slice(0, 4) ? match[2] : '';
+}
+function sourcePhotoUrl(value, sourceUrl) {
+  if (photoId(value)) return value;
+  if (new URL(sourceUrl).hostname !== 'autopotok.kg') return '';
+  const url = parsedURL(value);
+  if (!url || url.protocol !== 'https:' || url.hostname !== 'autopotok.kg' || url.search || value !== 'https://autopotok.kg' + url.pathname) return '';
+  const encoded = /^\/api\/img\/960\/((?:[A-Za-z0-9_-]+|[A-Za-z0-9+/]+))\.webp$/u.exec(url.pathname)?.[1];
+  if (!encoded || encoded.length > 2048 || encoded.length % 4 === 1) return '';
+  try {
+    const urlSafe = /[-_]/u.test(encoded), standard = encoded.replace(/-/gu, '+').replace(/_/gu, '/');
+    const decoded = atob(standard + '='.repeat((4 - standard.length % 4) % 4));
+    let canonical = btoa(decoded).replace(/=+$/u, ''); if (urlSafe) canonical = canonical.replace(/\+/gu, '-').replace(/\//gu, '_');
+    if (canonical !== encoded || /[^\x21-\x7e]/u.test(decoded) || !photoId(decoded)) return '';
+    const original = parsedURL(decoded);
+    return original && decoded === 'https://ci.encar.com' + original.pathname + original.search ? decoded : '';
+  } catch { return ''; }
 }
 function endOf(text, at, open, close) {
   let depth = 1, quote = '';
@@ -271,16 +283,16 @@ function evidence(result, sourceUrl, plate) {
     let paths = views.get(id); if (!paths) { paths = new Set(); views.set(id, paths); }
     paths.add(new URL(value).pathname);
   };
-  for (const value of images) { const id = photoId(value); if (id) { photos.add(id); addView(id, value); } }
+  for (const value of images) { const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (id) { photos.add(id); addView(id, original); } }
   // Per-result image metadata has no document position and may include single
   // recommendation thumbnails. With mixed IDs require distinct gallery views;
   // raw primary Markdown images above retain their exact section association.
   const associatedImages = Array.isArray(result?.images) ? result.images.map(image => typeof image === 'string' ? image : typeof image?.url === 'string' ? image.url : '') : [];
   const galleries = new Map();
   for (const value of associatedImages) {
-    const id = photoId(value); if (!id) continue;
+    const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (!id) continue;
     let paths = galleries.get(id); if (!paths) { paths = new Set(); galleries.set(id, paths); }
-    paths.add(new URL(value).pathname);
+    paths.add(new URL(original).pathname);
   }
   // Inspect the whole byte-bounded list before deciding; duplicate URLs and
   // crop variants cannot turn a single thumbnail into multiple gallery views.
@@ -305,7 +317,7 @@ function observation(result, sourceUrl, plate, proof, phase, pageIndex) {
     : host === 'autopotok.kg' ? /^https:\/\/autopotok\.kg\/catalog\/korea\/([1-9][0-9]{5,11})$/u.exec(sourceUrl)?.[1] : senatDocument(sourceUrl)?.id;
   const metadata = Array.isArray(result?.images) ? result.images.map(value => typeof value === 'string' ? value : typeof value?.url === 'string' ? value.url : '') : [];
   const galleries = new Map(), views = new Map(); let ciImagesPresent = false;
-  const add = (map, value) => { const id = photoId(value); if (!id) return; ciImagesPresent = true; let paths = map.get(id); if (!paths) { paths = new Set(); map.set(id, paths); } paths.add(new URL(value).pathname); };
+  const add = (map, value) => { const original = sourcePhotoUrl(value, sourceUrl), id = photoId(original); if (!id) return; ciImagesPresent = true; let paths = map.get(id); if (!paths) { paths = new Set(); map.set(id, paths); } paths.add(new URL(original).pathname); };
   for (const value of images) add(views, value);
   for (const value of metadata) add(galleries, value);
   for (const [id, paths] of galleries) if (galleries.size === 1 || paths.size >= 2) {
@@ -437,17 +449,17 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
   };
   try {
     stage = 'search';
-    const batches = await Promise.all(BATCHES.map(async domains => {
+    const batches = await Promise.all(SOURCES.map(async ([, host]) => {
       counts.searchRequests++;
-      const response = await request(SEARCH, { query: '"' + plate + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: [...domains] }, 10000);
-      if (!Array.isArray(response.data?.results) || response.data.results.length > 8) throw failure('SEARCH_UNAVAILABLE', response.status);
-      return response;
+      const response = await request(SEARCH, { query: '"' + plate + '" site:' + host, exact_match: true, search_depth: 'advanced', chunks_per_source: 5, max_results: 3, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: [host], include_domains_mode: 'restrict' }, 10000);
+      if (!Array.isArray(response.data?.results) || response.data.results.length > 3) throw failure('SEARCH_UNAVAILABLE', response.status);
+      return { ...response, host };
     }));
     check();
     for (const batch of batches) {
       upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
       for (const result of batch.data.results) {
-        const url = validatedOverseasSourceUrl(result?.url); if (!url) continue;
+        const url = validatedOverseasSourceUrl(result?.url); if (!url || new URL(url).hostname !== batch.host) continue;
         let page = pages.get(url); if (!page) { page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
         if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
         record(result, page, 'search');
@@ -462,7 +474,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     const urls = [], domains = new Set();
     for (const page of ordered) { const host = new URL(page.url).hostname; if (!domains.has(host)) { domains.add(host); urls.push(page.url); } if (urls.length === 5) break; }
     for (const page of ordered) if (urls.length < 5 && !urls.includes(page.url)) urls.push(page.url);
-    const extracted = await request(EXTRACT, { urls, extract_depth: 'basic', format: 'markdown', include_images: true }, 15000); check(); upstreamStatus = extracted.status;
+    const extracted = await request(EXTRACT, { urls, extract_depth: 'advanced', format: 'markdown', include_images: true, timeout: 20 }, 25000); check(); upstreamStatus = extracted.status;
     if (!Array.isArray(extracted.data?.results) || extracted.data.results.length > 5 || extracted.data.failed_results !== undefined && !Array.isArray(extracted.data.failed_results)) throw failure('SEARCH_UNAVAILABLE', extracted.status);
     for (const result of extracted.data.results) {
       const url = validatedOverseasSourceUrl(result?.url); if (!url || !urls.includes(url)) continue;
