@@ -63,7 +63,7 @@ const run = async (f, options = {}) => {
 const startedBeforeCompletion = (started, pending) => Promise.race([started.promise, pending.then(() => { throw Error('Probe completed before the expected external stage started'); })]);
 function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
-  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
+  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
   for (const [name, max] of Object.entries({ searchRequests: 2, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
   assert.equal(report.counts.candidateIds, report.counts.nativeRequests, 'Legacy nativeRequests counts reviewed IDs, not network traffic');
@@ -84,6 +84,17 @@ function safe(report) {
       for (const field of ['pages', 'rawPages', 'plateMatchedPages', 'explicitIdPages', 'photoIdPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 16);
       for (const field of ['extractedPages', 'failedExtractPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 5);
       assert(row.rawPages <= row.pages && row.plateMatchedPages <= row.rawPages && row.explicitIdPages <= row.plateMatchedPages && row.photoIdPages <= row.plateMatchedPages);
+    }
+  }
+  if (Object.hasOwn(report, 'observations')) {
+    assert(Array.isArray(report.observations) && report.observations.length <= 21);
+    for (const row of report.observations) {
+      assert.deepEqual(Object.keys(row).sort(), ['source', 'pageIndex', 'phase', 'rawPlate', 'indexedPlate', 'indexedFieldMatched', 'indexedStandaloneMatched', 'rawContentPresent', 'indexedContentPresent', 'origin', 'publisherIdHint', 'imageArrayPresent', 'ciImagesPresent', 'multiViewPresent', 'reason', ...(Object.hasOwn(row, 'urlId') ? ['urlId'] : [])].sort());
+      assert(SOURCES.includes(row.source)); assert(Number.isInteger(row.pageIndex) && row.pageIndex >= 0 && row.pageIndex <= 15); assert(['search', 'extract'].includes(row.phase));
+      assert(['missing', 'target', 'other', 'multiple'].includes(row.rawPlate)); assert(['missing', 'target', 'other', 'multiple'].includes(row.indexedPlate)); assert(['encar', 'other', 'missing', 'conflicting'].includes(row.origin));
+      for (const field of ['indexedFieldMatched', 'indexedStandaloneMatched', 'rawContentPresent', 'indexedContentPresent', 'publisherIdHint', 'imageArrayPresent', 'ciImagesPresent', 'multiViewPresent']) assert.equal(typeof row[field], 'boolean');
+      assert(['no_body', 'raw_plate_conflict', 'indexed_plate_missing', 'indexed_field_unmatched', 'origin_missing', 'origin_conflict', 'gallery_missing', 'id_missing', 'matched', 'page_conflict'].includes(row.reason));
+      if (Object.hasOwn(row, 'urlId')) assert(/^[1-9][0-9]{5,11}$/u.test(row.urlId));
     }
   }
   if (report.code === 'FOUND') { assert.equal(report.stage, 'complete'); assert(/^[1-9][0-9]{5,11}$/u.test(report.id)); } else assert.equal(Object.hasOwn(report, 'id'), false);
@@ -278,6 +289,80 @@ test('fresh Extract publisher text cannot erase a prior same-canonical Autopotok
   const url = autoListing();
   const f = fixture({ searches: [[record(url, autoRaw(OTHER), { content: PLATE + '. Даты объявления. Регистрация.' })], []], extraction: { results: [{ url, raw_content: autoRaw(PLATE) }], failed_results: [] } });
   const report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1);
+});
+
+test('blank Extract content and an earlier blank Search duplicate preserve the same-page nonblank indexed field', async () => {
+  const url = autoListing(), content = PLATE + '. Даты объявления. Регистрация.';
+  for (const blank of ['', ' \n ']) for (const duplicate of [false, true]) {
+    const records = [...(duplicate ? [record(url, null, { content: '' })] : []), record(url, null, { content })];
+    const f = fixture({ searches: [records, []], extraction: { results: [{ url, raw_content: autoRaw(), content: blank }], failed_results: [] } }), report = safe(await run(f));
+    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.calls.length, 3);
+    const row = report.observations.find(value => value.phase === 'extract'); assert.equal(row.indexedContentPresent, true); assert.equal(row.indexedPlate, 'target'); assert.equal(row.indexedStandaloneMatched, true);
+  }
+  const contrary = fixture({ searches: [[record(url, null, { content })], []], extraction: { results: [{ url, raw_content: autoRaw(), content: OTHER + '. Даты объявления.' }], failed_results: [] } });
+  assert.notEqual(safe(await run(contrary)).code, 'FOUND');
+});
+
+test('balanced visible emphasis may wrap whole origin and indexed fields but never assemble split identity', async () => {
+  for (const [raw, content] of [
+    ['# Vehicle\n**' + autoOrigin + '**\nMileage 2000', '**Номер автомобиля.** **' + PLATE + '**'],
+    ['# Vehicle\n__' + autoOrigin + '__\nMileage 2000', '__Номер автомобиля.__ __' + PLATE + '__'],
+    [autoRaw(), '**' + PLATE + '**. Даты объявления. Регистрация.']
+  ]) { const f = fixture({ searches: [[record(autoListing(), raw, { content })], []] }); assert.equal(safe(await run(f)).code, 'FOUND'); }
+  for (const [raw, content] of [
+    [autoRaw(), 'Номер автомобиля. 28**오**6877'], [autoRaw(), 'Номер автомобиля. 28__오__6877'],
+    [autoRaw().replace('Encar', 'En**ca**r'), PLATE + '. Даты объявления.'],
+    [autoRaw() + '\n28**오**6877', 'Source preview']
+  ]) { const f = fixture({ searches: [[record(autoListing(), raw, { content })], []] }); assert.notEqual(safe(await run(f)).code, 'FOUND'); }
+});
+
+test('exhausted Markdown work budget cannot leave partially normalized indexed proof', async () => {
+  const content = '*a '.repeat(4000) + '\n**Номер автомобиля**. **' + PLATE + '**';
+  const f = fixture({ searches: [[record(autoListing(), autoRaw(), { content })], []] }), report = safe(await run(f));
+  assert.notEqual(report.code, 'FOUND');
+  const row = report.observations.find(value => value.phase === 'search'); assert.equal(row.origin, 'encar'); assert.equal(row.indexedContentPresent, true); assert.equal(row.indexedFieldMatched, false);
+});
+
+test('origin and identity cannot be merged from different raw phases of one source page', async () => {
+  for (const [searchRaw, extractedRaw] of [[autoRaw(), '# Vehicle\n' + PLATE], ['# Vehicle\n' + PLATE, autoRaw()]]) {
+    const f = fixture({ searches: [[record(autoListing(), searchRaw, { content: 'Source preview' })], []], extraction: { results: [{ url: autoListing(), raw_content: extractedRaw, content: 'Source preview' }], failed_results: [] } });
+    const report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1);
+  }
+});
+
+test('observations expose bounded safe failure states and path hints without treating hints as proof', async () => {
+  const f = fixture({ searches: [
+    [record(URLS.trust, null), record(senatDoc('passport'), null), record(autoListing(), null)],
+    [record(URLS.alokar, null), record(URLS.makina + '-' + ID, null)]
+  ] }), report = safe(await run(f));
+  assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.candidateIds, 0); assert.equal(report.observations.length, 5);
+  for (const row of report.observations) {
+    assert.equal(row.reason, 'no_body'); assert.equal(row.rawContentPresent, false);
+    if (['trust', 'senat', 'autopotok'].includes(row.source)) { assert.equal(row.publisherIdHint, true); assert.equal(row.urlId, ID); }
+    else { assert.equal(Object.hasOwn(row, 'urlId'), false); assert.equal(row.publisherIdHint, false); }
+  }
+  const markup = fixture({ searches: [[record(autoListing(), '<div hidden>' + autoOrigin + ' ' + PLATE + '</div>', { content: '`' + PLATE + '`' })], []] }), hidden = safe(await run(markup));
+  const row = hidden.observations.find(value => value.phase === 'search'); assert.equal(row.rawContentPresent, true); assert.equal(row.indexedContentPresent, true); assert.equal(row.rawPlate, 'missing'); assert.equal(row.indexedPlate, 'missing');
+});
+
+test('observation page indexes are stable across duplicates and extraction while all rows stay within the cap', async () => {
+  const first = [record(URLS.trust, null), record(URLS.trust, null), ...Array.from({ length: 6 }, (_, index) => record('https://encar.spb.ru/auto/' + String(43123457 + index) + '/', null))];
+  const second = Array.from({ length: 8 }, (_, index) => record('https://alokar-cars.com/apicars/car/' + String(27198072 + index) + '/', null));
+  const f = fixture({ searches: [first, second], extraction: body => Response.json({ results: body.urls.map(url => ({ url, raw_content: '# Vehicle\nNo identity data' })), failed_results: [] }) }), report = safe(await run(f));
+  assert.equal(report.observations.length, 21); assert.equal(report.observations.filter(row => row.phase === 'search').length, 16); assert.equal(report.observations.filter(row => row.phase === 'extract').length, 5);
+  const duplicate = report.observations.filter(row => row.phase === 'search' && row.source === 'trust' && row.urlId === ID); assert.equal(duplicate.length, 2); assert.equal(duplicate[0].pageIndex, duplicate[1].pageIndex);
+  for (const row of report.observations.filter(value => value.phase === 'extract' && value.urlId)) {
+    const original = report.observations.find(value => value.phase === 'search' && value.source === row.source && value.urlId === row.urlId); assert(original); assert.equal(row.pageIndex, original.pageIndex);
+  }
+});
+
+test('same-page veto is visible in observations and application errors retain the same safe run report', async () => {
+  const matching = record(autoListing(), autoRaw(PLATE)), contrary = record(autoListing(), autoRaw(OTHER));
+  const f = fixture({ searches: [[matching, contrary], []] }), report = safe(await run(f)); assert.notEqual(report.code, 'FOUND');
+  assert(report.observations.some(row => row.reason === 'page_conflict')); assert(report.observations.some(row => row.rawPlate === 'other'));
+  const empty = fixture({ searches: [[], []] }); let error;
+  try { await findOverseasEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: empty.fetchImpl }); } catch (caught) { error = caught; }
+  assert(error); assert.equal(error.code, 'SEARCH_NO_CANDIDATE'); const sameRun = safe(error.report); assert.equal(sameRun.code, error.code); assert.equal(sameRun.counts.searchRequests, 2); assert.equal(empty.calls.length, 2); assert.equal(empty.extractCalls.length, 0);
 });
 
 test('search snippets, titles and opaque result IDs cannot become final identity proof', async () => {

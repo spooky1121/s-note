@@ -15,6 +15,8 @@ const found=()=>report({code:'FOUND',stage:'complete',id:ID,upstreamStatus:200,c
 const observation=extra=>({id:ID,code:'ENCAR_STATE_MISSING',stateShape:'missing',preloadedMarker:false,nextDataMarker:false,...extra});
 const checked=value=>report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:2,searchResults:13,candidateIds:value.length,nativeRequests:value.length,verifiedIds:value.filter(item=>item.code==='FOUND').length},checks:value});
 const sourceEvidence=(source,extra={})=>({source,pages:1,rawPages:1,plateMatchedPages:1,explicitIdPages:1,photoIdPages:0,extractedPages:0,failedExtractPages:0,...extra});
+const pageObservation=extra=>({source:'trust',pageIndex:0,phase:'search',rawPlate:'missing',indexedPlate:'target',indexedFieldMatched:false,origin:'missing',publisherIdHint:false,imageArrayPresent:false,ciImagesPresent:false,multiViewPresent:false,indexedStandaloneMatched:false,rawContentPresent:false,indexedContentPresent:true,reason:'no_body',...extra});
+const normalFailureReport=value=>Response.json({ok:false,status:'error',code:'ENCAR_ID_UNVERIFIED',error:'PRIVATE_PROVIDER_DETAIL',report:value},{status:502});
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
 async function flush(){await setImmediate();}
 async function until(condition){for(let i=0;i<30;i++){if(condition())return;await flush();}assert(condition(),'Expected client action did not settle');}
@@ -115,7 +117,7 @@ test('selected source counters display fixed public names and bounded figures wi
  const value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:2,searchResults:13,candidateIds:0,nativeRequests:0,verifiedIds:0},sources});
  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(value)):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
  const rows=[...f.result.querySelectorAll('[data-encar-simple-source-row]')];assert.equal(rows.length,5);assert.deepEqual(rows.map(row=>row.dataset.encarSimpleSourceRow),['trust','senat','autopotok','alokar','makina']);
- assert.match(rows[0].textContent,/Trust Encar · 결과 4 · 원문 3 · 차량번호 2 · 광고 ID 1 · 사진 ID 1 · 추출 1 · 추출 실패 1/);
+ assert.match(rows[0].textContent,/Trust Encar · 결과 4 · 원문 3 · 차량번호 2 · 광고 ID 1 · 사진 ID 1 · 본문 읽기 1 · 본문 읽기 실패 1/);
  for(const name of ['Senat Cars','Autopotok','Alokar Cars','Makina Korea'])assert(f.text().includes(name));
  assert(!f.text().includes('PRIVATE'));assert(!f.text().includes(PLATE));assert(!f.text().includes('https://'));assert.equal(f.result.querySelector('a'),null);assert.equal(f.writes.length,0);assert.equal(f.requests.length,2);f.api.reset();assert.equal(f.result.querySelectorAll('[data-encar-simple-source-row]').length,0);
 });
@@ -129,6 +131,42 @@ test('legacy reports and empty source observations remain valid while malformed 
  for(const sources of malformed){
   const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(report({sources}))):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
   assert.match(f.text(),/점검 코드: INVALID_RESPONSE/);assert(!f.text().includes('PRIVATE'));assert.equal(f.result.querySelectorAll('[data-encar-simple-source-row]').length,0);assert.equal(f.writes.length,0);f.api.reset();
+ }
+});
+
+test('the failed normal lookup renders its matching same-run report without another query and marks URL IDs as unconfirmed hints',async t=>{
+ const observations=[pageObservation({urlId:ID,url:'https://PRIVATE.invalid',rawText:PLATE,token:'PRIVATE_TOKEN'}),pageObservation({rawPlate:'other',reason:'page_conflict'})];
+ const value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',observations,sources:[sourceEvidence('trust')]});
+ const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(report())):normalFailureReport(value))});assert.equal(await f.start(),false);
+ assert.equal(f.requests.length,1);assert.equal(f.tokens.length,1);assert.equal(f.result.hidden,false);assert.equal(f.button.textContent,'다시 점검');assert.match(f.text(),/같은 조회의 상세 결과/);assert.match(f.text(),/점검 응답: HTTP 502/);assert.match(f.text(),new RegExp('주소의 ID 단서: '+ID+' \\(미확정\\)'));
+ assert.equal(f.result.querySelectorAll('[data-encar-simple-observation]').length,2);assert.match(f.text(),/본문 번호: 다름/);assert.match(f.text(),/같은 매물의 정보 충돌/);assert.match(f.text(),/본문 읽기/);assert(!f.text().includes('PRIVATE'));assert(!f.text().includes(PLATE));assert(!f.text().includes('https://'));assert.equal(f.writes.length,0);assert.equal(f.w.document.querySelector('[data-encar-ad-link]').hidden,true);assert.equal(f.w.document.querySelector('[data-encar-ad-id]').hidden,true);
+ const details=f.result.querySelector('[data-encar-simple-observations]');assert.equal(details.tagName,'DETAILS');assert.equal(details.open,false);assert.equal(details.querySelector('summary').textContent,'사이트별 확인 조건 (2건)');details.open=true;assert.equal(f.requests.length,1);
+ await flush();assert.equal(f.requests.length,1);f.click();await until(()=>!f.button.disabled);assert.equal(f.requests.length,2);assert.equal(JSON.parse(f.requests[1].init.body).diagnostic,'simple');assert.equal(f.button.textContent,'다시 점검');assert.equal(f.writes.length,0);
+});
+
+test('a mismatched, successful or malformed optional error report cannot override the normal error or apply an ID',async t=>{
+ const base=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',observations:[pageObservation()]});
+ for(const value of [found(),report(),{...base,observations:[pageObservation({rawPlate:PLATE})]},{...base,rawText:'PRIVATE_REPORT'}]){
+  const f=fixture(t,{fetchImpl:()=>Promise.resolve(normalFailureReport(value))});assert.equal(await f.start(),false);assert.equal(f.result.hidden,true);assert.equal(f.button.textContent,'검색 상세 점검');assert.equal(f.requests.length,1);assert.equal(f.writes.length,0);assert.match(f.w.document.querySelector('[data-encar-error-code]').textContent,/ENCAR_ID_UNVERIFIED/);assert(!f.w.document.querySelector('[data-encar-error-details]').textContent.includes('PRIVATE'));f.api.reset();
+ }
+ for(const status of [200,502]){
+  const f=fixture(t,{fetchImpl:()=>Promise.resolve(Response.json({ok:status===502,status:'error',code:'ENCAR_ID_UNVERIFIED',report:base},{status}))});assert.equal(await f.start(),false);assert.equal(f.result.hidden,true);assert.equal(f.writes.length,0);f.api.reset();
+ }
+});
+
+test('page observations accept bounded duplicate phases and fixed reasons while rejecting unsafe or missing fields',async t=>{
+ const reasons=['no_body','raw_plate_conflict','indexed_plate_missing','indexed_field_unmatched','origin_missing','origin_conflict','gallery_missing','id_missing','matched','page_conflict'];
+ const observations=Array.from({length:21},(_,i)=>pageObservation({source:['trust','senat','autopotok','alokar','makina'][i%5],pageIndex:i<16?(i===1?0:i):i-16,phase:i<16?'search':'extract',rawPlate:['missing','target','other','multiple'][i%4],indexedPlate:['target','missing','multiple','other'][i%4],origin:['encar','other','missing','conflicting'][i%4],reason:reasons[i%reasons.length]}));
+ const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(report({observations}))):failure())});await f.start();f.click();await until(()=>!f.button.disabled);assert.equal(f.result.querySelectorAll('[data-encar-simple-observation]').length,21);assert(!f.text().includes('INVALID_RESPONSE'));assert.equal(f.writes.length,0);f.api.reset();
+ const invalid=[null,{},Array.from({length:22},()=>pageObservation()),[null],[[]],[pageObservation({source:'gloar'})],[pageObservation({source:'PRIVATE_SOURCE'})],[pageObservation({pageIndex:16})],[pageObservation({pageIndex:-1})],[pageObservation({pageIndex:'0'})],[pageObservation({phase:'GPT'})],[pageObservation({rawPlate:PLATE})],[pageObservation({indexedPlate:['target']})],[pageObservation({origin:'PRIVATE_ORIGIN'})],[pageObservation({reason:'PRIVATE_REASON'})],[pageObservation({urlId:43123456})],[pageObservation({urlId:'12345'})],[pageObservation({urlId:'https://PRIVATE.invalid'})],[pageObservation({source:'alokar',urlId:ID})],[pageObservation({source:'makina',urlId:ID})],...['indexedFieldMatched','publisherIdHint','imageArrayPresent','ciImagesPresent','multiViewPresent','indexedStandaloneMatched','rawContentPresent','indexedContentPresent'].flatMap(field=>[[pageObservation({[field]:'false'})],[Object.fromEntries(Object.entries(pageObservation()).filter(([key])=>key!==field))]])];
+ for(const observations of invalid){const g=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(report({observations}))):failure())});await g.start();g.click();await until(()=>!g.button.disabled);assert.match(g.text(),/점검 코드: INVALID_RESPONSE/);assert(!g.text().includes('PRIVATE'));assert(!g.text().includes(PLATE));assert.equal(g.result.querySelectorAll('[data-encar-simple-observation]').length,0);assert.equal(g.writes.length,0);g.api.reset();}
+});
+
+test('same-run observations clear with a new lookup and stale normal failure reports cannot restore them',async t=>{
+ const value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',observations:[pageObservation({urlId:ID})]});let requests=0;
+ const f=fixture(t,{fetchImpl:()=>Promise.resolve(++requests===1?normalFailureReport(value):failure())});await f.start();assert.equal(f.result.querySelectorAll('[data-encar-simple-observation]').length,1);f.api.reset();assert.equal(f.result.querySelectorAll('[data-encar-simple-observation]').length,0);await f.start();assert.equal(f.result.hidden,true);assert.equal(f.button.textContent,'검색 상세 점검');assert.equal(f.requests.length,2);assert.equal(f.writes.length,0);
+ for(const action of ['close','account']){
+  const pending=deferred(),g=fixture(t,{fetchImpl:()=>pending.promise}),normal=g.start();await until(()=>g.requests.length===1);if(action==='close')g.api.reset();else g.invalidate();assert.equal(await normal,false);pending.resolve(normalFailureReport(value));await flush();assert.equal(g.result.hidden,true);assert.equal(g.result.querySelectorAll('[data-encar-simple-observation]').length,0);assert.equal(g.requests.length,1);assert.equal(g.writes.length,0);
  }
 });
 

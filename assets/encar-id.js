@@ -20,10 +20,13 @@
  const simpleFields={};for(const field of['stage','detail','code','counts','verification','http','id','note']){const line=document.createElement('p');line.setAttribute('data-encar-simple-'+field,'');simpleFields[field]=line;simpleResult.append(line);}diagnostics.append(simpleCheck,simpleResult);
  const simpleChecks=document.createElement('div');simpleChecks.dataset.encarSimpleChecks='';simpleChecks.hidden=true;simpleResult.append(simpleChecks);
  const simpleSources=document.createElement('div');simpleSources.dataset.encarSimpleSources='';simpleSources.hidden=true;simpleResult.append(simpleSources);
+ const simpleObservations=document.createElement('details');simpleObservations.dataset.encarSimpleObservations='';simpleObservations.hidden=true;
+ const simpleObservationSummary=document.createElement('summary');simpleObservationSummary.textContent='사이트별 확인 조건';const simpleObservationRows=document.createElement('div');simpleObservations.append(simpleObservationSummary,simpleObservationRows);simpleResult.append(simpleObservations);
  const confirm=document.createElement('button');confirm.type='button';confirm.className='snote-encar-id-confirm';confirm.textContent='확인';confirm.addEventListener('click',close);
  dialog.append(title,loading,adLink,output,status,diagnostics,confirm);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';}
- function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='검색 상세 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleSources.textContent='';simpleSources.hidden=true;if(session)session.simpleEligible=false;}
+ function clearObservations(){simpleObservationRows.textContent='';simpleObservations.hidden=true;simpleObservations.open=false;simpleObservationSummary.textContent='사이트별 확인 조건';}
+ function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='검색 상세 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleSources.textContent='';simpleSources.hidden=true;clearObservations();if(session)session.simpleEligible=false;}
  function clearDiagnostics(){clearSimpleProbe();diagnostics.hidden=true;for(const field of Object.values(diagnosticFields))field.textContent='';}
  // Codes identify observed execution stages, not a third-party outage. Never
  // display arbitrary exception text, provider bodies, credentials or car data.
@@ -96,6 +99,7 @@
   if(s.cloudflare)diagnosticFields.cloudflare.textContent='Cloudflare 응답 코드: '+s.cloudflare.code+' · 분류: 원본 연결 (origin)';
   diagnosticFields.note.textContent=info[3]?'해당 처리 결과를 확인했습니다.':'해당 구간에서 중단됐으며, 서버 장애 여부는 확인되지 않았습니다.';
   diagnostics.hidden=false;s.simpleEligible=true;simpleCheck.hidden=false;
+  if(s.sameRunReport){simpleResult.hidden=false;renderSimpleReport(s.sameRunReport,{httpStatus:s.httpStatus},true);simpleCheck.textContent='다시 점검';}
  }
  function busy(active){loading.hidden=!active;if(active)dialog.setAttribute('aria-busy','true');else dialog.removeAttribute('aria-busy');}
  function close(){const active=session;session=null;++sequence;if(active){active.controller.abort();clearTimeout(active.timeout);}if(dialog.open)dialog.close();busy(false);title.textContent='차량 광고 검색';output.value='';output.textContent='';output.hidden=true;clearLink();clearDiagnostics();status.textContent='';sync();queueMicrotask(resumeComparison);}
@@ -115,10 +119,14 @@
  const simpleCheckShapes={overseas_page:'해외 매물 원문',official_json:'엔카 공식 정보',preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
  const simpleSourceNames={trust:'Trust Encar',senat:'Senat Cars',autopotok:'Autopotok',alokar:'Alokar Cars',makina:'Makina Korea'};
  const simpleSourceLimits={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5};
+ const simpleObservationPlates={missing:'없음',target:'일치',other:'다름',multiple:'여러 번호'};
+ const simpleObservationOrigins={encar:'엔카',other:'기타',missing:'없음',conflicting:'혼재'};
+ const simpleObservationReasons={no_body:'본문 없음',raw_plate_conflict:'본문 차량번호 충돌',indexed_plate_missing:'검색 결과에 차량번호 없음',indexed_field_unmatched:'차량번호 항목 확인 안 됨',origin_missing:'엔카 출처 확인 안 됨',origin_conflict:'출처 정보 충돌',gallery_missing:'사진 정보 없음',id_missing:'광고 ID 확인 안 됨',matched:'차량번호·ID 단서 확인',page_conflict:'같은 매물의 정보 충돌'};
+ const simpleObservationFlags=['indexedFieldMatched','publisherIdHint','imageArrayPresent','ciImagesPresent','multiViewPresent','indexedStandaloneMatched','rawContentPresent','indexedContentPresent'];
  function simpleReport(data){
   const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value),keys=(value,allowed)=>Object.keys(value).every(key=>allowed.includes(key));
   if(!record(data)||!keys(data,['ok','status','report'])||data.ok!==true||data.status!=='diagnostic'||!record(data.report))return null;
-  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks','sources'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
+  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks','sources','observations'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
   if(Object.keys(report.counts).length!==5||!keys(report.counts,Object.keys(simpleCountLimits)))return null;
   for(const [name,maximum]of Object.entries(simpleCountLimits))if(!Number.isSafeInteger(report.counts[name])||report.counts[name]<0||report.counts[name]>maximum)return null;
   if(report.counts.verifiedIds>report.counts.nativeRequests||report.counts.nativeRequests>report.counts.candidateIds)return null;
@@ -153,22 +161,35 @@
     seen.add(item.source);sources.push(item);
    }
   }
-  return {...report,checks,sources};
+  const observations=[];
+  if(Object.hasOwn(report,'observations')){
+   if(!Array.isArray(report.observations)||report.observations.length>21)return null;
+   for(const value of report.observations){
+    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||!Number.isSafeInteger(value.pageIndex)||value.pageIndex<0||value.pageIndex>15||!['search','extract'].includes(value.phase)||typeof value.rawPlate!=='string'||!Object.hasOwn(simpleObservationPlates,value.rawPlate)||typeof value.indexedPlate!=='string'||!Object.hasOwn(simpleObservationPlates,value.indexedPlate)||typeof value.origin!=='string'||!Object.hasOwn(simpleObservationOrigins,value.origin)||typeof value.reason!=='string'||!Object.hasOwn(simpleObservationReasons,value.reason))return null;
+    const item={source:value.source,pageIndex:value.pageIndex,phase:value.phase,rawPlate:value.rawPlate,indexedPlate:value.indexedPlate,origin:value.origin,reason:value.reason};
+    for(const field of simpleObservationFlags){if(typeof value[field]!=='boolean')return null;item[field]=value[field];}
+    if(Object.hasOwn(value,'urlId')){if(!['trust','senat','autopotok'].includes(item.source)||typeof value.urlId!=='string'||!ID.test(value.urlId))return null;item.urlId=value.urlId;}
+    observations.push(item);
+   }
+  }
+  return {...report,checks,sources,observations};
  }
  function simpleLive(job){return simpleJob===job&&!job.controller.signal.aborted&&live(job.session)&&job.session.simpleEligible&&!diagnostics.hidden;}
  function simpleHTTP(job){return '점검 응답: '+(Number.isInteger(job.httpStatus)&&job.httpStatus>=100&&job.httpStatus<=599?'HTTP '+job.httpStatus:'HTTP 응답 없음');}
- function renderSimpleReport(report,job){
-  const count=report.counts;simpleFields.stage.textContent='검색 상세 점검 · 확인 단계: '+simpleStages[report.stage];simpleFields.detail.textContent=simpleCodes[report.code];simpleFields.code.textContent='점검 코드: '+report.code;
+ function renderSimpleReport(report,job,sameRun=false){
+  const count=report.counts;simpleFields.stage.textContent=(sameRun?'같은 조회의 상세 결과':job.label||'검색 상세 점검')+' · 확인 단계: '+simpleStages[report.stage];simpleFields.detail.textContent=simpleCodes[report.code];simpleFields.code.textContent='점검 코드: '+report.code;
   simpleFields.counts.textContent='검색 요청: '+count.searchRequests+'회 · 검색 결과: '+count.searchResults+'건';simpleFields.verification.textContent='광고 ID 후보: '+count.candidateIds+'개 · 후보 확인: '+count.nativeRequests+'개 · 일치 확인: '+count.verifiedIds+'개';simpleFields.http.textContent=simpleHTTP(job)+(Object.hasOwn(report,'upstreamStatus')?' · 외부 응답: HTTP '+report.upstreamStatus:'');
   simpleFields.id.textContent=report.code==='FOUND'?'점검에서 확인한 광고 ID: '+report.id:'';simpleFields.note.textContent='점검 결과이며 차량에 저장하지 않았습니다.';
   simpleChecks.textContent='';simpleChecks.hidden=!report.checks.length;
   for(const check of report.checks){const line=document.createElement('p');line.dataset.encarSimpleCheckRow='';line.textContent='후보 ID '+check.id+' · 판독 상태: '+simpleCheckCodes[check.code]+' ('+check.code+') · 정보 형식: '+simpleCheckShapes[check.stateShape]+' · 기존 표식: '+(check.preloadedMarker?'있음':'없음')+' · 신규 표식: '+(check.nextDataMarker?'있음':'없음')+(Object.hasOwn(check,'upstreamStatus')?' · HTTP '+check.upstreamStatus:'');simpleChecks.append(line);}
   simpleSources.textContent='';simpleSources.hidden=!report.sources.length;
-  for(const source of report.sources){const line=document.createElement('p');line.dataset.encarSimpleSourceRow=source.source;line.textContent=simpleSourceNames[source.source]+' · 결과 '+source.pages+' · 원문 '+source.rawPages+' · 차량번호 '+source.plateMatchedPages+' · 광고 ID '+source.explicitIdPages+' · 사진 ID '+source.photoIdPages+' · 추출 '+source.extractedPages+' · 추출 실패 '+source.failedExtractPages;simpleSources.append(line);}
+  for(const source of report.sources){const line=document.createElement('p');line.dataset.encarSimpleSourceRow=source.source;line.textContent=simpleSourceNames[source.source]+' · 결과 '+source.pages+' · 원문 '+source.rawPages+' · 차량번호 '+source.plateMatchedPages+' · 광고 ID '+source.explicitIdPages+' · 사진 ID '+source.photoIdPages+' · 본문 읽기 '+source.extractedPages+' · 본문 읽기 실패 '+source.failedExtractPages;simpleSources.append(line);}
+  clearObservations();simpleObservations.hidden=!report.observations.length;simpleObservationSummary.textContent='사이트별 확인 조건 ('+report.observations.length+'건)';
+  for(const observation of report.observations){const row=document.createElement('div');row.dataset.encarSimpleObservation='';const summary=document.createElement('p'),flags=document.createElement('p');summary.textContent=simpleSourceNames[observation.source]+' · 페이지 '+(observation.pageIndex+1)+' · '+(observation.phase==='search'?'검색 결과':'본문 읽기')+' · 본문 번호: '+simpleObservationPlates[observation.rawPlate]+' · 검색 번호: '+simpleObservationPlates[observation.indexedPlate]+' · 출처: '+simpleObservationOrigins[observation.origin]+' · 사유: '+simpleObservationReasons[observation.reason];const yes=value=>value?'있음':'없음';flags.textContent='본문/검색 본문: '+yes(observation.rawContentPresent)+'/'+yes(observation.indexedContentPresent)+' · 번호 항목/독립 번호: '+yes(observation.indexedFieldMatched)+'/'+yes(observation.indexedStandaloneMatched)+' · 게시자 ID 단서: '+yes(observation.publisherIdHint)+' · 사진 배열/엔카 사진/여러 장: '+yes(observation.imageArrayPresent)+'/'+yes(observation.ciImagesPresent)+'/'+yes(observation.multiViewPresent)+(Object.hasOwn(observation,'urlId')?' · 주소의 ID 단서: '+observation.urlId+' (미확정)':'');row.append(summary,flags);simpleObservationRows.append(row);}
  }
  async function probeSimple(){
   const s=session;if(!s||!live(s)||!s.simpleEligible||diagnostics.hidden||simpleCheck.hidden||simpleJob)return false;
-  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent='검색 상세 점검 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleSources.textContent='';simpleSources.hidden=true;simpleFields.stage.textContent='검색 상세 점검 중…';
+  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null,label:s.sameRunReport?'다시 점검':'검색 상세 점검'};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent=job.label+' 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleSources.textContent='';simpleSources.hidden=true;clearObservations();simpleFields.stage.textContent=job.label+' 중…';
   job.timeout=setTimeout(()=>{job.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(s.context));if(!simpleLive(job))return false;if(typeof token!=='string'||!token)throw Error('AUTH_REQUIRED');
@@ -179,7 +200,7 @@
   }catch(error){if(simpleLive(job)||job.timedOut&&simpleJob===job&&live(s)){
    const code=job.timedOut?'REQUEST_TIMEOUT':error?.message==='AUTH_REQUIRED'?'AUTH_REQUIRED':Number.isInteger(job.httpStatus)&&job.httpStatus!==200?'HTTP_UNAVAILABLE':'INVALID_RESPONSE';
    simpleFields.stage.textContent='검색 상세 점검 · 응답 확인';simpleFields.detail.textContent=code==='REQUEST_TIMEOUT'?'점검 제한 시간이 초과됐습니다.':code==='AUTH_REQUIRED'?'로그인 정보를 다시 확인해 주세요.':'점검 응답을 확인하지 못했습니다.';simpleFields.code.textContent='점검 코드: '+code;simpleFields.http.textContent=simpleHTTP(job);simpleFields.note.textContent='차량에는 아무 정보도 저장하지 않았습니다.';
-  }return false;}finally{clearTimeout(job.timeout);if(simpleJob===job){simpleJob=null;simpleCheck.disabled=false;simpleCheck.textContent='검색 상세 점검';}}
+  }return false;}finally{clearTimeout(job.timeout);if(simpleJob===job){simpleJob=null;simpleCheck.disabled=false;simpleCheck.textContent=job.label;}}
  }
  simpleCheck.addEventListener('click',()=>{void probeSimple();});
  const pricePanel=document.createElement('div');pricePanel.id='snote-encar-advertisement';pricePanel.className='snote-encar-advertisement';pricePanel.hidden=true;
@@ -284,7 +305,7 @@
    s.httpStatus=response.status;s.diagnostic=responseDiagnostics(response);s.response=responseMetadata(response);s.phase='response';let data;
    try{data=await json(response,controller.signal);}catch(error){if(!response.ok&&!controller.signal.aborted)throw Error('HTTP_UNAVAILABLE');throw error;}
    if(!live(s))return false;s.phase='result';
-   if(!response.ok){if(!(typeof data?.code==='string'&&data.code!=='CLOUDFLARE_ERROR'&&Object.hasOwn(diagnosticCodes,data.code))){const evidence=cloudflareResponse(data,response);if(evidence){s.cloudflare=evidence;throw Error('CLOUDFLARE_ERROR');}}throw Error(typeof data?.code==='string'&&data.code!=='NOT_FOUND'&&data.code!=='CLOUDFLARE_ERROR'?data.code:'HTTP_UNAVAILABLE');}
+   if(!response.ok){if(data?.ok===false&&data.status==='error'&&data.code!=='FOUND'&&data.report?.code===data.code){const report=simpleReport({ok:true,status:'diagnostic',report:data.report});if(report&&report.code!=='FOUND')s.sameRunReport=report;}if(!(typeof data?.code==='string'&&data.code!=='CLOUDFLARE_ERROR'&&Object.hasOwn(diagnosticCodes,data.code))){const evidence=cloudflareResponse(data,response);if(evidence){s.cloudflare=evidence;throw Error('CLOUDFLARE_ERROR');}}throw Error(typeof data?.code==='string'&&data.code!=='NOT_FOUND'&&data.code!=='CLOUDFLARE_ERROR'?data.code:'HTTP_UNAVAILABLE');}
    if(data?.code==='CLOUDFLARE_ERROR')throw Error('INVALID_RESPONSE');
    if(response.status===200&&data?.ok===false&&data.status==='not_found'&&data.code==='NOT_FOUND')throw Error('NOT_FOUND');
    if(data?.ok!==true||data.status!=='found')throw Error(data?.code!=='NOT_FOUND'&&Object.hasOwn(diagnosticCodes,data?.code)?data.code:'INVALID_RESPONSE');

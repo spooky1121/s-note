@@ -164,13 +164,71 @@ function labelledIds(lines, pattern) {
 function plainFields(visible) {
   return withoutLinkDestinations(visible.replace(/^\s{0,3}\[[^\]\n]+\]:[^\n]*$/gmu, '\n')).replace(/https?:\/\/[^\s<>"'\\\[\]]+/giu, '\n').normalize('NFKC');
 }
+function visibleEmphasis(text, depth = 0, work = { remaining: 131072, exhausted: false }) {
+  if (depth >= 3) return text;
+  const spend = amount => { work.remaining -= amount; if (work.remaining < 0) work.exhausted = true; return !work.exhausted; };
+  const escaped = at => { let count = 0; while (at > 0 && text[--at] === '\\') count++; return count % 2 === 1; };
+  let output = '', at = 0;
+  while (at < text.length) {
+    if (!spend(1)) return text;
+    const char = text[at];
+    if (!['*', '_'].includes(char) || escaped(at) || /[\p{L}\p{N}_]/u.test(text[at - 1] || '')) { output += char; at++; continue; }
+    let end = at; while (text[end] === char) end++;
+    const marker = text.slice(at, end);
+    if (!spend(marker.length)) return text;
+    if (marker.length > 3 || !text[end] || /\s/u.test(text[end])) { output += marker; at = end; continue; }
+    let close = end;
+    while (close < text.length) {
+      // Limit both unsuccessful delimiter scans and recursive formatting work.
+      // Exhaustion preserves the entire original field rather than partial edits.
+      const window = text.slice(close, close + Math.max(0, work.remaining));
+      const offset = window.indexOf(marker);
+      if (!spend(offset < 0 ? window.length : offset + marker.length)) return text;
+      if (offset < 0) {
+        if (close + window.length < text.length) { work.exhausted = true; return text; }
+        close = -1; break;
+      }
+      close += offset;
+      if (!escaped(close) && text[close - 1] !== char && text[close + marker.length] !== char && !/\s/u.test(text[close - 1]) && !/[\p{L}\p{N}_]/u.test(text[close + marker.length] || '')) break;
+      close += marker.length;
+    }
+    if (close >= text.length) close = -1;
+    if (close < 0) { output += marker; at = end; continue; }
+    const inner = text.slice(end, close);
+    // Formatting cannot assemble a plate from separate numeric/Hangul pieces.
+    const completePlate = [...inner.matchAll(PLATES)].length > 0;
+    output += /[0-9가-힣]/u.test(inner) && !completePlate ? text.slice(at, close + marker.length) : visibleEmphasis(inner, depth + 1, work);
+    if (work.exhausted) return text;
+    at = close + marker.length;
+  }
+  return output;
+}
+function indexedPlain(content) {
+  const primary = primaryRaw(content); return primary?.trim() ? visibleEmphasis(plainFields(withoutImages(primary))) : '';
+}
+function plateState(plain, plate) {
+  const plates = new Set([...plain.matchAll(PLATES)].map(match => normalizePlate(match[0])));
+  return plates.size > 1 ? 'multiple' : plates.size === 1 ? plates.has(plate) ? 'target' : 'other' : 'missing';
+}
 function indexedPlateMatches(content, sourceUrl, plate) {
-  const primary = primaryRaw(content); if (!primary?.trim()) return false;
-  const plain = plainFields(withoutImages(primary)), matches = [...plain.matchAll(PLATES)];
+  const plain = indexedPlain(content), matches = [...plain.matchAll(PLATES)];
   if (!matches.length || matches.some(match => normalizePlate(match[0]) !== plate)) return false;
   const label = INDEXED_PLATE_LABELS[new URL(sourceUrl).hostname];
   const prefix = new RegExp('(?:^|[\\n.;|·])\\s*' + label + '\\s*[:：.]?\\s*$', 'iu');
   return matches.some(match => prefix.test(plain.slice(0, match.index)) && /^[ \t]*(?:$|[\n.,;|·])/u.test(plain.slice(match.index + match[0].length)));
+}
+function indexedStandaloneMatches(content, plate) {
+  const plain = indexedPlain(content), matches = [...plain.matchAll(PLATES)];
+  if (!matches.length || matches.some(match => normalizePlate(match[0]) !== plate)) return false;
+  if (matches.some(match => /^[ \t]*(?:\.{2,}|…)/u.test(plain.slice(match.index + match[0].length)))) return false;
+  return matches.some(match => /(?:^|\n)[ \t]*$/u.test(plain.slice(0, match.index)) && /^[ \t]*(?:$|[\n.,;|·])/u.test(plain.slice(match.index + match[0].length)));
+}
+function autopotokOrigin(sourceUrl, plain) {
+  if (new URL(sourceUrl).hostname !== 'autopotok.kg') return 'missing';
+  const origin = visibleEmphasis(plain).replace(/\s+/gu, ' ').trim();
+  const platforms = [...origin.matchAll(/(?:^|[^\p{L}\p{N}_])Объявление с корейской площадки ([\p{L}\p{N}_]+)/giu)].map(match => match[1].toLowerCase());
+  if (!platforms.length) return 'missing';
+  return platforms.every(platform => platform === 'encar') ? 'encar' : platforms.some(platform => platform === 'encar') ? 'conflicting' : 'other';
 }
 function senatDocument(sourceUrl) {
   const url = new URL(sourceUrl); if (url.hostname !== 'senatcars.ru') return null;
@@ -180,20 +238,14 @@ function senatDocument(sourceUrl) {
 function autopotokPublisherId(sourceUrl, plain, plates, rawMatch, content, plate) {
   const url = new URL(sourceUrl); if (url.hostname !== 'autopotok.kg') return '';
   const id = /^\/catalog\/korea\/([1-9][0-9]{5,11})$/u.exec(url.pathname)?.[1]; if (!id) return '';
-  const origin = plain.split(/\r?\n/u).map(cleanLine).join(' ').replace(/\s+/gu, ' ').trim();
-  const platforms = [...origin.matchAll(/(?:^|[^\p{L}\p{N}_])Объявление с корейской площадки ([\p{L}\p{N}_]+)/giu)].map(match => match[1].toLowerCase());
-  if (!platforms.length || platforms.some(platform => platform !== 'encar')) return '';
+  if (autopotokOrigin(sourceUrl, plain) !== 'encar') return '';
   if (rawMatch) return id;
   if (plates.size) return '';
-  const primary = primaryRaw(content); if (!primary?.trim()) return '';
-  const indexed = plainFields(withoutImages(primary)), matches = [...indexed.matchAll(PLATES)];
+  const indexed = indexedPlain(content), matches = [...indexed.matchAll(PLATES)];
   if (!matches.length || matches.some(match => normalizePlate(match[0]) !== plate)) return '';
   if (matches.some(match => /^[ \t]*(?:\.{2,}|…)/u.test(indexed.slice(match.index + match[0].length)))) return '';
   if (indexedPlateMatches(content, sourceUrl, plate)) return id;
-  return matches.some(match => {
-    const before = indexed.slice(0, match.index), after = indexed.slice(match.index + match[0].length);
-    return /(?:^|\n)[ \t]*$/u.test(before) && /^[ \t]*(?:$|[\n.,;|·])/u.test(after) && !/^[ \t]*(?:\.{2,}|…)/u.test(after);
-  }) ? id : '';
+  return indexedStandaloneMatches(content, plate) ? id : '';
 }
 function evidence(result, sourceUrl, plate) {
   const primary = primaryRaw(result?.raw_content);
@@ -242,6 +294,42 @@ function evidence(result, sourceUrl, plate) {
   if (!rawMatch && !multiView.length && !publisherId) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [] };
   return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch, document: rawMatch ? senatDocument(sourceUrl) : null, publisherId };
 }
+function observation(result, sourceUrl, plate, proof, phase, pageIndex) {
+  const host = new URL(sourceUrl).hostname, images = [], primary = primaryRaw(result?.raw_content);
+  const plain = primary?.trim() ? plainFields(withoutImages(primary, images)) : '';
+  const indexed = indexedPlain(result?.content), rawPlate = plateState(plain, plate), indexedPlate = plateState(indexed, plate);
+  const indexedFieldMatched = indexedPlateMatches(result?.content, sourceUrl, plate);
+  const indexedStandaloneMatched = host === 'autopotok.kg' && indexedStandaloneMatches(result?.content, plate);
+  const origin = autopotokOrigin(sourceUrl, plain);
+  const urlId = host === 'encar.spb.ru' ? /^https:\/\/encar\.spb\.ru\/auto\/([1-9][0-9]{5,11})\/$/u.exec(sourceUrl)?.[1]
+    : host === 'autopotok.kg' ? /^https:\/\/autopotok\.kg\/catalog\/korea\/([1-9][0-9]{5,11})$/u.exec(sourceUrl)?.[1] : senatDocument(sourceUrl)?.id;
+  const metadata = Array.isArray(result?.images) ? result.images.map(value => typeof value === 'string' ? value : typeof value?.url === 'string' ? value.url : '') : [];
+  const galleries = new Map(), views = new Map(); let ciImagesPresent = false;
+  const add = (map, value) => { const id = photoId(value); if (!id) return; ciImagesPresent = true; let paths = map.get(id); if (!paths) { paths = new Set(); map.set(id, paths); } paths.add(new URL(value).pathname); };
+  for (const value of images) add(views, value);
+  for (const value of metadata) add(galleries, value);
+  for (const [id, paths] of galleries) if (galleries.size === 1 || paths.size >= 2) {
+    let all = views.get(id); if (!all) { all = new Set(); views.set(id, all); } for (const path of paths) all.add(path);
+  }
+  const multiViewPresent = [...views.values()].some(paths => paths.size >= 2);
+  let reason = 'id_missing';
+  if (!proof.raw) reason = 'no_body';
+  else if (rawPlate === 'other' || rawPlate === 'multiple') reason = 'raw_plate_conflict';
+  else if (proof.matching && (proof.strong.length || proof.photos.length || proof.document || proof.publisherId)) reason = 'matched';
+  else if (host === 'autopotok.kg' && urlId && origin === 'missing') reason = 'origin_missing';
+  else if (host === 'autopotok.kg' && urlId && origin !== 'encar') reason = 'origin_conflict';
+  else if (rawPlate !== 'target' && indexedPlate === 'missing') reason = 'indexed_plate_missing';
+  else if (rawPlate !== 'target' && !indexedFieldMatched && !indexedStandaloneMatched) reason = 'indexed_field_unmatched';
+  else if (rawPlate !== 'target' && !multiViewPresent) reason = 'gallery_missing';
+  const present = value => typeof value === 'string' && value.length <= MAX_BYTES && !!value.trim();
+  return {
+    source: SOURCES.find(([, value]) => value === host)[0], pageIndex, phase, rawPlate, indexedPlate, indexedFieldMatched, indexedStandaloneMatched,
+    rawContentPresent: present(result?.raw_content),
+    // Indexed fields describe the effective same-page content, including a preserved Search snippet.
+    indexedContentPresent: present(result?.content), origin, publisherIdHint: !!urlId,
+    imageArrayPresent: Array.isArray(result?.images), ciImagesPresent, multiViewPresent, reason, ...(urlId ? { urlId } : {})
+  };
+}
 function usableProofs(page) {
   // A later extraction or duplicate record cannot erase an observed primary
   // plate contradiction and reuse its index field or published identifier.
@@ -284,6 +372,7 @@ function cancel(response) { try { void response?.body?.cancel().catch(() => {});
 async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fetch } = {}) {
   const counts = { searchRequests: 0, searchResults: 0, candidateIds: 0, nativeRequests: 0, verifiedIds: 0 };
   const pages = new Map();
+  const observations = [];
   const sourceCounters = () => SOURCES.map(([source, host]) => {
     const selected = [...pages.values()].filter(page => new URL(page.url).hostname === host);
     return {
@@ -297,12 +386,16 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     };
   });
   let stage = 'configuration', checks = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), sources: sourceCounters(), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), sources: sourceCounters(), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
   const apiKey = keyOf(env); if (!apiKey) return output('SEARCH_NOT_CONFIGURED');
   if (typeof fetchImpl !== 'function') return output('SEARCH_UNAVAILABLE');
+  const record = (result, page, phase) => {
+    const proof = evidence(result, page.url, plate); page.proofs.push(proof);
+    observations.push({ row: observation(result, page.url, plate, proof, phase, page.index), proof, page });
+  };
   const controller = new AbortController(); let aborted = '';
   const abort = () => { if (!aborted) aborted = 'REQUEST_ABORTED'; controller.abort(); };
   signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
@@ -355,9 +448,9 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
       upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
       for (const result of batch.data.results) {
         const url = validatedOverseasSourceUrl(result?.url); if (!url) continue;
-        let page = pages.get(url); if (!page) { page = { url, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
-        if (page.content === undefined && typeof result?.content === 'string') page.content = result.content;
-        page.proofs.push(evidence(result, url, plate));
+        let page = pages.get(url); if (!page) { page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
+        if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
+        record(result, page, 'search');
       }
     }
     stage = 'verification'; let summary = update();
@@ -374,7 +467,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     for (const result of extracted.data.results) {
       const url = validatedOverseasSourceUrl(result?.url); if (!url || !urls.includes(url)) continue;
       const page = pages.get(url); page.extracted = true;
-      page.proofs.push(evidence(typeof result?.content === 'string' ? result : { ...result, content: page.content }, url, plate));
+      record(typeof result?.content === 'string' && result.content.trim() ? result : { ...result, content: page.content }, page, 'extract');
     }
     for (const result of extracted.data.failed_results || []) {
       const url = validatedOverseasSourceUrl(result?.url); if (url && urls.includes(url)) pages.get(url).failedExtract = true;
@@ -390,7 +483,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
 export async function probeOverseasEncarLookup(options = {}) { return (await resolveOverseas(options)).report; }
 export async function findOverseasEncarAdvertisement(options = {}) {
   const result = await resolveOverseas(options), plate = normalizePlate(options.plate);
-  if (options.signal?.aborted) throw Object.assign(failure('REQUEST_ABORTED'), { name: 'AbortError' });
+  if (options.signal?.aborted) throw Object.assign(failure('REQUEST_ABORTED'), { name: 'AbortError', report: result.report });
   if (result.report.code === 'FOUND' && ID.test(result.report.id) && PLATE.test(plate) && result.sourceUrl && validatedOverseasSourceUrl(result.sourceUrl) === result.sourceUrl) return { status: 'found', plate, id: result.report.id, provider: 'overseas', sourceUrl: result.sourceUrl };
-  const error = failure(result.report.code, result.report.upstreamStatus); if (result.report.code === 'REQUEST_ABORTED') error.name = 'AbortError'; throw error;
+  const error = Object.assign(failure(result.report.code, result.report.upstreamStatus), { report: result.report }); if (result.report.code === 'REQUEST_ABORTED') error.name = 'AbortError'; throw error;
 }
