@@ -83,7 +83,7 @@ async function formatting(browser) {
 }
 async function filesRequired(browser) {
   await safeFixture(browser,390,async({f,p,signup})=>{
-    for(const kind of ['representative','dealer']) {
+    for(const kind of ['representative']) {
       if(await p.locator('#snote-registration-form').isVisible()) await p.locator('#snote-auth-back').click();
       await open(p,kind); await fill(p,{files:false});
       const business=p.locator(PREFIX+'business-certificate'),dealer=p.locator(PREFIX+'dealer-license');
@@ -95,8 +95,17 @@ async function filesRequired(browser) {
         await p.locator(PREFIX+'submit').click(); await p.waitForTimeout(80); assert.equal(signup.posts.length,count,'Missing '+present+' counterpart never reaches registration API'); assert.equal(signup.setSessions.length,0); await popupDismiss(p);
       }
     }
-    results.push({name:'both evidence fields required for representative/dealer, either or both missing blocks the API',passed:true}); console.log('PASS required attachment UI');
+    await businessDocumentsClearOnDealer(p,signup);
+    results.push({name:'representative requires both images; dealer omits hidden disabled inputs and submits no files',passed:true}); console.log('PASS role-specific attachment UI');
   });
+}
+async function businessDocumentsClearOnDealer(p,signup){
+  for(const field of ['business-certificate','dealer-license'])await p.locator(PREFIX+field).setInputFiles({name:'synthetic-selected.png',mimeType:'image/png',buffer:constants.PNG});
+  await p.locator('#snote-auth-back').click();await open(p,'dealer');await fill(p,{files:false});
+  for(const field of ['business-certificate','dealer-license']){const control=p.locator(PREFIX+field);assert.equal(await control.isVisible(),false);assert.equal(await control.isDisabled(),true);assert.equal(await control.evaluate(el=>el.required),false);assert.equal(await control.evaluate(el=>el.files.length),0);}
+  await p.locator(PREFIX+'submit').click();await p.locator('#snote-signup-complete').waitFor({state:'visible'});assert.equal(signup.posts.at(-1).profile.kind,'dealer');assert.deepEqual(signup.posts.at(-1).files,[]);
+  await p.locator('#snote-signup-login').click();await open(p,'representative');
+  for(const field of ['business-certificate','dealer-license']){const control=p.locator(PREFIX+field);assert.equal(await control.isVisible(),true);assert.equal(await control.isEnabled(),true);assert.equal(await control.evaluate(el=>el.required),true);assert.equal(await control.evaluate(el=>el.files.length),0);}
 }
 async function addressDetailValidation(browser) {
   await safeFixture(browser,390,async({f,p,signup})=>{

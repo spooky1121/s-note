@@ -1,7 +1,7 @@
 import { hardenAPIResponse, readBoundedBytes, sameOriginRequest } from '../_shared/api-security.js';
 
-// Evidence is reserved and uploaded before Auth sends an email. Only the private
-// application and a subsequently verified user can complete registration.
+// The private application is reserved before Auth sends an email. Representative
+// evidence is uploaded first; dealer applications may omit both document fields.
 const BUCKET = 'snote-registration-documents';
 // A signup started from a legacy or preview host still returns to the live app.
 const SIGNUP_RETURN_URL = 'https://s-note.kr/';
@@ -15,8 +15,8 @@ const ERRORS = {
   COMPANY_EXISTS: [409, '등록되어 있는 상사입니다. 채팅으로 문의 부탁드립니다'],
   CONTACT_EXISTS: [409, '가입된 이메일 또는 휴대번 입니다.'],
   RATE_LIMITED: [429, '가입 요청이 많습니다. 잠시 후 다시 시도해 주세요.'],
-  INVALID_REQUEST: [400, '가입 정보와 필수 첨부서류를 확인해 주세요.'],
-  VALIDATION_ERROR: [400, '가입 정보와 필수 첨부서류를 확인해 주세요.'],
+  INVALID_REQUEST: [400, '가입 정보를 확인해 주세요.'],
+  VALIDATION_ERROR: [400, '가입 정보를 확인해 주세요.'],
   PAYLOAD_TOO_LARGE: [413, '첨부서류는 각각 5MB 이하로 선택해 주세요.'],
   UNSUPPORTED_MEDIA_TYPE: [415, '첨부서류는 JPEG, PNG, WebP 이미지로 선택해 주세요.'],
   FORBIDDEN: [403, '현재 S-NOTE 화면에서 다시 시도해 주세요.'],
@@ -264,10 +264,14 @@ async function register(c, request) {
     const raw = await readBoundedBytes(request, MAX_BODY, { timeoutMs: 30000 }); let form;
     try { form = await new Response(raw, { headers: { 'Content-Type': request.headers.get('Content-Type') } }).formData(); } catch { fail('INVALID_REQUEST'); }
     const allowed = ['profile', 'password', ...FILES.map(([field]) => field)];
-    if ([...form.keys()].some(key => !allowed.includes(key)) || allowed.some(key => form.getAll(key).length !== 1)) fail('INVALID_REQUEST');
+    if ([...form.keys()].some(key => !allowed.includes(key)) || ['profile', 'password'].some(key => form.getAll(key).length !== 1) || FILES.some(([field]) => form.getAll(field).length > 1)) fail('INVALID_REQUEST');
     const source = form.get('profile'); if (typeof source !== 'string' || source.length > 8192) fail('INVALID_REQUEST');
     let value; try { value = JSON.parse(source); } catch { fail('INVALID_REQUEST'); } value = profile(value);
-    const pass = password(form.get('password')), files = await documents(form, id);
+    const hasDocuments = FILES.every(([field]) => form.has(field));
+    // Keep cached dealer forms with both valid files compatible. A new dealer
+    // form sends neither field; partial document manifests are never accepted.
+    if (!hasDocuments && (value.kind !== 'dealer' || FILES.some(([field]) => form.has(field)))) fail('INVALID_REQUEST');
+    const pass = password(form.get('password')), files = hasDocuments ? await documents(form, id) : [];
     attemptedPrepare = true;
     await rpc(c, 'snote_registration_prepare', { p_id: id, p_profile: value, p_documents: files.map(file => file.document) }); prepared = true;
     for (const file of files) {

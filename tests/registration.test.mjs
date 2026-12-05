@@ -110,6 +110,47 @@ test('multipart reserves duplicates first, uploads two immutable private files, 
   const auth = state.authCalls[0]; assert.equal(auth.url.searchParams.get('redirect_to'), 'https://s-note.kr/'); assert.equal(auth.body.password, PASSWORD); assert.deepEqual(auth.body.data, { snote_registration: { version: 2, request_id: prepared.p_id } });
   assert.deepEqual(Object.keys(auth.body).sort(), ['data', 'email', 'password']); assert.equal(state.deletes.length, 0); assert(!JSON.stringify(result.body).includes(prepared.p_id));
 });
+test('ordinary dealer signup reserves a document-free application, marks it ready and sends Auth without Storage requests', async t => {
+  const state = fixture(t);
+  const result = await call(form({ profile: { ...PROFILE, kind: 'dealer' }, business: null, dealer: null }));
+  assert.equal(result.status, 200); assertPrivate(result);
+  assert.deepEqual(result.body, { ok: true, email: 'new.user@example.invalid', confirmationRequired: true, session: null });
+  assert.deepEqual(actions(state), ['/rest/v1/rpc/snote_registration_rate_limit', '/rest/v1/rpc/snote_registration_prepare', '/rest/v1/rpc/snote_registration_ready', '/auth/v1/signup']);
+  assert.equal(state.prepared.p_profile.kind, 'dealer'); assert.deepEqual(state.prepared.p_documents, []);
+  assert.equal(state.uploads.length, 0); assert.equal(state.deletes.length, 0);
+  assert.deepEqual(state.authCalls[0].body.data, { snote_registration: { version: 2, request_id: state.prepared.p_id } }, 'The Auth user cannot choose a role or bypass private completion');
+  assert.equal(state.authCalls[0].body.password, PASSWORD);
+});
+test('document-free dealer reservations retain known-failure cancellation and uncertain-Auth safeguards without deleting Storage', async t => {
+  const state = fixture(t);
+  for (const entry of [
+    { auth: { code: 'email_exists' }, status: 400, code: 'CONTACT_EXISTS', cancelled: true },
+    { auth: { code: 'unexpected' }, status: 500, code: 'AUTH_STATUS_UNKNOWN', cancelled: false }
+  ]) {
+    state.auth = entry.auth; state.authStatus = entry.status; const start = state.calls.length;
+    const result = await call(form({ profile: { ...PROFILE, kind: 'dealer' }, business: null, dealer: null }));
+    assert.equal(result.body.code, entry.code); assertPrivate(result);
+    const calls = state.calls.slice(start);
+    assert.equal(calls.filter(item => item.url.pathname === '/auth/v1/signup').length, 1, 'An uncertain signup must not be retried');
+    assert.equal(calls.some(item => item.url.pathname.endsWith('/snote_registration_cancel')), entry.cancelled);
+    assert.equal(calls.some(item => item.url.pathname.startsWith('/storage/')), false);
+    assert.deepEqual(state.prepared.p_documents, []);
+  }
+});
+test('dealer document omission never permits a partial manifest, duplicate fields, unknown fields or role overrides', async t => {
+  const state = fixture(t), dealerProfile = { ...PROFILE, kind: 'dealer' };
+  for (const body of [
+    form({ profile: dealerProfile, business: null }),
+    form({ profile: dealerProfile, dealer: null }),
+    form({ profile: dealerProfile, business: null, dealer: null, extra: [['profile', JSON.stringify(dealerProfile)]] }),
+    form({ profile: dealerProfile, extra: [['dealerLicense', new Blob([WEBP], { type: 'image/webp' })]] }),
+    form({ profile: dealerProfile, business: null, dealer: null, extra: [['role', 'admin']] }),
+    form({ profile: { ...dealerProfile, role: 'admin' }, business: null, dealer: null })
+  ]) {
+    const result = await call(body); assert.equal(result.status, 400); assert.equal(result.body.code, 'INVALID_REQUEST'); assertPrivate(result);
+  }
+  assert.equal(state.prepared, null); assert.equal(state.uploads.length, 0); assert.equal(state.authCalls.length, 0);
+});
 test('legacy, Pages and production signup confirmations always return to the canonical app', async t => {
   const state = fixture(t);
   const origins = ['https://zerocar-office.pages.dev', 'https://s-note.pages.dev', 'https://s-note.kr', 'https://www.s-note.kr', 'https://signup-test.s-note.pages.dev'];
@@ -122,7 +163,7 @@ test('legacy, Pages and production signup confirmations always return to the can
   }
   assert.equal(state.authCalls.length, origins.length * 2);
 });
-test('JPEG evidence and dealer profiles follow the same private flow', async t => {
+test('cached dealer forms with both valid documents remain compatible with the private flow', async t => {
   const state = fixture(t); const result = await call(form({ profile: { ...PROFILE, kind: 'dealer' }, business: { bytes: JPEG, type: 'image/jpeg', name: 'business-camera.jpg' } }));
   assert.equal(result.status, 200); assert.equal(state.prepared.p_profile.kind, 'dealer'); assert.equal(state.prepared.p_documents[0].mimeType, 'image/jpeg'); assert.match(state.prepared.p_documents[0].path, /\.jpg$/); assertPrivate(result);
 });

@@ -123,6 +123,14 @@
   function busy(value) {
     form.setAttribute('aria-busy', String(value));
     for (const control of form.querySelectorAll('input,button')) control.disabled = value;
+    const documentsRequired = mode === 'representative';
+    for (const name of ['business-certificate', 'dealer-license']) {
+      const control = input(name);
+      control.closest('[data-registration-document]').hidden = !documentsRequired;
+      control.required = documentsRequired;
+      control.disabled = value || !documentsRequired;
+      if (!documentsRequired) control.value = '';
+    }
     submit.textContent = value ? '가입 처리 중…' : mode === 'dealer' ? '일반딜러 가입하기' : '상사대표 가입하기';
   }
   function matchPassword() {
@@ -185,7 +193,9 @@
     const values = Object.fromEntries(fields.map(name => [name, input(name).value.trim()]));
     const profile = { kind, companyName: values.company, businessNumber: values.business.replace(/\D/g, ''), representativeName: values.owner, businessAddress: businessAddress(), displayName: values.name, phone: values.phone.replace(/\D/g, ''), email: values.email.toLowerCase() };
     let certificate, license;
-    try { certificate = file('business-certificate'); license = file('dealer-license'); } catch (error) { await alert(error.message, currentView); return; }
+    if (kind === 'representative') {
+      try { certificate = file('business-certificate'); license = file('dealer-license'); } catch (error) { await alert(error.message, currentView); return; }
+    }
     const password = input('password').value, operation = { controller: new AbortController(), authority: null }; sending = operation; busy(true); invalidateAddress();
     const bridge = window.snoteRegistrationBridge;
     let timer;
@@ -193,7 +203,8 @@
       operation.authority = await bridge.capture();
       const current = () => sending === operation && currentView() && bridge.current(operation.authority) === true;
       if (!operation.authority || !current()) return;
-      const body = new FormData(); body.set('profile', JSON.stringify(profile)); body.set('password', password); body.set('businessCertificate', certificate); body.set('dealerLicense', license);
+      const body = new FormData(); body.set('profile', JSON.stringify(profile)); body.set('password', password);
+      if (kind === 'representative') { body.set('businessCertificate', certificate); body.set('dealerLicense', license); }
       timer = setTimeout(() => operation.controller.abort(), 120000);
       const result = await request(body, operation.controller, false, true);
       if (!current()) return;

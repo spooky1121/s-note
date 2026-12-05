@@ -23,8 +23,7 @@ async function signupFixture(browser,{origin=LEGACY,width=1440}={}){
   const req=route.request();assert.equal(req.method(),'POST');
   if((req.headers()['content-type']||'').startsWith('application/json')){assert.equal(req.postDataJSON().action,'check-company');return route.fulfill({contentType:'application/json',body:'{"ok":true,"available":true}'});}
   const form=await new Request(req.url(),{method:'POST',headers:req.headers(),body:req.postDataBuffer()}).formData();
-  assert.deepEqual([...form.keys()].sort(),['businessCertificate','dealerLicense','password','profile']);assert.equal(form.get('password'),PASSWORD);
-  const profile=JSON.parse(form.get('profile'));assert(['representative','dealer'].includes(profile.kind));posts.push(profile);
+  const profile=JSON.parse(form.get('profile'));assert(['representative','dealer'].includes(profile.kind));assert.deepEqual([...form.keys()].sort(),profile.kind==='representative'?['businessCertificate','dealerLicense','password','profile']:['password','profile']);assert.equal(form.get('password'),PASSWORD);posts.push(profile);
   return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,email:profile.email,confirmationRequired:true,session:null})});
  });return{f,p,state,posts};
 }
@@ -41,7 +40,7 @@ async function pending(browser,{kind,origin,width}){
   await p.locator(kind==='representative'?'#zc86-register':'#snote-dealer-register').click();await p.locator('#snote-registration-form').waitFor({state:'visible'});
   const values={company:'합성 가입 안내 상사',business:'123-45-67890',owner:'합성 대표',address:'합성시 합성로 10','address-detail':'합성동 101호',name:'합성 가입자',phone:'010-1234-5678',email:'new-'+kind+'@example.invalid',password:PASSWORD,'password-confirm':PASSWORD};
   for(const [key,value]of Object.entries(values))await p.locator('#snote-registration-'+key).fill(value);
-  for(const key of['business-certificate','dealer-license'])await p.locator('#snote-registration-'+key).setInputFiles({name:'synthetic-'+key+'.png',mimeType:'image/png',buffer:PNG});
+  if(kind==='representative')for(const key of['business-certificate','dealer-license'])await p.locator('#snote-registration-'+key).setInputFiles({name:'synthetic-'+key+'.png',mimeType:'image/png',buffer:PNG});
   await p.locator('#snote-registration-company-check').click();await p.waitForFunction(()=>document.getElementById('snote-registration-company-status').dataset.state==='available');
   await p.locator('#snote-registration-submit').click();await guidance(p);assert.equal(posts.length,1);assert.equal(posts[0].kind,kind);assert.equal(await p.evaluate(()=>__directSignups.length),0,'Representative/dealer signup retains the private registration API');assert.equal(state.passwordCalls.length,0);
   assert.equal(await p.locator('#snote-registration-password').inputValue(),'');await p.screenshot({path:path.join(OUT,'pending-'+kind+'-'+width+'.png'),fullPage:true});
