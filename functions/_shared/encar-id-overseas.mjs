@@ -381,10 +381,14 @@ function summarize(pages) {
 }
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 
-async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fetch } = {}) {
+async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fetchImpl = fetch } = {}) {
+  const ownDeadline = Date.now() + 45000;
+  const deadline = Number.isSafeInteger(deadlineAt) ? Math.min(ownDeadline, deadlineAt) : ownDeadline;
+  const remaining = () => Math.max(0, deadline - Date.now());
   const counts = { searchRequests: 0, searchResults: 0, candidateIds: 0, nativeRequests: 0, verifiedIds: 0 };
   const pages = new Map();
   const observations = [];
+  const searches = [];
   const sourceCounters = () => SOURCES.map(([source, host]) => {
     const selected = [...pages.values()].filter(page => new URL(page.url).hostname === host);
     return {
@@ -398,7 +402,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     };
   });
   let stage = 'configuration', checks = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), sources: sourceCounters(), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
@@ -409,10 +413,12 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     observations.push({ row: observation(result, page.url, plate, proof, phase, page.index), proof, page });
   };
   const controller = new AbortController(); let aborted = '';
-  const abort = () => { if (!aborted) aborted = 'REQUEST_ABORTED'; controller.abort(); };
+  const abort = () => { if (!aborted) aborted = remaining() <= 0 ? 'REQUEST_TIMEOUT' : 'REQUEST_ABORTED'; controller.abort(); };
   signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
-  const overall = setTimeout(() => { if (!aborted) aborted = 'REQUEST_TIMEOUT'; controller.abort(); }, 45000);
-  const check = () => { if (controller.signal.aborted) throw failure(aborted || 'REQUEST_ABORTED'); };
+  const expire = () => { if (!aborted) aborted = 'REQUEST_TIMEOUT'; controller.abort(); };
+  const overall = setTimeout(expire, remaining());
+  const check = () => { if (remaining() <= 0) expire(); if (controller.signal.aborted) throw failure(aborted || 'REQUEST_ABORTED'); };
+  const transportFailure = (code, status, outcome) => Object.assign(failure(code, status), { searchOutcome: outcome });
   async function race(operation, local) {
     check(); if (local.aborted) throw failure('SEARCH_UNAVAILABLE'); let stop;
     const stopped = new Promise((resolve, reject) => { stop = () => reject(failure(controller.signal.aborted ? aborted : 'SEARCH_UNAVAILABLE')); local.addEventListener('abort', stop, { once: true }); if (local.aborted) stop(); });
@@ -422,23 +428,24 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
   async function request(url, body, milliseconds) {
     check(); const local = new AbortController(), stop = () => local.abort();
     controller.signal.addEventListener('abort', stop, { once: true }); if (controller.signal.aborted) stop();
-    const timer = setTimeout(stop, milliseconds); let response, reader;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; stop(); }, Math.max(1, Math.min(milliseconds, remaining()))); let response, reader;
     try {
       const pending = Promise.resolve().then(() => { check(); if (local.signal.aborted) throw failure('SEARCH_UNAVAILABLE'); return fetchImpl(url, { method: 'POST', headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), redirect: 'manual', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: local.signal }); });
       void pending.then(value => { if (local.signal.aborted) cancel(value); }, () => {});
       response = await race(() => pending, local.signal); check();
       const status = response.status;
-      if (!response.ok) { cancel(response); throw failure([401, 403].includes(status) ? 'SEARCH_AUTH_FAILED' : [429, 432, 433, 434].includes(status) ? 'SEARCH_RATE_LIMITED' : 'SEARCH_UNAVAILABLE', status); }
+      if (!response.ok) { cancel(response); throw transportFailure([401, 403].includes(status) ? 'SEARCH_AUTH_FAILED' : [429, 432, 433, 434].includes(status) ? 'SEARCH_RATE_LIMITED' : 'SEARCH_UNAVAILABLE', status, 'http_error'); }
       const length = response.headers.get('Content-Length');
-      if (length !== null && (!/^\d+$/u.test(length) || Number(length) > MAX_BYTES) || !/^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json(?:\s*;|$)/iu.test(response.headers.get('Content-Type') || '')) { cancel(response); throw failure('SEARCH_UNAVAILABLE', status); }
-      reader = response.body?.getReader(); if (!reader) throw failure('SEARCH_UNAVAILABLE', status);
+      if (length !== null && (!/^\d+$/u.test(length) || Number(length) > MAX_BYTES) || !/^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json(?:\s*;|$)/iu.test(response.headers.get('Content-Type') || '')) { cancel(response); throw transportFailure('SEARCH_UNAVAILABLE', status, 'invalid_response'); }
+      reader = response.body?.getReader(); if (!reader) throw transportFailure('SEARCH_UNAVAILABLE', status, 'invalid_response');
       const chunks = []; let size = 0;
-      while (true) { const part = await race(() => reader.read(), local.signal); check(); if (part.done) break; size += part.value.byteLength; if (size > MAX_BYTES) throw failure('SEARCH_UNAVAILABLE', status); chunks.push(part.value); }
+      while (true) { const part = await race(() => reader.read(), local.signal); check(); if (part.done) break; size += part.value.byteLength; if (size > MAX_BYTES) throw transportFailure('SEARCH_UNAVAILABLE', status, 'invalid_response'); chunks.push(part.value); }
       const bytes = new Uint8Array(size); let at = 0; for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
-      try { return { data: JSON.parse(new TextDecoder().decode(bytes)), status }; } catch { throw failure('SEARCH_UNAVAILABLE', status); }
+      try { return { data: JSON.parse(new TextDecoder().decode(bytes)), status }; } catch { throw transportFailure('SEARCH_UNAVAILABLE', status, 'invalid_response'); }
     } catch (error) {
       if (reader) try { void reader.cancel().catch(() => {}); } catch {} check();
-      throw failure(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE', error?.upstreamStatus ?? response?.status);
+      throw transportFailure(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE', error?.upstreamStatus ?? response?.status, timedOut ? 'timeout' : ['http_error', 'invalid_response'].includes(error?.searchOutcome) ? error.searchOutcome : 'network_error');
     } finally { clearTimeout(timer); controller.signal.removeEventListener('abort', stop); if (reader) try { reader.releaseLock(); } catch {} local.abort(); }
   }
   const update = () => {
@@ -448,15 +455,27 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     selectedSource = summary.sourceUrl; return summary;
   };
   try {
-    stage = 'search';
-    const batches = await Promise.all(SOURCES.map(async ([, host]) => {
+    check(); stage = 'search';
+    const settled = await Promise.allSettled(SOURCES.map(async ([source, host], index) => {
       counts.searchRequests++;
-      const response = await request(SEARCH, { query: '"' + plate + '" site:' + host, exact_match: true, search_depth: 'advanced', chunks_per_source: 5, max_results: 3, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: [host], include_domains_mode: 'restrict' }, 10000);
-      if (!Array.isArray(response.data?.results) || response.data.results.length > 3) throw failure('SEARCH_UNAVAILABLE', response.status);
-      return { ...response, host };
+      const started = Date.now(); let response;
+      const row = (outcome, results, status) => ({ source, outcome, results, elapsedMs: Math.max(0, Math.min(45000, Math.round(Date.now() - started))), ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}) });
+      try {
+        response = await request(SEARCH, { query: '"' + plate + '" site:' + host, exact_match: true, search_depth: 'advanced', chunks_per_source: 5, max_results: 3, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: [host], include_domains_mode: 'restrict' }, Math.min(20000, remaining()));
+        if (!Array.isArray(response.data?.results) || response.data.results.length > 3) throw transportFailure('SEARCH_UNAVAILABLE', response.status, 'invalid_response');
+        searches[index] = row('complete', response.data.results.length, response.status);
+        return { ...response, host };
+      } catch (error) {
+        const outcome = controller.signal.aborted || ['REQUEST_ABORTED', 'REQUEST_TIMEOUT'].includes(error?.code) ? 'aborted' : ['timeout', 'http_error', 'invalid_response'].includes(error?.searchOutcome) ? error.searchOutcome : 'network_error';
+        searches[index] = row(outcome, 0, error?.upstreamStatus ?? response?.status); throw error;
+      }
     }));
-    check();
-    for (const batch of batches) {
+    const failures = settled.filter(value => value.status === 'rejected').map(value => value.reason);
+    const searchFailure = failures.find(value => value?.code === 'SEARCH_AUTH_FAILED') || failures.find(value => value?.code === 'SEARCH_RATE_LIMITED') || failures[0];
+    const failedOutput = () => { if (Number.isInteger(searchFailure?.upstreamStatus)) upstreamStatus = searchFailure.upstreamStatus; return output(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure?.code) ? searchFailure.code : 'SEARCH_UNAVAILABLE'); };
+    for (const value of settled) {
+      if (value.status !== 'fulfilled') continue;
+      const batch = value.value;
       upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
       for (const result of batch.data.results) {
         const url = validatedOverseasSourceUrl(result?.url); if (!url || new URL(url).hostname !== batch.host) continue;
@@ -465,16 +484,19 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
         record(result, page, 'search');
       }
     }
-    stage = 'verification'; let summary = update();
+    check(); stage = 'verification'; let summary = update(); check();
     if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
     if (summary.accepted) return output('FOUND', summary.accepted.id);
-    if (!pages.size) { stage = 'search'; return output('SEARCH_NO_CANDIDATE'); }
+    if (searchFailure && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure.code)) { stage = 'search'; return failedOutput(); }
+    if (!pages.size) { stage = 'search'; return searchFailure ? failedOutput() : output('SEARCH_NO_CANDIDATE'); }
     // Prefer one observed detail per publisher, then fill remaining slots.
     const ordered = [...pages.values()].sort((a, b) => Number(usableProofs(b).some(value => value.matching)) - Number(usableProofs(a).some(value => value.matching)));
     const urls = [], domains = new Set();
     for (const page of ordered) { const host = new URL(page.url).hostname; if (!domains.has(host)) { domains.add(host); urls.push(page.url); } if (urls.length === 5) break; }
     for (const page of ordered) if (urls.length < 5 && !urls.includes(page.url)) urls.push(page.url);
-    const extracted = await request(EXTRACT, { urls, extract_depth: 'advanced', format: 'markdown', include_images: true, timeout: 20 }, 25000); check(); upstreamStatus = extracted.status;
+    const extractMs = Math.min(25000, remaining() - 250), extractTimeout = Math.min(20, Math.floor((extractMs - 500) / 1000));
+    if (remaining() < 1500 || extractTimeout < 1) { expire(); check(); }
+    const extracted = await request(EXTRACT, { urls, extract_depth: 'advanced', format: 'markdown', include_images: true, timeout: extractTimeout }, extractMs); check(); upstreamStatus = extracted.status;
     if (!Array.isArray(extracted.data?.results) || extracted.data.results.length > 5 || extracted.data.failed_results !== undefined && !Array.isArray(extracted.data.failed_results)) throw failure('SEARCH_UNAVAILABLE', extracted.status);
     for (const result of extracted.data.results) {
       const url = validatedOverseasSourceUrl(result?.url); if (!url || !urls.includes(url)) continue;
@@ -484,8 +506,8 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
     for (const result of extracted.data.failed_results || []) {
       const url = validatedOverseasSourceUrl(result?.url); if (url && urls.includes(url)) pages.get(url).failedExtract = true;
     }
-    summary = update();
-    return summary.ambiguous ? output('ENCAR_AMBIGUOUS') : summary.accepted ? output('FOUND', summary.accepted.id) : output('ENCAR_ID_UNVERIFIED');
+    summary = update(); check();
+    return summary.ambiguous ? output('ENCAR_AMBIGUOUS') : summary.accepted ? output('FOUND', summary.accepted.id) : searchFailure ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
   } catch (error) {
     if (Number.isInteger(error?.upstreamStatus)) upstreamStatus = error.upstreamStatus;
     return output(controller.signal.aborted ? aborted || 'REQUEST_ABORTED' : ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE');

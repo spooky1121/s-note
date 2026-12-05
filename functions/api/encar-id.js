@@ -44,12 +44,13 @@ const SOURCE_LIMITS={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:1
 const OBSERVATION_PLATES=new Set(['missing','target','other','multiple']);
 const OBSERVATION_ORIGINS=new Set(['encar','other','missing','conflicting']);
 const OBSERVATION_REASONS=new Set(['no_body','raw_plate_conflict','indexed_plate_missing','indexed_field_unmatched','origin_missing','origin_conflict','gallery_missing','id_missing','matched','page_conflict']);
+const SEARCH_OUTCOMES=new Set(['complete','timeout','network_error','http_error','invalid_response','aborted']);
 const ERROR_REPORT_CODES=new Set(['SEARCH_NO_CANDIDATE','ENCAR_ID_UNVERIFIED','ENCAR_AMBIGUOUS','SEARCH_UNAVAILABLE','SEARCH_AUTH_FAILED','SEARCH_RATE_LIMITED']);
 function simpleReport(value){
  const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
  try{
   if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
-  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources,observations:inputObservations}=value;
+  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources,observations:inputObservations,searches:inputSearches}=value;
   if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
   const counts={};for(const [key,maximum]of [['searchRequests',5],['searchResults',16],['candidateIds',6],['nativeRequests',6],['verifiedIds',6]]){const count=inputCounts[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();counts[key]=count;}
   if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
@@ -96,6 +97,18 @@ function simpleReport(value){
    }
    report.observations=observations;
   }
+  if(inputSearches!==undefined){
+   if(!Array.isArray(inputSearches)||inputSearches.length>5)return unavailable();
+   const searches=[],seen=new Set();
+   for(const input of inputSearches){
+    if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
+    const {source,outcome,results,elapsedMs,upstreamStatus:status}=input;
+    if(!REPORT_SOURCES.has(source)||seen.has(source)||!SEARCH_OUTCOMES.has(outcome)||!Number.isSafeInteger(results)||results<0||results>3||outcome!=='complete'&&results!==0||!Number.isSafeInteger(elapsedMs)||elapsedMs<0||elapsedMs>45000)return unavailable();
+    if(status!==undefined&&(!Number.isInteger(status)||status<100||status>599||outcome==='complete'&&(status<200||status>299)))return unavailable();
+    searches.push({source,outcome,results,elapsedMs,...(status!==undefined?{upstreamStatus:status}:{})});seen.add(source);
+   }
+   report.searches=searches;
+  }
   return report;
  }catch{return unavailable();}
 }
@@ -104,9 +117,9 @@ function failureReport(value,code){
  try{const report=simpleReport(value?.report);return report.code===code?report:undefined;}catch{return undefined;}
 }
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
-function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.300'}}));}
+function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.303'}}));}
 function error(code,status=502,retryAfter,report){const body={ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE,...(report?{report}:{})};if(report&&new TextEncoder().encode(JSON.stringify(body)).byteLength>16384)delete body.report;const response=json(body,status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY'||code==='SEARCH_RATE_LIMITED'||code==='ENCAR_RATE_LIMITED')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
-function abortScope(parent,milliseconds){const controller=new AbortController(),abort=()=>controller.abort(parent?.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(()=>controller.abort(fail('REQUEST_TIMEOUT',504)),milliseconds);return{signal:controller.signal,dispose(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};}
+function abortScope(parent,milliseconds){const controller=new AbortController(),deadlineAt=Date.now()+milliseconds,abort=()=>controller.abort(parent?.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(()=>controller.abort(fail('REQUEST_TIMEOUT',504)),milliseconds);return{signal:controller.signal,deadlineAt,dispose(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};}
 async function boundedJson(url,headers,signal){
  const scope=abortScope(signal,5000);
  try{const response=await fetch(url,{method:'GET',headers,signal:scope.signal,redirect:'manual',cache:'no-store'});if(!response.ok)throw fail(response.status===401?'AUTH_FAILED':'AUTH_UNAVAILABLE',response.status===401?401:502);const bytes=await readBoundedBytes(response,65536,{timeoutMs:5000});return JSON.parse(new TextDecoder().decode(bytes));}
@@ -136,7 +149,7 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
   const checked=inspectAPIRequest(request);if(checked.response)return finish(checked.response);
   // Presence only: no secret values, Auth traffic, browser launch or vehicle data.
-  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.300'});
+  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.303'});
   const scope=abortScope(request.signal,45000);
   try{
    const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}
@@ -146,7 +159,7 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
    const plate=body.plate.normalize('NFKC').replace(/[\s-]+/g,'');if(!PLATE.test(plate))throw fail('INVALID_REQUEST',400);
    diagnostic.stage('auth');const actor=await authorize(request,env,scope.signal,diagnostic);telemetry.authorized(actor);
    diagnostic.stage('lookup');const key=await encarLookupScopeKey({actor,env,parameters:diagnosticOnly?{plate,diagnostic:'simple'}:{plate}}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
-   const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>diagnosticOnly?simple({plate,env,signal}):lookup({plate,env,signal,waitUntil})});
+   const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>diagnosticOnly?simple({plate,env,signal,deadlineAt:scope.deadlineAt}):lookup({plate,env,signal,waitUntil,deadlineAt:scope.deadlineAt})});
    diagnostic.stage('verification');
    if(scope.signal.aborted)throw fail('REQUEST_ABORTED',408);
    if(diagnosticOnly){const report=simpleReport(result);if(report.code==='REQUEST_ABORTED'||report.code==='REQUEST_TIMEOUT')throw fail(report.code,STATUS[report.code]);return finish(json({ok:true,status:'diagnostic',report}),{ok:report.code==='FOUND',adId:null,stage:'provider'});}

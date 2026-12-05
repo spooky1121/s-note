@@ -15,6 +15,7 @@ const found=()=>report({code:'FOUND',stage:'complete',id:ID,upstreamStatus:200,c
 const observation=extra=>({id:ID,code:'ENCAR_STATE_MISSING',stateShape:'missing',preloadedMarker:false,nextDataMarker:false,...extra});
 const checked=value=>report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:2,searchResults:13,candidateIds:value.length,nativeRequests:value.length,verifiedIds:value.filter(item=>item.code==='FOUND').length},checks:value});
 const sourceEvidence=(source,extra={})=>({source,pages:1,rawPages:1,plateMatchedPages:1,explicitIdPages:1,photoIdPages:0,extractedPages:0,failedExtractPages:0,...extra});
+const searchEvidence=(source,extra={})=>({source,outcome:'complete',results:0,elapsedMs:1200,upstreamStatus:200,...extra});
 const pageObservation=extra=>({source:'trust',pageIndex:0,phase:'search',rawPlate:'missing',indexedPlate:'target',indexedFieldMatched:false,origin:'missing',publisherIdHint:false,imageArrayPresent:false,ciImagesPresent:false,multiViewPresent:false,indexedStandaloneMatched:false,rawContentPresent:false,indexedContentPresent:true,reason:'no_body',...extra});
 const normalFailureReport=value=>Response.json({ok:false,status:'error',code:'ENCAR_ID_UNVERIFIED',error:'PRIVATE_PROVIDER_DETAIL',report:value},{status:502});
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
@@ -145,6 +146,31 @@ test('the failed normal lookup renders its matching same-run report without anot
  const originalHTML=f.original.innerHTML;await flush();assert.equal(f.requests.length,1);f.click();await until(()=>!f.button.disabled);assert.equal(f.requests.length,2);assert.equal(JSON.parse(f.requests[1].init.body).diagnostic,'simple');assert.equal(f.button.textContent,'다시 점검');assert.equal(f.original.innerHTML,originalHTML);assert.match(f.text(),/다시 점검 결과/);assert.equal(f.writes.length,0);
 });
 
+test('partial site failures retain completed counts in the original report and its copy across a separate fresh probe',async t=>{
+ const searches=[searchEvidence('trust',{results:3,url:'https://PRIVATE.invalid',rawText:PLATE,token:TOKEN}),searchEvidence('senat',{outcome:'timeout',elapsedMs:20000,upstreamStatus:504}),searchEvidence('autopotok',{outcome:'network_error',elapsedMs:1800,upstreamStatus:503}),searchEvidence('alokar',{outcome:'http_error',elapsedMs:300,upstreamStatus:429}),searchEvidence('makina',{outcome:'invalid_response',elapsedMs:45000})];
+ const copied=[],value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:5,searchResults:3,candidateIds:0,nativeRequests:0,verifiedIds:0},searches}),fresh=report({searches:[searchEvidence('makina',{outcome:'aborted',elapsedMs:0})],counts:{searchRequests:1,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
+ const f=fixture(t,{clipboard:{writeText:async text=>{copied.push(text);}},fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(fresh)):normalFailureReport(value))});await f.start();
+ assert.equal(f.requests.length,1);assert.equal(f.original.querySelectorAll('[data-encar-simple-search-row]').length,5);assert.match(f.originalText(),/일부 사이트 조회 실패/);assert.match(f.originalText(),/검색 요청: 5회 · 검색 결과: 3건/);assert.match(f.originalText(),/Trust Encar · 조회 완료 · 소요 1.20초 · 결과 3건 · HTTP 200/);assert.match(f.originalText(),/Senat Cars · 시간 초과 · 소요 20.00초 · 결과 0건 · HTTP 504/);assert.match(f.originalText(),/Autopotok · 연결 실패/);assert.match(f.originalText(),/Alokar Cars · HTTP 오류/);assert.match(f.originalText(),/Makina Korea · 응답 형식 오류 · 소요 45.00초/);
+ assert(!f.originalText().includes('PRIVATE'));assert(!f.originalText().includes(PLATE));assert(!f.originalText().includes(TOKEN));const originalHTML=f.original.innerHTML;
+ f.copy.click();await until(()=>!f.copy.disabled);assert.equal(copied.length,1);assert.match(copied[0],/일부 사이트 조회 실패/);assert.match(copied[0],/Trust Encar · 조회 완료 · 소요 1.20초 · 결과 3건/);assert.match(copied[0],/S-NOTE 응답: HTTP 502/);assert(!copied[0].includes('PRIVATE'));assert.equal(f.requests.length,1);assert.equal(f.tokens.length,1);
+ f.click();await until(()=>!f.button.disabled);assert.equal(f.original.innerHTML,originalHTML);assert.match(f.text(),/다시 점검 결과/);assert.match(f.text(),/Makina Korea · 조회 취소 · 소요 0.00초 · 결과 0건/);f.copy.click();await until(()=>!f.copy.disabled);assert.equal(copied[1],copied[0]);assert.equal(f.requests.length,2);assert.equal(f.writes.length,0);
+ f.api.reset();assert.equal(f.original.querySelectorAll('[data-encar-simple-search-row]').length,0);assert.equal(f.result.querySelectorAll('[data-encar-simple-search-row]').length,0);
+});
+
+test('legacy missing or empty search rows remain valid and completed rows do not imply failed or agreeing sites',async t=>{
+ for(const extra of [{},{searches:[]},{searches:[searchEvidence('trust',{results:3,elapsedMs:45000,upstreamStatus:299})]}]){
+  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(report(extra))):failure())});await f.start();f.click();await until(()=>!f.button.disabled);assert.match(f.text(),/점검 코드: SEARCH_NO_CANDIDATE/);assert(!f.text().includes('일부 사이트 조회 실패'));assert.equal(f.result.querySelectorAll('[data-encar-simple-search-row]').length,extra.searches?.length||0);assert(!f.text().includes('INVALID_RESPONSE'));assert.equal(f.writes.length,0);f.api.reset();
+ }
+});
+
+test('malformed or unsafe site search rows reject the report without exposing their payloads',async t=>{
+ const invalid=[null,{},Array.from({length:6},()=>searchEvidence('trust')),[null],[[]],[searchEvidence('PRIVATE_SOURCE')],[searchEvidence('gloar')],[searchEvidence('trust'),searchEvidence('trust')],[searchEvidence('trust',{outcome:'PRIVATE_OUTCOME'})],[searchEvidence('trust',{outcome:['complete']})],[searchEvidence('trust',{results:4})],[searchEvidence('trust',{results:-1})],[searchEvidence('trust',{results:'0'})],[searchEvidence('trust',{outcome:'timeout',results:1})],[searchEvidence('trust',{elapsedMs:-1})],[searchEvidence('trust',{elapsedMs:45001})],[searchEvidence('trust',{elapsedMs:1.5})],[searchEvidence('trust',{elapsedMs:'12'})],[searchEvidence('trust',{upstreamStatus:99})],[searchEvidence('trust',{upstreamStatus:600})],[searchEvidence('trust',{upstreamStatus:'200'})],[searchEvidence('trust',{upstreamStatus:199})],[searchEvidence('trust',{upstreamStatus:300})],...['source','outcome','results','elapsedMs'].map(field=>[Object.fromEntries(Object.entries(searchEvidence('trust')).filter(([key])=>key!==field))])];
+ for(const searches of invalid){
+  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(report({searches}))):failure())});await f.start();f.click();await until(()=>!f.button.disabled);assert.match(f.text(),/점검 코드: INVALID_RESPONSE/);assert.equal(f.result.querySelectorAll('[data-encar-simple-search-row]').length,0);assert(!f.text().includes('PRIVATE'));assert(!f.text().includes(TOKEN));assert(!f.text().includes(PLATE));assert.equal(f.writes.length,0);f.api.reset();
+ }
+ const f=fixture(t,{fetchImpl:()=>Promise.resolve(normalFailureReport(report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',searches:[searchEvidence('trust',{outcome:'PRIVATE_OUTCOME'})]})))});await f.start();assert.equal(f.original.hidden,true);assert.equal(f.copy.hidden,true);assert.equal(f.requests.length,1);assert.equal(f.writes.length,0);
+});
+
 test('the original report survives empty, FOUND, malformed, HTTP-error and timed-out fresh probes unchanged',async t=>{
  const value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:5,searchResults:15,candidateIds:0,nativeRequests:0,verifiedIds:0},sources:[sourceEvidence('senat')],observations:[pageObservation({source:'senat',urlId:ID,reason:'id_missing'})]});
  const held=deferred(),replies=[()=>Response.json(envelope(report({counts:{searchRequests:5,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}}))),()=>Response.json(envelope(found())),()=>Response.json(envelope({...report(),code:'PRIVATE_CODE'})),()=>Response.json({error:'PRIVATE_ERROR'},{status:502})];let attempts=0;
@@ -179,11 +205,11 @@ test('copy failures use fixed Korean messages and a late clipboard result cannot
 });
 
 test('closing, account changes and a new lookup clear both report views and suppress late fresh evidence',async t=>{
- const value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',observations:[pageObservation({urlId:ID})]});
+ const value=report({code:'ENCAR_ID_UNVERIFIED',stage:'verification',observations:[pageObservation({urlId:ID})],searches:[searchEvidence('trust',{results:1})]});
  for(const action of ['close','account','new_lookup']){
   const pending=deferred();let normals=0;const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?pending.promise:++normals===1?normalFailureReport(value):failure())});await f.start();f.click();await until(()=>f.requests.length===2);assert.equal(f.original.hidden,false);const signal=f.requests[1].init.signal;
   if(action==='close')f.dialog.close();else if(action==='account')f.invalidate();else{f.api.reset();await f.start();}
-  assert.equal(signal.aborted,true);pending.resolve(Response.json(envelope({...found(),observations:[pageObservation()]})));await flush();await flush();assert.equal(f.original.hidden,true);assert.equal(f.result.hidden,true);assert.equal(f.original.querySelectorAll('[data-encar-simple-observation]').length,0);assert.equal(f.result.querySelectorAll('[data-encar-simple-observation]').length,0);assert.equal(f.copy.hidden,true);assert.equal(f.writes.length,0);
+  assert.equal(signal.aborted,true);pending.resolve(Response.json(envelope({...found(),observations:[pageObservation()],searches:[searchEvidence('senat',{results:1})]})));await flush();await flush();assert.equal(f.original.hidden,true);assert.equal(f.result.hidden,true);assert.equal(f.original.querySelectorAll('[data-encar-simple-observation]').length,0);assert.equal(f.result.querySelectorAll('[data-encar-simple-observation]').length,0);assert.equal(f.original.querySelectorAll('[data-encar-simple-search-row]').length,0);assert.equal(f.result.querySelectorAll('[data-encar-simple-search-row]').length,0);assert.equal(f.copy.hidden,true);assert.equal(f.writes.length,0);
  }
 });
 
