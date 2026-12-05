@@ -7,7 +7,8 @@ const DETAIL = 'https://fem.encar.com/cars/detail/';
 const DOMAINS = Object.freeze(['encar.com', 'encar.spb.ru', 'trust-encar.ru', 'encar.msk.ru', 'encar.cbg.ru', 'carsbat.com', 'deffcars.ru']);
 const ID = /^[1-9][0-9]{5,11}$/u;
 const PLATE = /^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주))?[0-9]{2,3}[가-힣][0-9]{4}$/u;
-const MAX_JSON = 512 * 1024, MAX_HTML = 3 * 1024 * 1024, MAX_CANDIDATES = 6;
+const MAX_JSON = 2 * 1024 * 1024, MAX_HTML = 3 * 1024 * 1024, MAX_CANDIDATES = 6;
+const RELATED = /^(?:similar|related|recommended|recommendations|other\s+vehicles|you\s+may\s+also|похожие|рекомендуемые|другие\s+(?:автомобили|машины|авто)|смотрите\s+также|(?:추천|유사|관련|다른)\s*(?:차량|매물|자동차))(?=$|[^\p{L}\p{N}_])/iu;
 const safeFailure = (code, status) => Object.assign(new Error(code), { code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}) });
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 function candidateURL(value) {
@@ -34,6 +35,57 @@ function mentionsPlate(text, plate) {
   const pattern = Array.from(plate).join('[\\t\\p{Zs}-]*');
   return new RegExp('(?:^|[^0-9가-힣])' + pattern + '(?:$|[^0-9가-힣])', 'u').test(text.normalize('NFKC'));
 }
+function ciCandidateIds(result, plate) {
+  // A gallery ID is only a hint. Its plate must come from plain primary text,
+  // never a title/snippet, image alt text, URL, recommendation or code example.
+  if (!candidateURL(result?.url) || typeof result?.raw_content !== 'string' || result.raw_content.length > MAX_JSON) return [];
+  let raw = result.raw_content.replace(/<!--[\s\S]*?(?:-->|$)/gu, '\n').replace(/```[^\n]*\n[\s\S]*?(?:```|$)|~~~[^\n]*\n[\s\S]*?(?:~~~|$)/gu, '\n').replace(/`+[^`\n]*`+/gu, '\n').split(/\r?\n/u).filter(line => !/^(?: {4}|\t)/u.test(line)).join('\n');
+  if (raw.length > MAX_JSON) return [];
+  const html = /<\/?[A-Za-z][A-Za-z0-9-]*(?=[\s/>])/u.exec(raw); if (html) raw = raw.slice(0, html.index);
+  const lines = raw.split(/\r?\n/u), start = lines.findIndex(line => /^#\s+/u.test(line));
+  const withoutImages = value => {
+    let plain = '', at = 0;
+    const endOf = (from, open, close) => {
+      let depth = 1;
+      for (let index = from + 1; index < value.length; index++) {
+        if (value[index] === '\\') { index++; continue; }
+        if (value[index] === open) depth++;
+        else if (value[index] === close && --depth === 0) return index + 1;
+      }
+      return value.length;
+    };
+    while (at < value.length) {
+      const image = value.indexOf('![', at);
+      if (image < 0) { plain += value.slice(at); break; }
+      plain += value.slice(at, image) + '\n'; at = endOf(image + 1, '[', ']');
+      let destination = at; while (/\s/u.test(value[destination] || '')) destination++;
+      if (value[destination] === '(') at = endOf(destination, '(', ')');
+      else if (value[destination] === '[') at = endOf(destination, '[', ']');
+    }
+    return plain;
+  };
+  const prefix = start > 0 ? lines.slice(0, start).join('\n') : '';
+  const kept = prefix && !withoutImages(prefix).trim() ? [prefix] : []; let firstHeading = false;
+  for (const line of lines.slice(start < 0 ? 0 : start)) {
+    const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/u.exec(line), label = (heading ? heading[1] : line).replace(/[*_`]/gu, '').trim();
+    if (RELATED.test(label) && (heading || label.length < 100)) break;
+    if (/^#\s+/u.test(line)) { if (firstHeading) break; firstHeading = true; }
+    kept.push(line);
+  }
+  const primary = kept.join('\n'), plain = withoutImages(primary).replace(/https?:\/\/[^\s<>"'\\()[\]]+/giu, '\n').normalize('NFKC');
+  const pattern = /(?<![0-9가-힣])(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)[ \t\u00a0-]*)?[0-9]{2,3}[ \t\u00a0-]*[가-힣][ \t\u00a0-]*[0-9]{4}(?![0-9가-힣])/gu;
+  const plates = new Set([...plain.matchAll(pattern)].map(match => match[0].replace(/[\s-]+/gu, '')));
+  if (plates.size !== 1 || !plates.has(plate)) return [];
+  const ids = new Set();
+  for (const match of primary.matchAll(/https?:\/\/[^\s<>"'\\()[\]]+/giu)) {
+    const url = candidateURL(match[0]);
+    // Crop query parameters are ignored and never fetched or forwarded.
+    if (!url || url.protocol !== 'https:' || url.hostname !== 'ci.encar.com') continue;
+    const image = /^\/carpicture[0-9]{2}\/pic([0-9]{4})\/([1-9][0-9]{5,11})_[0-9]{3}\.jpg$/u.exec(url.pathname);
+    if (image && image[1] === image[2].slice(0, 4)) ids.add(image[2]);
+  }
+  return [...ids].slice(0, MAX_CANDIDATES);
+}
 function collectCandidates(results, plate, selected) {
   const records = results.map(result => {
     const text = ['title', 'content', 'raw_content'].map(key => typeof result?.[key] === 'string' ? result[key] : '').join('\n');
@@ -48,14 +100,16 @@ function collectCandidates(results, plate, selected) {
       if (host === 'carsbat.com') for (const match of text.matchAll(/(?:\bLot\s+(?:number|no\.?)|Номер\s+лота)\s*[:#–-]?\s*([1-9][0-9]{5,11})(?![0-9])/giu)) add(match[1]);
       if (exportHost(host || '')) for (const match of text.matchAll(/(?:Лот(?:\s+объявления)?|\bLot(?:\s+(?:number|no\.?))?)\s*[:：#№]\s*([1-9][0-9]{5,11})(?![0-9])/giu)) add(match[1]);
       if (exact) for (const match of text.matchAll(/(?:Encar\s+ID|엔카\s*매물\s*번호)\s*[:：#]\s*([1-9][0-9]{5,11})(?![0-9])/giu)) add(match[1]);
+      for (const id of ciCandidateIds(result, plate)) add(id);
     }
   }
 }
 
 export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, fetchImpl = fetch } = {}) {
   const counts = { searchRequests: 0, searchResults: 0, candidateIds: 0, nativeRequests: 0, verifiedIds: 0 };
+  const checks = [];
   let stage = 'configuration';
-  const report = (code, upstreamStatus, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, upstreamStatus, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const plate = typeof input === 'string' && input.length <= 40 ? input.normalize('NFKC').replace(/[\s-]+/gu, '') : '';
   if (!PLATE.test(plate)) return report('INVALID_PLATE');
   if (signal?.aborted) return report('REQUEST_ABORTED');
@@ -112,23 +166,32 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
   }
   const selected = new Set(), checked = new Set(), verified = new Map(), issues = [];
   let lastSearchStatus, nativeRestriction;
+  const observation = (id, code, status, text = '') => {
+    // Shape describes observed marker syntax, not successful parsing. A
+    // malformed preloaded assignment remains preloaded + STATE_MISSING.
+    const preloadedMarker = /(?:window\s*\.\s*)?__PRELOADED_STATE__\s*=/u.test(text);
+    const nextDataMarker = /<script\b(?=[^>]{0,2048}>)[^>]*\sid\s*=\s*(?:"__NEXT_DATA__"|'__NEXT_DATA__'|__NEXT_DATA__(?=\s|>))[^>]*>/iu.test(text);
+    return { id, code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}), stateShape: preloadedMarker ? 'preloaded' : nextDataMarker ? 'next_data' : 'missing', preloadedMarker, nextDataMarker };
+  };
   async function verify(id) {
     check(); counts.nativeRequests++;
     try {
       const response = await request(DETAIL + id, { method: 'GET', headers: { Accept: 'text/html' } }, MAX_HTML, 5000, false);
       const title = /<title\b[^>]*>([\s\S]{0,512}?)<\/title\s*>/iu.exec(response.text)?.[1] || '';
-      if (/just a moment|access denied|attention required|verify you are human|performing security verification/iu.test(title) || /<iframe\b[^>]*\bsrc\s*=\s*["']https:\/\/challenges\.cloudflare\.com\//iu.test(response.text)) return { code: 'ENCAR_ACCESS_BLOCKED', status: response.status };
+      if (/just a moment|access denied|attention required|verify you are human|performing security verification/iu.test(title) || /<iframe\b[^>]*\bsrc\s*=\s*["']https:\/\/challenges\.cloudflare\.com\//iu.test(response.text)) return observation(id, 'ENCAR_ACCESS_BLOCKED', response.status, response.text);
+      const base = extractEncarBase(response.text);
+      let code = !base ? 'ENCAR_STATE_MISSING' : String(base.vehicleId ?? '') !== id ? 'ENCAR_ID_MISMATCH' : (typeof base.vehicleNo === 'string' ? base.vehicleNo.normalize('NFKC').replace(/[\s-]+/gu, '') : '') !== plate ? 'ENCAR_PLATE_MISMATCH' : base.manage?.dummy === true ? 'ENCAR_DUMMY' : base.advertisement?.status === 'SOLD' ? 'ENCAR_NOT_ADVERTISING' : base.advertisement?.status !== 'ADVERTISE' ? 'ENCAR_STATUS_UNVERIFIED' : 'ENCAR_STATE_MISSING';
       try {
-        if (verifyEncarBase(extractEncarBase(response.text), id, plate)) { verified.set(id, response.status); counts.verifiedIds = verified.size; return { code: 'FOUND', status: response.status }; }
+        if (verifyEncarBase(base, id, plate)) code = 'FOUND';
       } catch { /* A mismatched, dummy, sold or unknown-state listing is unverified. */ }
-      return { code: 'ENCAR_ID_UNVERIFIED', status: response.status };
-    } catch (error) { check(); return { code: ['ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED', 'ENCAR_UNAVAILABLE'].includes(error?.code) ? error.code : 'ENCAR_ID_UNVERIFIED', status: error?.upstreamStatus }; }
+      return observation(id, code, response.status, response.text);
+    } catch (error) { check(); return observation(id, ['ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED'].includes(error?.code) ? error.code : 'ENCAR_UNAVAILABLE', error?.upstreamStatus); }
   }
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       check(); stage = 'search'; counts.searchRequests++;
-      const body = { query: attempt ? plate : '"' + plate + '"', ...(!attempt ? { exact_match: true } : {}), search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: !!attempt, ...(attempt ? { include_domains: [...DOMAINS] } : {}) };
-      const response = await request(SEARCH, { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }, MAX_JSON, 8000, true);
+      const body = { query: attempt ? plate : '"' + plate + '"', ...(!attempt ? { exact_match: true } : {}), search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: true, ...(attempt ? { include_domains: [...DOMAINS] } : {}) };
+      const response = await request(SEARCH, { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) }, MAX_JSON, 10000, true);
       lastSearchStatus = response.status;
       if (!Array.isArray(response.data?.results) || response.data.results.length > 8) return report('SEARCH_UNAVAILABLE', response.status);
       counts.searchResults += response.data.results.length;
@@ -138,7 +201,9 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
         stage = 'verification'; let next = 0;
         await Promise.all(Array.from({ length: Math.min(3, candidates.length) }, async () => {
           while (next < candidates.length && !nativeRestriction) {
-            check(); const id = candidates[next++]; checked.add(id); const issue = await verify(id); issues.push(issue);
+            check(); const id = candidates[next++]; checked.add(id); const detail = await verify(id); check(); checks.push(detail);
+            if (detail.code === 'FOUND') { verified.set(id, detail.upstreamStatus); counts.verifiedIds = verified.size; }
+            const issue = { code: ['FOUND', 'ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED', 'ENCAR_UNAVAILABLE'].includes(detail.code) ? detail.code : 'ENCAR_ID_UNVERIFIED', status: detail.upstreamStatus }; issues.push(issue);
             if (['ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED'].includes(issue.code)) nativeRestriction ||= issue;
           }
         }));

@@ -9,8 +9,12 @@ const PLATE = '28오6877', OTHER = '12가3456', ID = '43123456', KEY = 'syntheti
 const SEARCH = 'https://api.tavily.com/search', DETAIL = 'https://fem.encar.com/cars/detail/';
 const DOMAINS = ['encar.com', 'encar.spb.ru', 'trust-encar.ru', 'encar.msk.ru', 'encar.cbg.ru', 'carsbat.com', 'deffcars.ru'];
 const CODES = new Set(['FOUND', 'INVALID_PLATE', 'SEARCH_NOT_CONFIGURED', 'SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED', 'SEARCH_UNAVAILABLE', 'SEARCH_NO_CANDIDATE', 'ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED', 'ENCAR_UNAVAILABLE', 'ENCAR_ID_UNVERIFIED', 'ENCAR_AMBIGUOUS', 'REQUEST_ABORTED', 'REQUEST_TIMEOUT']);
+const CHECK_CODES = new Set(['FOUND', 'ENCAR_ID_MISMATCH', 'ENCAR_PLATE_MISMATCH', 'ENCAR_DUMMY', 'ENCAR_NOT_ADVERTISING', 'ENCAR_STATUS_UNVERIFIED', 'ENCAR_STATE_MISSING', 'ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED', 'ENCAR_UNAVAILABLE']);
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const item = (id = ID, extras = {}) => ({ url: DETAIL + id, title: 'Synthetic vehicle', content: 'Vehicle ' + PLATE, ...extras });
+const photo = (id = ID, folder = '05', index = '002') => 'https://ci.encar.com/carpicture' + folder + '/pic' + id.slice(0, 4) + '/' + id + '_' + index + '.jpg';
+const rawItem = raw_content => ({ url: 'https://synthetic-vendor.invalid/car/synthetic', title: 'Synthetic vehicle', raw_content });
+const gallery = (id = ID, plate = PLATE, folder = '05') => '# Synthetic vehicle\n\n' + plate + '\n\n![Vehicle photo](' + photo(id, folder) + ')';
 const html = (id = ID, changes = {}, status = 200) => new Response('<html><title>Synthetic vehicle</title><script>window.__PRELOADED_STATE__ = ' + JSON.stringify({ cars: { base: { vehicleId: id, vehicleNo: PLATE, manage: { dummy: false }, advertisement: { status: 'ADVERTISE' }, ...changes } } }) + ';</script></html>', { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 function fixture({ searches = [[item()]], native = id => html(id) } = {}) {
   const calls = [], searchCalls = [], nativeCalls = [];
@@ -31,10 +35,19 @@ function fixture({ searches = [[item()]], native = id => html(id) } = {}) {
 const run = (f, options = {}) => probeSimpleEncarLookup({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl, ...options });
 function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
-  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
+  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
   for (const [name, max] of Object.entries({ searchRequests: 2, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
   assert(report.counts.verifiedIds <= report.counts.nativeRequests && report.counts.nativeRequests <= report.counts.candidateIds);
+  assert(Array.isArray(report.checks) && report.checks.length <= 6 && report.checks.length <= report.counts.nativeRequests); assert.equal(new Set(report.checks.map(value => value.id)).size, report.checks.length);
+  for (const check of report.checks) {
+    assert.deepEqual(Object.keys(check).sort(), ['id', 'code', 'stateShape', 'preloadedMarker', 'nextDataMarker', ...(Object.hasOwn(check, 'upstreamStatus') ? ['upstreamStatus'] : [])].sort());
+    assert(/^[1-9][0-9]{5,11}$/u.test(check.id)); assert(CHECK_CODES.has(check.code)); assert.equal(typeof check.preloadedMarker, 'boolean'); assert.equal(typeof check.nextDataMarker, 'boolean');
+    assert.equal(check.stateShape, check.preloadedMarker ? 'preloaded' : check.nextDataMarker ? 'next_data' : 'missing');
+    if (check.code === 'FOUND') assert.equal(check.stateShape, 'preloaded');
+    if (Object.hasOwn(check, 'upstreamStatus')) assert(Number.isInteger(check.upstreamStatus) && check.upstreamStatus >= 100 && check.upstreamStatus <= 599);
+  }
+  assert.equal(report.counts.verifiedIds, report.checks.filter(value => value.code === 'FOUND').length);
   if (Object.hasOwn(report, 'upstreamStatus')) assert(Number.isInteger(report.upstreamStatus) && report.upstreamStatus >= 100 && report.upstreamStatus <= 599);
   if (report.code === 'FOUND') { assert.equal(report.stage, 'complete'); assert.equal(report.counts.verifiedIds, 1); assert(/^[1-9][0-9]{5,11}$/u.test(report.id)); } else assert.equal(Object.hasOwn(report, 'id'), false);
   for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://']) assert.equal(JSON.stringify(report).includes(secret), false);
@@ -43,8 +56,8 @@ function safe(report) {
 
 test('the original quoted global query is followed only by fixed native original-listing proof', async () => {
   const f = fixture(), report = safe(await run(f));
-  assert.deepEqual(report, { code: 'FOUND', stage: 'complete', counts: { searchRequests: 1, searchResults: 1, candidateIds: 1, nativeRequests: 1, verifiedIds: 1 }, upstreamStatus: 200, id: ID });
-  assert.deepEqual(f.searchCalls, [{ query: '"' + PLATE + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: false }]); assert.deepEqual(f.nativeCalls, [ID]);
+  assert.deepEqual(report, { code: 'FOUND', stage: 'complete', counts: { searchRequests: 1, searchResults: 1, candidateIds: 1, nativeRequests: 1, verifiedIds: 1 }, checks: [{ id: ID, code: 'FOUND', upstreamStatus: 200, stateShape: 'preloaded', preloadedMarker: true, nextDataMarker: false }], upstreamStatus: 200, id: ID });
+  assert.deepEqual(f.searchCalls, [{ query: '"' + PLATE + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: true }]); assert.deepEqual(f.nativeCalls, [ID]);
 });
 
 test('a second unquoted restricted raw search runs only when the first has no verified native match', async () => {
@@ -52,6 +65,72 @@ test('a second unquoted restricted raw search runs only when the first has no ve
   const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.counts.searchRequests, 2);
   assert.deepEqual(f.searchCalls[1], { query: PLATE, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: true, include_domains: DOMAINS });
   assert.equal(Object.hasOwn(f.searchCalls[1], 'exact_match'), false); assert.equal(Object.hasOwn(f.searchCalls[1], 'include_domains_mode'), false); assert.equal(f.searchCalls[1].query.includes('site:'), false);
+});
+
+test('official CI galleries on plain primary plate records provide generic hints requiring native proof', async () => {
+  for (const [id, folder] of [[ID, '05'], ['54987654', '02']]) {
+    const f = fixture({ searches: [[rawItem(gallery(id, PLATE, folder))]] }), report = safe(await run(f));
+    assert.equal(report.code, 'FOUND'); assert.equal(report.id, id); assert.deepEqual(f.nativeCalls, [id]); assert.equal(f.calls.length, 2);
+    assert.equal(report.checks[0].code, 'FOUND'); assert.equal(report.checks[0].id, id);
+  }
+});
+
+test('primary gallery images preceding the first heading and duplicate photo/source hints use one native ID', async () => {
+  for (const raw of [
+    '![Vehicle photo](' + photo() + ')\n\n# Synthetic vehicle\n\n' + PLATE,
+    '# Synthetic vehicle\n\n' + PLATE + '\n\n![Vehicle photo](' + photo() + '?cg=Center&ch=653&cw=1160&impolicy=heightRate&rh=653)',
+    gallery() + '\n\n![Second photo](' + photo(ID, '05', '027') + ')\n\n[Source](' + DETAIL + ID + ')'
+  ]) {
+    const f = fixture({ searches: [[rawItem(raw)]] }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.nativeRequests, 1); assert.equal(report.checks.length, 1);
+  }
+});
+
+test('CI hints require the sole requested plate in plain retained raw primary text', async () => {
+  const image = '![Vehicle photo](' + photo() + ')';
+  for (const record of [
+    { ...rawItem('# Vehicle\n\n' + image), title: PLATE, content: PLATE },
+    rawItem('# Vehicle\n\n![' + PLATE + '](' + photo() + ')'), rawItem('# Vehicle\n\n![' + PLATE + '][hero]\n\n[hero]: ' + photo()),
+    rawItem('# Vehicle\n\n![\n' + PLATE + '\n](' + photo() + ')'), rawItem('# Vehicle\n\n![caption [nested] ' + PLATE + '](' + photo() + ')'),
+    rawItem('# Vehicle\n\n![caption [nested]\n' + PLATE + '\n][hero]\n\n[hero]: ' + photo()),
+    rawItem('# Vehicle\n\n28![Vehicle photo](' + photo() + ')오6877'), rawItem('# Vehicle\n\n28`example`오6877\n\n' + image), rawItem('# Vehicle\n\n28<!-- example -->오6877\n\n' + image),
+    rawItem('# Vehicle\n\nhttps://synthetic-vendor.invalid/car/' + PLATE + '\n\n' + image),
+    rawItem('# Vehicle\n\n`' + PLATE + '`\n\n' + image), rawItem('# Vehicle\n\n```example\n' + PLATE + '\n' + image + '\n```'),
+    rawItem('# Vehicle\n\n    ' + PLATE + '\n    ' + image), rawItem('# Vehicle\n\n' + PLATE + '\n    ' + image),
+    rawItem('# Vehicle\n\n<!-- ' + PLATE + '\n' + image + ' -->'), rawItem('# Vehicle\n\n<!-- ' + PLATE + '\n' + image),
+    rawItem('# Vehicle\n\n' + PLATE + '\n<div hidden>' + image + '</div>'),
+    rawItem('# Vehicle\n\n' + PLATE + '\n\n## Similar vehicles in stock\n\n' + image),
+    rawItem('# Vehicle\n\n' + PLATE + '\n\n# Other vehicle\n\n' + image),
+    rawItem(gallery(ID, OTHER)), rawItem('# Vehicle\n\n' + PLATE + '\n\n' + OTHER + '\n\n' + image),
+    rawItem('# Vehicle\n\n' + OTHER + '\n\n## Registration\n\nLicense plate: ' + PLATE + '\n\n' + image),
+    rawItem('# Vehicle\n\nLicense plate: ' + PLATE + '\n\n## Dealer note\n\n' + OTHER + '\n\n' + image)
+  ]) {
+    const f = fixture({ searches: [[record], []] }), report = safe(await run(f)); assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(report.counts.candidateIds, 0); assert.equal(report.checks.length, 0); assert.equal(f.nativeCalls.length, 0);
+  }
+});
+
+test('repeated primary plates are allowed while related vehicle plates and images remain excluded', async () => {
+  const raw = gallery() + '\n\n## Registration\n\nLicense plate: ' + PLATE + '\n\n## Similar vehicles\n\n' + OTHER + '\n\n![Other vehicle](' + photo('54987654') + ')';
+  const f = fixture({ searches: [[rawItem(raw)]] }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.deepEqual(f.nativeCalls, [ID]); assert.equal(report.counts.candidateIds, 1);
+});
+
+test('CI host, path, bucket and image syntax are strict and never become direct proof', async () => {
+  for (const url of [
+    photo().replace('ci.encar.com', 'ci.encar.com.evil.invalid'), photo().replace('ci.encar.com', 'images.ci.encar.com'), photo().replace('ci.encar.com', 'ｃｉ.ｅｎｃａｒ.com'), photo().replace('https:', 'http:'),
+    photo().replace('ci.encar.com', 'user@ci.encar.com'), photo().replace('ci.encar.com', 'ci.encar.com:443'), photo() + '#image',
+    photo().replace('/pic4312/', '/pic9999/'), photo().replace('/' + ID + '_', '/%34' + ID.slice(1) + '_'), photo().replace('.jpg', '.png'),
+    photo().replace('_002', '_2'), photo().replace('carpicture05', 'carpicture005'), photo().replace('/carpicture05/', '/other/carpicture05/')
+  ]) {
+    const f = fixture({ searches: [[rawItem('# Vehicle\n\n' + PLATE + '\n\n![Vehicle photo](' + url + ')')], []] }), report = safe(await run(f)); assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(report.counts.candidateIds, 0);
+  }
+  for (const [changes, code] of [[{ vehicleNo: OTHER }, 'ENCAR_PLATE_MISMATCH'], [{ vehicleId: '54987654' }, 'ENCAR_ID_MISMATCH'], [{ manage: { dummy: true } }, 'ENCAR_DUMMY'], [{ advertisement: { status: 'SOLD' } }, 'ENCAR_NOT_ADVERTISING']]) {
+    const f = fixture({ searches: [[rawItem(gallery())]], native: id => html(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.checks[0].code, code); assert.equal(Object.hasOwn(report, 'id'), false);
+  }
+});
+
+test('a late matching CI gallery outranks unrelated hints without exceeding the six-candidate cap', async () => {
+  const irrelevant = Array.from({ length: 7 }, (_, i) => item(String(43999000 + i), { content: OTHER }));
+  const f = fixture({ searches: [[...irrelevant, rawItem(gallery())]], native: id => html(id, { vehicleNo: id === ID ? PLATE : OTHER }) }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.nativeCalls[0], ID); assert.equal(report.counts.candidateIds, 6); assert.equal(report.checks.length, 6);
 });
 
 test('a wrong first candidate can be replaced by a different fully verified candidate from query two', async () => {
@@ -105,12 +184,41 @@ test('duplicate candidate IDs across both searches are visited only once', async
 });
 
 test('only exact native ID, full plate, non-dummy and active advertisement state can produce FOUND', async () => {
-  for (const changes of [{ vehicleNo: OTHER }, { vehicleId: '43999999' }, { manage: { dummy: true } }, { advertisement: { status: 'SOLD' } }, { advertisement: { status: 'UNKNOWN' } }, { advertisement: null }]) {
+  for (const [changes, code] of [[{ vehicleNo: OTHER }, 'ENCAR_PLATE_MISMATCH'], [{ vehicleId: '43999999' }, 'ENCAR_ID_MISMATCH'], [{ manage: { dummy: true } }, 'ENCAR_DUMMY'], [{ advertisement: { status: 'SOLD' } }, 'ENCAR_NOT_ADVERTISING'], [{ advertisement: { status: 'UNKNOWN' } }, 'ENCAR_STATUS_UNVERIFIED'], [{ advertisement: null }, 'ENCAR_STATUS_UNVERIFIED']]) {
     const f = fixture({ native: id => html(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.upstreamStatus, 200);
+    assert.equal(report.checks[0].code, code); assert.equal(report.checks[0].stateShape, 'preloaded');
   }
   for (const body of ['<html>PRIVATE_SOURCE ' + PLATE + ' ' + ID + '</html>', '<script>window.__PRELOADED_STATE__=notJSON;</script>']) {
-    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }); assert.equal(safe(await run(f)).code, 'ENCAR_ID_UNVERIFIED');
+    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }); const report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.checks[0].code, 'ENCAR_STATE_MISSING');
   }
+});
+
+test('native observations distinguish marker syntax, usable state and alternate framework shells', async () => {
+  const cases = [
+    ['<html>PRIVATE_SOURCE</html>', 'ENCAR_STATE_MISSING', 'missing', false, false],
+    ['<script>window.__PRELOADED_STATE__=notJSON;</script>', 'ENCAR_STATE_MISSING', 'preloaded', true, false],
+    ['<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps: { cars: { base: { vehicleId: ID, vehicleNo: PLATE, advertisement: { status: 'ADVERTISE' } } } } } }) + '</script>', 'ENCAR_STATE_MISSING', 'next_data', false, true],
+    ["<SCRIPT type='application/json' ID='__NEXT_DATA__'>{}</SCRIPT>", 'ENCAR_STATE_MISSING', 'next_data', false, true],
+    ['<script id=__NEXT_DATA__>{}</script>', 'ENCAR_STATE_MISSING', 'next_data', false, true],
+    ['<script data-id="__NEXT_DATA__">self.__next_f=[];</script>', 'ENCAR_STATE_MISSING', 'missing', false, false],
+    ['<p>__NEXT_DATA__</p><script>self.__next_f=[];</script>', 'ENCAR_STATE_MISSING', 'missing', false, false]
+  ];
+  for (const [body, code, shape, preloaded, next] of cases) {
+    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }), report = safe(await run(f)), check = report.checks[0];
+    assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(check, { id: ID, code, upstreamStatus: 200, stateShape: shape, preloadedMarker: preloaded, nextDataMarker: next });
+  }
+  const both = fixture({ native: async id => new Response(await html(id).text() + '<script id="__NEXT_DATA__">{}</script>', { headers: { 'Content-Type': 'text/html' } }) });
+  const report = safe(await run(both)); assert.equal(report.code, 'FOUND'); assert.equal(report.checks[0].stateShape, 'preloaded'); assert.equal(report.checks[0].preloadedMarker, true); assert.equal(report.checks[0].nextDataMarker, true);
+});
+
+test('native diagnostic priority is stable and an access challenge overrides even embedded valid state', async () => {
+  for (const [changes, code] of [
+    [{ vehicleId: '54987654', vehicleNo: OTHER, manage: { dummy: true }, advertisement: { status: 'SOLD' } }, 'ENCAR_ID_MISMATCH'],
+    [{ vehicleNo: OTHER, manage: { dummy: true }, advertisement: { status: 'SOLD' } }, 'ENCAR_PLATE_MISMATCH'],
+    [{ manage: { dummy: true }, advertisement: { status: 'SOLD' } }, 'ENCAR_DUMMY']
+  ]) { const f = fixture({ native: id => html(id, changes) }), report = safe(await run(f)); assert.equal(report.checks[0].code, code); }
+  const f = fixture({ native: async id => new Response((await html(id).text()).replace('<title>Synthetic vehicle</title>', '<title>Just a moment...</title>'), { headers: { 'Content-Type': 'text/html' } }) }), report = safe(await run(f));
+  assert.equal(report.code, 'ENCAR_ACCESS_BLOCKED'); assert.equal(report.checks[0].code, 'ENCAR_ACCESS_BLOCKED'); assert.equal(report.checks[0].stateShape, 'preloaded'); assert.equal(report.counts.verifiedIds, 0);
 });
 
 test('multiple independently verified original IDs are reported as ambiguous without choosing an ID', async () => {
@@ -143,10 +251,14 @@ test('Tavily authentication, quota and other HTTP failures are observed once wit
 test('JSON schema, MIME, declared and streamed byte limits fail safely without a second query', async () => {
   const responses = [
     new Response('{broken PRIVATE_SOURCE', { headers: { 'Content-Type': 'application/json' } }), new Response('{}', { headers: { 'Content-Type': 'text/html' } }),
-    new Response('{}', { headers: { 'Content-Type': 'application/json', 'Content-Length': String(512 * 1024 + 1) } }), Response.json({ results: [], padding: 'x'.repeat(512 * 1024) }),
+    new Response('{}', { headers: { 'Content-Type': 'application/json', 'Content-Length': String(2 * 1024 * 1024 + 1) } }), Response.json({ results: [], padding: 'x'.repeat(2 * 1024 * 1024) }),
     Response.json({ results: Array.from({ length: 9 }, () => item()) }), Response.json({ PRIVATE_SOURCE: KEY })
   ];
   for (const response of responses) { const f = fixture({ searches: [response] }), report = safe(await run(f)); assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert.equal(report.upstreamStatus, 200); assert.equal(f.calls.length, 1); }
+});
+
+test('raw search responses between the former limit and two MiB are accepted without changing request counts', async () => {
+  const f = fixture({ searches: [Response.json({ results: [item()], padding: 'x'.repeat(700 * 1024) })] }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.counts.searchRequests, 1); assert.equal(report.checks.length, 1);
 });
 
 test('native HTML size, MIME, redirects and missing pages cannot become a verified ID', async () => {
@@ -170,9 +282,9 @@ test('network exceptions never leak keys, URLs, plate or private messages into r
   assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert.equal(Object.hasOwn(report, 'upstreamStatus'), false);
 });
 
-test('the eight-second search limit settles an uncooperative fetch', async t => {
+test('the ten-second search limit settles an uncooperative fetch', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), late = deferred(), f = fixture({ searches: [() => { started.resolve(); return late.promise; }] });
-  const pending = run(f); await started.promise; t.mock.timers.tick(8000); const report = safe(await pending); assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert.equal(f.calls.length, 1); late.resolve(Response.json({ results: [item()] })); await setImmediate();
+  const pending = run(f); await started.promise; t.mock.timers.tick(10000); const report = safe(await pending); assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert.equal(f.calls.length, 1); late.resolve(Response.json({ results: [item()] })); await setImmediate();
 });
 
 test('the five-second native deadline cancels a body reader and preserves the observed HTTP status', async t => {
@@ -188,6 +300,14 @@ test('caller cancellation during search or native verification ignores late succ
     const pending = run(f, { signal: controller.signal }); await started.promise; controller.abort(); const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); assert.equal(report.stage, phase === 'search' ? 'search' : 'verification');
     late.resolve(phase === 'search' ? Response.json({ results: [item()] }) : html()); await setImmediate(); assert.equal(report.counts.verifiedIds, 0); assert.equal(f.searchCalls.length, 1);
   }
+});
+
+test('completed native observations are snapshotted and a late response cannot append after cancellation', async () => {
+  const controller = new AbortController(), started = deferred(), late = deferred(), second = '54987654';
+  const f = fixture({ searches: [[item(), item(second)]], native: id => id === ID ? html(id) : (started.resolve(), late.promise) });
+  const pending = run(f, { signal: controller.signal }); await started.promise; await setImmediate(); controller.abort();
+  const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); assert.equal(report.checks.length, 1); assert.equal(report.checks[0].id, ID); assert.equal(report.counts.verifiedIds, 1);
+  const snapshot = JSON.stringify(report); late.resolve(html(second)); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
 });
 
 test('a synchronously aborted rejected body read is handled and released', async () => {

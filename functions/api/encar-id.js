@@ -27,17 +27,34 @@ Object.assign(MESSAGES,{
 const STATUS={AUTH_REQUIRED:401,AUTH_FAILED:401,STAFF_REQUIRED:403,AUTH_UNAVAILABLE:502,INVALID_REQUEST:400,LOOKUP_NOT_CONFIGURED:503,BROWSER_UNAVAILABLE:502,BROWSER_AUTH_FAILED:502,BROWSER_BUSY:503,UPSTREAM_RATE_LIMITED:429,BROWSER_DAILY_LIMIT:429,NOT_FOUND:200,PROVIDERS_UNAVAILABLE:502,REQUEST_TIMEOUT:504,REQUEST_ABORTED:408,GLOAR_ACCESS_BLOCKED:502};
 const REPORT_CODES=new Set(['FOUND','INVALID_PLATE','SEARCH_NOT_CONFIGURED','SEARCH_AUTH_FAILED','SEARCH_RATE_LIMITED','SEARCH_UNAVAILABLE','SEARCH_NO_CANDIDATE','ENCAR_ACCESS_BLOCKED','ENCAR_RATE_LIMITED','ENCAR_UNAVAILABLE','ENCAR_ID_UNVERIFIED','ENCAR_AMBIGUOUS','REQUEST_ABORTED','REQUEST_TIMEOUT','REPORT_UNAVAILABLE']);
 const REPORT_STAGES=new Set(['configuration','search','verification','complete']);
+const CHECK_CODES=new Set(['FOUND','ENCAR_ID_MISMATCH','ENCAR_PLATE_MISMATCH','ENCAR_DUMMY','ENCAR_NOT_ADVERTISING','ENCAR_STATUS_UNVERIFIED','ENCAR_STATE_MISSING','ENCAR_ACCESS_BLOCKED','ENCAR_RATE_LIMITED','ENCAR_UNAVAILABLE']);
+const CHECK_SHAPES=new Set(['preloaded','next_data','missing']);
 function simpleReport(value){
  const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
  try{
   if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
-  const {code,stage,counts:inputCounts,upstreamStatus,id}=value;
+  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks}=value;
   if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
   const counts={};for(const [key,maximum]of [['searchRequests',2],['searchResults',16],['candidateIds',6],['nativeRequests',6],['verifiedIds',6]]){const count=inputCounts[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();counts[key]=count;}
   if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
   const report={code,stage,counts};
   if(Number.isInteger(upstreamStatus)&&upstreamStatus>=100&&upstreamStatus<=599)report.upstreamStatus=upstreamStatus;
   if(report.code==='FOUND'){if(report.stage!=='complete'||counts.verifiedIds!==1||counts.nativeRequests<1||typeof id!=='string'||!/^[1-9][0-9]{5,11}$/.test(id))return unavailable();report.id=id;}
+  if(inputChecks!==undefined){
+   if(!Array.isArray(inputChecks)||inputChecks.length>6||inputChecks.length>counts.nativeRequests)return unavailable();
+   const checks=[],ids=new Set();
+   for(const input of inputChecks){
+    if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
+    const {id:checkId,code:checkCode,upstreamStatus:checkStatus,stateShape,preloadedMarker,nextDataMarker}=input;
+    if(typeof checkId!=='string'||!/^[1-9][0-9]{5,11}$/.test(checkId)||ids.has(checkId)||!CHECK_CODES.has(checkCode)||!CHECK_SHAPES.has(stateShape)||typeof preloadedMarker!=='boolean'||typeof nextDataMarker!=='boolean')return unavailable();
+    if(checkStatus!==undefined&&(!Number.isInteger(checkStatus)||checkStatus<100||checkStatus>599))return unavailable();
+    if(stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||checkCode==='FOUND'&&stateShape!=='preloaded')return unavailable();
+    const check={id:checkId,code:checkCode,...(checkStatus!==undefined?{upstreamStatus:checkStatus}:{}),stateShape,preloadedMarker,nextDataMarker};checks.push(check);ids.add(checkId);
+   }
+   const verified=checks.filter(check=>check.code==='FOUND');
+   if(verified.length!==counts.verifiedIds||report.code==='FOUND'&&verified[0]?.id!==report.id)return unavailable();
+   report.checks=checks;
+  }
   return report;
  }catch{return unavailable();}
 }

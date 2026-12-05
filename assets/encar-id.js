@@ -18,10 +18,11 @@
  const simpleCheck=document.createElement('button');simpleCheck.type='button';simpleCheck.className='snote-encar-price-change';simpleCheck.dataset.encarSimpleCheck='';simpleCheck.textContent='처음 방식 점검';simpleCheck.hidden=true;
  const simpleResult=document.createElement('div');simpleResult.dataset.encarSimpleResult='';simpleResult.hidden=true;simpleResult.setAttribute('role','status');simpleResult.setAttribute('aria-live','polite');
  const simpleFields={};for(const field of['stage','detail','code','counts','verification','http','id','note']){const line=document.createElement('p');line.setAttribute('data-encar-simple-'+field,'');simpleFields[field]=line;simpleResult.append(line);}diagnostics.append(simpleCheck,simpleResult);
+ const simpleChecks=document.createElement('div');simpleChecks.dataset.encarSimpleChecks='';simpleChecks.hidden=true;simpleResult.append(simpleChecks);
  const confirm=document.createElement('button');confirm.type='button';confirm.className='snote-encar-id-confirm';confirm.textContent='확인';confirm.addEventListener('click',close);
  dialog.append(title,loading,adLink,output,status,diagnostics,confirm);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';}
- function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='처음 방식 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';if(session)session.simpleEligible=false;}
+ function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='처음 방식 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;if(session)session.simpleEligible=false;}
  function clearDiagnostics(){clearSimpleProbe();diagnostics.hidden=true;for(const field of Object.values(diagnosticFields))field.textContent='';}
  // Codes identify observed execution stages, not a third-party outage. Never
  // display arbitrary exception text, provider bodies, credentials or car data.
@@ -94,10 +95,12 @@
  const simpleStages={configuration:'검색 서비스 설정',search:'기본 차량번호 검색',verification:'엔카 원본 차량 확인',complete:'점검 완료'};
  const simpleCodes={FOUND:'차량번호와 원본 광고를 확인했습니다.',INVALID_PLATE:'차량번호 형식을 확인해야 합니다.',SEARCH_NOT_CONFIGURED:'기존 검색 서비스 키가 설정되지 않았습니다.',SEARCH_AUTH_FAILED:'검색 서비스에서 인증을 거절했습니다.',SEARCH_RATE_LIMITED:'검색 서비스에서 요청 제한을 확인했습니다.',SEARCH_UNAVAILABLE:'검색 서비스의 응답을 확인하지 못했습니다.',SEARCH_NO_CANDIDATE:'검색 결과에서 확인할 광고 ID 후보를 얻지 못했습니다.',ENCAR_ACCESS_BLOCKED:'엔카 원본 화면에서 접근 제한을 확인했습니다.',ENCAR_RATE_LIMITED:'엔카 원본 조회에서 요청 제한을 확인했습니다.',ENCAR_UNAVAILABLE:'엔카 원본 화면의 응답을 확인하지 못했습니다.',ENCAR_ID_UNVERIFIED:'엔카 원본의 차량번호와 광고 정보를 확인하지 못했습니다.',ENCAR_AMBIGUOUS:'일치하는 원본 광고가 여러 개여서 확정하지 못했습니다.',REQUEST_ABORTED:'점검 요청이 종료됐습니다.',REQUEST_TIMEOUT:'점검 제한 시간이 초과됐습니다.',REPORT_UNAVAILABLE:'점검 결과를 정리하지 못했습니다. 다시 확인해 주세요.'};
  const simpleCountLimits={searchRequests:2,searchResults:16,candidateIds:6,nativeRequests:6,verifiedIds:6};
+ const simpleCheckCodes={FOUND:'일치 확인',ENCAR_ID_MISMATCH:'광고 ID 불일치',ENCAR_PLATE_MISMATCH:'차량번호 불일치',ENCAR_DUMMY:'대체 매물',ENCAR_NOT_ADVERTISING:'광고 중 아님',ENCAR_STATUS_UNVERIFIED:'광고 상태 미확인',ENCAR_STATE_MISSING:'차량 정보 미발견',ENCAR_ACCESS_BLOCKED:'접근 제한',ENCAR_RATE_LIMITED:'요청 제한',ENCAR_UNAVAILABLE:'응답 미확인'};
+ const simpleCheckShapes={preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
  function simpleReport(data){
   const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value),keys=(value,allowed)=>Object.keys(value).every(key=>allowed.includes(key));
   if(!record(data)||!keys(data,['ok','status','report'])||data.ok!==true||data.status!=='diagnostic'||!record(data.report))return null;
-  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
+  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
   if(Object.keys(report.counts).length!==5||!keys(report.counts,Object.keys(simpleCountLimits)))return null;
   for(const [name,maximum]of Object.entries(simpleCountLimits))if(!Number.isSafeInteger(report.counts[name])||report.counts[name]<0||report.counts[name]>maximum)return null;
   if(report.counts.verifiedIds>report.counts.nativeRequests||report.counts.nativeRequests>report.counts.candidateIds)return null;
@@ -105,7 +108,21 @@
   if(report.code==='FOUND'){if(report.stage!=='complete'||typeof report.id!=='string'||!ID.test(report.id)||report.counts.verifiedIds!==1||report.counts.nativeRequests<1)return null;}
   else if(Object.hasOwn(report,'id'))return null;
   if((report.code==='INVALID_PLATE'||report.code==='SEARCH_NOT_CONFIGURED')&&report.stage!=='configuration'||report.code.startsWith('SEARCH_')&&report.code!=='SEARCH_NOT_CONFIGURED'&&report.stage!=='search'||report.code.startsWith('ENCAR_')&&report.stage!=='verification'||report.code==='ENCAR_AMBIGUOUS'&&report.counts.verifiedIds<2)return null;
-  return report;
+  const checks=[];
+  if(Object.hasOwn(report,'checks')){
+   if(!Array.isArray(report.checks)||report.checks.length>6||report.checks.length>report.counts.nativeRequests)return null;
+   const seen=new Set();
+   for(const value of report.checks){
+    if(!record(value))return null;const{id,code,stateShape,preloadedMarker,nextDataMarker,upstreamStatus}=value;
+    if(typeof id!=='string'||!ID.test(id)||seen.has(id)||typeof code!=='string'||!Object.hasOwn(simpleCheckCodes,code)||typeof stateShape!=='string'||!Object.hasOwn(simpleCheckShapes,stateShape)||typeof preloadedMarker!=='boolean'||typeof nextDataMarker!=='boolean')return null;
+    if(stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||code==='FOUND'&&stateShape!=='preloaded')return null;
+    const check={id,code,stateShape,preloadedMarker,nextDataMarker};
+    if(Object.hasOwn(value,'upstreamStatus')){if(!Number.isInteger(upstreamStatus)||upstreamStatus<100||upstreamStatus>599)return null;check.upstreamStatus=upstreamStatus;}
+    seen.add(id);checks.push(check);
+   }
+   const matched=checks.filter(value=>value.code==='FOUND');if(matched.length!==report.counts.verifiedIds||report.code==='FOUND'&&matched[0]?.id!==report.id)return null;
+  }
+  return {...report,checks};
  }
  function simpleLive(job){return simpleJob===job&&!job.controller.signal.aborted&&live(job.session)&&job.session.simpleEligible&&!diagnostics.hidden;}
  function simpleHTTP(job){return '점검 응답: '+(Number.isInteger(job.httpStatus)&&job.httpStatus>=100&&job.httpStatus<=599?'HTTP '+job.httpStatus:'HTTP 응답 없음');}
@@ -113,10 +130,12 @@
   const count=report.counts;simpleFields.stage.textContent='처음 방식 점검 · 확인 단계: '+simpleStages[report.stage];simpleFields.detail.textContent=simpleCodes[report.code];simpleFields.code.textContent='점검 코드: '+report.code;
   simpleFields.counts.textContent='검색 요청: '+count.searchRequests+'회 · 검색 결과: '+count.searchResults+'건';simpleFields.verification.textContent='광고 ID 후보: '+count.candidateIds+'개 · 원본 확인 요청: '+count.nativeRequests+'회 · 일치 확인: '+count.verifiedIds+'개';simpleFields.http.textContent=simpleHTTP(job)+(Object.hasOwn(report,'upstreamStatus')?' · 외부 응답: HTTP '+report.upstreamStatus:'');
   simpleFields.id.textContent=report.code==='FOUND'?'점검에서 확인한 광고 ID: '+report.id:'';simpleFields.note.textContent='점검 결과이며 차량에 저장하지 않았습니다.';
+  simpleChecks.textContent='';simpleChecks.hidden=!report.checks.length;
+  for(const check of report.checks){const line=document.createElement('p');line.dataset.encarSimpleCheckRow='';line.textContent='후보 ID '+check.id+' · 판독 상태: '+simpleCheckCodes[check.code]+' ('+check.code+') · 정보 형식: '+simpleCheckShapes[check.stateShape]+' · 기존 표식: '+(check.preloadedMarker?'있음':'없음')+' · 신규 표식: '+(check.nextDataMarker?'있음':'없음')+(Object.hasOwn(check,'upstreamStatus')?' · HTTP '+check.upstreamStatus:'');simpleChecks.append(line);}
  }
  async function probeSimple(){
   const s=session;if(!s||!live(s)||!s.simpleEligible||diagnostics.hidden||simpleCheck.hidden||simpleJob)return false;
-  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent='처음 방식 점검 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleFields.stage.textContent='처음 방식 점검 중…';
+  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent='처음 방식 점검 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleFields.stage.textContent='처음 방식 점검 중…';
   job.timeout=setTimeout(()=>{job.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(s.context));if(!simpleLive(job))return false;if(typeof token!=='string'||!token)throw Error('AUTH_REQUIRED');
