@@ -177,6 +177,24 @@ function senatDocument(sourceUrl) {
   const match = /^\/korean\/documentation\/(passport|certificate)\/([A-Za-z0-9][A-Za-z0-9._-]*)-([1-9][0-9]{5,11})$/u.exec(url.pathname);
   return match ? { type: match[1], leaf: match[2] + '-' + match[3], id: match[3] } : null;
 }
+function autopotokPublisherId(sourceUrl, plain, plates, rawMatch, content, plate) {
+  const url = new URL(sourceUrl); if (url.hostname !== 'autopotok.kg') return '';
+  const id = /^\/catalog\/korea\/([1-9][0-9]{5,11})$/u.exec(url.pathname)?.[1]; if (!id) return '';
+  const origin = plain.split(/\r?\n/u).map(cleanLine).join(' ').replace(/\s+/gu, ' ').trim();
+  const platforms = [...origin.matchAll(/(?:^|[^\p{L}\p{N}_])Объявление с корейской площадки ([\p{L}\p{N}_]+)/giu)].map(match => match[1].toLowerCase());
+  if (!platforms.length || platforms.some(platform => platform !== 'encar')) return '';
+  if (rawMatch) return id;
+  if (plates.size) return '';
+  const primary = primaryRaw(content); if (!primary?.trim()) return '';
+  const indexed = plainFields(withoutImages(primary)), matches = [...indexed.matchAll(PLATES)];
+  if (!matches.length || matches.some(match => normalizePlate(match[0]) !== plate)) return '';
+  if (matches.some(match => /^[ \t]*(?:\.{2,}|…)/u.test(indexed.slice(match.index + match[0].length)))) return '';
+  if (indexedPlateMatches(content, sourceUrl, plate)) return id;
+  return matches.some(match => {
+    const before = indexed.slice(0, match.index), after = indexed.slice(match.index + match[0].length);
+    return /(?:^|\n)[ \t]*$/u.test(before) && /^[ \t]*(?:$|[\n.,;|·])/u.test(after) && !/^[ \t]*(?:\.{2,}|…)/u.test(after);
+  }) ? id : '';
+}
 function evidence(result, sourceUrl, plate) {
   const primary = primaryRaw(result?.raw_content);
   if (!primary?.trim()) return { sourceUrl, raw: false, matching: false, strong: [], photos: [], multiView: [] };
@@ -187,7 +205,8 @@ function evidence(result, sourceUrl, plate) {
   const plates = new Set([...plain.matchAll(PLATES)].map(match => normalizePlate(match[0])));
   const rawMatch = plates.size === 1 && plates.has(plate);
   const indexedMatch = !plates.size && indexedPlateMatches(result?.content, sourceUrl, plate);
-  if (!rawMatch && !indexedMatch) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [], rawPlateConflict: plates.size > 0 };
+  const publisherId = autopotokPublisherId(sourceUrl, plain, plates, rawMatch, result?.content, plate);
+  if (!rawMatch && !indexedMatch && !publisherId) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [], rawPlateConflict: plates.size > 0 };
   const strong = new Set(labelledIds(plain.split(/\r?\n/u), ENCAR_LABEL));
   if (new URL(sourceUrl).hostname === 'encar.spb.ru') for (const id of labelledIds(plain.split(/\r?\n/u), LOT_LABEL)) strong.add(id);
   for (const match of visible.matchAll(/\[[^\]\n]*\]\(\s*(https?:\/\/[^\s<>()[\]]+)\s*(?:["'][^\n]*["']\s*)?\)/giu)) { const id = originalId(match[1]); if (id) strong.add(id); }
@@ -217,23 +236,24 @@ function evidence(result, sourceUrl, plate) {
     photos.add(id); for (const path of paths) addView(id, 'https://ci.encar.com' + path);
   }
   const multiView = [...views].filter(([, paths]) => paths.size >= 2).map(([id]) => id);
-  // A complete indexed field can fill a plate omitted by the accepted source
-  // text only with a multi-view gallery from that same canonical source page.
-  if (!rawMatch && !multiView.length) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [] };
-  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch, document: rawMatch ? senatDocument(sourceUrl) : null };
+  // Other indexed plate fields still require a same-page multi-view gallery.
+  // Autopotok additionally publishes its Encar identifier with an explicit
+  // primary Encar-origin assertion and a complete same-page plate identity.
+  if (!rawMatch && !multiView.length && !publisherId) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [] };
+  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch, document: rawMatch ? senatDocument(sourceUrl) : null, publisherId };
 }
 function usableProofs(page) {
   // A later extraction or duplicate record cannot erase an observed primary
-  // plate contradiction and reuse its index field or publisher document ID.
+  // plate contradiction and reuse its index field or published identifier.
   return page.proofs.some(proof => proof.rawPlateConflict)
-    ? page.proofs.filter(proof => !proof.indexed).map(proof => proof.document ? { ...proof, document: null } : proof)
+    ? page.proofs.filter(proof => !proof.indexed).map(proof => proof.document || proof.publisherId ? { ...proof, document: null, publisherId: '' } : proof)
     : page.proofs;
 }
 function summarize(pages) {
   const ids = new Map();
   const itemFor = id => {
     let item = ids.get(id);
-    if (!item) { item = { id, strong: new Set(), photos: new Map(), multiView: new Set(), documents: new Map() }; ids.set(id, item); }
+    if (!item) { item = { id, strong: new Set(), photos: new Map(), multiView: new Set(), documents: new Map(), publishers: new Set() }; ids.set(id, item); }
     return item;
   };
   for (const page of pages.values()) for (const proof of usableProofs(page)) {
@@ -249,14 +269,15 @@ function summarize(pages) {
       if (!types) { types = new Map(); item.documents.set(proof.document.leaf, types); }
       types.set(proof.document.type, proof.sourceUrl);
     }
+    if (proof.publisherId) itemFor(proof.publisherId).publishers.add(proof.sourceUrl);
   }
   const ambiguous = ids.size > 1;
   const only = ids.size === 1 ? [...ids.values()][0] : null;
   // Senat publishes one advertisement leaf in two distinct technical document
   // routes. Both must independently contain the requested raw primary plate.
   const documentPair = only ? [...only.documents.values()].find(types => types.has('passport') && types.has('certificate')) : null;
-  const accepted = !ambiguous && only && (only.strong.size > 0 || only.multiView.size > 0 || only.photos.size >= 2 || documentPair) ? only : null;
-  return { ids, ambiguous, accepted, sourceUrl: accepted ? [...accepted.strong][0] || [...accepted.photos.values()][0] || documentPair.get('passport') : '' };
+  const accepted = !ambiguous && only && (only.strong.size > 0 || only.publishers.size > 0 || only.multiView.size > 0 || only.photos.size >= 2 || documentPair) ? only : null;
+  return { ids, ambiguous, accepted, sourceUrl: accepted ? [...accepted.strong][0] || [...accepted.publishers][0] || [...accepted.photos.values()][0] || documentPair?.get('passport') || '' : '' };
 }
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 
@@ -269,7 +290,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
       source, pages: selected.length,
       rawPages: selected.filter(page => page.proofs.some(proof => proof.raw)).length,
       plateMatchedPages: selected.filter(page => usableProofs(page).some(proof => proof.matching)).length,
-      explicitIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && (proof.strong.length || proof.document))).length,
+      explicitIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && (proof.strong.length || proof.document || proof.publisherId))).length,
       photoIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && proof.photos.length)).length,
       extractedPages: selected.filter(page => page.extracted).length,
       failedExtractPages: selected.filter(page => page.failedExtract).length

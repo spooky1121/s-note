@@ -25,6 +25,9 @@ const labelled = (plate = PLATE, id = ID) => '# Synthetic vehicle\n\nLicense pla
 const gallery = (plate = PLATE, id = ID) => '# Synthetic vehicle\n\nLicense plate: ' + plate + '\n\n![Vehicle photo](' + photo(id) + '?crop=small)';
 const senatDoc = (type, leaf = 'synthetic-model-' + ID) => 'https://senatcars.ru/korean/documentation/' + type + '/' + leaf;
 const documentRaw = (plate = PLATE) => '# Synthetic vehicle document\n\nНомер регистрации: ' + plate;
+const autoListing = (id = ID) => 'https://autopotok.kg/catalog/korea/' + id;
+const autoOrigin = 'Объявление с корейской площадки Encar';
+const autoRaw = (plate = '') => '# Synthetic vehicle\n\n' + autoOrigin + '\n\nMileage 2000' + (plate ? '\n\n' + plate : '');
 const record = (url = URLS.trust, raw_content = explicit(), extra = {}) => ({ url, title: 'Synthetic vehicle', content: 'Synthetic source preview', raw_content, ...extra });
 
 function fixture({ searches = [[record()], []], extraction = { results: [], failed_results: [] }, queryPlate = PLATE } = {}) {
@@ -209,6 +212,72 @@ test('fresh Extract document text cannot erase an earlier same-page raw contradi
 test('an unrelated wrong-plate page cannot veto a valid matching document pair', async () => {
   const f = fixture({ searches: [[record(senatDoc('passport'), documentRaw()), record(senatDoc('certificate'), documentRaw())], [record(URLS.alokar, explicit(OTHER, SECOND))]] }), report = safe(await run(f));
   assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, 2);
+});
+
+test('an Autopotok Encar-origin publisher page can associate its path ID without images', async () => {
+  for (const [raw, content] of [
+    [autoRaw(), PLATE + '. Даты объявления. Регистрация. 2025.11.20. Изменения. 2025.11.22.'],
+    [autoRaw(), 'Synthetic preview\n' + PLATE + '. Даты объявления. Регистрация.'],
+    [autoRaw(), PLATE], [autoRaw(), 'Номер автомобиля. ' + PLATE],
+    [autoRaw(PLATE), 'Source preview'],
+    ['# Vehicle\n**Объявление** с корейской\nплощадки **Encar**\n' + PLATE, 'Source preview']
+  ]) {
+    const f = fixture({ searches: [[record(autoListing(), raw, { content })], []] }), report = safe(await run(f));
+    assert.equal(report.code, 'FOUND', content); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 2);
+  }
+});
+
+test('the Autopotok publisher origin phrase must be visible in accepted raw primary source text', async () => {
+  for (const extra of [
+    { raw_content: '# Vehicle\nMileage 2000' }, { raw_content: autoRaw().replace('Encar', 'Kcar') },
+    { raw_content: '# Vehicle\nMileage 2000\n<div hidden>' + autoOrigin + '</div>' },
+    { raw_content: '# Vehicle\n`' + autoOrigin + '`' }, { raw_content: '# Vehicle\n```example\n' + autoOrigin + '\n```' },
+    { raw_content: '# Vehicle\n[Details](https://example.invalid/a "' + autoOrigin + '")' },
+    { raw_content: '# Vehicle\n![' + autoOrigin + '](https://images.invalid/a.jpg)' },
+    { raw_content: '# Vehicle\nMileage 2000', title: autoOrigin }, { raw_content: null, title: autoOrigin }
+  ]) {
+    const f = fixture({ searches: [[record(autoListing(), autoRaw(), { content: PLATE + '. Даты объявления. Регистрация.', ...extra })], []] });
+    assert.notEqual(safe(await run(f)).code, 'FOUND', JSON.stringify(extra));
+  }
+});
+
+test('Autopotok bare indexed publisher identity rejects hidden, partial, conflicting and fragmented plates', async () => {
+  for (const [raw, content] of [
+    [autoRaw(OTHER), PLATE + '. Даты объявления.'], [autoRaw(PLATE) + '\n' + OTHER, PLATE + '. Даты объявления.'],
+    [autoRaw(), 'Vehicle: ' + PLATE], [autoRaw(), 'https://example.invalid/' + PLATE],
+    [autoRaw(), '![' + PLATE + '](https://images.invalid/a.jpg)'], [autoRaw(), '`' + PLATE + '`'],
+    [autoRaw(), '128오6877. Даты объявления.'], [autoRaw(), PLATE + '8. Даты объявления.'],
+    [autoRaw(), PLATE + '... Даты объявления.'], [autoRaw(), '... ' + PLATE + '. Даты объявления.'],
+    [autoRaw(), 'Номер автомобиля. ... ' + PLATE], [autoRaw(), PLATE + '. Даты объявления.\n' + OTHER]
+  ]) {
+    const f = fixture({ searches: [[record(autoListing(), raw, { content })], []] }); assert.notEqual(safe(await run(f)).code, 'FOUND', content);
+  }
+  const titleOnly = fixture({ searches: [[record(autoListing(), autoRaw(), { title: PLATE, content: 'Source preview' })], []] });
+  assert.notEqual(safe(await run(titleOnly)).code, 'FOUND');
+});
+
+test('Autopotok publisher URL numbers do not broaden any other source or path', async () => {
+  for (const url of [URLS.trust, URLS.senat + '-' + ID, 'https://alokar-cars.com/apicars/car/' + ID + '/', URLS.makina + '-' + ID, 'https://autopotok.kg/cars/' + ID]) {
+    const f = fixture({ searches: [[record(url, autoRaw(PLATE), { content: PLATE + '. Даты объявления.' })], []] }); assert.notEqual(safe(await run(f)).code, 'FOUND', url);
+  }
+});
+
+test('Autopotok publisher path identity conflicts with any other observed requested-plate ID', async () => {
+  const f = fixture({ searches: [[record(autoListing(), autoRaw(PLATE)), record(URLS.trust, explicit(PLATE, SECOND))], []] }), report = safe(await run(f));
+  assert.equal(report.code, 'ENCAR_AMBIGUOUS'); assert.equal(report.counts.verifiedIds, 0); assert.equal(Object.hasOwn(report, 'id'), false);
+});
+
+test('same-canonical raw contradictions veto even a raw-matching Autopotok publisher record', async () => {
+  for (const matching of [record(autoListing(), autoRaw(PLATE)), record(autoListing(), autoRaw(), { content: PLATE + '. Даты объявления. Регистрация.' })]) for (const contraryRaw of [autoRaw(OTHER), autoRaw(PLATE) + '\n' + OTHER]) for (const reverse of [false, true]) {
+    const contrary = record(autoListing(), contraryRaw);
+    const f = fixture({ searches: [reverse ? [contrary, matching] : [matching, contrary], []] }); assert.notEqual(safe(await run(f)).code, 'FOUND');
+  }
+});
+
+test('fresh Extract publisher text cannot erase a prior same-canonical Autopotok raw contradiction', async () => {
+  const url = autoListing();
+  const f = fixture({ searches: [[record(url, autoRaw(OTHER), { content: PLATE + '. Даты объявления. Регистрация.' })], []], extraction: { results: [{ url, raw_content: autoRaw(PLATE) }], failed_results: [] } });
+  const report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1);
 });
 
 test('search snippets, titles and opaque result IDs cannot become final identity proof', async () => {
