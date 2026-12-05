@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { findOverseasEncarAdvertisement, overseasLookupConfigured, validatedOverseasSourceUrl, probeOverseasEncarLookup } from '../functions/_shared/encar-id-overseas.mjs';
+import { findOverseasEncarAdvertisement, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl, probeOverseasEncarLookup } from '../functions/_shared/encar-id-overseas.mjs';
 
 // Synthetic public-source-shaped responses only. These tests never call Tavily,
 // native Encar, browsers, images, production data or a paid external service.
@@ -93,7 +93,7 @@ const run = async (f, options = {}) => {
 const startedBeforeCompletion = (started, pending) => Promise.race([started.promise, pending.then(() => { throw Error('Probe completed before the expected external stage started'); })]);
 function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
-  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'searches') ? ['searches'] : []), ...(Object.hasOwn(report, 'candidates') ? ['candidates'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
+  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'searches') ? ['searches'] : []), ...(Object.hasOwn(report, 'candidates') ? ['candidates'] : []), ...(Object.hasOwn(report, 'sourceLinks') ? ['sourceLinks'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
   for (const [name, max] of Object.entries({ searchRequests: 5, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
   assert(report.counts.candidateIds >= report.counts.nativeRequests, 'Preview IDs may enlarge the bounded union while nativeRequests remains strict reviewed IDs');
@@ -143,8 +143,13 @@ function safe(report) {
     for (const row of report.candidates) { assert.deepEqual(Object.keys(row).sort(), ['id', 'source']); assert(/^[1-9][0-9]{5,11}$/u.test(row.id)); assert(SOURCES.includes(row.source)); }
     assert(report.candidates.length <= report.counts.candidateIds);
   }
+  if (Object.hasOwn(report, 'sourceLinks')) {
+    assert(Array.isArray(report.sourceLinks) && report.sourceLinks.length <= 3); assert.equal(new Set(report.sourceLinks.map(row => row.url)).size, report.sourceLinks.length);
+    for (const row of report.sourceLinks) { assert.deepEqual(Object.keys(row).sort(), ['source', 'url']); assert.equal(row.source, 'senat'); assert.equal(validatedSenatSearchUrl(row.url), row.url); }
+  }
   if (report.code === 'FOUND') { assert.equal(report.stage, 'complete'); assert(/^[1-9][0-9]{5,11}$/u.test(report.id)); } else assert.equal(Object.hasOwn(report, 'id'), false);
-  for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://']) assert.equal(JSON.stringify(report).includes(secret), false);
+  const privateReport = { ...report, ...(report.sourceLinks ? { sourceLinks: report.sourceLinks.map(row => ({ source: row.source, url: '[validated public source link]' })) } : {}) };
+  for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://']) assert.equal(JSON.stringify(privateReport).includes(secret), false);
   return report;
 }
 
@@ -285,6 +290,66 @@ test('source URL validation uses only observed detail shapes and canonicalizes a
     URLS.trust + '#other', URLS.trust.replace(ID, '%34' + ID.slice(1)), 'https://encar.spb.ru/auto/other/../' + ID + '/',
     'https://alokar-cars.com/', 'https://makinakorea.com/al/makina/', 'https://autopotok.kg/catalog/korea/', 'https://senatcars.ru/korean/car/'
   ]) assert.equal(validatedOverseasSourceUrl(url), '', url);
+});
+
+test('public Senat search-link validation preserves canonical public routes without granting detail proof', () => {
+  for (const url of [
+    'http://senatcars.ru/', 'http://www.senatcars.ru/?search=synthetic#results',
+    'https://senatcars.ru/search?q=Jeep%20Wrangler&view=all#photo%201',
+    'https://senatcars.ru/china/car/synthetic-fixture', 'https://senatcars.ru/?tokenize=public&session_title=public#token=section',
+    'https://senatcars.ru/%D0%BF%D0%BE%D0%B8%D1%81%D0%BA?q=%25#section', 'https://senatcars.ru/поиск?q=тест#раздел',
+    'HTTPS://WWW.SENATCARS.RU/search?q=synthetic#results'
+  ]) assert.equal(validatedSenatSearchUrl(url), new URL(url).href, url);
+  assert.equal(validatedOverseasSourceUrl('http://senatcars.ru/?search=synthetic'), '');
+});
+
+test('public Senat links reject raw-authority tricks, sensitive query keys and malformed escapes', () => {
+  for (const url of [
+    'https://senatcars.ru.evil.invalid/', 'https://evil.invalid/https://senatcars.ru/', 'https://user@senatcars.ru/',
+    'https://senatcars.ru@evil.invalid/', 'https://senatcars.ru:443/', 'http://senatcars.ru:80/', 'https://www.senatcars.ru./',
+    'https://%73enatcars.ru/', 'https://senatcars.ru%2e.evil.invalid/', 'https://senatcars.ru\\@evil.invalid/',
+    ' https://senatcars.ru/', 'https://senatcars.ru/\nsearch', 'https://senatcars.ru/\u0000search',
+    'https://senatcars.ru/%', 'https://senatcars.ru/%0', 'https://senatcars.ru/%GG', 'https://senatcars.ru/?q=%G0', 'https://senatcars.ru/#bad%'
+  ]) assert.equal(validatedSenatSearchUrl(url), '', url);
+  for (const key of ['token', 'access_token', 'refresh_token', 'api_key', 'apikey', 'secret', 'api_secret', 'authorization', 'password', 'jwt', 'session', 'sessionid', 'signature', 'sig']) {
+    assert.equal(validatedSenatSearchUrl('https://senatcars.ru/?' + key + '=private'), '', key);
+    assert.equal(validatedSenatSearchUrl('https://senatcars.ru/?' + key.toUpperCase() + '=private'), '', key);
+  }
+  assert.equal(validatedSenatSearchUrl('https://senatcars.ru/?%74oken=private'), '');
+  assert.equal(validatedSenatSearchUrl('https://senatcars.ru/?api%5Fkey=private'), '');
+});
+
+test('public Senat link length limits apply to the canonical ASCII URL', () => {
+  const prefix = 'https://senatcars.ru/', exact = prefix + 'a'.repeat(2048 - prefix.length);
+  assert.equal(validatedSenatSearchUrl(exact), exact); assert.equal(Buffer.byteLength(exact), 2048);
+  assert.equal(validatedSenatSearchUrl(exact + 'a'), ''); assert.equal(validatedSenatSearchUrl(prefix + '가'.repeat(300)), '');
+  for (const value of [null, undefined, 42, {}, ['https://senatcars.ru/']]) assert.equal(validatedSenatSearchUrl(value), '');
+});
+
+test('an actual Senat Search home result remains a display-only source link without proof or extraction', async () => {
+  const url = 'http://www.senatcars.ru/?search=synthetic#results';
+  const f = fixture({ hostReplies: { 'senatcars.ru': [record(url, '# Public search result')] } }), report = safe(await run(f));
+  assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(report.counts.searchResults, 1); assert.equal(report.counts.candidateIds, 0); assert.equal(report.sources.find(row => row.source === 'senat').pages, 0);
+  assert.deepEqual(report.sourceLinks, [{ source: 'senat', url }]); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+  const wrong = fixture({ hostReplies: { 'encar.spb.ru': [record(url, '# Public search result')] } }), ignored = safe(await run(wrong));
+  assert.equal(ignored.counts.searchResults, 1); assert.deepEqual(ignored.sourceLinks || [], []); assert.equal(wrong.extractCalls.length, 0);
+});
+
+test('Senat display links are deduplicated, bounded and collected only from the requested Search source', async () => {
+  const duplicate = fixture({ hostReplies: { 'senatcars.ru': [record('HTTPS://SENATCARS.RU/search?q=synthetic'), record('https://senatcars.ru/search?q=synthetic'), record('https://senatcars.ru/?token=private')] } }), deduplicated = safe(await run(duplicate));
+  assert.deepEqual(deduplicated.sourceLinks, [{ source: 'senat', url: 'https://senatcars.ru/search?q=synthetic' }]); assert.equal(duplicate.extractCalls.length, 0);
+  const urls = ['http://senatcars.ru/', 'https://senatcars.ru/china', 'https://www.senatcars.ru/search?q=synthetic#results'];
+  const f = fixture({ hostReplies: { 'senatcars.ru': urls.map(url => record(url, '# Public search result')) } }), report = safe(await run(f));
+  assert.deepEqual(report.sourceLinks, urls.map(url => ({ source: 'senat', url }))); assert.equal(f.calls.length, 5); assert.equal(report.counts.candidateIds, 0);
+  const extracted = fixture({ searches: [[record(URLS.trust, null)], []], extraction: { results: [{ url: 'https://senatcars.ru/search?q=unrequested', raw_content: '# Public page' }], failed_results: [] } }), fromExtract = safe(await run(extracted));
+  assert.deepEqual(fromExtract.sourceLinks || [], []);
+});
+
+test('cancelled Search cannot append a late Senat display link to the returned report', async () => {
+  const controller = new AbortController(), started = deferred(), late = deferred();
+  const f = fixture({ hostReplies: { 'senatcars.ru': () => { started.resolve(); return late.promise; } } }), pending = run(f, { signal: controller.signal });
+  await startedBeforeCompletion(started, pending); controller.abort(); const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); const snapshot = JSON.stringify(report);
+  late.resolve(Response.json({ results: [record('http://senatcars.ru/?search=late', '# Public page')] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot); assert.deepEqual(report.sourceLinks || [], []);
 });
 
 test('an internal Alokar ID, slug, generic lot or bare number is never an Encar ID', async () => {

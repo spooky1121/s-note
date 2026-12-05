@@ -45,6 +45,19 @@ export function validatedOverseasSourceUrl(value) {
   for (const [name, value] of url.searchParams) if (!/^(?:utm_[a-z_]+|gclid|fbclid|srsltid)$/iu.test(name) && !(host === 'senatcars.ru' && /^\/korean\/documentation\/(?:passport|certificate)\//u.test(path) && name === 'id' && value.length <= 512 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value))) return '';
   return 'https://' + host + path + (host === 'encar.spb.ru' || host === 'alokar-cars.com' ? '/' : '');
 }
+const SENSITIVE_SEARCH_KEYS = new Set(['token', 'access_token', 'refresh_token', 'api_key', 'apikey', 'secret', 'api_secret', 'authorization', 'password', 'jwt', 'session', 'sessionid', 'signature', 'sig']);
+/** Display-only original search result; never vehicle identity or a fetch target. */
+export function validatedSenatSearchUrl(value) {
+  if (typeof value !== 'string' || value.length > 2048 || /[\u0000-\u001f\u007f-\u009f\\]/u.test(value) || /%(?![0-9a-f]{2})/iu.test(value)) return '';
+  const authority = /^https?:\/\/([^/?#]*)/iu.exec(value)?.[1];
+  if (!authority || !/^(?:www\.)?senatcars\.ru$/iu.test(authority)) return '';
+  try {
+    const url = new URL(value), href = url.href;
+    if (!['http:', 'https:'].includes(url.protocol) || !['senatcars.ru', 'www.senatcars.ru'].includes(url.hostname) || url.username || url.password || url.port || href.length > 2048 || /[^\x21-\x7e]/u.test(href)) return '';
+    for (const name of url.searchParams.keys()) if (SENSITIVE_SEARCH_KEYS.has(name.toLowerCase())) return '';
+    return href;
+  } catch { return ''; }
+}
 function originalId(value) {
   const url = parsedURL(value.replace(/&amp;/gu, '&')); if (!url || !['http:', 'https:'].includes(url.protocol) || !['encar.com', 'www.encar.com', 'fem.encar.com', 'm.encar.com'].includes(url.hostname)) return '';
   const direct = /^\/cars\/detail\/([1-9][0-9]{5,11})\/?$/u.exec(url.pathname)?.[1];
@@ -385,6 +398,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
   const pages = new Map();
   const observations = [];
   const searches = [];
+  const sourceLinks = [], sourceLinkUrls = new Set();
   const sourceCounters = () => SOURCES.map(([source, host]) => {
     const selected = [...pages.values()].filter(page => new URL(page.url).hostname === host);
     return {
@@ -398,7 +412,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
     };
   });
   let stage = 'configuration', checks = [], candidates = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), ...(sourceLinks.length ? { sourceLinks: sourceLinks.map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
@@ -484,6 +498,10 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
       const batch = value.value;
       upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
       for (const result of batch.data.results) {
+        if (batch.host === 'senatcars.ru') {
+          const url = validatedSenatSearchUrl(result?.url);
+          if (url && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); }
+        }
         const url = validatedOverseasSourceUrl(result?.url); if (!url || new URL(url).hostname !== batch.host) continue;
         let page = pages.get(url); if (!page) { page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
         if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
