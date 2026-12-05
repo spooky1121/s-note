@@ -41,11 +41,15 @@ const CHECK_CODES=new Set(['FOUND','ENCAR_ID_MISMATCH','ENCAR_PLATE_MISMATCH','E
 const CHECK_SHAPES=new Set(['preloaded','next_data','missing','official_json','overseas_page']);
 const REPORT_SOURCES=new Set(['trust','senat','autopotok','alokar','makina']);
 const SOURCE_LIMITS={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5};
+const OBSERVATION_PLATES=new Set(['missing','target','other','multiple']);
+const OBSERVATION_ORIGINS=new Set(['encar','other','missing','conflicting']);
+const OBSERVATION_REASONS=new Set(['no_body','raw_plate_conflict','indexed_plate_missing','indexed_field_unmatched','origin_missing','origin_conflict','gallery_missing','id_missing','matched','page_conflict']);
+const ERROR_REPORT_CODES=new Set(['SEARCH_NO_CANDIDATE','ENCAR_ID_UNVERIFIED','ENCAR_AMBIGUOUS','SEARCH_UNAVAILABLE','SEARCH_AUTH_FAILED','SEARCH_RATE_LIMITED']);
 function simpleReport(value){
  const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
  try{
   if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
-  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources}=value;
+  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources,observations:inputObservations}=value;
   if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
   const counts={};for(const [key,maximum]of [['searchRequests',2],['searchResults',16],['candidateIds',6],['nativeRequests',6],['verifiedIds',6]]){const count=inputCounts[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();counts[key]=count;}
   if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
@@ -79,12 +83,29 @@ function simpleReport(value){
    }
    if(pages>counts.searchResults||extracted>5||failed>5)return unavailable();report.sources=sources;
   }
+  if(inputObservations!==undefined){
+   if(!Array.isArray(inputObservations)||inputObservations.length>21)return unavailable();
+   const observations=[];
+   for(const input of inputObservations){
+    if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
+    const {source,pageIndex,phase,rawPlate,indexedPlate,indexedFieldMatched,indexedStandaloneMatched,rawContentPresent,indexedContentPresent,origin,publisherIdHint,imageArrayPresent,ciImagesPresent,multiViewPresent,reason,urlId}=input;
+    if(!REPORT_SOURCES.has(source)||!Number.isSafeInteger(pageIndex)||pageIndex<0||pageIndex>15||!['search','extract'].includes(phase)||!OBSERVATION_PLATES.has(rawPlate)||!OBSERVATION_PLATES.has(indexedPlate)||!OBSERVATION_ORIGINS.has(origin)||!OBSERVATION_REASONS.has(reason))return unavailable();
+    if([indexedFieldMatched,indexedStandaloneMatched,rawContentPresent,indexedContentPresent,publisherIdHint,imageArrayPresent,ciImagesPresent,multiViewPresent].some(value=>typeof value!=='boolean'))return unavailable();
+    if(urlId!==undefined&&(typeof urlId!=='string'||!/^[1-9][0-9]{5,11}$/.test(urlId)||!['trust','senat','autopotok'].includes(source)))return unavailable();
+    observations.push({source,pageIndex,phase,rawPlate,indexedPlate,indexedFieldMatched,indexedStandaloneMatched,rawContentPresent,indexedContentPresent,origin,publisherIdHint,imageArrayPresent,ciImagesPresent,multiViewPresent,reason,...(urlId!==undefined?{urlId}:{})});
+   }
+   report.observations=observations;
+  }
   return report;
  }catch{return unavailable();}
 }
+function failureReport(value,code){
+ if(!ERROR_REPORT_CODES.has(code))return undefined;
+ try{const report=simpleReport(value?.report);return report.code===code?report:undefined;}catch{return undefined;}
+}
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
-function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.298'}}));}
-function error(code,status=502,retryAfter){const response=json({ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE},status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY'||code==='SEARCH_RATE_LIMITED'||code==='ENCAR_RATE_LIMITED')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
+function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.299'}}));}
+function error(code,status=502,retryAfter,report){const body={ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE,...(report?{report}:{})};if(report&&new TextEncoder().encode(JSON.stringify(body)).byteLength>16384)delete body.report;const response=json(body,status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY'||code==='SEARCH_RATE_LIMITED'||code==='ENCAR_RATE_LIMITED')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
 function abortScope(parent,milliseconds){const controller=new AbortController(),abort=()=>controller.abort(parent?.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(()=>controller.abort(fail('REQUEST_TIMEOUT',504)),milliseconds);return{signal:controller.signal,dispose(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};}
 async function boundedJson(url,headers,signal){
  const scope=abortScope(signal,5000);
@@ -115,7 +136,7 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
   const checked=inspectAPIRequest(request);if(checked.response)return finish(checked.response);
   // Presence only: no secret values, Auth traffic, browser launch or vehicle data.
-  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.298'});
+  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.299'});
   const scope=abortScope(request.signal,45000);
   try{
    const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}
@@ -131,7 +152,7 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
    if(diagnosticOnly){const report=simpleReport(result);if(report.code==='REQUEST_ABORTED'||report.code==='REQUEST_TIMEOUT')throw fail(report.code,STATUS[report.code]);return finish(json({ok:true,status:'diagnostic',report}),{ok:report.code==='FOUND',adId:null,stage:'provider'});}
    if(verifiedResult(result,plate)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:'overseas'}),{ok:true,adId:result.id});}
    return finish(error('ENCAR_ID_UNVERIFIED',STATUS.ENCAR_ID_UNVERIFIED));
-  }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter),code==='GLOAR_ACCESS_BLOCKED'?{stage:'blocked'}:undefined);}finally{scope.dispose();}
+  }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter,failureReport(e,code)),code==='GLOAR_ACCESS_BLOCKED'?{stage:'blocked'}:undefined);}finally{scope.dispose();}
  };
 }
 export const onRequest=createEncarIdHandler();
