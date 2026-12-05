@@ -70,7 +70,7 @@ export function createEncarPendingLookup({ maxEntries = 64, timeoutMs = 45000 } 
 }
 export async function encarLookupScopeKey({ actor, env, parameters }) {
   // Raw credentials and query input never become map keys or diagnostic data.
-  const source = JSON.stringify([env.SUPABASE_URL || '', env.SUPABASE_PUBLISHABLE_KEY || '', env.CLOUDFLARE_ACCOUNT_ID || '', env.CLOUDFLARE_BROWSER_TOKEN || '', actor.companyId, actor.userId, actor.role, parameters]);
+  const source = JSON.stringify([env.SUPABASE_URL || '', env.SUPABASE_PUBLISHABLE_KEY || '', env.CLOUDFLARE_ACCOUNT_ID || '', env.CLOUDFLARE_BROWSER_TOKEN || '', env.TAVILY_API_KEY || '', actor.companyId, actor.userId, actor.role, parameters]);
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }

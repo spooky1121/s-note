@@ -27,16 +27,18 @@ function fixture(t,config={}){
 }
 async function run(handler,req=request(),env=ENV){const response=await handler({request:req,env});assert.match(response.headers.get('Cache-Control'),/no-store.*private/);assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff');assert.equal(response.headers.get('Cross-Origin-Resource-Policy'),'same-origin');assert.match(response.headers.get('Content-Type'),/^application\/json/);return{response,status:response.status,body:await response.json()};}
 function noTraffic(state){assert.deepEqual(state.calls,[]);assert.deepEqual(state.providers,[]);}
-test('configuration GET exposes Browser Run presence only and never authenticates or launches',async t=>{
- const s=fixture(t);for(const token of['','synthetic-browser-secret']){
-  const r=await run(onRequest,request({}, {method:'GET',headers:{Authorization:''}}),{...ENV,CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:token,TAVILY_API_KEY:'unused-search-secret'});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,configured:!!token,provider:'gloar',release:'2.151'});assert(!JSON.stringify(r.body).includes('synthetic-browser-secret'));assert(!JSON.stringify(r.body).includes(ENV.SUPABASE_URL));
+test('configuration GET exposes only Browser Run and optional GLOAR index configuration booleans without traffic',async t=>{
+ const s=fixture(t);for(const token of['','synthetic-browser-secret'])for(const [searchKey,indexedFallbackConfigured]of [[undefined,false],['',false],['   ',false],['synthetic-search-secret',true],['  synthetic-search-secret  ',true],['bad\nsecret',false],['x'.repeat(4097),false]]){
+  const r=await run(onRequest,request({}, {method:'GET',headers:{Authorization:''}}),{...ENV,CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:token,TAVILY_API_KEY:searchKey});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,configured:!!token,indexedFallbackConfigured,provider:'gloar',release:'2.151'});assert(!JSON.stringify(r.body).includes('synthetic-browser-secret'));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));assert(!JSON.stringify(r.body).includes(ENV.SUPABASE_URL));
  }noTraffic(s);
 });
 test('verified active membership returns only the requested original advertisement ID',async t=>{
  const s=fixture(t),r=await run(createEncarIdHandler({lookup:s.lookup}));assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,status:'found',plate:PLATE,id:'43123456',provider:'gloar'});assert.equal(s.calls.length,2);assert.deepEqual(s.providers,['gloar']);const text=JSON.stringify(r.body);for(const value of['PRIVATE_METADATA','PRIVATE_PHONE','priceWon','sourceUrl',TOKEN,USER,COMPANY])assert(!text.includes(value));
 });
 test('production refuses missing Browser Run credentials after authorization without an external request',async t=>{
- const s=fixture(t),r=await run(onRequest);assert.equal(r.status,503);assert.equal(r.body.code,'LOOKUP_NOT_CONFIGURED');assert.equal(r.body.status,'error');assert(!('id'in r.body));assert.equal(s.calls.length,2);assert.deepEqual(s.providers,[]);
+ for(const env of [ENV,{...ENV,TAVILY_API_KEY:'synthetic-search-secret'}]){
+  const s=fixture(t),r=await run(onRequest,request(),env);assert.equal(r.status,503);assert.equal(r.body.code,'LOOKUP_NOT_CONFIGURED');assert.equal(r.body.status,'error');assert(!('id'in r.body));assert.equal(s.calls.length,2);assert.deepEqual(s.providers,[]);
+ }
 });
 test('GLOAR-only lookup receives the originating Pages waitUntil with its proper context',async t=>{
  const s=fixture(t),held=[];let context;const handler=createEncarIdHandler({lookup:async args=>{assert.equal(args.env,ENV);args.waitUntil(Promise.resolve('synthetic metadata'));return s.lookup(args);}});

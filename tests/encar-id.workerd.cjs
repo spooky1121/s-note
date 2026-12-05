@@ -8,11 +8,12 @@ const{JSDOM}=require(path.join(__dirname,'encar/node_modules/jsdom'));
 const ORIGIN='https://native-id-api.example',USER='11111111-1111-4111-8111-111111111111',COMPANY='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const JWT='eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzeW50aGV0aWMifQ.c2lnbmF0dXJl';
 const PLATE='12가3456',ID='43123456',SECOND_PLATE='28오6877',SECOND_ID='43156966',DETAIL='https://gloar-data.com/en/lot/native-opaque-key-99999999';
+const SEARCH_KEY='synthetic-index-key';
 const ENV={SUPABASE_URL:'https://native-id-auth.supabase.co',SUPABASE_PUBLISHABLE_KEY:'synthetic-public-key',CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:'synthetic-browser-token'};
 const fixture=`
 const SESSION='1909cef7-23e8-4394-bc31-27404bf4348f',BASE='https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/browser-run/devtools/browser';
 let mode='found',stats,nextContext=0,nextTarget=0;
-const reset=()=>{stats={auth:0,members:0,creates:0,connects:0,contexts:[],disposed:[],navigations:[],commands:[],guardrails:[],unexpected:[]};};reset();
+const reset=()=>{stats={auth:0,members:0,creates:0,connects:0,contexts:[],disposed:[],navigations:[],commands:[],guardrails:[],searches:[],extracts:[],unexpected:[]};};reset();
 export default{async fetch(request,env){
  const url=new URL(request.url);
  if(url.hostname==='fixture.internal'){if(url.pathname==='/reset'){mode=url.searchParams.get('mode')||'found';reset();}return Response.json(stats);}
@@ -20,6 +21,20 @@ export default{async fetch(request,env){
   if(request.method!=='GET'||request.headers.get('Authorization')!=='Bearer ${JWT}'||request.headers.get('apikey')!=='synthetic-public-key')throw Error('Auth must be read-only and use requesting account');
   if(url.pathname==='/auth/v1/user'){stats.auth++;return mode==='auth_error'?new Response('PRIVATE_AUTH',{status:503}):Response.json({id:'${USER}'});}
   if(url.pathname==='/rest/v1/zc_members'){stats.members++;if(url.searchParams.get('user_id')!=='eq.${USER}'||url.searchParams.get('active')!=='eq.true'||url.searchParams.get('limit')!=='1')throw Error('Membership contract');return Response.json(mode==='denied'?[]:[{user_id:'${USER}',company_id:'${COMPANY}',role:'dealer',active:true}]);}
+ }
+ if(url.origin==='https://api.tavily.com'){
+  if(request.method!=='POST'||request.headers.get('Authorization')!=='Bearer ${SEARCH_KEY}'||request.headers.get('Content-Type')!=='application/json'||request.headers.get('Accept')!=='application/json')throw Error('Fixed server-side indexed search contract');
+  if(stats.auth!==1||stats.members!==1||stats.contexts.length!==1||JSON.stringify(stats.disposed)!==JSON.stringify(stats.contexts))throw Error('Indexed fallback must follow fresh authorization and browser cleanup');
+  if(!['indexed_found','indexed_miss','indexed_invalid'].includes(mode))throw Error('No indexed fallback without an eligible GLOAR interface failure');
+  const body=await request.json();
+  if(url.pathname==='/search'){
+   if(JSON.stringify(body)!==JSON.stringify({query:'"${PLATE}" site:gloar-data.com',exact_match:true,include_domains:['gloar-data.com'],include_domains_mode:'restrict',search_depth:'basic',max_results:6,auto_parameters:false,include_answer:false,include_raw_content:'markdown'}))throw Error('Exact plate and GLOAR domain restriction required');
+   stats.searches.push(body);if(stats.searches.length!==1)throw Error('No repeated indexed search');
+   if(mode==='indexed_miss')return Response.json({results:[]});
+   const primaryPlate=mode==='indexed_invalid'?'34나5678':'${PLATE}';
+   return Response.json({results:[{url:'${DETAIL}',title:'Synthetic GLOAR vehicle',id:'OPAQUE_SEARCH_ID',raw_content:'# Synthetic vehicle\\n\\nLicense plate: '+primaryPlate+'\\n\\nEncar ID: ${ID}\\n\\n[Source Encar](https://fem.encar.com/cars/detail/${ID})\\n'}]});
+  }
+  stats.extracts.push(body);stats.unexpected.push({url:request.url,method:request.method});return new Response('Unexpected extraction',{status:502});
  }
  if(url.origin!=='https://api.cloudflare.com'){stats.unexpected.push({url:request.url,method:request.method});return new Response('Unexpected origin',{status:502});}
  if(!['Bearer synthetic-browser-token','Bearer synthetic-cold-browser-token'].includes(request.headers.get('Authorization')))throw Error('Browser must use server credentials');
@@ -74,7 +89,8 @@ function makeWindow(targetId,url,mode){
  const input=window.document.getElementById('headerSearchInput');if(input)input.addEventListener('keydown',event=>{
   if(event.key!=='Enter')return;domStats.enters.push({plate:input.value,focused:window.document.activeElement===input,url:window.location.href});
   const portal=window.document.getElementById('search-portal');if(!portal)return;
-  if(mode==='not_found'){window.document.getElementById('catalog').replaceChildren();portal.innerHTML='<p>No results found</p>';}else portal.innerHTML='<a href="'+DETAIL+'">Matching search result '+input.value+'</a>';
+  if(mode.startsWith('indexed_')){window.document.body.innerHTML='<main><h1>GLOAR DATA</h1><p>Performing security verification</p></main>';}
+  else if(mode==='not_found'){window.document.getElementById('catalog').replaceChildren();portal.innerHTML='<p>No results found</p>';}else portal.innerHTML='<a href="'+DETAIL+'">Matching search result '+input.value+'</a>';
  });windows.set(targetId,window);domStats.navigations.push(url);
 }
 async function domService(request){try{
@@ -95,23 +111,27 @@ function checkRetry(response,code,minimum){
  const seconds=Number(raw);assert(Number.isInteger(seconds)&&seconds>=Math.max(Number(minimum),untilReset-2)&&seconds<=86400,'Daily Retry-After must honor the upstream header and not precede the UTC day reset');
 }
 (async()=>{
- const script=await loadScript(process.argv[2]);assert(script.includes('headerSearchInput'),'Compile actual GLOAR production route');assert(!script.includes('api.tavily.com'),'No search-engine fallback in production');
+ const script=await loadScript(process.argv[2]);assert(script.includes('headerSearchInput'),'Compile actual GLOAR production route');assert(script.includes('api.tavily.com'),'Compile the optional bounded GLOAR index fallback');
  const noToken={...ENV};delete noToken.CLOUDFLARE_BROWSER_TOKEN;
  const coldToken={...ENV,CLOUDFLARE_BROWSER_TOKEN:'synthetic-cold-browser-token'};
+ const indexedEnv={...ENV,TAVILY_API_KEY:SEARCH_KEY},indexedNoToken={...noToken,TAVILY_API_KEY:SEARCH_KEY};
  let outbound=0;const options={workers:[
-  ...[['api',ENV],['no-token-api',noToken],['cold-api',coldToken]].map(([name,bindings])=>({name,modulesRoot:'/native-gloar-api',modules:[{type:'ESModule',path:'/native-gloar-api/'+name+'.mjs',contents:script}],compatibilityDate:'2026-10-01',bindings,serviceBindings:{ASSETS:()=>new WorkerResponse('synthetic-static')},outboundService:'id-fixture'})),
+  ...[['api',ENV],['no-token-api',noToken],['cold-api',coldToken],['indexed-api',indexedEnv],['indexed-no-token-api',indexedNoToken]].map(([name,bindings])=>({name,modulesRoot:'/native-gloar-api',modules:[{type:'ESModule',path:'/native-gloar-api/'+name+'.mjs',contents:script}],compatibilityDate:'2026-10-01',bindings,serviceBindings:{ASSETS:()=>new WorkerResponse('synthetic-static')},outboundService:'id-fixture'})),
   {name:'id-fixture',modulesRoot:'/native-gloar-api',modules:[{type:'ESModule',path:'/native-gloar-api/fixture.mjs',contents:fixture}],serviceBindings:{DOM:domService},compatibilityDate:'2026-10-01'}
  ],cf:false,outboundService:()=>{outbound++;return new WorkerResponse('Actual outbound prohibited',{status:502});}};
  const runtime=new Miniflare(typeof convertV4MiniflareOptions==='function'?{...convertV4MiniflareOptions(options),telemetry:{enabled:false}}:options),reports=[];
  try{
-  const upstream=await runtime.getWorker('id-fixture'),noKey=await runtime.getWorker('no-token-api'),cold=await runtime.getWorker('cold-api');
+  const upstream=await runtime.getWorker('id-fixture'),noKey=await runtime.getWorker('no-token-api'),cold=await runtime.getWorker('cold-api'),indexed=await runtime.getWorker('indexed-api'),indexedNoKey=await runtime.getWorker('indexed-no-token-api');
   const requestOptions=(plate=PLATE)=>({method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+JWT},body:JSON.stringify({plate})});
+  // Service-stub fetch rewrites its request origin. Public origin checks are
+  // exercised separately through runtime.dispatchFetch below.
+  const stubRequestOptions=()=>{const init=requestOptions();delete init.headers.Origin;return init;};
   const call=(plate=PLATE)=>runtime.dispatchFetch(ORIGIN+'/api/encar-id',requestOptions(plate));
   const state=async()=>{const s=await(await upstream.fetch('https://fixture.internal/stats')).json();assert.deepEqual(s.unexpected,[],'No unexpected network or CDP call');return s;};
   const reset=async mode=>{assert.equal(windows.size,0,'Previous request must release DOM target');await upstream.fetch('https://fixture.internal/reset?mode='+mode);};
   await reset('found');
-  for(const[worker,configured]of[[null,true],[noKey,false]]){const response=worker?await worker.fetch(ORIGIN+'/api/encar-id'):await runtime.dispatchFetch(ORIGIN+'/api/encar-id');assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,configured,provider:'gloar',release:'2.151'});}
-  let s=await state();assert.equal(s.auth+s.members+s.creates+s.connects,0);reports.push({mode:'configuration',externalCalls:0});
+  for(const[worker,configured,indexedFallbackConfigured]of[[null,true,false],[noKey,false,false],[indexed,true,true],[indexedNoKey,false,true]]){const response=worker?await worker.fetch(ORIGIN+'/api/encar-id'):await runtime.dispatchFetch(ORIGIN+'/api/encar-id');assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,configured,indexedFallbackConfigured,provider:'gloar',release:'2.151'});}
+  let s=await state();assert.equal(s.auth+s.members+s.creates+s.connects+s.searches.length+s.extracts.length,0);reports.push({mode:'configuration',externalCalls:0});
   for(const[kind,status]of[['foreign-origin',403],['extra-url',400],['missing-auth',401]]){const init=requestOptions();if(kind==='foreign-origin')init.headers.Origin='https://foreign.invalid';if(kind==='extra-url')init.body=JSON.stringify({plate:PLATE,url:'https://foreign.invalid'});if(kind==='missing-auth')delete init.headers.Authorization;assert.equal((await runtime.dispatchFetch(ORIGIN+'/api/encar-id',init)).status,status);}
   s=await state();assert.equal(s.auth+s.members+s.creates+s.connects,0);reports.push({mode:'request-boundaries',externalCalls:0});
   for(const mode of['found','warm_found','second_plate','not_found','mismatch','related','no_id','ambiguous','blocked']){
@@ -121,6 +141,17 @@ function checkRetry(response,code,minimum){
    else if(['not_found','mismatch','related'].includes(mode)){assert.equal(response.status,200,JSON.stringify({mode,body}));assert.equal(body.code,'NOT_FOUND');assert(!('id'in body));}
    else{assert.equal(response.status,502,JSON.stringify({mode,body}));assert.equal(body.code,({no_id:'GLOAR_ID_UNVERIFIED',ambiguous:'GLOAR_AMBIGUOUS',blocked:'GLOAR_ACCESS_BLOCKED'})[mode]);assert(!('id'in body));}
    reports.push({mode,status:response.status,creates:s.creates,connects:s.connects,navigations:s.navigations.length});
+  }
+  for(const mode of ['indexed_found','indexed_miss','indexed_invalid']){
+   await reset(mode);const entersBefore=domStats.enters.length,response=await indexed.fetch(ORIGIN+'/api/encar-id',stubRequestOptions());assert.match(response.headers.get('Content-Type')||'',/^application\/json/,mode+' must reach the JSON API');const body=await response.json();s=await state();
+   assert.equal(s.auth,1);assert.equal(s.members,1);assert.equal(s.connects,1);assert.equal(s.contexts.length,1);assert.deepEqual(s.disposed,s.contexts);assert.equal(windows.size,0);assert.equal(s.commands.filter(command=>command==='Target.closeTarget').length,1);assert.equal(domStats.enters.length-entersBefore,1,'Fallback must not repeat the browser search');assert.deepEqual(s.navigations,['https://gloar-data.com/en']);assert.equal(s.searches.length,1);assert.equal(s.extracts.length,0);
+   assert(!JSON.stringify(body).includes(SEARCH_KEY));assert(!JSON.stringify(body).includes('OPAQUE_SEARCH_ID'));assert(!JSON.stringify(body).includes('sourceUrl'));
+   if(mode==='indexed_found'){assert.equal(response.status,200);assert.deepEqual(body,{ok:true,status:'found',plate:PLATE,id:ID,provider:'gloar'});}
+   else{assert.equal(response.status,502);assert.equal(body.code,'GLOAR_ACCESS_BLOCKED','An indexed miss or invalid proof preserves the primary failure');assert(!('id'in body));}
+   reports.push({mode,status:response.status,searches:s.searches.length,extracts:s.extracts.length,enters:domStats.enters.length-entersBefore});
+  }
+  for(const [mode,status,code]of [['found',200,null],['not_found',200,'NOT_FOUND'],['no_id',502,'GLOAR_ID_UNVERIFIED'],['ambiguous',502,'GLOAR_AMBIGUOUS'],['browser_limit',429,'UPSTREAM_RATE_LIMITED']]){
+   await reset(mode);const response=await indexed.fetch(ORIGIN+'/api/encar-id',stubRequestOptions());assert.match(response.headers.get('Content-Type')||'',/^application\/json/,'indexed-key-'+mode+' must reach the JSON API');const body=await response.json();s=await state();assert.equal(response.status,status);if(code)assert.equal(body.code,code);else assert.equal(body.id,ID);assert.equal(s.searches.length+s.extracts.length,0,'Configured fallback must not run after a result, ambiguous/unverified ID or quota failure');assert.deepEqual(s.disposed,s.contexts);assert.equal(windows.size,0);reports.push({mode:'indexed-key-'+mode,status,searches:0});
   }
   await reset('found');{const concurrent=await Promise.all([call(),call()]);const bodies=await Promise.all(concurrent.map(response=>response.json()));s=await state();assert(concurrent.every(response=>response.status===200));assert(bodies.every(body=>body.id===ID));assert.equal(s.auth,2);assert.equal(s.members,2);assert.equal(s.connects,1,'Same-isolate provider execution is shared after two fresh authorization checks');assert.equal(s.contexts.length,1);assert.deepEqual(s.disposed,s.contexts);assert.equal(windows.size,0);reports.push({mode:'concurrent-same-scope',auth:s.auth,members:s.members,connects:s.connects});}
   for(const[mode,status,code,retry]of[['browser_limit',429,'UPSTREAM_RATE_LIMITED','31'],['browser_daily',429,'BROWSER_DAILY_LIMIT','36'],['browser_busy',503,'BROWSER_BUSY','32'],['browser_auth',502,'BROWSER_AUTH_FAILED',null]]){
@@ -134,10 +165,10 @@ function checkRetry(response,code,minimum){
    assert(!JSON.stringify(body).includes('synthetic-cold-browser-token'));assert(!JSON.stringify(body).includes('Browser time limit exceeded for today'));
    reports.push({mode,status:429,creates:1,connects:0,retryAfter:response.headers.get('Retry-After')});
   }
-  await reset('found');const init=requestOptions();delete init.headers.Origin;let response=await noKey.fetch(ORIGIN+'/api/encar-id',init),body=await response.json();s=await state();assert.equal(response.status,503,JSON.stringify(body));assert.equal(body.code,'LOOKUP_NOT_CONFIGURED');assert.equal(s.auth,1);assert.equal(s.members,1);assert.equal(s.creates+s.connects,0);reports.push({mode:'missing-server-token',status:response.status});
+  let response,body;for(const [worker,label]of [[noKey,'missing-server-token'],[indexedNoKey,'indexed-key-missing-server-token']]){await reset('found');const init=requestOptions();delete init.headers.Origin;response=await worker.fetch(ORIGIN+'/api/encar-id',init);body=await response.json();s=await state();assert.equal(response.status,503,JSON.stringify(body));assert.equal(body.code,'LOOKUP_NOT_CONFIGURED');assert.equal(s.auth,1);assert.equal(s.members,1);assert.equal(s.creates+s.connects+s.searches.length+s.extracts.length,0);reports.push({mode:label,status:response.status});}
   for(const[mode,status,code]of[['denied',403,'STAFF_REQUIRED'],['auth_error',502,'AUTH_UNAVAILABLE']]){await reset(mode);response=await call();body=await response.json();s=await state();assert.equal(response.status,status);assert.equal(body.code,code);assert.equal(s.creates+s.connects,0);reports.push({mode,status});}
   assert.equal(outbound,0);assert.deepEqual(domStats.errors,[]);assert(domStats.nameHelpers>0,'Actual compiled serialized function must supply __name');assert(domStats.enters.length>=8);assert(domStats.enters.every(item=>item.focused&&[PLATE,SECOND_PLATE].includes(item.plate)&&item.url==='https://gloar-data.com/en'));assert(domStats.navigations.every(url=>new URL(url).origin==='https://gloar-data.com'));
-  console.log('PASS native compiled GLOAR-only Pages lookup v2.151: server credentials, Auth/membership, native WebSocket/CDP, actual serialized DOM action, headerSearchInput+Enter, new result after unchanged catalog, primary plate/original ID proof, reuse/cleanup, upstream daily-vs-burst limits and Retry-After without automatic relaunch, auth/stage errors. Synthetic only; actual outbound=0.');
+  console.log('PASS native compiled GLOAR Pages lookup with optional same-GLOAR indexed fallback: server credentials, Auth/membership, native WebSocket/CDP, actual serialized DOM action, headerSearchInput+Enter, primary plate/original ID proof, cleanup before one bounded index search, indexed miss/invalid-proof preservation, no fallback on ambiguity/unverified ID/quota/configuration failures, no automatic browser relaunch. Synthetic only; actual outbound=0.');
   console.log(JSON.stringify({reports,dom:{evaluations:domStats.evaluations,nameHelpers:domStats.nameHelpers,enters:domStats.enters.length,closed:domStats.closed},outbound}));
  }finally{for(const window of windows.values())window.close();windows.clear();await runtime.dispose();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

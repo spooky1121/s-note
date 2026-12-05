@@ -23,6 +23,28 @@ test('an exact-plate Trust raw result returns the public primary lot without a b
  assert.deepEqual(f.calls[0].body,{query:'"66너7230" site:encar.spb.ru',exact_match:true,include_domains:['encar.spb.ru'],include_domains_mode:'restrict',search_depth:'basic',max_results:6,auto_parameters:false,include_answer:false,include_raw_content:'markdown'});
  assert(!JSON.stringify(value).includes('OPAQUE'));
 });
+test('all search results are checked before a same-plate original ID can be selected',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),other=result(provider,PLATE,'43999999');
+ for(const items of[[first,other],[other,first]]){
+  const f=fixture([json({results:items})]),value=await run(f,provider);assert.deepEqual(value,{status:'ambiguous',code:'AMBIGUOUS'});assert.equal(f.calls.length,1);
+ }
+});
+test('an explicitly ambiguous search record defeats a verified peer in either order',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),ambiguous={...result(provider,PLATE,'43999999'),raw_content:raw(PLATE,'43999999',provider)+'\nEncar ID: 43888888\n'};
+ for(const items of[[first,ambiguous],[ambiguous,first]]){
+  const f=fixture([json({results:items})]);assert.deepEqual(await run(f,provider),{status:'ambiguous',code:'AMBIGUOUS'});assert.equal(f.calls.length,1);
+ }
+});
+test('a title and primary source ID conflict remains ambiguous even beside a verified peer',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),conflict={...result(provider,PLATE,'43999999'),title:'Encar ID: 43138217'};
+ for(const items of[[first,conflict],[conflict,first]]){
+  const f=fixture([json({results:items})]);assert.deepEqual(await run(f,provider),{status:'ambiguous',code:'AMBIGUOUS'});assert.equal(f.calls.length,1);
+ }
+});
+test('duplicate verified records for one original ID are accepted without extra requests',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),duplicate={...first,url:first.url+'-duplicate'};
+ const f=fixture([json({results:[first,duplicate]})]),value=await run(f,provider);assert.equal(value.status,'found');assert.equal(value.id,'43138217');assert.equal(value.sourceUrl,first.url);assert.equal(f.calls.length,1);
+});
 test('the transport is generic across provider and plate, and stops the ordered resolver at the first result',async()=>{
  const f=fixture([json({results:[result(PROVIDERS[0],OTHER,'43123456')]})]);
  const value=await resolveEncarId({plate:OTHER,search:(provider,options)=>searchExternalAdvertisements(provider,{...options,apiKey:KEY,fetchImpl:f.fetchImpl})});
@@ -62,6 +84,28 @@ test('one extraction obtains missing primary content from only observed detail U
  const item={...result(),raw_content:null,content:'Plate '+PLATE};const f=fixture([json({results:[item]}),json({results:[{url:detail(),raw_content:raw()}],failed_results:[]})]);
  const value=await run(f);assert.equal(value.status,'found');assert.equal(value.id,'43138217');assert.equal(f.calls.length,2);assert.deepEqual(f.calls[1].body,{urls:[detail()],extract_depth:'basic',format:'markdown',include_images:false});
 });
+test('verified search evidence cannot hide a conflicting ID revealed by the one bounded extraction',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),hint={...result(provider,PLATE,'43999999'),raw_content:null,content:'Plate '+PLATE};
+ for(const items of[[first,hint],[hint,first]]){
+  const f=fixture([json({results:items}),json({results:[{url:hint.url,raw_content:raw(PLATE,'43999999',provider)}]})]);
+  assert.deepEqual(await run(f,provider),{status:'ambiguous',code:'AMBIGUOUS'});assert.equal(f.calls.length,2);assert.deepEqual(f.calls[1].body.urls,[hint.url]);
+ }
+});
+test('all extracted proofs are checked and an ambiguous extracted record cannot be replaced by a found peer',async()=>{
+ const provider=PROVIDERS[1],items=['43138217','43999999'].map(id=>({...result(provider,PLATE,id),raw_content:null,content:'Plate '+PLATE}));
+ for(const second of[raw(PLATE,'43999999',provider),raw(PLATE,'43138217',provider)+'\nEncar ID: 43999999\n']){
+  const extracted=[{url:items[0].url,raw_content:raw(PLATE,'43138217',provider)},{url:items[1].url,raw_content:second}];
+  for(const records of[extracted,[...extracted].reverse()]){
+   const f=fixture([json({results:items}),json({results:records})]);assert.deepEqual(await run(f,provider),{status:'ambiguous',code:'AMBIGUOUS'});assert.equal(f.calls.length,2);assert.deepEqual(f.calls[1].body.urls,items.map(item=>item.url));
+  }
+ }
+});
+test('duplicate search and extracted IDs remain one proof and unrequested extraction URLs cannot add a conflict',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),hint={...first,url:first.url+'-observed',raw_content:null,content:'Plate '+PLATE};
+ for(const records of[[{url:hint.url,raw_content:raw(PLATE,'43138217',provider)}],[{url:detail(provider,'43999999'),raw_content:raw(PLATE,'43999999',provider)}]]){
+  const f=fixture([json({results:[first,hint]}),json({results:records})]),value=await run(f,provider);assert.equal(value.status,'found');assert.equal(value.id,'43138217');assert.equal(value.sourceUrl,first.url);assert.equal(f.calls.length,2);
+ }
+});
 test('a title year stays separate from a plate hint and permits a verified extraction',async()=>{
  for(const title of['Tesla Model S 2023 66너7230','Tesla Model S 2023 ６６-너 ７２３０']){
   const item={...result(),title,raw_content:null,content:'Vehicle details'};
@@ -85,6 +129,12 @@ test('an extraction result cannot substitute an unrequested URL even when its pl
 test('extraction is batched once with at most three validated candidates',async()=>{
  const items=Array.from({length:6},(_,i)=>({...result(PROVIDERS[2],PLATE,String(43138217+i)),raw_content:null,content:'Plate '+PLATE}));
  const f=fixture([json({results:items}),json({results:[],failed_results:items.map(item=>({url:item.url,error:'Synthetic unavailable'}))})]);const value=await run(f);assert.equal(value.status,'error');assert.equal(f.calls.length,2);assert.equal(f.calls[1].body.urls.length,3);assert.deepEqual(f.calls[1].body.urls,items.slice(0,3).map(item=>item.url));
+});
+test('oversent Search or Extract batches fail closed instead of hiding conflicts beyond the cap',async()=>{
+ const provider=PROVIDERS[1],first=result(provider),items=[...Array.from({length:6},()=>({...first})),result(provider,PLATE,'43999999')];
+ const oversizedSearch=fixture([json({results:items})]);await assert.rejects(run(oversizedSearch,provider),error=>error.code==='SEARCH_UNAVAILABLE');assert.equal(oversizedSearch.calls.length,1);
+ const hint={...first,raw_content:null,content:'Plate '+PLATE},records=[...Array.from({length:3},()=>({url:hint.url,raw_content:raw(PLATE,'43138217',provider)})),{url:hint.url,raw_content:raw(PLATE,'43999999',provider)}];
+ const oversizedExtract=fixture([json({results:[hint]}),json({results:records})]);await assert.rejects(run(oversizedExtract,provider),error=>error.code==='SEARCH_UNAVAILABLE');assert.equal(oversizedExtract.calls.length,2);
 });
 test('partial extraction failures stay unverified instead of reporting an absent advertisement',async()=>{
  const item={...result(),raw_content:null,content:'Plate '+PLATE};const f=fixture([json({results:[item]}),json({results:[],failed_results:[{url:detail(),error:'PRIVATE_FAILURE'}]})]);const value=await run(f);assert.equal(value.status,'error');assert.equal(value.code,'AD_ID_UNVERIFIED');assert(!JSON.stringify(value).includes('PRIVATE'));

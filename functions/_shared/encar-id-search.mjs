@@ -93,30 +93,38 @@ export async function searchExternalAdvertisements(provider, { plate, signal, ap
       search_depth: 'basic', max_results: MAX_RESULTS, auto_parameters: false,
       include_answer: false, include_raw_content: 'markdown'
     });
-    if (!Array.isArray(data?.results)) throw fail('SEARCH_UNAVAILABLE');
+    if (!Array.isArray(data?.results) || data.results.length > MAX_RESULTS) throw fail('SEARCH_UNAVAILABLE');
     if (!data.results.length) return { status: 'not_found' };
-    const entries = [];
-    for (const result of data.results.slice(0, MAX_RESULTS)) {
+    // Inspect the whole bounded batch. A later record or extraction can expose
+    // a conflicting original ID even when an earlier record was verified.
+    const entries = [], proofs = new Map(); let ambiguous = false;
+    const observe = parsed => {
+      if (parsed?.status === 'ambiguous' || parsed?.code === 'AD_ID_CONFLICT') ambiguous = true;
+      if (parsed?.status === 'found' && !proofs.has(parsed.id)) proofs.set(parsed.id, parsed);
+    };
+    for (const result of data.results) {
       const parsed = readSearchAdvertisement(result, provider, plate);
-      if (parsed?.status === 'found') return parsed;
+      observe(parsed);
       entries.push({ result, url: validatedDetailURL(result?.url, provider), parsed });
     }
+    if (ambiguous || proofs.size > 1) return { status: 'ambiguous', code: 'AMBIGUOUS' };
     const urls = [...new Set(entries.filter(entry => entry.url && entry.parsed?.status === 'error' && mentionsPlate(entry.result, plate)).map(entry => entry.url))].slice(0, 3);
     if (urls.length) {
       const extracted = await request(EXTRACT_URL, { urls, extract_depth: 'basic', format: 'markdown', include_images: false });
-      if (!Array.isArray(extracted?.results) || (extracted.failed_results !== undefined && !Array.isArray(extracted.failed_results))) throw fail('SEARCH_UNAVAILABLE');
-      for (const result of extracted.results.slice(0, 3)) {
+      if (!Array.isArray(extracted?.results) || extracted.results.length > 3 || (extracted.failed_results !== undefined && !Array.isArray(extracted.failed_results))) throw fail('SEARCH_UNAVAILABLE');
+      for (const result of extracted.results) {
         const url = validatedDetailURL(result?.url, provider);
         if (!url || !urls.includes(url)) continue;
         for (const entry of entries) if (entry.url === url) {
           const parsed = readSearchAdvertisement({ ...entry.result, ...result, title: entry.result.title }, provider, plate);
-          if (parsed?.status === 'found') return parsed;
+          observe(parsed);
           entry.parsed = parsed;
         }
       }
     }
-    if (entries.some(entry => entry.parsed?.status === 'ambiguous')) return { status: 'ambiguous', code: 'AMBIGUOUS' };
-    return data.results.length <= MAX_RESULTS && entries.every(entry => entry.parsed?.status === 'not_found')
+    if (ambiguous || proofs.size > 1) return { status: 'ambiguous', code: 'AMBIGUOUS' };
+    if (proofs.size === 1) return proofs.values().next().value;
+    return entries.every(entry => entry.parsed?.status === 'not_found')
       ? { status: 'not_found' } : { status: 'error', code: 'AD_ID_UNVERIFIED' };
   } catch (error) {
     if (signal?.aborted) throw aborted();
