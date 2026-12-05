@@ -172,6 +172,11 @@ function indexedPlateMatches(content, sourceUrl, plate) {
   const prefix = new RegExp('(?:^|[\\n.;|·])\\s*' + label + '\\s*[:：.]?\\s*$', 'iu');
   return matches.some(match => prefix.test(plain.slice(0, match.index)) && /^[ \t]*(?:$|[\n.,;|·])/u.test(plain.slice(match.index + match[0].length)));
 }
+function senatDocument(sourceUrl) {
+  const url = new URL(sourceUrl); if (url.hostname !== 'senatcars.ru') return null;
+  const match = /^\/korean\/documentation\/(passport|certificate)\/([A-Za-z0-9][A-Za-z0-9._-]*)-([1-9][0-9]{5,11})$/u.exec(url.pathname);
+  return match ? { type: match[1], leaf: match[2] + '-' + match[3], id: match[3] } : null;
+}
 function evidence(result, sourceUrl, plate) {
   const primary = primaryRaw(result?.raw_content);
   if (!primary?.trim()) return { sourceUrl, raw: false, matching: false, strong: [], photos: [], multiView: [] };
@@ -215,27 +220,43 @@ function evidence(result, sourceUrl, plate) {
   // A complete indexed field can fill a plate omitted by the accepted source
   // text only with a multi-view gallery from that same canonical source page.
   if (!rawMatch && !multiView.length) return { sourceUrl, raw: true, matching: false, strong: [], photos: [], multiView: [] };
-  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch };
+  return { sourceUrl, raw: true, matching: true, strong: [...strong], photos: [...photos], multiView, indexed: !rawMatch, document: rawMatch ? senatDocument(sourceUrl) : null };
 }
 function usableProofs(page) {
   // A later extraction or duplicate record cannot erase an observed primary
-  // plate contradiction on the same canonical page and reuse its index field.
-  return page.proofs.some(proof => proof.rawPlateConflict) ? page.proofs.filter(proof => !proof.indexed) : page.proofs;
+  // plate contradiction and reuse its index field or publisher document ID.
+  return page.proofs.some(proof => proof.rawPlateConflict)
+    ? page.proofs.filter(proof => !proof.indexed).map(proof => proof.document ? { ...proof, document: null } : proof)
+    : page.proofs;
 }
 function summarize(pages) {
   const ids = new Map();
+  const itemFor = id => {
+    let item = ids.get(id);
+    if (!item) { item = { id, strong: new Set(), photos: new Map(), multiView: new Set(), documents: new Map() }; ids.set(id, item); }
+    return item;
+  };
   for (const page of pages.values()) for (const proof of usableProofs(page)) {
     if (!proof.matching) continue;
     for (const [type, values] of [['strong', proof.strong], ['photo', proof.photos]]) for (const id of values) {
-      let item = ids.get(id); if (!item) { item = { id, strong: new Set(), photos: new Map(), multiView: new Set() }; ids.set(id, item); }
+      const item = itemFor(id);
       if (type === 'strong') item.strong.add(proof.sourceUrl);
       else { item.photos.set(new URL(proof.sourceUrl).hostname, proof.sourceUrl); if (proof.multiView?.includes(id)) item.multiView.add(proof.sourceUrl); }
+    }
+    if (proof.document) {
+      const item = itemFor(proof.document.id);
+      let types = item.documents.get(proof.document.leaf);
+      if (!types) { types = new Map(); item.documents.set(proof.document.leaf, types); }
+      types.set(proof.document.type, proof.sourceUrl);
     }
   }
   const ambiguous = ids.size > 1;
   const only = ids.size === 1 ? [...ids.values()][0] : null;
-  const accepted = !ambiguous && only && (only.strong.size > 0 || only.multiView.size > 0 || only.photos.size >= 2) ? only : null;
-  return { ids, ambiguous, accepted, sourceUrl: accepted ? [...accepted.strong][0] || [...accepted.photos.values()][0] : '' };
+  // Senat publishes one advertisement leaf in two distinct technical document
+  // routes. Both must independently contain the requested raw primary plate.
+  const documentPair = only ? [...only.documents.values()].find(types => types.has('passport') && types.has('certificate')) : null;
+  const accepted = !ambiguous && only && (only.strong.size > 0 || only.multiView.size > 0 || only.photos.size >= 2 || documentPair) ? only : null;
+  return { ids, ambiguous, accepted, sourceUrl: accepted ? [...accepted.strong][0] || [...accepted.photos.values()][0] || documentPair.get('passport') : '' };
 }
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 
@@ -248,7 +269,7 @@ async function resolveOverseas({ plate: input, env = {}, signal, fetchImpl = fet
       source, pages: selected.length,
       rawPages: selected.filter(page => page.proofs.some(proof => proof.raw)).length,
       plateMatchedPages: selected.filter(page => usableProofs(page).some(proof => proof.matching)).length,
-      explicitIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && proof.strong.length)).length,
+      explicitIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && (proof.strong.length || proof.document))).length,
       photoIdPages: selected.filter(page => usableProofs(page).some(proof => proof.matching && proof.photos.length)).length,
       extractedPages: selected.filter(page => page.extracted).length,
       failedExtractPages: selected.filter(page => page.failedExtract).length

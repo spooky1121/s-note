@@ -23,6 +23,8 @@ const photo = (id = ID) => 'https://ci.encar.com/carpicture05/pic' + id.slice(0,
 const explicit = (plate = PLATE, id = ID) => '# Synthetic vehicle\n\nLicense plate: ' + plate + '\n\n[Original Encar](' + source(id) + ')';
 const labelled = (plate = PLATE, id = ID) => '# Synthetic vehicle\n\nLicense plate: ' + plate + '\n\nEncar ID: ' + id;
 const gallery = (plate = PLATE, id = ID) => '# Synthetic vehicle\n\nLicense plate: ' + plate + '\n\n![Vehicle photo](' + photo(id) + '?crop=small)';
+const senatDoc = (type, leaf = 'synthetic-model-' + ID) => 'https://senatcars.ru/korean/documentation/' + type + '/' + leaf;
+const documentRaw = (plate = PLATE) => '# Synthetic vehicle document\n\nНомер регистрации: ' + plate;
 const record = (url = URLS.trust, raw_content = explicit(), extra = {}) => ({ url, title: 'Synthetic vehicle', content: 'Synthetic source preview', raw_content, ...extra });
 
 function fixture({ searches = [[record()], []], extraction = { results: [], failed_results: [] }, queryPlate = PLATE } = {}) {
@@ -138,6 +140,75 @@ test('an internal Alokar ID, slug, generic lot or bare number is never an Encar 
 test('explicit Encar ID labels work without borrowing internal path numbers', async () => {
   const f = fixture({ searches: [[], [record(URLS.alokar, labelled()), record(URLS.makina, labelled())]] }), report = safe(await run(f));
   assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(report.checks.length, 1);
+});
+
+test('matching Senat passport and certificate leaves can establish one publisher document identity', async () => {
+  const passport = senatDoc('passport'), certificate = senatDoc('certificate');
+  const f = fixture({ searches: [[record(passport, documentRaw()), record(certificate, documentRaw())], []] }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.verifiedIds, 1); assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, 2);
+  const app = fixture({ searches: [[record(passport, documentRaw()), record(certificate, documentRaw())], []] });
+  const result = await findOverseasEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: app.fetchImpl });
+  assert.equal(result.provider, 'overseas'); assert.equal(result.id, ID); assert([passport, certificate].includes(result.sourceUrl));
+});
+
+test('one Senat document type, duplicate aliases or unequal full leaves cannot confirm an ID', async () => {
+  for (const records of [
+    [record(senatDoc('passport'), documentRaw())],
+    [record(senatDoc('certificate'), documentRaw())],
+    [record(senatDoc('passport'), documentRaw()), record(senatDoc('passport').replace('https://', 'https://www.') + '?utm_source=duplicate', documentRaw())],
+    [record(senatDoc('passport'), documentRaw()), record(senatDoc('certificate', 'other-model-' + ID), documentRaw())]
+  ]) {
+    const f = fixture({ searches: [records, []] }), report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.verifiedIds, 0); assert(report.checks.every(check => check.code === 'ENCAR_STATE_MISSING'));
+    assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, new Set(records.map(item => validatedOverseasSourceUrl(item.url))).size);
+  }
+});
+
+test('different observed publisher-document IDs stay ambiguous, including cross-proof conflicts', async () => {
+  for (const records of [
+    [record(senatDoc('passport'), documentRaw()), record(senatDoc('certificate', 'synthetic-model-' + SECOND), documentRaw())],
+    [record(senatDoc('passport'), documentRaw()), record(URLS.trust, explicit(PLATE, SECOND))]
+  ]) {
+    const f = fixture({ searches: [records, []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_AMBIGUOUS'); assert.equal(report.counts.verifiedIds, 0); assert.equal(Object.hasOwn(report, 'id'), false); assert(report.checks.every(check => check.code === 'ENCAR_STATE_MISSING'));
+  }
+});
+
+test('Senat document proof requires a numeric suffix on both allowed document types and matching raw identity', async () => {
+  for (const [url, raw, content] of [
+    [URLS.senat + '-' + ID, documentRaw(), 'Source preview'],
+    [URLS.senat, documentRaw(), 'Source preview'],
+    ['https://senatcars.ru/korean/documentation/passport/synthetic-fixture', documentRaw(), 'Source preview'],
+    [senatDoc('passport', '-' + ID), documentRaw(), 'Source preview'],
+    [senatDoc('passport', 'synthetic-model-12345'), documentRaw(), 'Source preview'],
+    [senatDoc('passport', 'synthetic-model-1234567890123'), documentRaw(), 'Source preview'],
+    ['https://senatcars.ru/korean/documentation/registration/synthetic-model-' + ID, documentRaw(), 'Source preview'],
+    ['https://alokar-cars.com/korean/documentation/passport/synthetic-model-' + ID, documentRaw(), 'Source preview'],
+    [senatDoc('passport'), '# Document\nNo primary plate', 'Номер регистрации: ' + PLATE],
+    [senatDoc('passport'), documentRaw(OTHER), 'Номер регистрации: ' + PLATE],
+    [senatDoc('passport'), documentRaw() + '\n' + OTHER, 'Номер регистрации: ' + PLATE]
+  ]) {
+    const f = fixture({ searches: [[record(url, raw, { content })], []] }), report = safe(await run(f)); assert.notEqual(report.code, 'FOUND', url); assert.equal(report.counts.candidateIds, 0, url);
+  }
+  const f = fixture({ searches: [[record(senatDoc('passport'), '# Document\nNo primary plate', { content: 'Номер регистрации: ' + PLATE }), record(senatDoc('certificate'), '# Document\nNo primary plate', { content: 'Номер регистрации: ' + PLATE })], []] });
+  assert.notEqual(safe(await run(f)).code, 'FOUND');
+});
+
+test('same-canonical raw contradictions veto document pairing regardless of duplicate order', async () => {
+  for (const contraryRaw of [documentRaw(OTHER), documentRaw() + '\n' + OTHER]) for (const reverse of [false, true]) {
+    const matching = record(senatDoc('passport'), documentRaw()), contrary = record(senatDoc('passport'), contraryRaw);
+    const records = [...(reverse ? [contrary, matching] : [matching, contrary]), record(senatDoc('certificate'), documentRaw())];
+    const f = fixture({ searches: [records, []] }), report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, 1);
+  }
+});
+
+test('fresh Extract document text cannot erase an earlier same-page raw contradiction', async () => {
+  const passport = senatDoc('passport'), certificate = senatDoc('certificate');
+  const f = fixture({ searches: [[record(passport, documentRaw(OTHER)), record(certificate, documentRaw())], []], extraction: { results: [{ url: passport, raw_content: documentRaw() }], failed_results: [] } });
+  const report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(report.counts.verifiedIds, 0); assert.equal(f.extractCalls.length, 1); assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, 1);
+});
+
+test('an unrelated wrong-plate page cannot veto a valid matching document pair', async () => {
+  const f = fixture({ searches: [[record(senatDoc('passport'), documentRaw()), record(senatDoc('certificate'), documentRaw())], [record(URLS.alokar, explicit(OTHER, SECOND))]] }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.sources.find(row => row.source === 'senat').explicitIdPages, 2);
 });
 
 test('search snippets, titles and opaque result IDs cannot become final identity proof', async () => {
