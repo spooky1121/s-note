@@ -9,7 +9,7 @@ const USER='11111111-1111-4111-8111-111111111111',OTHER='22222222-2222-4222-8222
 const PLATE='12가3456',ID='43123456',ENV={SUPABASE_URL:'https://api-fixture.supabase.co',SUPABASE_PUBLISHABLE_KEY:'synthetic-public',CLOUDFLARE_ACCOUNT_ID:'f'.repeat(32),CLOUDFLARE_BROWSER_TOKEN:'synthetic-browser-private'};
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const found=plate=>({status:'found',id:ID,plate,provider:'gloar',sourceUrl:'https://gloar-data.com/en/lot/synthetic-lot'});
+const found=plate=>({status:'found',id:ID,plate,provider:'encar',sourceUrl:'https://api.encar.com/v1/readside/vehicle/'+ID+'?include=MANAGE,SPEC,CONDITION,ADVERTISEMENT'});
 function request(kind='id',{signal,token='one.header.signature',plate=PLATE,headers={}}={}){return new Request('https://snote.example/api/encar-'+(kind==='id'?'id':'ad-price'),{method:'POST',headers:{Origin:'https://snote.example','Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Authorization:'Bearer '+token,...headers},body:JSON.stringify(kind==='id'?{plate}:{plate,id:ID}),signal});}
 async function read(response){return {response,status:response.status,body:await response.json()};}
 function harness(t,kind='id',{lookup}={}){
@@ -51,9 +51,9 @@ for(const kind of['id','price']){
   const f=harness(t,kind,{lookup:()=>{throw Object.assign(new Error('PRIVATE '+PLATE+' https://private.invalid/?token=synthetic-browser-private'),{code:'BROWSER_BUSY',status:503,stack:'PRIVATE'});}}),r=await f.run({headers:{'X-Snote-Request-Id':'PRIVATE-correlator'}});assert.equal(r.status,503);assert.equal(r.body.ok,false);assertSafe(f.logs[0]);assert.deepEqual(diagnostic(r.response),f.logs[0]);assert.equal(f.logs[0].stage,'lookup');assert(!JSON.stringify(r.body).includes('PRIVATE'));assert(!JSON.stringify(r.body).includes(PLATE));assert.equal(r.response.headers.get('Retry-After'),'20');
  });
 }
-test('only a confirmed no-match response may use NOT_FOUND; thrown 503 is an error',async t=>{
+test('unverified no-match and thrown absence cannot masquerade as a confirmed lookup',async t=>{
  const f=harness(t,'id',{lookup:()=>{throw Object.assign(new Error('PRIVATE'),{code:'NOT_FOUND',status:503});}}),r=await f.run();assert.equal(r.status,503);assert.equal(r.body.status,'error');assert.equal(r.body.code,'PROVIDERS_UNAVAILABLE');assert.equal(f.logs.length,1);assert.equal(f.logs[0].stage,'lookup');
- const g=harness(t,'id',{lookup:args=>({status:'not_found',plate:args.plate,code:'NOT_FOUND'})}),none=await g.run();assert.equal(none.status,200);assert.equal(none.body.status,'not_found');assert.equal(none.body.code,'NOT_FOUND');assert.equal(g.logs.length,0);assert.equal(diagnostic(none.response).stage,'complete');
+ const g=harness(t,'id',{lookup:args=>({status:'not_found',plate:args.plate,code:'NOT_FOUND'})}),none=await g.run();assert.equal(none.status,502);assert.equal(none.body.status,'error');assert.equal(none.body.code,'ENCAR_ID_UNVERIFIED');assert.equal(g.logs.length,1);assert.equal(diagnostic(none.response).stage,'verification');
 });
 test('pending pool is bounded without blocking independent work and discards timed-out jobs',async()=>{
  const join=createEncarPendingLookup({maxEntries:1,timeoutMs:30}),hold=deferred();let count=0;

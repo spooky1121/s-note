@@ -1,7 +1,7 @@
 /* Verified Encar discovery, saved vehicle links and confirmed planned-price changes. */
 (()=>{'use strict';
  if(window.SnoteEncarId)return;
- const bridge=()=>window.snoteEncarIdBridge,ID=/^[1-9][0-9]{5,11}$/,providers=new Set(['gloar']);
+ const bridge=()=>window.snoteEncarIdBridge,ID=/^[1-9][0-9]{5,11}$/,providers=new Set(['encar','gloar']);
  let session=null,sequence=0,priceJob=null,priceWrite=null,priceState=null,pendingComparison=null,detailScope=null,priceComparison=null,simpleJob=null;
  const compared=new Set(),MAX_WON=1000000000000,FRESH_MS=15*60*1000;
  const dialog=document.createElement('dialog');dialog.id='snote-encar-id-dialog';dialog.className='snote-encar-id-dialog snote-popup-native';dialog.setAttribute('aria-labelledby','snote-encar-id-title');
@@ -34,6 +34,17 @@
  }
  function diagnosticText(value){return value?'\n요청 ID: '+value.requestId+'\n확인 단계: '+serverStages[value.stage]+' · 소요 시간: '+(value.durationMs/1000).toFixed(2)+'초':'';}
  const diagnosticCodes={
+  SEARCH_NOT_CONFIGURED:['snote','검색 서비스 설정','차량번호 검색 서비스의 서버 설정을 확인해야 합니다.',true],
+  SEARCH_AUTH_FAILED:['search','검색 서비스 인증','차량번호 검색 서비스에서 인증 거절 응답을 받았습니다.',true],
+  SEARCH_RATE_LIMITED:['search','검색 서비스 요청','차량번호 검색 서비스에서 요청 제한 응답을 받았습니다.',true],
+  SEARCH_UNAVAILABLE:['search','검색 서비스 응답','차량번호 검색 서비스의 응답을 확인하지 못했습니다.'],
+  SEARCH_NO_CANDIDATE:['search','광고 ID 후보 확인','차량번호 검색 결과에서 확인할 광고 ID 후보를 얻지 못했습니다.'],
+  ENCAR_ACCESS_BLOCKED:['encar','엔카 원본 정보 조회','엔카 원본 정보 조회에서 접근 제한 응답을 확인했습니다.',true],
+  ENCAR_RATE_LIMITED:['encar','엔카 원본 정보 요청','엔카 원본 정보 조회에서 요청 제한 응답을 확인했습니다.',true],
+  ENCAR_UNAVAILABLE:['encar','엔카 원본 정보 응답','엔카 원본 차량 정보의 응답을 확인하지 못했습니다.'],
+  ENCAR_ID_UNVERIFIED:['encar','차량번호·광고 상태 확인','엔카 원본의 광고 ID, 전체 차량번호와 광고 상태를 모두 확인하지 못했습니다.'],
+  ENCAR_AMBIGUOUS:['encar','일치 광고 확인','차량번호가 일치하는 원본 광고가 여러 개여서 하나로 확정하지 못했습니다.'],
+  INVALID_PLATE:['snote','차량번호 형식 확인','현재 차량번호의 형식을 다시 확인해야 합니다.',true],
   GLOAR_INPUT_UNCONFIRMED:['gloar','차량번호 입력값 확인','GLOAR 검색창의 차량번호 입력값을 확인하지 못했습니다.'],
   GLOAR_INPUT_MISSING:['gloar','검색창 확인','GLOAR 화면에서 검색창을 찾지 못했습니다.'],
   GLOAR_INPUT_UNAVAILABLE:['gloar','검색창 준비','GLOAR 검색창을 사용할 수 없는 상태입니다.'],
@@ -74,7 +85,7 @@
   clearDiagnostics();if(code==='NOT_FOUND')return;
   const known=Object.prototype.hasOwnProperty.call(diagnosticCodes,code),safeCode=known?code:'UNKNOWN_ERROR';
   const info=known?diagnosticCodes[code]:s.phase==='session'?['snote','로그인 정보 확인','로그인 정보를 준비하는 단계에서 오류가 발생했습니다.']:['unknown','검색 처리','오류 원인을 확정할 수 없습니다.'];
-  const source={snote:'S-NOTE 서버·인증',cloudflare:'Cloudflare 연결 구간',gloar:'GLOAR 검색 화면',unknown:'확인되지 않음'}[info[0]];
+  const source={snote:'S-NOTE 서버·인증',search:'차량번호 검색 서비스',encar:'엔카 원본 차량 정보',cloudflare:'Cloudflare 연결 구간',gloar:'GLOAR 검색 화면',unknown:'확인되지 않음'}[info[0]];
   diagnosticFields.source.textContent='오류 구간: '+source;diagnosticFields.stage.textContent='확인 단계: '+info[1];diagnosticFields.detail.textContent=info[2];diagnosticFields.code.textContent='오류 코드: '+safeCode;
   diagnosticFields.http.textContent='S-NOTE 응답: '+(Number.isInteger(s.httpStatus)&&s.httpStatus>=100&&s.httpStatus<=599?'HTTP '+s.httpStatus:'HTTP 응답 없음');
   if(s.diagnostic){diagnosticFields.request.textContent='요청 ID: '+s.diagnostic.requestId;diagnosticFields.stage.textContent='확인 단계: '+serverStages[s.diagnostic.stage];diagnosticFields.duration.textContent='소요 시간: '+(s.diagnostic.durationMs/1000).toFixed(2)+'초';}
@@ -85,7 +96,8 @@
  function busy(active){loading.hidden=!active;if(active)dialog.setAttribute('aria-busy','true');else dialog.removeAttribute('aria-busy');}
  function close(){const active=session;session=null;++sequence;if(active){active.controller.abort();clearTimeout(active.timeout);}if(dialog.open)dialog.close();busy(false);title.textContent='차량 광고 검색';output.value='';output.textContent='';output.hidden=true;clearLink();clearDiagnostics();status.textContent='';sync();queueMicrotask(resumeComparison);}
  function live(s){return session===s&&dialog.open&&bridge()?.current(s.context)===true;}
- function message(code){return({HTTP_UNAVAILABLE:'서버에 오류가 있습니다. 잠시후 다시 시도해주세요.',SEARCH_NOT_CONFIGURED:'검색 서비스 설정을 확인해 주세요.',SEARCH_AUTH_FAILED:'검색 서비스의 인증 설정을 확인해 주세요.',SEARCH_RATE_LIMITED:'검색 서비스가 요청을 제한했습니다. 잠시 후 다시 확인해 주세요.',SEARCH_UNAVAILABLE:'검색 서비스에 연결하지 못했습니다.',SEARCH_INVALID_RESPONSE:'검색 서비스의 응답을 확인하지 못했습니다.',SEARCH_TIMEOUT:'광고 검색 시간이 초과됐습니다.',NOT_FOUND:'광고 ID를 찾지 못했습니다.',AUTH_REQUIRED:'다시 로그인한 뒤 확인해 주세요.',AUTH_FAILED:'다시 로그인한 뒤 확인해 주세요.',STAFF_REQUIRED:'현재 계정의 차량을 다시 확인해 주세요.',RATE_LIMITED:'요청이 많습니다. 잠시 후 다시 확인해 주세요.',UPSTREAM_RATE_LIMITED:'Cloudflare 검색 브라우저가 요청을 제한했습니다. Cloudflare 사용량·요금제를 확인해 주세요.',BROWSER_DAILY_LIMIT:'Cloudflare 검색 브라우저의 하루 사용 한도에 도달했습니다. Cloudflare 사용량·요금제를 확인해 주세요.',LOOKUP_NOT_CONFIGURED:'광고 검색 서버 설정을 확인해 주세요.',BROWSER_UNAVAILABLE:'광고 검색 서버에 연결하지 못했습니다. 잠시 후 다시 확인해 주세요.',BROWSER_BUSY:'다른 광고 검색이 진행 중입니다. 잠시 후 다시 확인해 주세요.',AUTH_UNAVAILABLE:'로그인 정보를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.',PROVIDER_UNSUPPORTED:'GLOAR DATA의 검색 화면을 확인하지 못했습니다.',PROVIDERS_UNAVAILABLE:'GLOAR DATA의 검색 응답을 확인하지 못했습니다.',GLOAR_PAGE_UNAVAILABLE:'GLOAR DATA에 연결하지 못했습니다.',GLOAR_ACCESS_BLOCKED:'GLOAR DATA에서 검색 브라우저의 접근을 제한했습니다.',GLOAR_NAVIGATION_BLOCKED:'GLOAR DATA의 검색 화면을 확인하지 못했습니다.',GLOAR_INPUT_MISSING:'GLOAR DATA의 검색창을 찾지 못했습니다.',GLOAR_INPUT_UNAVAILABLE:'GLOAR DATA의 검색창을 사용할 수 없습니다.',GLOAR_INPUT_UNCONFIRMED:'서버에 오류가 있습니다. 잠시후 다시 시도해주세요.',GLOAR_FOCUS_FAILED:'GLOAR DATA의 검색창을 선택하지 못했습니다.',GLOAR_ENTER_FAILED:'GLOAR DATA의 차량 검색을 실행하지 못했습니다.',GLOAR_NO_NAVIGATION:'GLOAR DATA의 검색 결과가 갱신됐는지 확인하지 못했습니다.',GLOAR_UNAVAILABLE:'GLOAR DATA에 연결하지 못했습니다.',GLOAR_SEARCH_UNCONFIRMED:'GLOAR DATA의 검색 결과가 갱신됐는지 확인하지 못했습니다.',GLOAR_ID_UNVERIFIED:'GLOAR DATA에서 원본 엔카 광고 ID를 확인하지 못했습니다.',GLOAR_AMBIGUOUS:'GLOAR DATA에서 광고 ID를 하나로 확인하지 못했습니다.',BROWSER_AUTH_FAILED:'광고 검색 서버의 인증 설정을 확인해 주세요.',REQUEST_TIMEOUT:'광고 ID 검색 시간이 초과됐습니다. 다시 확인해 주세요.'})[code]||'광고 ID를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.';}
+ const nativeLookupMessages={SEARCH_NO_CANDIDATE:'차량번호 검색 결과에서 광고 ID 후보를 확인하지 못했습니다.',ENCAR_ACCESS_BLOCKED:'엔카에서 원본 차량 정보 조회를 제한하고 있습니다.',ENCAR_RATE_LIMITED:'엔카에서 원본 차량 정보 요청을 제한했습니다. 잠시 후 다시 확인해 주세요.',ENCAR_UNAVAILABLE:'엔카 원본 차량 정보를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.',ENCAR_ID_UNVERIFIED:'엔카 원본의 차량번호와 광고 상태를 확인하지 못했습니다.',ENCAR_AMBIGUOUS:'차량번호가 일치하는 엔카 광고가 여러 개여서 하나로 확정하지 못했습니다.',INVALID_PLATE:'현재 차량번호를 다시 확인해 주세요.'};
+ function message(code){if(Object.hasOwn(nativeLookupMessages,code))return nativeLookupMessages[code];return({HTTP_UNAVAILABLE:'서버에 오류가 있습니다. 잠시후 다시 시도해주세요.',SEARCH_NOT_CONFIGURED:'검색 서비스 설정을 확인해 주세요.',SEARCH_AUTH_FAILED:'검색 서비스의 인증 설정을 확인해 주세요.',SEARCH_RATE_LIMITED:'검색 서비스가 요청을 제한했습니다. 잠시 후 다시 확인해 주세요.',SEARCH_UNAVAILABLE:'검색 서비스에 연결하지 못했습니다.',SEARCH_INVALID_RESPONSE:'검색 서비스의 응답을 확인하지 못했습니다.',SEARCH_TIMEOUT:'광고 검색 시간이 초과됐습니다.',NOT_FOUND:'광고 ID를 찾지 못했습니다.',AUTH_REQUIRED:'다시 로그인한 뒤 확인해 주세요.',AUTH_FAILED:'다시 로그인한 뒤 확인해 주세요.',STAFF_REQUIRED:'현재 계정의 차량을 다시 확인해 주세요.',RATE_LIMITED:'요청이 많습니다. 잠시 후 다시 확인해 주세요.',UPSTREAM_RATE_LIMITED:'Cloudflare 검색 브라우저가 요청을 제한했습니다. Cloudflare 사용량·요금제를 확인해 주세요.',BROWSER_DAILY_LIMIT:'Cloudflare 검색 브라우저의 하루 사용 한도에 도달했습니다. Cloudflare 사용량·요금제를 확인해 주세요.',LOOKUP_NOT_CONFIGURED:'광고 검색 서버 설정을 확인해 주세요.',BROWSER_UNAVAILABLE:'광고 검색 서버에 연결하지 못했습니다. 잠시 후 다시 확인해 주세요.',BROWSER_BUSY:'다른 광고 검색이 진행 중입니다. 잠시 후 다시 확인해 주세요.',AUTH_UNAVAILABLE:'로그인 정보를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.',PROVIDER_UNSUPPORTED:'GLOAR DATA의 검색 화면을 확인하지 못했습니다.',PROVIDERS_UNAVAILABLE:'GLOAR DATA의 검색 응답을 확인하지 못했습니다.',GLOAR_PAGE_UNAVAILABLE:'GLOAR DATA에 연결하지 못했습니다.',GLOAR_ACCESS_BLOCKED:'GLOAR DATA에서 검색 브라우저의 접근을 제한했습니다.',GLOAR_NAVIGATION_BLOCKED:'GLOAR DATA의 검색 화면을 확인하지 못했습니다.',GLOAR_INPUT_MISSING:'GLOAR DATA의 검색창을 찾지 못했습니다.',GLOAR_INPUT_UNAVAILABLE:'GLOAR DATA의 검색창을 사용할 수 없습니다.',GLOAR_INPUT_UNCONFIRMED:'서버에 오류가 있습니다. 잠시후 다시 시도해주세요.',GLOAR_FOCUS_FAILED:'GLOAR DATA의 검색창을 선택하지 못했습니다.',GLOAR_ENTER_FAILED:'GLOAR DATA의 차량 검색을 실행하지 못했습니다.',GLOAR_NO_NAVIGATION:'GLOAR DATA의 검색 결과가 갱신됐는지 확인하지 못했습니다.',GLOAR_UNAVAILABLE:'GLOAR DATA에 연결하지 못했습니다.',GLOAR_SEARCH_UNCONFIRMED:'GLOAR DATA의 검색 결과가 갱신됐는지 확인하지 못했습니다.',GLOAR_ID_UNVERIFIED:'GLOAR DATA에서 원본 엔카 광고 ID를 확인하지 못했습니다.',GLOAR_AMBIGUOUS:'GLOAR DATA에서 광고 ID를 하나로 확인하지 못했습니다.',BROWSER_AUTH_FAILED:'광고 검색 서버의 인증 설정을 확인해 주세요.',REQUEST_TIMEOUT:'광고 ID 검색 시간이 초과됐습니다. 다시 확인해 주세요.'})[code]||'광고 ID를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.';}
  async function abortable(signal,operation){
   if(signal.aborted)throw Error('ABORTED');
   let abort;const interrupted=new Promise((resolve,reject)=>{abort=()=>reject(Error('ABORTED'));signal.addEventListener('abort',abort,{once:true});});
@@ -96,7 +108,7 @@
  const simpleCodes={FOUND:'차량번호와 원본 광고를 확인했습니다.',INVALID_PLATE:'차량번호 형식을 확인해야 합니다.',SEARCH_NOT_CONFIGURED:'기존 검색 서비스 키가 설정되지 않았습니다.',SEARCH_AUTH_FAILED:'검색 서비스에서 인증을 거절했습니다.',SEARCH_RATE_LIMITED:'검색 서비스에서 요청 제한을 확인했습니다.',SEARCH_UNAVAILABLE:'검색 서비스의 응답을 확인하지 못했습니다.',SEARCH_NO_CANDIDATE:'검색 결과에서 확인할 광고 ID 후보를 얻지 못했습니다.',ENCAR_ACCESS_BLOCKED:'엔카 원본 화면에서 접근 제한을 확인했습니다.',ENCAR_RATE_LIMITED:'엔카 원본 조회에서 요청 제한을 확인했습니다.',ENCAR_UNAVAILABLE:'엔카 원본 화면의 응답을 확인하지 못했습니다.',ENCAR_ID_UNVERIFIED:'엔카 원본의 차량번호와 광고 정보를 확인하지 못했습니다.',ENCAR_AMBIGUOUS:'일치하는 원본 광고가 여러 개여서 확정하지 못했습니다.',REQUEST_ABORTED:'점검 요청이 종료됐습니다.',REQUEST_TIMEOUT:'점검 제한 시간이 초과됐습니다.',REPORT_UNAVAILABLE:'점검 결과를 정리하지 못했습니다. 다시 확인해 주세요.'};
  const simpleCountLimits={searchRequests:2,searchResults:16,candidateIds:6,nativeRequests:6,verifiedIds:6};
  const simpleCheckCodes={FOUND:'일치 확인',ENCAR_ID_MISMATCH:'광고 ID 불일치',ENCAR_PLATE_MISMATCH:'차량번호 불일치',ENCAR_DUMMY:'대체 매물',ENCAR_NOT_ADVERTISING:'광고 중 아님',ENCAR_STATUS_UNVERIFIED:'광고 상태 미확인',ENCAR_STATE_MISSING:'차량 정보 미발견',ENCAR_ACCESS_BLOCKED:'접근 제한',ENCAR_RATE_LIMITED:'요청 제한',ENCAR_UNAVAILABLE:'응답 미확인'};
- const simpleCheckShapes={preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
+ const simpleCheckShapes={official_json:'엔카 공식 정보',preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
  function simpleReport(data){
   const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value),keys=(value,allowed)=>Object.keys(value).every(key=>allowed.includes(key));
   if(!record(data)||!keys(data,['ok','status','report'])||data.ok!==true||data.status!=='diagnostic'||!record(data.report))return null;
@@ -115,7 +127,7 @@
    for(const value of report.checks){
     if(!record(value))return null;const{id,code,stateShape,preloadedMarker,nextDataMarker,upstreamStatus}=value;
     if(typeof id!=='string'||!ID.test(id)||seen.has(id)||typeof code!=='string'||!Object.hasOwn(simpleCheckCodes,code)||typeof stateShape!=='string'||!Object.hasOwn(simpleCheckShapes,stateShape)||typeof preloadedMarker!=='boolean'||typeof nextDataMarker!=='boolean')return null;
-    if(stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||code==='FOUND'&&stateShape!=='preloaded')return null;
+    if(stateShape==='official_json'&&(preloadedMarker||nextDataMarker)||stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||code==='FOUND'&&!['official_json','preloaded'].includes(stateShape))return null;
     const check={id,code,stateShape,preloadedMarker,nextDataMarker};
     if(Object.hasOwn(value,'upstreamStatus')){if(!Number.isInteger(upstreamStatus)||upstreamStatus<100||upstreamStatus>599)return null;check.upstreamStatus=upstreamStatus;}
     seen.add(id);checks.push(check);

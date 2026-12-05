@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { probeSimpleEncarLookup } from '../functions/_shared/encar-id-simple.mjs';
+import { probeSimpleEncarLookup, findSimpleEncarAdvertisement, simpleLookupConfigured, officialIdentityUrl } from '../functions/_shared/encar-id-simple.mjs';
 
 // All HTTP, identities and credentials below are synthetic. No paid or native
 // provider request is made by these tests.
@@ -15,8 +15,9 @@ const item = (id = ID, extras = {}) => ({ url: DETAIL + id, title: 'Synthetic ve
 const photo = (id = ID, folder = '05', index = '002') => 'https://ci.encar.com/carpicture' + folder + '/pic' + id.slice(0, 4) + '/' + id + '_' + index + '.jpg';
 const rawItem = raw_content => ({ url: 'https://synthetic-vendor.invalid/car/synthetic', title: 'Synthetic vehicle', raw_content });
 const gallery = (id = ID, plate = PLATE, folder = '05') => '# Synthetic vehicle\n\n' + plate + '\n\n![Vehicle photo](' + photo(id, folder) + ')';
-const html = (id = ID, changes = {}, status = 200) => new Response('<html><title>Synthetic vehicle</title><script>window.__PRELOADED_STATE__ = ' + JSON.stringify({ cars: { base: { vehicleId: id, vehicleNo: PLATE, manage: { dummy: false }, advertisement: { status: 'ADVERTISE' }, ...changes } } }) + ';</script></html>', { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-function fixture({ searches = [[item()]], native = id => html(id) } = {}) {
+const payload = (id = ID, changes = {}) => ({ vehicleId: id, vehicleNo: PLATE, manage: { dummy: false }, advertisement: { status: 'ADVERTISE' }, ...changes });
+const vehicle = (id = ID, changes = {}, status = 200) => Response.json(payload(id, changes), { status });
+function fixture({ searches = [[item()]], native = id => vehicle(id) } = {}) {
   const calls = [], searchCalls = [], nativeCalls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ url, options }); assert.equal(options.redirect, 'manual'); assert.equal(options.cache, 'no-store'); assert.equal(options.credentials, 'omit'); assert.equal(options.referrerPolicy, 'no-referrer');
@@ -26,8 +27,8 @@ function fixture({ searches = [[item()]], native = id => html(id) } = {}) {
       const reply = searches[searchCalls.length - 1] ?? [];
       return typeof reply === 'function' ? reply() : reply instanceof Response ? reply : Response.json({ results: reply });
     }
-    const match = /^https:\/\/fem\.encar\.com\/cars\/detail\/([1-9][0-9]{5,11})$/u.exec(url);
-    assert(match, 'Only a fixed native detail may be fetched; no external result URL or API'); assert.equal(options.method, 'GET'); assert.equal(options.headers.Authorization, undefined); assert.equal(options.headers.Accept, 'text/html');
+    const match = /^https:\/\/api\.encar\.com\/v1\/readside\/vehicle\/([1-9][0-9]{5,11})\?include=MANAGE,SPEC,CONDITION,ADVERTISEMENT$/u.exec(url);
+    assert(match, 'Only the fixed published official identity endpoint may be fetched'); assert.equal(url, officialIdentityUrl(match[1])); assert.equal(options.method, 'GET'); assert.deepEqual(options.headers, { Accept: 'application/json' });
     nativeCalls.push(match[1]); assert(nativeCalls.length <= 6, 'Global native request limit'); return native(match[1]);
   };
   return { calls, searchCalls, nativeCalls, fetchImpl };
@@ -43,8 +44,8 @@ function safe(report) {
   for (const check of report.checks) {
     assert.deepEqual(Object.keys(check).sort(), ['id', 'code', 'stateShape', 'preloadedMarker', 'nextDataMarker', ...(Object.hasOwn(check, 'upstreamStatus') ? ['upstreamStatus'] : [])].sort());
     assert(/^[1-9][0-9]{5,11}$/u.test(check.id)); assert(CHECK_CODES.has(check.code)); assert.equal(typeof check.preloadedMarker, 'boolean'); assert.equal(typeof check.nextDataMarker, 'boolean');
-    assert.equal(check.stateShape, check.preloadedMarker ? 'preloaded' : check.nextDataMarker ? 'next_data' : 'missing');
-    if (check.code === 'FOUND') assert.equal(check.stateShape, 'preloaded');
+    assert(['official_json', 'missing'].includes(check.stateShape)); assert.equal(check.preloadedMarker, false); assert.equal(check.nextDataMarker, false);
+    if (check.code === 'FOUND') assert.equal(check.stateShape, 'official_json');
     if (Object.hasOwn(check, 'upstreamStatus')) assert(Number.isInteger(check.upstreamStatus) && check.upstreamStatus >= 100 && check.upstreamStatus <= 599);
   }
   assert.equal(report.counts.verifiedIds, report.checks.filter(value => value.code === 'FOUND').length);
@@ -56,7 +57,7 @@ function safe(report) {
 
 test('the original quoted global query is followed only by fixed native original-listing proof', async () => {
   const f = fixture(), report = safe(await run(f));
-  assert.deepEqual(report, { code: 'FOUND', stage: 'complete', counts: { searchRequests: 1, searchResults: 1, candidateIds: 1, nativeRequests: 1, verifiedIds: 1 }, checks: [{ id: ID, code: 'FOUND', upstreamStatus: 200, stateShape: 'preloaded', preloadedMarker: true, nextDataMarker: false }], upstreamStatus: 200, id: ID });
+  assert.deepEqual(report, { code: 'FOUND', stage: 'complete', counts: { searchRequests: 1, searchResults: 1, candidateIds: 1, nativeRequests: 1, verifiedIds: 1 }, checks: [{ id: ID, code: 'FOUND', upstreamStatus: 200, stateShape: 'official_json', preloadedMarker: false, nextDataMarker: false }], upstreamStatus: 200, id: ID });
   assert.deepEqual(f.searchCalls, [{ query: '"' + PLATE + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: true }]); assert.deepEqual(f.nativeCalls, [ID]);
 });
 
@@ -123,18 +124,18 @@ test('CI host, path, bucket and image syntax are strict and never become direct 
     const f = fixture({ searches: [[rawItem('# Vehicle\n\n' + PLATE + '\n\n![Vehicle photo](' + url + ')')], []] }), report = safe(await run(f)); assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(report.counts.candidateIds, 0);
   }
   for (const [changes, code] of [[{ vehicleNo: OTHER }, 'ENCAR_PLATE_MISMATCH'], [{ vehicleId: '54987654' }, 'ENCAR_ID_MISMATCH'], [{ manage: { dummy: true } }, 'ENCAR_DUMMY'], [{ advertisement: { status: 'SOLD' } }, 'ENCAR_NOT_ADVERTISING']]) {
-    const f = fixture({ searches: [[rawItem(gallery())]], native: id => html(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.checks[0].code, code); assert.equal(Object.hasOwn(report, 'id'), false);
+    const f = fixture({ searches: [[rawItem(gallery())]], native: id => vehicle(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.checks[0].code, code); assert.equal(Object.hasOwn(report, 'id'), false);
   }
 });
 
 test('a late matching CI gallery outranks unrelated hints without exceeding the six-candidate cap', async () => {
   const irrelevant = Array.from({ length: 7 }, (_, i) => item(String(43999000 + i), { content: OTHER }));
-  const f = fixture({ searches: [[...irrelevant, rawItem(gallery())]], native: id => html(id, { vehicleNo: id === ID ? PLATE : OTHER }) }), report = safe(await run(f));
+  const f = fixture({ searches: [[...irrelevant, rawItem(gallery())]], native: id => vehicle(id, { vehicleNo: id === ID ? PLATE : OTHER }) }), report = safe(await run(f));
   assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.nativeCalls[0], ID); assert.equal(report.counts.candidateIds, 6); assert.equal(report.checks.length, 6);
 });
 
 test('a wrong first candidate can be replaced by a different fully verified candidate from query two', async () => {
-  const otherId = '43999999', f = fixture({ searches: [[item(otherId)], [item()]], native: id => html(id, { vehicleNo: id === otherId ? OTHER : PLATE }) });
+  const otherId = '43999999', f = fixture({ searches: [[item(otherId)], [item()]], native: id => vehicle(id, { vehicleNo: id === otherId ? OTHER : PLATE }) });
   const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.deepEqual(report.counts, { searchRequests: 2, searchResults: 2, candidateIds: 2, nativeRequests: 2, verifiedIds: 1 });
 });
 
@@ -148,7 +149,7 @@ test('historical explicit URL and lot-label hints never bypass native proof or f
     { url: 'https://encar.msk.ru/synthetic', content: 'Лот объявления: ' + ID },
     { url: 'https://gloar-data.com/en/lot/synthetic', content: PLATE + '\nEncar ID: ' + ID }
   ]) {
-    const f = fixture({ searches: [[record]], native: id => html(id, { vehicleNo: OTHER }) }), report = safe(await run(f));
+    const f = fixture({ searches: [[record]], native: id => vehicle(id, { vehicleNo: OTHER }) }), report = safe(await run(f));
     assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(f.nativeCalls, [ID]); assert.equal(report.counts.verifiedIds, 0);
   }
 });
@@ -168,57 +169,60 @@ test('lookalike, credentialed, encoded, port, fragment and bare-number hints can
 test('exact-plate result hints receive priority within the shared six-candidate budget', async () => {
   const irrelevant = Array.from({ length: 7 }, (_, i) => item(String(43999000 + i), { content: 'Different vehicle ' + OTHER }));
   const relevant = { url: 'https://gloar-data.com/en/lot/synthetic', content: PLATE + '\n[Source](' + DETAIL + ID + ')' };
-  const f = fixture({ searches: [[...irrelevant, relevant]], native: id => html(id, { vehicleNo: id === ID ? PLATE : OTHER }) }), report = safe(await run(f));
+  const f = fixture({ searches: [[...irrelevant, relevant]], native: id => vehicle(id, { vehicleNo: id === ID ? PLATE : OTHER }) }), report = safe(await run(f));
   assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 6); assert.equal(report.counts.nativeRequests, 6); assert.equal(f.nativeCalls[0], ID);
 });
 
 test('global candidate exhaustion skips a useless second search and never exceeds three concurrent native reads', async () => {
   const records = Array.from({ length: 8 }, (_, i) => item(String(43999000 + i))); let active = 0, peak = 0;
-  const f = fixture({ searches: [records], native: async id => { active++; peak = Math.max(peak, active); await setImmediate(); active--; return html(id, { vehicleNo: OTHER }); } }), report = safe(await run(f));
+  const f = fixture({ searches: [records], native: async id => { active++; peak = Math.max(peak, active); await setImmediate(); active--; return vehicle(id, { vehicleNo: OTHER }); } }), report = safe(await run(f));
   assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.counts, { searchRequests: 1, searchResults: 8, candidateIds: 6, nativeRequests: 6, verifiedIds: 0 }); assert.equal(peak, 3); assert.equal(new Set(f.nativeCalls).size, 6);
 });
 
 test('duplicate candidate IDs across both searches are visited only once', async () => {
-  const second = '43999999', f = fixture({ searches: [[item(), item()], [item(), item(second)]], native: id => html(id, { vehicleNo: OTHER }) }), report = safe(await run(f));
+  const second = '43999999', f = fixture({ searches: [[item(), item()], [item(), item(second)]], native: id => vehicle(id, { vehicleNo: OTHER }) }), report = safe(await run(f));
   assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(f.nativeCalls, [ID, second]); assert.equal(report.counts.searchRequests, 2); assert.equal(report.counts.candidateIds, 2);
 });
 
 test('only exact native ID, full plate, non-dummy and active advertisement state can produce FOUND', async () => {
-  for (const [changes, code] of [[{ vehicleNo: OTHER }, 'ENCAR_PLATE_MISMATCH'], [{ vehicleId: '43999999' }, 'ENCAR_ID_MISMATCH'], [{ manage: { dummy: true } }, 'ENCAR_DUMMY'], [{ advertisement: { status: 'SOLD' } }, 'ENCAR_NOT_ADVERTISING'], [{ advertisement: { status: 'UNKNOWN' } }, 'ENCAR_STATUS_UNVERIFIED'], [{ advertisement: null }, 'ENCAR_STATUS_UNVERIFIED']]) {
-    const f = fixture({ native: id => html(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.upstreamStatus, 200);
-    assert.equal(report.checks[0].code, code); assert.equal(report.checks[0].stateShape, 'preloaded');
+  for (const [changes, code] of [[{ vehicleNo: OTHER }, 'ENCAR_PLATE_MISMATCH'], [{ vehicleId: '43999999' }, 'ENCAR_ID_MISMATCH'], [{ manage: { dummy: true } }, 'ENCAR_DUMMY'], [{ advertisement: { status: 'SOLD' } }, 'ENCAR_NOT_ADVERTISING'], [{ advertisement: { status: 'UNKNOWN' } }, 'ENCAR_STATUS_UNVERIFIED'], [{ advertisement: null }, 'ENCAR_STATE_MISSING']]) {
+    const f = fixture({ native: id => vehicle(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.upstreamStatus, 200);
+    assert.equal(report.checks[0].code, code); assert.equal(report.checks[0].stateShape, 'official_json');
   }
   for (const body of ['<html>PRIVATE_SOURCE ' + PLATE + ' ' + ID + '</html>', '<script>window.__PRELOADED_STATE__=notJSON;</script>']) {
-    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }); const report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.checks[0].code, 'ENCAR_STATE_MISSING');
+    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }); const report = safe(await run(f)); assert.equal(report.code, 'ENCAR_UNAVAILABLE'); assert.equal(report.checks[0].code, 'ENCAR_UNAVAILABLE');
   }
 });
 
-test('native observations distinguish marker syntax, usable state and alternate framework shells', async () => {
-  const cases = [
-    ['<html>PRIVATE_SOURCE</html>', 'ENCAR_STATE_MISSING', 'missing', false, false],
-    ['<script>window.__PRELOADED_STATE__=notJSON;</script>', 'ENCAR_STATE_MISSING', 'preloaded', true, false],
-    ['<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps: { cars: { base: { vehicleId: ID, vehicleNo: PLATE, advertisement: { status: 'ADVERTISE' } } } } } }) + '</script>', 'ENCAR_STATE_MISSING', 'next_data', false, true],
-    ["<SCRIPT type='application/json' ID='__NEXT_DATA__'>{}</SCRIPT>", 'ENCAR_STATE_MISSING', 'next_data', false, true],
-    ['<script id=__NEXT_DATA__>{}</script>', 'ENCAR_STATE_MISSING', 'next_data', false, true],
-    ['<script data-id="__NEXT_DATA__">self.__next_f=[];</script>', 'ENCAR_STATE_MISSING', 'missing', false, false],
-    ['<p>__NEXT_DATA__</p><script>self.__next_f=[];</script>', 'ENCAR_STATE_MISSING', 'missing', false, false]
-  ];
-  for (const [body, code, shape, preloaded, next] of cases) {
-    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }), report = safe(await run(f)), check = report.checks[0];
-    assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(check, { id: ID, code, upstreamStatus: 200, stateShape: shape, preloadedMarker: preloaded, nextDataMarker: next });
+test('official JSON types and own false dummy state are required without coercion or nested-state fallback', async () => {
+  for (const changes of [
+    { vehicleId: true }, { vehicleId: [ID] }, { vehicleId: '0' + ID }, { vehicleId: Number.MAX_SAFE_INTEGER + 1 },
+    { vehicleNo: [PLATE] }, { vehicleNo: { value: PLATE } }, { vehicleNo: null },
+    { manage: undefined }, { manage: null }, { manage: [] }, { manage: {} }, { manage: { dummy: 'false' } }, { manage: { dummy: 0 } }, { manage: { dummy: null } },
+    { advertisement: undefined }, { advertisement: [] }, { advertisement: {} }, { advertisement: { status: ['ADVERTISE'] } }, { advertisement: { status: true } }
+  ]) {
+    const f = fixture({ native: id => vehicle(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.checks[0].stateShape, 'official_json');
   }
-  const both = fixture({ native: async id => new Response(await html(id).text() + '<script id="__NEXT_DATA__">{}</script>', { headers: { 'Content-Type': 'text/html' } }) });
-  const report = safe(await run(both)); assert.equal(report.code, 'FOUND'); assert.equal(report.checks[0].stateShape, 'preloaded'); assert.equal(report.checks[0].preloadedMarker, true); assert.equal(report.checks[0].nextDataMarker, true);
+  for (const data of [null, [], true, ID, {}, { data: payload() }, { cars: { base: payload() } }, { props: { pageProps: { vehicle: payload() } } }]) {
+    const f = fixture({ native: () => Response.json(data) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.checks[0].code, 'ENCAR_STATE_MISSING');
+  }
+  for (const id of [ID, Number(ID)]) { const f = fixture({ native: candidate => vehicle(candidate, { vehicleId: id }) }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); }
 });
 
-test('native diagnostic priority is stable and an access challenge overrides even embedded valid state', async () => {
+test('official identity diagnostic priority is stable and HTML state is never an alternate proof source', async () => {
   for (const [changes, code] of [
     [{ vehicleId: '54987654', vehicleNo: OTHER, manage: { dummy: true }, advertisement: { status: 'SOLD' } }, 'ENCAR_ID_MISMATCH'],
     [{ vehicleNo: OTHER, manage: { dummy: true }, advertisement: { status: 'SOLD' } }, 'ENCAR_PLATE_MISMATCH'],
     [{ manage: { dummy: true }, advertisement: { status: 'SOLD' } }, 'ENCAR_DUMMY']
-  ]) { const f = fixture({ native: id => html(id, changes) }), report = safe(await run(f)); assert.equal(report.checks[0].code, code); }
-  const f = fixture({ native: async id => new Response((await html(id).text()).replace('<title>Synthetic vehicle</title>', '<title>Just a moment...</title>'), { headers: { 'Content-Type': 'text/html' } }) }), report = safe(await run(f));
-  assert.equal(report.code, 'ENCAR_ACCESS_BLOCKED'); assert.equal(report.checks[0].code, 'ENCAR_ACCESS_BLOCKED'); assert.equal(report.checks[0].stateShape, 'preloaded'); assert.equal(report.counts.verifiedIds, 0);
+  ]) { const f = fixture({ native: id => vehicle(id, changes) }), report = safe(await run(f)); assert.equal(report.checks[0].code, code); }
+  for (const body of [
+    '<script>window.__PRELOADED_STATE__=' + JSON.stringify({ cars: { base: payload() } }) + ';</script>',
+    '<script id="__NEXT_DATA__">' + JSON.stringify({ props: { pageProps: { vehicle: payload() } } }) + '</script>',
+    '<title>Just a moment...</title>', JSON.stringify(payload()) + '<script>PRIVATE_SOURCE</script>'
+  ]) {
+    const f = fixture({ native: () => new Response(body, { headers: { 'Content-Type': 'text/html' } }) }), report = safe(await run(f));
+    assert.equal(report.code, 'ENCAR_UNAVAILABLE'); assert.equal(report.checks[0].code, 'ENCAR_UNAVAILABLE'); assert.equal(report.checks[0].stateShape, 'missing'); assert.equal(report.counts.verifiedIds, 0);
+  }
 });
 
 test('multiple independently verified original IDs are reported as ambiguous without choosing an ID', async () => {
@@ -226,7 +230,7 @@ test('multiple independently verified original IDs are reported as ambiguous wit
 });
 
 test('successful native HTTP status is observed rather than hardcoded', async () => {
-  const f = fixture({ native: id => html(id, {}, 206) }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.upstreamStatus, 206);
+  const f = fixture({ native: id => vehicle(id, {}, 206) }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.upstreamStatus, 206);
 });
 
 test('native access and rate restrictions stop new native work and a second search', async () => {
@@ -234,11 +238,10 @@ test('native access and rate restrictions stop new native work and a second sear
     const f = fixture({ searches: [Array.from({ length: 6 }, (_, i) => item(String(43999000 + i)))], native: () => new Response('PRIVATE_SOURCE', { status }) }), report = safe(await run(f));
     assert.equal(report.code, code); assert.equal(report.upstreamStatus, status); assert.equal(report.counts.searchRequests, 1); assert(report.counts.nativeRequests >= 1 && report.counts.nativeRequests <= 3); assert.equal(report.counts.verifiedIds, 0);
   }
-  const f = fixture({ native: () => new Response('<title>Just a moment...</title>', { headers: { 'Content-Type': 'text/html' } }) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ACCESS_BLOCKED'); assert.equal(report.counts.searchRequests, 1);
 });
 
 test('a native restriction remains a failure even if another already in-flight candidate verifies', async () => {
-  const f = fixture({ searches: [[item(), item('43999999')]], native: id => id === ID ? html(id) : new Response('PRIVATE_SOURCE', { status: 429 }) }), report = safe(await run(f));
+  const f = fixture({ searches: [[item(), item('43999999')]], native: id => id === ID ? vehicle(id) : new Response('PRIVATE_SOURCE', { status: 429 }) }), report = safe(await run(f));
   assert.equal(report.code, 'ENCAR_RATE_LIMITED'); assert.equal(report.counts.verifiedIds, 1); assert.equal(Object.hasOwn(report, 'id'), false); assert.equal(report.counts.searchRequests, 1);
 });
 
@@ -261,13 +264,47 @@ test('raw search responses between the former limit and two MiB are accepted wit
   const f = fixture({ searches: [Response.json({ results: [item()], padding: 'x'.repeat(700 * 1024) })] }), report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.counts.searchRequests, 1); assert.equal(report.checks.length, 1);
 });
 
-test('native HTML size, MIME, redirects and missing pages cannot become a verified ID', async () => {
+test('official JSON byte bounds, redirects and missing pages cannot become a verified ID', async () => {
   for (const response of [
-    new Response('PRIVATE_SOURCE', { headers: { 'Content-Type': 'text/html', 'Content-Length': String(3 * 1024 * 1024 + 1) } }), new Response('x'.repeat(3 * 1024 * 1024 + 1), { headers: { 'Content-Type': 'text/html' } }),
+    new Response(JSON.stringify(payload()), { headers: { 'Content-Type': 'application/json', 'Content-Length': String(512 * 1024 + 1) } }), Response.json({ ...payload(), padding: 'x'.repeat(512 * 1024) }),
     new Response('{}', { headers: { 'Content-Type': 'application/json' } }), new Response(null, { status: 302, headers: { Location: 'https://PRIVATE_SOURCE.invalid' } }), new Response(null, { status: 404 })
   ]) {
     const f = fixture({ native: () => response }), report = safe(await run(f)); assert(['ENCAR_UNAVAILABLE', 'ENCAR_ID_UNVERIFIED'].includes(report.code)); assert.equal(report.counts.verifiedIds, 0); assert.equal(f.nativeCalls.length, 1); assert.equal(f.calls.length, 3);
   }
+});
+
+test('bounded valid official JSON is parsed without guessing a MIME or repairing reader Markdown escapes', async () => {
+  for (const mime of [undefined, 'application/json', 'application/vnd.encar+json', 'text/plain', 'text/html']) {
+    const f = fixture({ native: id => new Response(JSON.stringify(payload(id, { marketing: 'PRIVATE_SOURCE_with_underscores' })), { headers: mime ? { 'Content-Type': mime } : {} }) }), report = safe(await run(f)); assert.equal(report.code, 'FOUND');
+  }
+  const malformed = JSON.stringify(payload()).slice(0, -1) + ',"marketing":"PRIVATE_SOURCE\\_invalid"}';
+  const f = fixture({ native: () => new Response(malformed, { headers: { 'Content-Type': 'application/json' } }) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_UNAVAILABLE'); assert.equal(report.counts.verifiedIds, 0);
+});
+
+test('dummy and alias IDs cannot substitute for the requested original or cause extra native reads', async () => {
+  const alias = '54987654';
+  const original = fixture({ native: id => vehicle(id, { manage: { dummy: false, dummyVehicleId: alias }, sourceUrl: 'https://PRIVATE_SOURCE.invalid', originalId: alias }) });
+  const result = await findSimpleEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: original.fetchImpl });
+  assert.deepEqual(result, { status: 'found', plate: PLATE, id: ID, provider: 'encar', sourceUrl: officialIdentityUrl(ID) }); assert.deepEqual(original.nativeCalls, [ID]);
+  for (const changes of [{ vehicleId: alias, manage: { dummy: false, dummyVehicleId: ID } }, { manage: { dummy: true, dummyVehicleId: alias } }]) {
+    const f = fixture({ native: id => vehicle(id, changes) }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(f.nativeCalls, [ID]); assert.equal(Object.hasOwn(report, 'id'), false);
+  }
+});
+
+test('public configuration and official source helpers never authenticate and reject arbitrary IDs', () => {
+  assert.equal(simpleLookupConfigured(), false); assert.equal(simpleLookupConfigured(null), false);
+  for (const key of [undefined, '', ' \n ', 'private key', 'x'.repeat(4097)]) assert.equal(simpleLookupConfigured({ TAVILY_API_KEY: key }), false);
+  assert.equal(simpleLookupConfigured({ TAVILY_API_KEY: ' ' + KEY + ' ' }), true); assert.equal(officialIdentityUrl(ID), 'https://api.encar.com/v1/readside/vehicle/' + ID + '?include=MANAGE,SPEC,CONDITION,ADVERTISEMENT');
+  for (const id of [Number(ID), null, '', '12345', '../' + ID, ID + '?include=CONTACT']) assert.throws(() => officialIdentityUrl(id), { code: 'INVALID_REQUEST' });
+});
+
+test('functional lookup returns only strict official proof and never reports search absence as NOT_FOUND', async () => {
+  const success = fixture(), result = await findSimpleEncarAdvertisement({ plate: '２８-오 ６８７７', env: { TAVILY_API_KEY: KEY }, fetchImpl: success.fetchImpl });
+  assert.deepEqual(result, { status: 'found', plate: PLATE, id: ID, provider: 'encar', sourceUrl: officialIdentityUrl(ID) });
+  for (const [f, code] of [[fixture({ searches: [[], []] }), 'SEARCH_NO_CANDIDATE'], [fixture({ native: id => vehicle(id, { vehicleNo: OTHER }) }), 'ENCAR_ID_UNVERIFIED'], [fixture({ searches: [new Response(null, { status: 401 })] }), 'SEARCH_AUTH_FAILED']]) {
+    await assert.rejects(findSimpleEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl }), error => error.code === code && error.code !== 'NOT_FOUND' && error.status === undefined && error.id === undefined && error.message === code);
+  }
+  const controller = new AbortController(); controller.abort(); const f = fixture(); await assert.rejects(findSimpleEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, signal: controller.signal, fetchImpl: f.fetchImpl }), { code: 'REQUEST_ABORTED', name: 'AbortError' }); assert.equal(f.calls.length, 0);
 });
 
 test('invalid plate, missing key and pre-aborted calls perform no external work', async () => {
@@ -298,16 +335,16 @@ test('caller cancellation during search or native verification ignores late succ
     const controller = new AbortController(), started = deferred(), late = deferred();
     const f = fixture(phase === 'search' ? { searches: [() => { started.resolve(); return late.promise; }] } : { native: () => { started.resolve(); return late.promise; } });
     const pending = run(f, { signal: controller.signal }); await started.promise; controller.abort(); const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); assert.equal(report.stage, phase === 'search' ? 'search' : 'verification');
-    late.resolve(phase === 'search' ? Response.json({ results: [item()] }) : html()); await setImmediate(); assert.equal(report.counts.verifiedIds, 0); assert.equal(f.searchCalls.length, 1);
+    late.resolve(phase === 'search' ? Response.json({ results: [item()] }) : vehicle()); await setImmediate(); assert.equal(report.counts.verifiedIds, 0); assert.equal(f.searchCalls.length, 1);
   }
 });
 
 test('completed native observations are snapshotted and a late response cannot append after cancellation', async () => {
   const controller = new AbortController(), started = deferred(), late = deferred(), second = '54987654';
-  const f = fixture({ searches: [[item(), item(second)]], native: id => id === ID ? html(id) : (started.resolve(), late.promise) });
+  const f = fixture({ searches: [[item(), item(second)]], native: id => id === ID ? vehicle(id) : (started.resolve(), late.promise) });
   const pending = run(f, { signal: controller.signal }); await started.promise; await setImmediate(); controller.abort();
   const report = safe(await pending); assert.equal(report.code, 'REQUEST_ABORTED'); assert.equal(report.checks.length, 1); assert.equal(report.checks[0].id, ID); assert.equal(report.counts.verifiedIds, 1);
-  const snapshot = JSON.stringify(report); late.resolve(html(second)); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
+  const snapshot = JSON.stringify(report); late.resolve(vehicle(second)); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
 });
 
 test('a synchronously aborted rejected body read is handled and released', async () => {

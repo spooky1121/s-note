@@ -10,7 +10,7 @@ const WIDTHS=process.env.ENCAR_ID_TEST_WIDTHS?process.env.ENCAR_ID_TEST_WIDTHS.s
 const CAR='encar-car-1',OTHER_CAR='encar-car-2',PLATE='12가3456',SECOND='34나5678',ID='43123456';
 const URL_FOR=id=>'https://fem.encar.com/cars/detail/'+id+'?listAdvType=share&adnm=mo_detail_url';
 const dialog=p=>p.locator('#snote-encar-id-dialog');
-const found=(id=ID,plate=PLATE,provider='gloar')=>({ok:true,status:'found',plate,id,provider});
+const found=(id=ID,plate=PLATE,provider='encar')=>({ok:true,status:'found',plate,id,provider});
 const results=[];
 async function until(p,check,message,ms=15000){const end=Date.now()+ms;while(Date.now()<end){if(await check())return;await p.waitForTimeout(20);}assert.fail(message);}
 async function setup(width=1440,{savedCars=null,wireKRW=false,manualMessages=false}={}){
