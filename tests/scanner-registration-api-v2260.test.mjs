@@ -9,6 +9,7 @@ import { registrationFilename } from '../functions/_shared/scanner-registration.
 import { API_POLICIES, API_OBSERVATION_PATHS } from '../functions/_shared/api-security.js';
 
 const require = createRequire(import.meta.url);
+const { installScannerPage2Schema } = require('./scanner-page2-schema.cjs');
 const { createAnalysisFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER, classification } = require('./scanner-analysis-metadata.sql.cjs');
 const ENV = { SUPABASE_URL: 'https://scanner-fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-public', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service', GOOGLE_VISION_API_KEY: 'synthetic-vision' }, ORIGIN = 'https://scanner-fixture.example';
 const dir = new URL('./fixtures/scanner-registration-v2260/', import.meta.url);
@@ -22,7 +23,7 @@ function annotation({ plate = '123가4567', confidence = .99, label = true, widt
   return { text: 'private entire OCR text', pages: [{ width, height, blocks: [{ paragraphs: [{ words: [...(label ? [word('자동차등록번호', 40, 230)] : []), word(plate, 400, 160)] }] }] }] };
 }
 before(async () => {
-  f = await createAnalysisFixture(); originalFetch = globalThis.fetch;
+  f = await createAnalysisFixture(); await installScannerPage2Schema(f.db); originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input), headers = new Headers(init.headers);
     assert.equal(init.redirect, 'manual'); assert.equal(init.cache, 'no-store');

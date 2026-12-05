@@ -11,8 +11,8 @@ function fixture(){
  f.file=(name='가상.jpg',size=4)=>new w.File([new Uint8Array(size)],name,{type:'image/jpeg'});
  f.context={ready:true,key:'verified-key',deviceKey:'verified-login',companyId:w.crypto.randomUUID(),userId:w.crypto.randomUUID()};
  f.bridge={context:()=>f.context,current:c=>f.live&&c===f.context,list:async()=>({ok:true,items:[],nextCursor:null}),read:async()=>f.file()};
- f.result=(id,file)=>({ok:true,requestId:id,source:{sha256:'a'.repeat(64),width:100,height:200,mimeType:file.type},analysis:f.analysisMeta,proof:'fake.proof',expiresAt:'2026-12-01T00:00:00Z'});
- f.ack=({id,file,result})=>({ok:true,item:{id:w.crypto.randomUUID(),revision:1,filename:file.name,mimeType:file.type,size:file.size,createdAt:'2026-11-29T00:00:00Z',updatedAt:'2026-11-29T00:00:00Z'},duplicate:false,analysis:result?{...result.analysis,filename:result.analysis.plateStatus==='ready'?'스캔-20261129자동차등록증12가3456.jpg':null}:undefined,linkage:f.linkage});
+ f.result=(id,file)=>({ok:true,requestId:id,source:{sha256:'a'.repeat(64),width:100,height:200,mimeType:file.type},analysis:f.analysisMeta,proof:'fake.proof',expiresAt:new Date(Date.now()+30*60000).toISOString()});
+ f.ack=({id,file,result})=>({ok:true,item:{id:w.crypto.randomUUID(),revision:1,filename:file.name,mimeType:file.type,size:file.size,createdAt:'2026-11-29T00:00:00Z',updatedAt:'2026-11-29T00:00:00Z'},duplicate:false,analysis:result?{...result.analysis,filename:result.analysis.plateStatus!=='ready'?null:result.analysis.documentType==='registration'?'스캔-20261129자동차등록증12가3456.jpg':('성능기록부 '+(result.analysis.documentType==='performance-1'?'1':'2')+'장'+result.analysis.plate+'(스캔2026-11-29).jpg')}:undefined,linkage:f.linkage});
  w.SnoteScannerDraft={analyze:async(c,value,current)=>{f.analysis.push({...value,current});if(f.analysisHook)return f.analysisHook(value,current);return f.result(value.id,value.file);},save:async(c,value,current)=>{f.saves.push({...value,current});if(f.saveHook)return f.saveHook(value,current);return f.ack(value);}};
  w.snoteAlert=async text=>{f.alerts.push(text);return true;};
  w.SnoteScannerDevice={createController:options=>{f.deviceOptions=options;return{activate:async()=>{},setBlocked(){},cancel(){},dispose(){},busy:()=>false,pending:()=>false};}};
@@ -23,6 +23,46 @@ function fixture(){
  f.save=async()=>{f.q('#snote-scanner-save-selected').click();await tick();};
  f.close=()=>{w.SnoteScanner.reset();w.close();};return f;
 }
+function performanceResult(f,value,type,plate='123가4567'){
+ const result=f.result(value.id,value.file);result.analysis={...registration,documentType:type,label:type==='performance-1'?'자동차 성능지 1장':'자동차 성능지 2장',rotation:0,orientation:'portrait',plate};
+ result.source.sha256=(type==='performance-1'?'a':'b').repeat(64);result.proof=(type==='performance-1'?'first':'second')+'.proof';return result;
+}
+test('consecutive pages forward captured proof and keep page-two plate visible through save',async()=>{
+ const f=fixture();try{
+  f.analysisHook=async value=>performanceResult(f,value,value.file.name==='one.jpg'?'performance-1':'performance-2');await f.mount();await f.add([f.file('one.jpg'),f.file('two.jpg')]);
+  assert.equal(f.analysis.length,2);assert.equal(f.analysis[0].previousProof,undefined);assert.equal(f.analysis[1].previousProof,'first.proof');assert.equal(f.analysis[1].previousSourceSha256,'a'.repeat(64));
+  const second=f.q('[data-scanner-session-id="draft:'+f.analysis[1].id+'"]');assert.match(second.textContent,/자동차 성능지 2장/);assert.match(second.textContent,/123가4567/);
+  await f.save();assert.equal(f.saves.length,2);assert.equal(f.saves[1].result.analysis.documentType,'performance-2');assert.equal(f.saves[1].result.analysis.plate,'123가4567');
+  assert.match(f.q('[data-scanner-record-id="'+f.q('[data-scanner-session-id]:not([data-scanner-session-id^="draft:"])').dataset.scannerSessionId+'"]')?.textContent||f.q('#snote-scanner').textContent,/성능기록부 [12]장123가4567/);
+ }finally{f.close();}
+});
+test('saved first page can pair only with the next capture in the current workspace',async()=>{
+ const f=fixture();try{
+  f.analysisHook=async value=>performanceResult(f,value,value.file.name==='one.jpg'?'performance-1':'performance-2');await f.mount();await f.add([f.file('one.jpg')]);await f.save();assert.equal(f.saves.length,1);
+  await f.add([f.file('two.jpg')]);assert.equal(f.analysis[1].previousProof,'first.proof');await f.save();assert.equal(f.saves[1].result.analysis.plate,'123가4567');
+ }finally{f.close();}
+});
+test('intervening unrelated capture prevents pairing to an older first page',async()=>{
+ const f=fixture();try{
+  f.analysisHook=async value=>value.file.name==='other.jpg'?f.result(value.id,value.file):performanceResult(f,value,value.file.name==='one.jpg'?'performance-1':'performance-2');await f.mount();await f.add([f.file('one.jpg'),f.file('other.jpg'),f.file('two.jpg')]);assert.equal(f.analysis.length,3);assert.equal(f.analysis[2].previousProof,undefined);
+ }finally{f.close();}
+});
+test('a page-two explicit different plate remains visible and is saved unchanged',async()=>{
+ const f=fixture();try{
+  f.analysisHook=async value=>performanceResult(f,value,value.file.name==='one.jpg'?'performance-1':'performance-2',value.file.name==='one.jpg'?'123가4567':'234나5678');await f.mount();await f.add([f.file('one.jpg'),f.file('two.jpg')]);assert.equal(f.analysis[1].previousProof,'first.proof');assert.match(f.q('[data-scanner-session-id="draft:'+f.analysis[1].id+'"]') .textContent,/234나5678/);await f.save();assert.equal(f.saves[1].result.analysis.plate,'234나5678');
+ }finally{f.close();}
+});
+test('removing captured first page invalidates its paired second page before save',async()=>{
+ const f=fixture();try{
+  f.analysisHook=async value=>performanceResult(f,value,value.file.name==='one.jpg'?'performance-1':'performance-2');await f.mount();await f.add([f.file('one.jpg'),f.file('two.jpg')]);
+  f.q('[data-scanner-draft-discard="'+f.analysis[0].id+'"]').click();await tick();const second=f.q('[data-scanner-session-id="draft:'+f.analysis[1].id+'"]');assert.equal(second.dataset.scannerAnalysisState,'error');assert.doesNotMatch(second.textContent,/123가4567/);await f.save();assert.equal(f.saves.length,1);assert.equal(f.saves[0].result,null,'Invalidated pairing cannot save a stale signed plate');
+ }finally{f.close();}
+});
+test('workspace reset removes saved capture anchors before a new import',async()=>{
+ const f=fixture();try{
+  f.analysisHook=async value=>performanceResult(f,value,value.file.name==='one.jpg'?'performance-1':'performance-2');await f.mount();await f.add([f.file('one.jpg')]);await f.save();f.w.SnoteScanner.reset();await f.mount();await f.add([f.file('two.jpg')]);assert.equal(f.analysis[1].previousProof,undefined);
+ }finally{f.close();}
+});
 test('imported Files are analyzed before storage and checked subset saves only after exact confirmation',async()=>{
  const f=fixture();try{await f.mount();const files=[f.file('첫째.jpg'),f.file('둘째.jpg')];await f.add(files);assert.equal(f.analysis.length,2);assert.equal(f.saves.length,0);const checks=f.qa('[data-scanner-draft-check]');assert.equal(checks.length,2);assert(checks.every(c=>c.checked));checks[1].checked=false;checks[1].dispatchEvent(new f.w.Event('change'));assert.equal(f.q('[data-scanner-selected-count]').textContent,'1장 선택');f.answer=false;await f.save();assert.equal(f.confirms.at(-1),'선택된 이미지 저장 하시겠습니까?');assert.equal(f.saves.length,0);assert.equal(f.qa('[data-scanner-draft-check]').length,2);f.answer=true;await f.save();assert.equal(f.saves.length,1);assert.equal(f.saves[0].file,files[0]);assert.equal(f.qa('[data-scanner-draft-check]').length,1);assert.equal(f.q('[data-scanner-draft-check]').checked,false);const saved=f.q('[data-scanner-session-id]:not([data-scanner-session-id^="draft:"])');assert(saved);assert.equal(saved.querySelector('input'),null);assert.match(saved.textContent,/저장됨/);assert.equal(f.q('#snote-scanner-save-selected').disabled,true);assert.equal(f.analysis.length,2,'Saving does not trigger a second OCR');}finally{f.close();}
 });

@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { onRequest } from '../functions/api/scanner-save.js';
+import { onRequest as scannerRequest } from '../functions/api/scanner.js';
 import { issueScannerDraftProof, SCANNER_DRAFT_TTL_MS } from '../functions/_shared/scanner-draft-proof.mjs';
-import { registrationFilename } from '../functions/_shared/scanner-registration.mjs';
+import { registrationFilename, scannerDocumentFilename } from '../functions/_shared/scanner-registration.mjs';
 
 const require = createRequire(import.meta.url);
+const { installScannerPage2Schema } = require('./scanner-page2-schema.cjs');
 const { createLinkFixture, COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = require('./scanner-draft-link.sql.cjs');
-const TRANSFER_SQL = fs.readFileSync(new URL('../supabase/migrations/20261130081847_scanner_confirmed_document_transfer.sql', import.meta.url), 'utf8');
 const ENV = { SUPABASE_URL: 'https://save-fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-public', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' }, ORIGIN = 'https://save-fixture.example';
 const dir = new URL('./fixtures/scanner-registration-v2260/', import.meta.url), IMAGE = fs.readFileSync(new URL('original.png', dir)), OTHER = fs.readFileSync(new URL('original-landscape.png', dir));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex'), reply = (body, status = 200) => Response.json(body, { status });
@@ -22,7 +23,7 @@ const analysis = (documentType = 'registration', patch = {}) => ({ documentType,
 const source = (bytes = IMAGE) => ({ sha256: sha(bytes), width: 1000, height: 1000, mimeType: 'image/png' });
 
 before(async () => {
-  f = await createLinkFixture(); await f.db.exec(TRANSFER_SQL); originalFetch = globalThis.fetch;
+  f = await createLinkFixture(); await installScannerPage2Schema(f.db); originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input), headers = new Headers(init.headers);
     if (url.origin !== ENV.SUPABASE_URL) { state.unexpected.push(url.origin); throw Error('External requests are forbidden in this save-only test'); }
@@ -203,9 +204,34 @@ test('authority revoked after private link aborts inbox persistence and does not
 test('performance page one defers transfer while page two retains automatic linking and old browser response compatibility', async () => {
   for (const type of ['performance-1', 'performance-2']) {
     const result = await call(await draft({ metadata: analysis(type) })); assert.equal(result.status, 200, JSON.stringify(result.body)); assert.deepEqual(result.body.linkage, type === 'performance-1' ? { status: 'not-applicable' } : { status: 'linked', group: groups[type] });
-    assert.deepEqual(state.analysisWrites.at(-1), { documentType: type, label: labels[type], rotation: 0, orientation: 'square', needsReview: false, ...(type === 'performance-1' ? { plate: '123가4567', plateNeedsReview: false, plateStatus: 'ready' } : {}) });
+    assert.deepEqual(state.analysisWrites.at(-1), { documentType: type, label: labels[type], rotation: 0, orientation: 'square', needsReview: false, plate: '123가4567', plateNeedsReview: false, plateStatus: 'ready' });
     assert.equal(result.body.analysis.documentType, type); assert.equal(result.body.analysis.plate, null); assert.equal(result.body.analysis.filename, null); assert.equal(result.body.analysis.plateStatus, 'not-applicable'); assert.equal(result.body.analysis.plateNeedsReview, false); privateResponse(result);
   }
+});
+test('page-two signed plate persists through modern save and list while older tabs receive their original projection', async () => {
+  const value = await draft({ metadata: analysis('performance-2') });
+  const saved = await call(value, { headers: { 'X-Snote-Scanner-Format': 'v2302' } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.analysis.plate, '123가4567');
+  assert.equal(saved.body.analysis.plateStatus, 'ready');
+  assert.equal(saved.body.analysis.filename, scannerDocumentFilename(saved.body.item.createdAt, '123가4567', 'performance-2', 'image/png'));
+  assert.deepEqual(saved.body.linkage, { status: 'linked', group: 'inspection2' });
+  const list = async format => {
+    const request = new Request(ORIGIN + '/api/scanner', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json', ...(format ? { 'X-Snote-Scanner-Format': format } : {}) }, body: JSON.stringify({ action: 'list', companyId: COMPANY, cursor: null }) });
+    const response = await scannerRequest({ request, env: ENV }), body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body)); assert.equal(body.analysisAvailable, true);
+    return body.analyses[saved.body.item.id];
+  };
+  assert.deepEqual(await list('v2302'), saved.body.analysis);
+  for (const format of ['v2280', null]) {
+    const legacy = await list(format);
+    assert.deepEqual(legacy, { ...saved.body.analysis, plate: null, plateNeedsReview: false, plateStatus: 'not-applicable', filename: null });
+  }
+  const repeated = await call(value);
+  assert.equal(repeated.status, 200); assert.equal(repeated.body.duplicate, true); assert.equal(repeated.body.analysis.plate, null);
+  assert.deepEqual(await list('v2302'), saved.body.analysis);
+  assert.deepEqual((await f.act('read', { id: saved.body.item.id, revision: 1 })).item, saved.body.item);
+  assert.equal(state.inboxPosts, 1); assert.equal(state.privatePosts, 1); privateResponse(saved);
 });
 test('review and unclassified proofs save original scans without attempting a vehicle slot', async () => {
   const cases = [analysis('registration', { plate: null, plateNeedsReview: true, plateStatus: 'review' }), analysis('performance-2', { plate: null, plateNeedsReview: true, plateStatus: 'review' }), analysis('unclassified', { plate: null, plateNeedsReview: false, plateStatus: 'not-applicable', needsReview: true })];

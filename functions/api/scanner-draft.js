@@ -3,7 +3,7 @@
 import { hardenAPIResponse, readBoundedBytes, sameOriginRequest } from '../_shared/api-security.js';
 import { inspectOfficeImage } from '../_shared/office-image.js';
 import { analyzeScannerDocument } from '../_shared/scanner-ocr.mjs';
-import { extractScannerDocumentPlate } from '../_shared/scanner-registration.mjs';
+import { extractScannerDocumentPlate, isRegistrationPlate, scannerDocumentPlateIsMissing } from '../_shared/scanner-registration.mjs';
 import { issueScannerDraftProof, verifyScannerDraftProof } from '../_shared/scanner-draft-proof.mjs';
 import { openScannerScope } from './scanner.js';
 import { exifNeedsReview, readScannerVision, scannerVisionKey } from './scanner-analysis.js';
@@ -50,10 +50,19 @@ async function result(env, scope, requestId, source, analysis, originalPlate = n
   return Object.freeze({ ok: true, requestId, source: Object.freeze(source), analysis: Object.freeze(analysis), ...signed });
 }
 
-async function analyze(env, scope, requestId, image) {
+async function analyze(env, scope, requestId, image, previousProof = null) {
   const source = { sha256: await hash(image.bytes), width: image.width, height: image.height, mimeType: image.mimeType };
-  const identity = ['analyze', scope.actorId, scope.sessionId, scope.companyId, requestId, source.sha256].join(':');
-  return shared(identity, async () => {
+  let previous = null;
+  if (previousProof !== null) {
+    previous = await verifyScannerDraftProof(env, scope, previousProof);
+    if (previous.requestId === requestId || previous.source.sha256 === source.sha256 || previous.analysis.documentType !== 'performance-1' || previous.analysis.plateStatus !== 'ready' || previous.analysis.plateNeedsReview || !confirmedDirection(previous.analysis) || !isRegistrationPlate(previous.analysis.plate)) fail('CONFLICT');
+    if (Date.parse(previous.expiresAt) <= Date.now()) fail('DRAFT_EXPIRED');
+  }
+  // The same image may be retried after its preceding first page is resolved.
+  // Each attestation is verified before cache access and belongs to this scope.
+  const previousIdentity = previousProof === null ? 'none' : await hash(new TextEncoder().encode(previousProof));
+  const identity = ['analyze', scope.actorId, scope.sessionId, scope.companyId, requestId, source.sha256, previousIdentity].join(':');
+  const response = await shared(identity, async () => {
     const parsed = await readScannerVision(image, scannerVisionKey(env), telemetry, annotation => {
       let classification = analyzeScannerDocument(annotation, source);
       if (exifNeedsReview(image.bytes, image.mimeType)) classification = { ...classification, rotation: 0, orientation: 'unknown', needsReview: true };
@@ -62,10 +71,17 @@ async function analyze(env, scope, requestId, image) {
       const registration = classification.documentType === 'registration';
       const analysis = { ...classification, plate: registration ? null : plate.plate, plateNeedsReview: eligible, plateStatus: eligible ? registration && direction ? 'pending' : 'review' : 'not-applicable' };
       if (!registration && eligible && plate.plate && !plate.plateNeedsReview) Object.assign(analysis, { plate: plate.plate, plateNeedsReview: false, plateStatus: 'ready' });
-      return { analysis, originalPlate: registration ? plate.plate : null };
+      const missingPerformancePlate = analysis.documentType === 'performance-2' && analysis.plate === null && direction && scannerDocumentPlateIsMissing(annotation, source, { documentType: analysis.documentType, scope: 'full-page', rotation: analysis.rotation });
+      return { analysis, originalPlate: registration ? plate.plate : null, missingPerformancePlate };
     });
+    if (previous && parsed.missingPerformancePlate) {
+      if (Date.parse(previous.expiresAt) <= Date.now()) fail('DRAFT_EXPIRED');
+      Object.assign(parsed.analysis, { plate: previous.analysis.plate, plateNeedsReview: false, plateStatus: 'ready' });
+    }
     return result(env, scope, requestId, source, parsed.analysis, parsed.originalPlate);
   });
+  if (previous && Date.parse(previous.expiresAt) <= Date.now()) fail('DRAFT_EXPIRED');
+  return response;
 }
 async function registration(env, scope, requestId, proof, image) {
   const verified = await verifyScannerDraftProof(env, scope, proof, { requestId }), { source, analysis, originalPlate } = verified;
@@ -98,14 +114,16 @@ export async function onRequest({ request, env }) {
     if (authorization.length > 8200 || !/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/iu.test(authorization)) fail('UNAUTHORIZED');
     let form; const bytes = await readBoundedBytes(request, MAX_BODY);
     try { form = await new Response(bytes, { headers: { 'Content-Type': type } }).formData(); } catch { fail('INVALID_REQUEST'); }
-    const phase = form.get('phase'), keys = phase === 'analyze' ? ['phase', 'companyId', 'requestId', 'file'] : phase === 'registration' ? ['phase', 'companyId', 'requestId', 'proof', 'file'] : null;
+    const phase = form.get('phase'), keys = phase === 'analyze' ? ['phase', 'companyId', 'requestId', 'file', ...(form.has('previousProof') ? ['previousProof'] : [])] : phase === 'registration' ? ['phase', 'companyId', 'requestId', 'proof', 'file'] : null;
     if (!keys || [...form.keys()].length !== keys.length || keys.some(key => !form.has(key))) fail('INVALID_REQUEST');
+    const previousProof = phase === 'analyze' && form.has('previousProof') ? form.get('previousProof') : null;
+    if (previousProof !== null && (typeof previousProof !== 'string' || !previousProof || previousProof.length > 4096)) fail('INVALID_REQUEST');
     const companyId = uuid(form.get('companyId')), requestId = uuid(form.get('requestId')), file = form.get('file');
     if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function' || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) fail('UNSUPPORTED_MEDIA_TYPE');
     if (file.size < 1 || file.size > MAX_FILE) fail('PAYLOAD_TOO_LARGE');
     const scope = await openScannerScope(env, authorization.slice(7), companyId);
     const data = new Uint8Array(await file.arrayBuffer()), image = { bytes: data, ...inspectOfficeImage(data, file.type) };
-    const response = phase === 'analyze' ? await analyze(env, scope, requestId, image) : await registration(env, scope, requestId, form.get('proof'), image);
+    const response = phase === 'analyze' ? await analyze(env, scope, requestId, image, previousProof) : await registration(env, scope, requestId, form.get('proof'), image);
     // Every cache/join caller rechecks their own still-current session.
     await scope.check(); if (request.signal.aborted) fail('NETWORK');
     return json(response);

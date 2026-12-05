@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { issueScannerDraftProof } from '../functions/_shared/scanner-draft-proof.mjs';
 const require = createRequire(import.meta.url);
 const SQL = require('./scanner-document-transfer.sql.cjs');
+const { SQL: page2SQL } = require('./scanner-page2-schema.cjs');
 export const { COMPANY, FOREIGN, ACCOUNTANT, ADMIN, OWNER } = SQL;
 export const ENV = { SUPABASE_URL: 'https://transfer-fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'synthetic-public', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service', GOOGLE_VISION_API_KEY: 'synthetic-google' };
 export const ORIGIN = 'https://transfer-fixture.example';
@@ -16,6 +17,7 @@ const labels = { registration: '자동차 등록증', 'performance-1': '자동�
 
 export async function createFixture() {
   const f = await SQL.createTransferFixture();
+  await f.db.exec(page2SQL());
   let state, turn = Promise.resolve();
   const serial = task => { const next = turn.then(task); turn = next.catch(() => {}); return next; };
   const token = (actor = ACCOUNTANT, session = f.sessions.get(actor)) => Buffer.from('{"alg":"HS256"}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: actor, session_id: session })).toString('base64url') + '.synthetic';
@@ -54,7 +56,7 @@ export async function createFixture() {
           let value;
           if (route === 'snote_scanner_transfer_v1') value = await f.transfer(body.p_action, body.p_payload, body.p_actor, body.p_company, options);
           else if (route === 'snote_scanner_link_v1') value = await f.link(body.p_action, body.p_payload, body.p_actor, body.p_company, options);
-          else if (route === 'snote_scanner_analysis_v1') value = await f.analysis(body.p_action, body.p_payload, body.p_actor, body.p_company, options);
+          else if (route === 'snote_scanner_analysis_v1') value = await f.legacyAnalysis(body.p_action, body.p_payload, body.p_actor, body.p_company, options);
           else { assert.equal(route, 'snote_scanner_action'); value = await f.act(body.p_action, body.p_payload, body.p_actor, body.p_company, options); }
           if (value.plan) state.plans.set(value.plan.path, value.plan);
           if (route === 'snote_scanner_transfer_v1' && body.p_action === 'finish' && state.loseFinishAck) { state.loseFinishAck = false; throw Object.assign(Error('Synthetic lost finish acknowledgement'), { transport: true }); }

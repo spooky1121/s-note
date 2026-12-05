@@ -32,6 +32,23 @@ test('performance plates stay in the unsaved proof and unclassified documents ne
  }
 });
 
+test('a captured previous proof is forwarded only for distinct source bytes',async()=>{
+ for(const same of[false,true]){
+  let f;f=fixture({draft:()=>f.envelope({...ready(),documentType:'performance-2',label:'자동차 성능지 2장'})});
+  const previousProof='previous.signature',previousSourceSha256=same?f.source.sha256:'b'.repeat(64);
+  const result=await f.client.analyze(f.context,{id,file:f.file,previousProof,previousSourceSha256},f.check);
+  assert.equal(result.analysis.documentType,'performance-2');assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0].value.previousProof,same?undefined:previousProof);
+  assert.equal(Object.hasOwn(f.calls[0].value,'previousSourceSha256'),false,'Client-only image identity is not transported');
+ }
+});
+
+test('malformed capture metadata is rejected before contacting OCR',async()=>{
+ for(const patch of[{previousProof:'bad proof'},{previousProof:'a.b',previousSourceSha256:'bad'},{previousProof:'x'.repeat(4096)+'.x'}]){
+  const f=fixture();await assert.rejects(f.client.analyze(f.context,{id,file:f.file,...patch},f.check),error=>error.code==='SCANNER_INVALID_INPUT');assert.equal(f.calls.length,0);
+ }
+});
+
 test('unknown orientation or review-required direction never triggers an assumed crop',async()=>{
  for(const patch of [{orientation:'unknown',needsReview:true,plateStatus:'review'},{needsReview:true}]){let f;f=fixture({draft:()=>f.envelope({...baseAnalysis(),...patch})});await f.analyze();assert.deepEqual(f.calls.map(c=>c.kind),['draft']);}
 });
@@ -104,7 +121,7 @@ test('saved legacy analysis keeps registration filename and leaves performance p
 });
 
 test('saved registration and performance1 names use the acknowledged Korean date and original MIME extension',async()=>{
- for(const documentType of ['registration','performance-1']){let f;const parsed={...ready(),documentType,label:documentType==='registration'?'자동차 등록증':'자동차 성능지 1장'};f=fixture({draft:()=>f.envelope(parsed),saveDraft:()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(f.ack().item.createdAt)).map(p=>[p.type,p.value]));const stamp=parts.year+'-'+parts.month+'-'+parts.day;return f.ack({analysis:{...parsed,filename:(documentType==='registration'?'자동차등록증':'성능기록부 1장')+parsed.plate+'(스캔'+stamp+').png'}});}});const saved=await f.save(await f.analyze());assert.equal(saved.item.filename,f.file.name,'Durable raw image ACK retains the original name and byte identity');assert.match(saved.analysis.filename,documentType==='registration'?/^자동차등록증123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/:/^성능기록부 1장123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/);assert.equal(saved.analysis.plate,'123가4567');}
+ for(const documentType of ['registration','performance-1','performance-2']){let f;const parsed={...ready(),documentType,label:documentType==='registration'?'자동차 등록증':documentType==='performance-1'?'자동차 성능지 1장':'자동차 성능지 2장'};f=fixture({draft:()=>f.envelope(parsed),saveDraft:()=>{const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(f.ack().item.createdAt)).map(p=>[p.type,p.value]));const stamp=parts.year+'-'+parts.month+'-'+parts.day;return f.ack({analysis:{...parsed,filename:(documentType==='registration'?'자동차등록증':documentType==='performance-1'?'성능기록부 1장':'성능기록부 2장')+parsed.plate+'(스캔'+stamp+').png'}});}});const saved=await f.save(await f.analyze());assert.equal(saved.item.filename,f.file.name,'Durable raw image ACK retains the original name and byte identity');assert.match(saved.analysis.filename,documentType==='registration'?/^자동차등록증123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/:/^성능기록부 [12]장123가4567\(스캔\d{4}-\d{2}-\d{2}\)\.png$/);assert.equal(saved.analysis.plate,'123가4567');}
 });
 
 test('new saved names reject an unrelated plate, wrong format, MIME suffix or save date',async()=>{
