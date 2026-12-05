@@ -46,7 +46,7 @@ function fixture(t, { members, authStatus = 200, googleStatus = 200, googleBody,
   };
   t.after(()=>{globalThis.fetch=original;});return {calls,events};
 }
-const found = () => ({status:'found',plate:PLATE,id:AD,provider:'gloar',sourceUrl:'https://gloar-data.com/en/lot/VIN_SECRET'});
+const found = () => ({status:'found',plate:PLATE,id:AD,provider:'encar',sourceUrl:'https://api.encar.com/v1/readside/vehicle/'+AD+'?include=MANAGE,SPEC,CONDITION,ADVERTISEMENT'});
 const httpEvent = extra => ({userId:null,requestId:'22222222-2222-4222-8222-222222222222',service:'http',startedAt:'2026-11-23T09:00:00.000Z',elapsedMs:42,ok:true,httpStatus:200,stage:'response',adId:null,requestBytes:12,responseBytes:200,endpoint:'/api/weather',method:'GET',...extra});
 
 test('recorder is exact, idempotent, bound and does not wait for persistence', async t => {
@@ -82,14 +82,14 @@ test('recorder missing RPC, network errors and throwing lifetime callbacks never
   }
   const c=context(encarRequest());c.waitUntil=()=>{throw Error('Lifetime unavailable');};const recorder=createServiceTelemetry(c,{service:'encar',fetchImpl:async()=>new Response(null,{status:204})});recorder.authorized({userId:USER});assert.equal(await recorder.finish(new Response('business-result')).text(),'business-result');
 });
-test('actual GLOAR route records verified found ID with the existing diagnostic request ID', async t => {
-  const s=fixture(t),c=context(encarRequest()),res=await createEncarIdHandler({lookup:found})(c);assert.equal(res.status,200);assert.deepEqual(await res.json(),{ok:true,status:'found',plate:PLATE,id:AD,provider:'gloar'});await Promise.all(c.held);
+test('actual Encar route records verified found ID with the existing diagnostic request ID', async t => {
+  const s=fixture(t),c=context(encarRequest()),res=await createEncarIdHandler({lookup:found})(c);assert.equal(res.status,200);assert.deepEqual(await res.json(),{ok:true,status:'found',plate:PLATE,id:AD,provider:'encar'});await Promise.all(c.held);
   assert.equal(s.events.length,1);const event=s.events[0];assert.equal(event.service,'encar');assert.equal(event.ok,true);assert.equal(event.adId,AD);assert.equal(event.stage,'complete');assert.equal(event.requestId,res.headers.get('X-Snote-Request-Id'));assert.equal(event.elapsedMs,Number(res.headers.get('X-Snote-Duration-Ms')));
 });
-test('actual GLOAR no-match, provider failure and invalid proof stay distinct and record no guessed ID', async t => {
+test('unproved absence, search quota and invalid proof record real failures without a guessed ID', async t => {
   for(const variant of ['not_found','provider_error','invalid_proof']) {
-    const s=fixture(t),c=context(encarRequest()),lookup=()=>variant==='not_found'?{status:'not_found',plate:PLATE,code:'NOT_FOUND'}:variant==='invalid_proof'?{...found(),plate:'34나5678'}:(()=>{throw Object.assign(Error('PRIVATE_OCR VIN_SECRET'),{code:'BROWSER_BUSY'});})();
-    const res=await createEncarIdHandler({lookup,logger:()=>{}})(c);await Promise.all(c.held);assert.equal(s.events.length,1);assert.equal(s.events[0].ok,false);assert.equal(s.events[0].adId,null);assert.equal(s.events[0].httpStatus,variant==='not_found'?200:variant==='provider_error'?503:502);assert.equal(s.events[0].stage,variant==='not_found'?'not_found':variant==='provider_error'?'lookup':'verification');
+    const s=fixture(t),c=context(encarRequest()),lookup=()=>variant==='not_found'?{status:'not_found',plate:PLATE,code:'NOT_FOUND'}:variant==='invalid_proof'?{...found(),plate:'34나5678'}:(()=>{throw Object.assign(Error('PRIVATE_OCR VIN_SECRET'),{code:'SEARCH_RATE_LIMITED'});})();
+    const res=await createEncarIdHandler({lookup,logger:()=>{}})(c);await Promise.all(c.held);assert.equal(s.events.length,1);assert.equal(s.events[0].ok,false);assert.equal(s.events[0].adId,null);assert.equal(s.events[0].httpStatus,variant==='provider_error'?429:502);assert.equal(s.events[0].stage,variant==='provider_error'?'lookup':'verification');
   }
 });
 test('actual shared in-flight search still records each freshly authenticated request', async t => {

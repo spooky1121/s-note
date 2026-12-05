@@ -1,15 +1,23 @@
-import { extractEncarBase, verifyEncarBase } from './encar-ad-price.mjs';
+import { verifyEncarBase } from './encar-ad-price.mjs';
 
-// Diagnostic only: historical search candidates are hints, never identity proof.
-// Only fixed native Encar HTML can establish the original ID and full plate.
+// Historical search candidates are hints, never identity proof.
+// Only fixed official Encar JSON can establish the original ID and full plate.
 const SEARCH = 'https://api.tavily.com/search';
-const DETAIL = 'https://fem.encar.com/cars/detail/';
+const IDENTITY = 'https://api.encar.com/v1/readside/vehicle/';
 const DOMAINS = Object.freeze(['encar.com', 'encar.spb.ru', 'trust-encar.ru', 'encar.msk.ru', 'encar.cbg.ru', 'carsbat.com', 'deffcars.ru']);
 const ID = /^[1-9][0-9]{5,11}$/u;
 const PLATE = /^(?:(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주))?[0-9]{2,3}[가-힣][0-9]{4}$/u;
-const MAX_JSON = 2 * 1024 * 1024, MAX_HTML = 3 * 1024 * 1024, MAX_CANDIDATES = 6;
+const MAX_JSON = 2 * 1024 * 1024, MAX_IDENTITY_JSON = 512 * 1024, MAX_CANDIDATES = 6;
 const RELATED = /^(?:similar|related|recommended|recommendations|other\s+vehicles|you\s+may\s+also|похожие|рекомендуемые|другие\s+(?:автомобили|машины|авто)|смотрите\s+также|(?:추천|유사|관련|다른)\s*(?:차량|매물|자동차))(?=$|[^\p{L}\p{N}_])/iu;
 const safeFailure = (code, status) => Object.assign(new Error(code), { code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}) });
+const record = value => !!value && typeof value === 'object' && !Array.isArray(value);
+function normalizePlate(value) { return typeof value === 'string' && value.length <= 40 ? value.normalize('NFKC').replace(/[\s-]+/gu, '') : ''; }
+function searchKey(env) { const key = typeof env?.TAVILY_API_KEY === 'string' ? env.TAVILY_API_KEY.trim() : ''; return key && key.length <= 4096 && !/[^\x21-\x7e]/u.test(key) ? key : ''; }
+export function simpleLookupConfigured(env = {}) { return !!searchKey(env); }
+export function officialIdentityUrl(id) {
+  if (typeof id !== 'string' || !ID.test(id)) throw safeFailure('INVALID_REQUEST');
+  return IDENTITY + id + '?include=MANAGE,SPEC,CONDITION,ADVERTISEMENT';
+}
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 function candidateURL(value) {
   if (typeof value !== 'string' || value.length > 2048 || /[\s\\\u007f-\u009f]/u.test(value)) return null;
@@ -110,11 +118,11 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
   const checks = [];
   let stage = 'configuration';
   const report = (code, upstreamStatus, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
-  const plate = typeof input === 'string' && input.length <= 40 ? input.normalize('NFKC').replace(/[\s-]+/gu, '') : '';
+  const plate = normalizePlate(input);
   if (!PLATE.test(plate)) return report('INVALID_PLATE');
   if (signal?.aborted) return report('REQUEST_ABORTED');
-  const key = typeof env?.TAVILY_API_KEY === 'string' ? env.TAVILY_API_KEY.trim() : '';
-  if (!key || key.length > 4096 || /[^\x21-\x7e]/u.test(key)) return report('SEARCH_NOT_CONFIGURED');
+  const key = searchKey(env);
+  if (!key) return report('SEARCH_NOT_CONFIGURED');
   if (typeof fetchImpl !== 'function') return report('SEARCH_UNAVAILABLE');
   const controller = new AbortController(); let abortCode = '';
   const abort = () => { if (!abortCode) abortCode = 'REQUEST_ABORTED'; controller.abort(); };
@@ -128,11 +136,11 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
     try { return await Promise.race([Promise.resolve().then(() => { check(); if (requestSignal.aborted) throw safeFailure(stage === 'search' ? 'SEARCH_UNAVAILABLE' : 'ENCAR_UNAVAILABLE'); return operation(); }), stopped]); }
     finally { requestSignal.removeEventListener('abort', stop); }
   }
-  async function request(url, init, maximum, milliseconds, jsonResponse) {
+  async function request(url, init, maximum, milliseconds, searchResponse) {
     check(); const local = new AbortController(), stop = () => local.abort();
     controller.signal.addEventListener('abort', stop, { once: true }); if (controller.signal.aborted) stop();
     const timer = setTimeout(stop, milliseconds); let response, reader;
-    const unavailable = jsonResponse ? 'SEARCH_UNAVAILABLE' : 'ENCAR_UNAVAILABLE';
+    const unavailable = searchResponse ? 'SEARCH_UNAVAILABLE' : 'ENCAR_UNAVAILABLE';
     try {
       const pending = Promise.resolve().then(() => { check(); if (local.signal.aborted) throw safeFailure(unavailable); return fetchImpl(url, { ...init, redirect: 'manual', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: local.signal }); });
       void pending.then(value => { if (local.signal.aborted) cancel(value); }, () => {});
@@ -140,11 +148,11 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
       const status = response.status;
       if (!response.ok) {
         cancel(response);
-        if (jsonResponse) throw safeFailure([401, 403].includes(status) ? 'SEARCH_AUTH_FAILED' : [429, 432, 433, 434].includes(status) ? 'SEARCH_RATE_LIMITED' : unavailable, status);
+        if (searchResponse) throw safeFailure([401, 403].includes(status) ? 'SEARCH_AUTH_FAILED' : [429, 432, 433, 434].includes(status) ? 'SEARCH_RATE_LIMITED' : unavailable, status);
         throw safeFailure([401, 403].includes(status) ? 'ENCAR_ACCESS_BLOCKED' : status === 429 ? 'ENCAR_RATE_LIMITED' : [404, 410].includes(status) ? 'ENCAR_ID_UNVERIFIED' : unavailable, status);
       }
       const length = response.headers.get('Content-Length'), mime = response.headers.get('Content-Type') || '';
-      if (length !== null && (!/^\d+$/u.test(length) || Number(length) > maximum) || !(jsonResponse ? /^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json(?:\s*;|$)/iu : /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/iu).test(mime)) { cancel(response); throw safeFailure(unavailable, status); }
+      if (length !== null && (!/^\d+$/u.test(length) || Number(length) > maximum) || searchResponse && !/^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json(?:\s*;|$)/iu.test(mime)) { cancel(response); throw safeFailure(unavailable, status); }
       reader = response.body?.getReader(); if (!reader) throw safeFailure(unavailable, status);
       const chunks = []; let size = 0;
       while (true) {
@@ -155,7 +163,6 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
       const bytes = new Uint8Array(size); let at = 0;
       for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
       const text = new TextDecoder().decode(bytes);
-      if (!jsonResponse) return { text, status };
       try { return { data: JSON.parse(text), status }; } catch { throw safeFailure(unavailable, status); }
     } catch (error) {
       if (reader) try { void reader.cancel().catch(() => {}); } catch {}
@@ -166,25 +173,24 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
   }
   const selected = new Set(), checked = new Set(), verified = new Map(), issues = [];
   let lastSearchStatus, nativeRestriction;
-  const observation = (id, code, status, text = '') => {
-    // Shape describes observed marker syntax, not successful parsing. A
-    // malformed preloaded assignment remains preloaded + STATE_MISSING.
-    const preloadedMarker = /(?:window\s*\.\s*)?__PRELOADED_STATE__\s*=/u.test(text);
-    const nextDataMarker = /<script\b(?=[^>]{0,2048}>)[^>]*\sid\s*=\s*(?:"__NEXT_DATA__"|'__NEXT_DATA__'|__NEXT_DATA__(?=\s|>))[^>]*>/iu.test(text);
-    return { id, code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}), stateShape: preloadedMarker ? 'preloaded' : nextDataMarker ? 'next_data' : 'missing', preloadedMarker, nextDataMarker };
-  };
+  const observation = (id, code, status, parsed = false) => ({ id, code, ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}), stateShape: parsed ? 'official_json' : 'missing', preloadedMarker: false, nextDataMarker: false });
   async function verify(id) {
     check(); counts.nativeRequests++;
     try {
-      const response = await request(DETAIL + id, { method: 'GET', headers: { Accept: 'text/html' } }, MAX_HTML, 5000, false);
-      const title = /<title\b[^>]*>([\s\S]{0,512}?)<\/title\s*>/iu.exec(response.text)?.[1] || '';
-      if (/just a moment|access denied|attention required|verify you are human|performing security verification/iu.test(title) || /<iframe\b[^>]*\bsrc\s*=\s*["']https:\/\/challenges\.cloudflare\.com\//iu.test(response.text)) return observation(id, 'ENCAR_ACCESS_BLOCKED', response.status, response.text);
-      const base = extractEncarBase(response.text);
-      let code = !base ? 'ENCAR_STATE_MISSING' : String(base.vehicleId ?? '') !== id ? 'ENCAR_ID_MISMATCH' : (typeof base.vehicleNo === 'string' ? base.vehicleNo.normalize('NFKC').replace(/[\s-]+/gu, '') : '') !== plate ? 'ENCAR_PLATE_MISMATCH' : base.manage?.dummy === true ? 'ENCAR_DUMMY' : base.advertisement?.status === 'SOLD' ? 'ENCAR_NOT_ADVERTISING' : base.advertisement?.status !== 'ADVERTISE' ? 'ENCAR_STATUS_UNVERIFIED' : 'ENCAR_STATE_MISSING';
-      try {
-        if (verifyEncarBase(base, id, plate)) code = 'FOUND';
-      } catch { /* A mismatched, dummy, sold or unknown-state listing is unverified. */ }
-      return observation(id, code, response.status, response.text);
+      const response = await request(officialIdentityUrl(id), { method: 'GET', headers: { Accept: 'application/json' } }, MAX_IDENTITY_JSON, 5000, false);
+      const base = response.data; let code = 'ENCAR_STATE_MISSING';
+      if (record(base) && ['vehicleId', 'vehicleNo', 'manage', 'advertisement'].every(key => Object.hasOwn(base, key))) {
+        const typedId = typeof base.vehicleId === 'string' && ID.test(base.vehicleId) || typeof base.vehicleId === 'number' && Number.isSafeInteger(base.vehicleId) && ID.test(String(base.vehicleId));
+        if (!typedId || String(base.vehicleId) !== id) code = 'ENCAR_ID_MISMATCH';
+        else if (typeof base.vehicleNo !== 'string' || !PLATE.test(normalizePlate(base.vehicleNo)) || normalizePlate(base.vehicleNo) !== plate) code = 'ENCAR_PLATE_MISMATCH';
+        else if (!record(base.manage) || !Object.hasOwn(base.manage, 'dummy') || typeof base.manage.dummy !== 'boolean') code = 'ENCAR_STATE_MISSING';
+        else if (base.manage.dummy !== false) code = 'ENCAR_DUMMY';
+        else if (!record(base.advertisement) || !Object.hasOwn(base.advertisement, 'status') || typeof base.advertisement.status !== 'string') code = 'ENCAR_STATE_MISSING';
+        else if (base.advertisement.status === 'SOLD') code = 'ENCAR_NOT_ADVERTISING';
+        else if (base.advertisement.status !== 'ADVERTISE') code = 'ENCAR_STATUS_UNVERIFIED';
+        else try { if (verifyEncarBase(base, id, plate)) code = 'FOUND'; } catch { /* Never relax the existing identity verifier. */ }
+      }
+      return observation(id, code, response.status, record(base));
     } catch (error) { check(); return observation(id, ['ENCAR_ACCESS_BLOCKED', 'ENCAR_RATE_LIMITED'].includes(error?.code) ? error.code : 'ENCAR_UNAVAILABLE', error?.upstreamStatus); }
   }
   try {
@@ -223,4 +229,16 @@ export async function probeSimpleEncarLookup({ plate: input, env = {}, signal, f
   } catch (error) {
     return report(controller.signal.aborted ? abortCode || 'REQUEST_ABORTED' : ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED', 'SEARCH_UNAVAILABLE'].includes(error?.code) ? error.code : stage === 'search' ? 'SEARCH_UNAVAILABLE' : 'ENCAR_UNAVAILABLE', error?.upstreamStatus);
   } finally { clearTimeout(overallTimer); signal?.removeEventListener('abort', abort); controller.abort(); }
+}
+
+export async function findSimpleEncarAdvertisement(options = {}) {
+  const report = await probeSimpleEncarLookup(options);
+  if (options.signal?.aborted) throw Object.assign(safeFailure('REQUEST_ABORTED'), { name: 'AbortError' });
+  const plate = normalizePlate(options.plate);
+  if (report.code === 'FOUND' && PLATE.test(plate) && typeof report.id === 'string' && ID.test(report.id) && report.counts.verifiedIds === 1 && report.checks.some(value => value.code === 'FOUND' && value.id === report.id && value.stateShape === 'official_json')) {
+    return { status: 'found', plate, id: report.id, provider: 'encar', sourceUrl: officialIdentityUrl(report.id) };
+  }
+  const error = safeFailure(report.code === 'FOUND' ? 'ENCAR_ID_UNVERIFIED' : report.code, report.upstreamStatus);
+  if (report.code === 'REQUEST_ABORTED') error.name = 'AbortError';
+  throw error;
 }

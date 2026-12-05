@@ -36,8 +36,8 @@ function fixture({token=()=>Promise.resolve(TOKEN),fetchResponse,release='2.288'
   deadline(){const timer=[...timers.values()].find(t=>t.ms===55000);assert(timer,'The active client deadline must exist');timer.fn();},
   start(){return sandbox.window.SnoteEncarId.lookup('synthetic-car');}};
 }
-function success(id='43123456'){
- return new Response(JSON.stringify({ok:true,status:'found',plate:PLATE,id,provider:'gloar'}),{headers:{'Content-Type':'application/json'}});
+function success(id='43123456',provider='gloar'){
+ return new Response(JSON.stringify({ok:true,status:'found',plate:PLATE,id,provider}),{headers:{'Content-Type':'application/json'}});
 }
 async function settled(promise){
  const pending=Symbol('pending');const value=await Promise.race([promise,setImmediate(pending)]);
@@ -213,4 +213,19 @@ test('successful HTTP responses still require valid JSON, exact vehicle identity
  ];
  for(const [name,response,code] of cases){const f=fixture({fetchResponse:()=>Promise.resolve(response())});assert.equal(await settled(f.start()),false,name);assert.equal(f.diagnostic('code'),'오류 코드: '+code,name);assert.equal(f.diagnostic('http'),'S-NOTE 응답: HTTP 200',name);assert.equal(f.output.hidden,true,name);assert.equal(f.link.hidden,true,name);assert.equal(f.saves.length,0,name);assert.equal(f.requests.length,1,name);f.api.reset();}
  const f=fixture();assert.equal(await settled(f.start()),true);assert.equal(f.saves.length,1);assert.equal(f.saves[0].id,good.id);assert.equal(f.saves[0].plate,PLATE);assert.equal(f.saves[0].provider,'gloar');assert.equal(f.diagnostics.hidden,true);f.api.reset();
+});
+
+test('official Encar and legacy GLOAR discoveries use the same confirmed-save path while other providers remain rejected',async()=>{
+ for(const provider of ['encar','gloar']){
+  const f=fixture({fetchResponse:()=>Promise.resolve(success('43123456',provider))});assert.equal(await settled(f.start()),true);assert.equal(f.saves.length,1);assert.deepEqual(JSON.parse(JSON.stringify(f.saves[0])),{id:'43123456',plate:PLATE,provider});assert.equal(f.output.value,'43123456');assert.equal(f.link.href,'https://fem.encar.com/cars/detail/43123456?listAdvType=share&adnm=mo_detail_url');assert.equal(f.notifications.at(-1)?.message,'광고 링크를 저장했습니다.');f.api.reset();
+ }
+ for(const provider of ['trust','encar-api.com','PRIVATE_PROVIDER',null]){
+  const f=fixture({fetchResponse:()=>Promise.resolve(success('43123456',provider))});assert.equal(await settled(f.start()),false);assert.equal(f.saves.length,0);assert.equal(f.diagnostic('code'),'오류 코드: INVALID_RESPONSE');f.api.reset();
+ }
+});
+
+test('normal native lookup failures display only fixed search or official verification messages without saving',async()=>{
+ for(const [code,source]of [['SEARCH_NOT_CONFIGURED','S-NOTE 서버·인증'],['SEARCH_AUTH_FAILED','차량번호 검색 서비스'],['SEARCH_RATE_LIMITED','차량번호 검색 서비스'],['SEARCH_UNAVAILABLE','차량번호 검색 서비스'],['SEARCH_NO_CANDIDATE','차량번호 검색 서비스'],['ENCAR_ACCESS_BLOCKED','엔카 원본 차량 정보'],['ENCAR_RATE_LIMITED','엔카 원본 차량 정보'],['ENCAR_UNAVAILABLE','엔카 원본 차량 정보'],['ENCAR_ID_UNVERIFIED','엔카 원본 차량 정보'],['ENCAR_AMBIGUOUS','엔카 원본 차량 정보']]){
+  const f=fixture({fetchResponse:()=>Promise.resolve(Response.json({ok:false,status:'error',code,error:'PRIVATE_PROVIDER_BODY '+PLATE},{status:502}))});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('code'),'오류 코드: '+code);assert.equal(f.diagnostic('source'),'오류 구간: '+source);assert.equal(f.saves.length,0);assert.equal(f.link.hidden,true);assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));assert(!f.notifications.at(-1)?.message.includes('GLOAR'));f.api.reset();
+ }
 });

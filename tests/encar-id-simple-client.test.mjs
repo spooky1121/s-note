@@ -83,6 +83,12 @@ test('a candidate FOUND observation remains a diagnostic hint when the overall p
  const g=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(success)):failure())});await g.start();g.click();await until(()=>!g.button.disabled);assert.match(g.text(),/점검 코드: FOUND/);assert.equal(g.writes.length,0);
 });
 
+test('official JSON observations with no legacy markers can confirm a diagnostic ID without applying it',async t=>{
+ const checks=[observation({code:'FOUND',stateShape:'official_json',upstreamStatus:200}),observation({id:'43999999',code:'ENCAR_PLATE_MISMATCH',stateShape:'official_json',upstreamStatus:200})];
+ const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope({...found(),checks})):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
+ assert.match(f.text(),/점검 코드: FOUND/);assert.match(f.text(),/정보 형식: 엔카 공식 정보/);assert.match(f.text(),/기존 표식: 없음 · 신규 표식: 없음/);assert.equal(f.result.querySelectorAll('[data-encar-simple-check-row]').length,2);assert.equal(f.writes.length,0);assert.equal(f.w.document.querySelector('[data-encar-ad-link]').hidden,true);assert.equal(f.w.document.querySelector('[data-encar-ad-id]').hidden,true);
+});
+
 test('missing parsed information can still display its independently observed marker flags',async t=>{
  const checks=[observation({preloadedMarker:true,nextDataMarker:true})];
  const f=fixture(t,{fetchImpl:(url,init)=>Promise.resolve(JSON.parse(init.body).diagnostic?Response.json(envelope(checked(checks))):failure())});await f.start();f.click();await until(()=>!f.button.disabled);
@@ -92,7 +98,7 @@ test('missing parsed information can still display its independently observed ma
 test('malformed or inconsistent candidate observations reject the report without echoing unsafe fields',async t=>{
  const invalidChecks=[
   null,{},Array.from({length:7},(_,i)=>observation({id:String(43123456+i)})),[null],[[]],[observation({id:43123456})],[observation({id:'12345'})],[observation({id:'1234567890123'})],[observation({id:'https://PRIVATE.invalid'})],
-  [observation({code:'PRIVATE_CODE'})],[observation({code:['ENCAR_STATE_MISSING']})],[observation({stateShape:'PRIVATE_SHAPE'})],[observation({stateShape:['missing']})],[observation({preloadedMarker:'false'})],[observation({nextDataMarker:0})],[{id:ID,code:'ENCAR_STATE_MISSING',stateShape:'missing'}],[observation({stateShape:'preloaded'})],[observation({stateShape:'next_data'})],
+  [observation({code:'PRIVATE_CODE'})],[observation({code:['ENCAR_STATE_MISSING']})],[observation({stateShape:'PRIVATE_SHAPE'})],[observation({stateShape:['missing']})],[observation({preloadedMarker:'false'})],[observation({nextDataMarker:0})],[{id:ID,code:'ENCAR_STATE_MISSING',stateShape:'missing'}],[observation({stateShape:'preloaded'})],[observation({stateShape:'next_data'})],[observation({stateShape:'official_json',preloadedMarker:true})],[observation({stateShape:'official_json',nextDataMarker:true})],
   [observation({upstreamStatus:99})],[observation({upstreamStatus:600})],[observation({upstreamStatus:'200'})],[observation(),observation()],[observation({code:'FOUND'})]
  ];
  const base={...checked([observation()]),counts:{searchRequests:2,searchResults:13,candidateIds:6,nativeRequests:6,verifiedIds:0}};
