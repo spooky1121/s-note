@@ -153,6 +153,43 @@ test('diagnostic reports whitelist only fixed outcomes, bounded counts, HTTP sta
  let reads=0;const changing=fixture(t,{probe:()=>({...report(),get code(){return reads++===0?'FOUND':'PRIVATE_LATE_CODE';}})}),stable=await run(createEncarIdHandler({probe:changing.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(stable.body.report.code,'FOUND');assert.equal(reads,1);assert(!JSON.stringify(stable.body).includes('PRIVATE'));
 });
 
+test('completed native diagnostic checks expose only bounded public IDs, fixed reasons and state markers',async t=>{
+ const check=(code,id='43123456')=>({id,code,upstreamStatus:200,stateShape:'preloaded',preloadedMarker:true,nextDataMarker:false});
+ const checked=(checks,overrides={})=>({code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:1,searchResults:1,candidateIds:checks.length,nativeRequests:checks.length,verifiedIds:checks.filter(value=>value.code==='FOUND').length},checks,...overrides});
+ const cases=[
+  {...report(),checks:[check('FOUND')]},
+  ...['ENCAR_ID_MISMATCH','ENCAR_PLATE_MISMATCH','ENCAR_DUMMY','ENCAR_NOT_ADVERTISING','ENCAR_STATUS_UNVERIFIED','ENCAR_STATE_MISSING','ENCAR_ACCESS_BLOCKED','ENCAR_RATE_LIMITED','ENCAR_UNAVAILABLE'].map(code=>checked([check(code)])),
+  checked([{...check('ENCAR_STATE_MISSING'),stateShape:'next_data',preloadedMarker:false,nextDataMarker:true}]),
+  checked([{...check('ENCAR_UNAVAILABLE'),stateShape:'missing',preloadedMarker:false,upstreamStatus:undefined}]),
+  checked([check('FOUND'),check('ENCAR_ACCESS_BLOCKED','43123457')],{code:'ENCAR_ACCESS_BLOCKED'}),
+  checked([check('ENCAR_STATE_MISSING')],{counts:{searchRequests:1,searchResults:3,candidateIds:3,nativeRequests:3,verifiedIds:0}}),
+  checked([],{code:'SEARCH_NO_CANDIDATE',stage:'search',counts:{searchRequests:2,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}})
+ ];
+ for(const expected of cases){
+  const s=fixture(t,{probe:()=>({...expected,checks:expected.checks.map(value=>({...value,actualPlate:PLATE,vin:'PRIVATE_VIN',url:'https://private.invalid',rawText:'PRIVATE_BODY',token:TOKEN}))})}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));
+  assert.equal(r.status,200);assert.equal(r.body.status,'diagnostic');assert.deepEqual(r.body.report,JSON.parse(JSON.stringify(expected)));assert(!JSON.stringify(r.body).includes('PRIVATE'));assert(!JSON.stringify(r.body).includes(PLATE));assert(!JSON.stringify(r.body).includes(TOKEN));assert.deepEqual(s.providers,[]);
+ }
+});
+
+test('invalid or inconsistent completed-check evidence cannot enter a diagnostic report',async t=>{
+ const check={id:'43123456',code:'ENCAR_STATE_MISSING',upstreamStatus:200,stateShape:'missing',preloadedMarker:false,nextDataMarker:false};
+ const base={code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:1,searchResults:1,candidateIds:1,nativeRequests:1,verifiedIds:0},checks:[check]};
+ const invalid=[
+  {...base,checks:null},{...base,checks:{}},{...base,checks:[null]},
+  ...[{id:43123456},{id:'00000000'},{code:'PRIVATE_REASON'},{stateShape:'PRIVATE_STATE'},{preloadedMarker:'false'},{nextDataMarker:0},{stateShape:'preloaded'},{stateShape:'next_data'},...[0,600,200.5,'200',null].map(upstreamStatus=>({upstreamStatus}))].map(value=>({...base,checks:[{...check,...value}]})),
+  {...base,checks:Array.from({length:7},(_,i)=>({...check,id:String(43123456+i)}))},
+  {...base,checks:[check,{...check,id:'43123457'}]},
+  {...base,counts:{...base.counts,candidateIds:2,nativeRequests:2},checks:[check,check]},
+  {...base,checks:[{...check,code:'FOUND',stateShape:'preloaded',preloadedMarker:true}]},
+  {...report(),checks:[{...check,id:'43123457',code:'FOUND',stateShape:'preloaded',preloadedMarker:true}]},
+  {...report(),checks:[check]},
+  {...report(),checks:[{...check,code:'FOUND',stateShape:'next_data',nextDataMarker:true}]}
+ ];
+ for(const value of invalid){
+  const s=fixture(t,{probe:()=>value}),r=await run(createEncarIdHandler({probe:s.probe}),request({plate:PLATE,diagnostic:'simple'}));assert.equal(r.status,200);assert.equal(r.body.report.code,'REPORT_UNAVAILABLE');assert(!('checks'in r.body.report));assert(!('id'in r.body.report));assert(!JSON.stringify(r.body).includes('PRIVATE'));assert.deepEqual(s.providers,[]);
+ }
+});
+
 test('normal and diagnostic lookups for one plate cannot share an in-flight result',async t=>{
  const s=fixture(t);let releaseLookup,releaseProbe,lookups=0,probes=0;const held=[];
  const lookupWait=new Promise(resolve=>releaseLookup=resolve),probeWait=new Promise(resolve=>releaseProbe=resolve),handler=createEncarIdHandler({lookup:async()=>{lookups++;return lookupWait;},probe:async()=>{probes++;return probeWait;}});

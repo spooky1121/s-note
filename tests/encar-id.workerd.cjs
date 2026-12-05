@@ -27,11 +27,12 @@ export default{async fetch(request,env){
   if(mode.startsWith('diagnostic_')){
    if(stats.auth!==1||stats.members!==1||stats.creates+stats.connects+stats.contexts.length!==0||url.pathname!=='/search')throw Error('Original method requires fresh authorization and no browser');
    const body=await request.json();stats.searches.push(body);
-   if(stats.searches.length===1){if(body.query!=='"${PLATE}"'||body.exact_match!==true||body.max_results!==8||body.search_depth!=='basic'||body.include_raw_content!==false||body.include_domains!==undefined||body.auto_parameters!==false||body.include_answer!==false)throw Error('Original first query contract');}
+   if(stats.searches.length===1){if(body.query!=='"${PLATE}"'||body.exact_match!==true||body.max_results!==8||body.search_depth!=='basic'||body.include_raw_content!==true||body.include_domains!==undefined||body.auto_parameters!==false||body.include_answer!==false)throw Error('Broad original-method query with current source content');}
    else if(stats.searches.length===2){if(body.query!=='${PLATE}'||body.max_results!==8||body.include_raw_content!==true||!Array.isArray(body.include_domains)||body.include_domains.some(host=>!['encar.com','encar.spb.ru','trust-encar.ru','encar.msk.ru','encar.cbg.ru','carsbat.com','deffcars.ru'].includes(host)))throw Error('Original fallback query contract');}
    else throw Error('Original method search bound');
    if(mode==='diagnostic_search_auth')return Response.json({detail:'PRIVATE_PROVIDER_MESSAGE'},{status:401});
    if(mode==='diagnostic_no_candidate')return Response.json({results:[]});
+   if(mode==='diagnostic_ci_found')return Response.json({results:[{url:'https://source-fixture.example/vehicle/opaque',title:'Synthetic vehicle',raw_content:'# Synthetic vehicle\\n\\nLicense plate: ${PLATE}\\n\\n![Vehicle](https://ci.encar.com/carpicture05/pic4312/${ID}_001.jpg?cg=Center&ch=653&cw=1160&impolicy=heightRate&rh=653)\\n![Same vehicle](https://ci.encar.com/carpicture05/pic4312/${ID}_002.jpg?impolicy=heightRate&rh=653)\\n'}]});
    return Response.json({results:[{url:'https://fem.encar.com/cars/detail/${ID}',title:'Synthetic vehicle',content:'${PLATE}'}]});
   }
   if(stats.auth!==1||stats.members!==1||stats.contexts.length!==1||JSON.stringify(stats.disposed)!==JSON.stringify(stats.contexts))throw Error('Indexed fallback must follow fresh authorization and browser cleanup');
@@ -49,7 +50,8 @@ export default{async fetch(request,env){
  if(url.origin==='https://fem.encar.com'&&mode.startsWith('diagnostic_')){
   if(request.method!=='GET'||url.pathname!=='/cars/detail/${ID}'||request.headers.has('Authorization')||request.headers.has('apikey'))throw Error('Native verification must use a fixed listing and no credentials');
   stats.nativeChecks.push(url.pathname);if(stats.nativeChecks.length>1)throw Error('Duplicate candidates must not repeat native requests');
-  return new Response('<script>window.__PRELOADED_STATE__='+JSON.stringify({cars:{base:{vehicleId:'${ID}',vehicleNo:mode==='diagnostic_mismatch'?'34나5678':'${PLATE}',manage:{dummy:false},advertisement:{status:'ADVERTISE'}}}})+';</script>',{headers:{'Content-Type':'text/html;charset=utf-8'}});
+  if(mode==='diagnostic_next_state')return new Response('<script id="__NEXT_DATA__" type="application/json">{"props":{}}</script>',{headers:{'Content-Type':'text/html;charset=utf-8'}});
+  return new Response('<script>window.__PRELOADED_STATE__='+JSON.stringify({cars:{base:{vehicleId:mode==='diagnostic_alias'?'${SECOND_ID}':'${ID}',vehicleNo:mode==='diagnostic_mismatch'?'34나5678':'${PLATE}',manage:{dummy:false},advertisement:{status:mode==='diagnostic_sold'?'SOLD':'ADVERTISE'}}}})+';</script>',{headers:{'Content-Type':'text/html;charset=utf-8'}});
  }
  if(url.origin!=='https://api.cloudflare.com'){stats.unexpected.push({url:request.url,method:request.method});return new Response('Unexpected origin',{status:502});}
  if(!['Bearer synthetic-browser-token','Bearer synthetic-cold-browser-token'].includes(request.headers.get('Authorization')))throw Error('Browser must use server credentials');
@@ -168,15 +170,17 @@ function checkRetry(response,code,minimum){
   for(const [mode,status,code]of [['found',200,null],['not_found',200,'NOT_FOUND'],['no_id',502,'GLOAR_ID_UNVERIFIED'],['ambiguous',502,'GLOAR_AMBIGUOUS'],['browser_limit',429,'UPSTREAM_RATE_LIMITED']]){
    await reset(mode);const response=await indexed.fetch(ORIGIN+'/api/encar-id',stubRequestOptions());assert.match(response.headers.get('Content-Type')||'',/^application\/json/,'indexed-key-'+mode+' must reach the JSON API');const body=await response.json();s=await state();assert.equal(response.status,status);if(code)assert.equal(body.code,code);else assert.equal(body.id,ID);assert.equal(s.searches.length+s.extracts.length,0,'Configured fallback must not run after a result, ambiguous/unverified ID or quota failure');assert.deepEqual(s.disposed,s.contexts);assert.equal(windows.size,0);reports.push({mode:'indexed-key-'+mode,status,searches:0});
   }
-  for(const mode of ['diagnostic_found','diagnostic_search_auth','diagnostic_no_candidate','diagnostic_mismatch']){
+  for(const mode of ['diagnostic_found','diagnostic_ci_found','diagnostic_search_auth','diagnostic_no_candidate','diagnostic_mismatch','diagnostic_next_state','diagnostic_alias','diagnostic_sold']){
    await reset(mode);const init=stubRequestOptions();init.body=JSON.stringify({plate:PLATE,diagnostic:'simple'});
    const response=await indexedNoKey.fetch(ORIGIN+'/api/encar-id',init);assert.equal(response.status,200,mode);const body=await response.json();s=await state();
    assert.equal(body.ok,true);assert.equal(body.status,'diagnostic');assert.equal(s.auth,1);assert.equal(s.members,1);assert.equal(s.creates+s.connects+s.contexts.length,0,'Original-method report must not use Browser Run');assert.equal(s.extracts.length,0);assert(!JSON.stringify(body).includes('PRIVATE'));assert(!JSON.stringify(body).includes(PLATE));assert(!JSON.stringify(body).includes(SEARCH_KEY));
-   if(mode==='diagnostic_found'){assert.equal(body.report.code,'FOUND');assert.equal(body.report.id,ID);assert.equal(s.searches.length,1);assert.equal(s.nativeChecks.length,1);}
+   assert.equal(body.report.checks.length,s.nativeChecks.length,'Only completed bounded native checks are reported');
+   if(mode==='diagnostic_found'||mode==='diagnostic_ci_found'){assert.equal(body.report.code,'FOUND');assert.equal(body.report.id,ID);assert.equal(s.searches.length,1);assert.equal(s.nativeChecks.length,1);assert.equal(body.report.checks[0].code,'FOUND');assert.equal(body.report.checks[0].id,ID);}
    if(mode==='diagnostic_search_auth'){assert.equal(body.report.code,'SEARCH_AUTH_FAILED');assert.equal(body.report.upstreamStatus,401);assert.equal(s.searches.length,1);assert.equal(s.nativeChecks.length,0);}
    if(mode==='diagnostic_no_candidate'){assert.equal(body.report.code,'SEARCH_NO_CANDIDATE');assert.equal(s.searches.length,2);assert.equal(s.nativeChecks.length,0);}
-   if(mode==='diagnostic_mismatch'){assert.notEqual(body.report.code,'FOUND');assert.equal(body.report.stage,'verification');assert.equal(s.nativeChecks.length,1);}
-   if(mode!=='diagnostic_found')assert.equal(body.report.id,undefined);
+   if(['diagnostic_mismatch','diagnostic_next_state','diagnostic_alias','diagnostic_sold'].includes(mode)){assert.notEqual(body.report.code,'FOUND');assert.equal(body.report.stage,'verification');assert.equal(s.nativeChecks.length,1);assert.equal(body.report.checks[0].code,({diagnostic_mismatch:'ENCAR_PLATE_MISMATCH',diagnostic_next_state:'ENCAR_STATE_MISSING',diagnostic_alias:'ENCAR_ID_MISMATCH',diagnostic_sold:'ENCAR_NOT_ADVERTISING'})[mode]);}
+   if(mode==='diagnostic_next_state'){assert.equal(body.report.checks[0].stateShape,'next_data');assert.equal(body.report.checks[0].nextDataMarker,true);assert.equal(body.report.checks[0].preloadedMarker,false);}
+   if(!['diagnostic_found','diagnostic_ci_found'].includes(mode))assert.equal(body.report.id,undefined);
    reports.push({mode,status:response.status,code:body.report.code,searches:s.searches.length,nativeChecks:s.nativeChecks.length});
   }
   await reset('diagnostic_found');{const init=stubRequestOptions();init.body=JSON.stringify({plate:PLATE,diagnostic:'simple'});const response=await noKey.fetch(ORIGIN+'/api/encar-id',init),body=await response.json();s=await state();assert.equal(response.status,200);assert.equal(body.report.code,'SEARCH_NOT_CONFIGURED');assert.equal(s.creates+s.connects+s.searches.length+s.nativeChecks.length,0);reports.push({mode:'diagnostic_no_search_key',code:body.report.code});}
