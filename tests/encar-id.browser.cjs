@@ -78,6 +78,15 @@ async function openSaved(f,selector='#vehicle-encar-check',id=ID){
 }
 async function buy(p){await p.evaluate(async()=>{await closeVehicle({discard:true});navigate('buy');});await p.locator('#list-screen').waitFor({state:'visible'});}
 const icon=(p,id=CAR)=>p.locator('#list-screen .snote-list-encar[data-encar-id-car="'+id+'"]');
+async function visibleIcon(p,id=CAR){
+ let link=icon(p,id).filter({visible:true}).first();
+ if(!await link.count()){
+  const menu=p.locator('#list-mobile [data-registration-car-id="'+id+'"] details.snote-workflow-actions');
+  if(await menu.count()&&!await menu.evaluate(element=>element.open))await menu.locator('summary').click();
+  link=icon(p,id).filter({visible:true}).first();
+ }
+ await link.waitFor({state:'visible'});return link;
+}
 async function reopen(p,id=CAR){await p.evaluate(async id=>{if(document.getElementById('vehicle-overlay').classList.contains('open'))await closeVehicle({discard:true});openVehicle(id);},id);}
 async function discovery(width){
  const f=await setup(width),p=f.page,s=f.ads;try{
@@ -88,8 +97,8 @@ async function discovery(width){
   assert.equal(record.plate,PLATE);assert.equal(record.url,URL_FOR(ID));assert.equal(record.version,2);assert((await icon(p).count())>0);await awaitPrice(p,12000000);await closeID(p);
   const written=await snapshot(p);assert.equal(written.wire[0].encarLinks.id,ID);assert.equal(written.wire[0].encarLinks.url,URL_FOR(ID));assert.deepEqual(written.wire[1],original.wire[1],'Link/price metadata updates must preserve sibling rows');assert.equal(written.runtime[0].sell,12000000);
   const priceRequests=s.prices.length;await openSaved(f);assert.equal(s.ids.length,1);assert.equal(s.prices.length,priceRequests,'A fresh cached advertised amount avoids a repeated browser price request');
-  await p.screenshot({path:path.join(OUT,'saved-detail-'+width+'.png')});await buy(p);assert.equal(await icon(p,OTHER_CAR).count(),0);const direct=icon(p).filter({visible:true}).first();assert(await direct.count());await openSaved(f,direct);assert.equal(s.prices.length,priceRequests,'A list link click must not fetch or modify prices');
-  if(await p.locator('#list-screen').getAttribute('data-vehicle-view')!=='cards')await p.locator('#snote-vehicle-view-switch').click();await p.waitForFunction(()=>document.getElementById('list-screen').dataset.vehicleView==='cards');await openSaved(f,icon(p).filter({visible:true}).first());await p.screenshot({path:path.join(OUT,'saved-cards-'+width+'.png')});
+  await p.screenshot({path:path.join(OUT,'saved-detail-'+width+'.png')});await buy(p);assert.equal(await icon(p,OTHER_CAR).count(),0);await openSaved(f,await visibleIcon(p));assert.equal(s.prices.length,priceRequests,'A list link click must not fetch or modify prices');
+  if(await p.locator('#list-screen').getAttribute('data-vehicle-view')!=='cards')await p.locator('#snote-vehicle-view-switch').click();await p.waitForFunction(()=>document.getElementById('list-screen').dataset.vehicleView==='cards');await openSaved(f,await visibleIcon(p));await p.screenshot({path:path.join(OUT,'saved-cards-'+width+'.png')});
   const wire=(await snapshot(p)).wire;await clean(f);
   const restored=await setup(width,{savedCars:wire});try{assert.equal((await saved(restored.page)).id,ID);const before=(await snapshot(restored.page)).writes.length;await openSaved(restored);assert.equal(restored.ads.ids.length,0,'A new browser must reuse persisted server metadata');assert.equal((await snapshot(restored.page)).writes.length,before,'Reusing a fresh saved link must not create another vehicle mutation');await clean(restored);}catch(error){await restored.context.close().catch(()=>{});throw error;}
   results.push({name:'discovery/saved link/list/cards/reload',width,passed:true});console.log('PASS '+width+' first discovery waits for DB ACK; saved detail/list/card links open directly with no opener, no rediscovery, correct persisted metadata and sibling preservation');
@@ -242,7 +251,7 @@ async function priceSaves(){
   }catch(error){await f.context.close().catch(()=>{});throw error;}
  }
  const f=await setup(),p=f.page;try{
-  f.ads.priceReplies.push({body:{ok:true,id:ID,plate:PLATE,priceWon:13000000,checkedAt:new Date().toISOString(),source:'encar'},hold:true});await lookup(f);await assertFound(p);await until(p,()=>f.ads.holds.length===1,'Hold price before editing the planned amount');await closeID(p);await p.locator('#detail-sell').fill('12,500,000');await p.locator('#detail-sell').dispatchEvent('input');f.answerConfirm(true,/변경하시겠습니까/);f.ads.holds.splice(0).forEach(item=>item.release());await awaitPrice(p,13000000);await until(p,()=>f.dialogAnswers.length===0,'Current edited price must be compared');await p.waitForFunction(()=>!snoteVehicleSaveTask);await until(p,()=>f.notifications.some(value=>/변경되었습니다/.test(value.message)),'Dirty manual sale-price edit must be rejected by the actual bridge');
+  f.ads.priceReplies.push({body:{ok:true,id:ID,plate:PLATE,priceWon:13000000,checkedAt:new Date().toISOString(),source:'encar'},hold:true});await lookup(f);await assertFound(p);await until(p,()=>f.ads.holds.length===1,'Hold price before editing the planned amount');await closeID(p);await p.getByRole('tab',{name:'비용·정산',exact:true}).click();await p.locator('#detail-sell').fill('12,500,000');await p.locator('#detail-sell').dispatchEvent('input');f.answerConfirm(true,/변경하시겠습니까/);f.ads.holds.splice(0).forEach(item=>item.release());await awaitPrice(p,13000000);await until(p,()=>f.dialogAnswers.length===0,'Current edited price must be compared');await p.waitForFunction(()=>!snoteVehicleSaveTask);await until(p,()=>f.notifications.some(value=>/변경되었습니다/.test(value.message)),'Dirty manual sale-price edit must be rejected by the actual bridge');
   const state=await snapshot(p);assert.equal(state.runtime[0].sell,12000000);assert.equal(state.wire[0].sell,1200);assert.equal(state.writes.length,2,'Only link and advertised-price metadata may be saved');assert.equal(await p.locator('#detail-sell').inputValue(),'12,500,000');await clean(f);results.push({name:'manual planned-price edit while advertising response pending is preserved',passed:true});console.log('PASS failed/lost sale-price ACKs recover without duplicate commits, and an in-flight ad lookup cannot overwrite a manually edited planned price');
  }catch(error){await f.context.close().catch(()=>{});throw error;}
 }
