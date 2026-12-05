@@ -8,6 +8,7 @@ import { findOverseasEncarAdvertisement, overseasLookupConfigured, validatedOver
 const PLATE = '28오6877', OTHER = '12가3456', ID = '43123456', SECOND = '43999999', KEY = 'synthetic-overseas-key';
 const SEARCH = 'https://api.tavily.com/search', EXTRACT = 'https://api.tavily.com/extract';
 const BATCHES = [['encar.spb.ru', 'senatcars.ru', 'autopotok.kg'], ['alokar-cars.com', 'makinakorea.com']];
+const SOURCES = ['trust', 'senat', 'autopotok', 'alokar', 'makina'];
 const URLS = {
   trust: 'https://encar.spb.ru/auto/' + ID + '/',
   alokar: 'https://alokar-cars.com/apicars/car/27198072/',
@@ -36,7 +37,7 @@ function fixture({ searches = [[record()], []], extraction = { results: [], fail
       const batch = BATCHES.findIndex(domains => JSON.stringify(domains) === JSON.stringify(body.include_domains));
       assert(batch >= 0, 'Search domains must be exactly one approved batch'); assert(!searchCalls.some(call => call.batch === batch), 'Each approved batch is searched at most once');
       searchCalls.push({ batch, body }); assert(searchCalls.length <= 2);
-      assert.deepEqual(body, { query: '"' + queryPlate + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_domains: BATCHES[batch] });
+      assert.deepEqual(body, { query: '"' + queryPlate + '"', exact_match: true, search_depth: 'basic', max_results: 8, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: BATCHES[batch] });
       const reply = searches[batch] ?? [];
       return typeof reply === 'function' ? reply(options) : reply instanceof Response ? reply : Response.json({ results: reply });
     }
@@ -57,7 +58,7 @@ const run = async (f, options = {}) => {
 const startedBeforeCompletion = (started, pending) => Promise.race([started.promise, pending.then(() => { throw Error('Probe completed before the expected external stage started'); })]);
 function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
-  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
+  assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
   for (const [name, max] of Object.entries({ searchRequests: 2, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
   assert.equal(report.counts.candidateIds, report.counts.nativeRequests, 'Legacy nativeRequests counts reviewed IDs, not network traffic');
@@ -71,6 +72,15 @@ function safe(report) {
     if (Object.hasOwn(check, 'upstreamStatus')) assert(Number.isInteger(check.upstreamStatus) && check.upstreamStatus >= 100 && check.upstreamStatus <= 599);
   }
   if (Object.hasOwn(report, 'upstreamStatus')) assert(Number.isInteger(report.upstreamStatus) && report.upstreamStatus >= 100 && report.upstreamStatus <= 599);
+  if (Object.hasOwn(report, 'sources')) {
+    assert.equal(report.sources.length, 5); assert.deepEqual(report.sources.map(value => value.source), SOURCES);
+    for (const row of report.sources) {
+      assert.deepEqual(Object.keys(row).sort(), ['source', 'pages', 'rawPages', 'plateMatchedPages', 'explicitIdPages', 'photoIdPages', 'extractedPages', 'failedExtractPages'].sort());
+      for (const field of ['pages', 'rawPages', 'plateMatchedPages', 'explicitIdPages', 'photoIdPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 16);
+      for (const field of ['extractedPages', 'failedExtractPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 5);
+      assert(row.rawPages <= row.pages && row.plateMatchedPages <= row.rawPages && row.explicitIdPages <= row.plateMatchedPages && row.photoIdPages <= row.plateMatchedPages);
+    }
+  }
   if (report.code === 'FOUND') { assert.equal(report.stage, 'complete'); assert(/^[1-9][0-9]{5,11}$/u.test(report.id)); } else assert.equal(Object.hasOwn(report, 'id'), false);
   for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://']) assert.equal(JSON.stringify(report).includes(secret), false);
   return report;
@@ -205,6 +215,89 @@ test('every observed requested-plate ID conflict suppresses FOUND, including a s
 test('two distinct approved domains can agree on a sole raw primary CI association', async () => {
   const f = fixture({ searches: [[], [record(URLS.alokar, gallery()), record(URLS.makina, gallery())]] }), report = safe(await run(f));
   assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(f.calls.length, 2);
+});
+
+test('one matching raw primary publisher can establish a gallery association with two distinct photo paths', async () => {
+  const raw = gallery() + '\n\n![Second view](' + photo().replace('_002.jpg', '_003.jpg') + '?crop=large)';
+  const f = fixture({ searches: [[], [record(URLS.alokar, raw)]] }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 0);
+});
+
+test('a complete publisher-specific indexed plate field can supplement accepted raw primary text without a plate', async () => {
+  const images = Array.from({ length: 4 }, (_, index) => photo().replace('_002.jpg', '_' + String(index + 2).padStart(3, '0') + '.jpg'));
+  for (const [url, content] of [
+    [URLS.auto, 'Назначение. 2 · Год. 2025 · Номер автомобиля. ' + PLATE + ' · Тип автомобиля. 1 · Займ. 0 · Бизнес. 0 · Дата регистрации. 27.11.2026 · Открытые данные. Да.'], [URLS.auto, 'Номер авто: ' + PLATE],
+    [URLS.trust, 'Номер автомобиля: ' + PLATE], [URLS.senat, 'Номер регистрации: ' + PLATE],
+    [URLS.alokar, 'رقم اللوحة: ' + PLATE], [URLS.makina, 'Targa në Kore: ' + PLATE], [URLS.makina, 'Госномер в Корее: ' + PLATE]
+  ]) {
+    const f = fixture({ searches: [[record(url, '# Vehicle\nMileage 2000', { content, images })], []] }), report = safe(await run(f));
+    assert.equal(report.code, 'FOUND', content); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 0);
+    const row = report.sources.find(value => value.source === (url === URLS.auto ? 'autopotok' : url === URLS.trust ? 'trust' : url === URLS.senat ? 'senat' : url === URLS.alokar ? 'alokar' : 'makina'));
+    assert.equal(row.rawPages, 1); assert.equal(row.plateMatchedPages, 1); assert.equal(row.photoIdPages, 1);
+  }
+});
+
+test('indexed source identity cannot override raw conflicts or use fragments, markup or one photo path', async () => {
+  const raw = '# Vehicle\nMileage 2000', content = 'Номер автомобиля. ' + PLATE, views = [photo(), photo().replace('_002.jpg', '_003.jpg')];
+  for (const extra of [
+    { raw_content: '# Vehicle\n' + OTHER }, { raw_content: '# Vehicle\n' + PLATE + '\n' + OTHER },
+    { content: 'Номер автомобиля. ... ' + PLATE }, { content: 'Номер автомобиля.\n...\n' + PLATE },
+    { content: 'Номер автомобиля. ![' + PLATE + '](https://images.invalid/a.jpg)' },
+    { content: 'Номер автомобиля. `' + PLATE + '`' }, { content: 'Номер автомобиля. https://example.invalid/' + PLATE },
+    { content: 'Номер регистрации: ' + PLATE }, { content: content + '\n' + OTHER },
+    { images: [photo()] }, { images: [photo() + '?crop=small', photo() + '?crop=large'] }
+  ]) {
+    const f = fixture({ searches: [[record(URLS.auto, raw, { content, images: views, ...extra })], []] }), report = safe(await run(f));
+    assert.notEqual(report.code, 'FOUND', JSON.stringify(extra));
+  }
+});
+
+test('indexed plate evidence requires raw primary content and survives only same-source extraction', async () => {
+  const content = 'Номер автомобиля. ' + PLATE, images = [photo(), photo().replace('_002.jpg', '_003.jpg')];
+  const missing = fixture({ searches: [[record(URLS.auto, null, { content, images })], []] });
+  assert.notEqual(safe(await run(missing)).code, 'FOUND');
+  const f = fixture({ searches: [[record(URLS.auto, null, { content })], []], extraction: { results: [{ url: URLS.auto, raw_content: '# Vehicle\nMileage 2000', images }], failed_results: [] } }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 1);
+});
+
+test('same-page raw contradictions veto indexed proof across duplicate Search records and fresh extraction', async () => {
+  const content = 'Номер автомобиля. ' + PLATE, images = [photo(), photo().replace('_002.jpg', '_003.jpg')];
+  const matching = record(URLS.auto, '# Vehicle\nMileage 2000', { content, images }), contrary = record(URLS.auto, '# Vehicle\n' + OTHER);
+  for (const records of [[matching, contrary], [contrary, matching]]) {
+    const f = fixture({ searches: [records, []] }); assert.notEqual(safe(await run(f)).code, 'FOUND');
+  }
+  const f = fixture({ searches: [[record(URLS.auto, '# Vehicle\n' + OTHER, { content })], []], extraction: { results: [{ url: URLS.auto, raw_content: '# Vehicle\nMileage 2000', images }], failed_results: [] } });
+  const report = safe(await run(f)); assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1);
+});
+
+test('source-bound Search images can establish agreement while global Search images cannot', async () => {
+  const pages = [URLS.alokar, URLS.makina].map(url => record(url, '# Vehicle\nLicense plate: ' + PLATE, { images: [photo() + '?crop=small'] }));
+  const f = fixture({ searches: [[], Response.json({ results: pages, images: [photo(SECOND)] })] }), report = safe(await run(f));
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 2);
+  const globalOnly = fixture({ searches: [[], Response.json({ results: pages.map(({ images, ...page }) => page), images: [photo()] })] });
+  assert.notEqual(safe(await run(globalOnly)).code, 'FOUND');
+});
+
+test('per-source diagnostics count unique pages and bound extraction results without revealing source data', async () => {
+  const wrong = 'https://encar.spb.ru/auto/43999998/', missing = 'https://encar.spb.ru/auto/43999997/';
+  const f = fixture({ searches: [
+    [record(URLS.trust, '# Vehicle\nLicense plate: ' + PLATE), record(wrong, explicit(OTHER, SECOND)), record(missing, null)],
+    [record(URLS.alokar, gallery()), record(URLS.makina, null), record(URLS.makina + '?utm_source=duplicate', null)]
+  ], extraction: {
+    results: [{ url: missing, raw_content: explicit() }, { url: missing, raw_content: explicit() }, { url: URLS.senat, raw_content: explicit(PLATE, SECOND) }],
+    failed_results: [{ url: URLS.makina, error: 'PRIVATE_SOURCE' }, { url: URLS.makina, error: 'PRIVATE_SOURCE' }, { url: URLS.senat, error: 'PRIVATE_SOURCE' }]
+  } });
+  const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 1);
+  const observed = new Set([URLS.trust, wrong, missing, URLS.alokar, URLS.makina]);
+  assert(f.extractCalls[0].urls.every(url => observed.has(url))); assert(f.extractCalls[0].urls.includes(missing)); assert(f.extractCalls[0].urls.includes(URLS.makina));
+  const row = (source, values = {}) => ({ source, pages: 0, rawPages: 0, plateMatchedPages: 0, explicitIdPages: 0, photoIdPages: 0, extractedPages: 0, failedExtractPages: 0, ...values });
+  assert.deepEqual(report.sources, [
+    row('trust', { pages: 3, rawPages: 3, plateMatchedPages: 2, explicitIdPages: 1, extractedPages: 1 }),
+    row('senat'), row('autopotok'),
+    row('alokar', { pages: 1, rawPages: 1, plateMatchedPages: 1, photoIdPages: 1 }),
+    row('makina', { pages: 1, failedExtractPages: 1 })
+  ]);
+  for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://', 'raw_content', 'utm_source']) assert.equal(JSON.stringify(report.sources).includes(secret), false);
 });
 
 test('one domain, aliases, duplicate pages and unregistered domains cannot create CI consensus', async () => {

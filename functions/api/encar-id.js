@@ -39,11 +39,13 @@ const REPORT_CODES=new Set(['FOUND','INVALID_PLATE','SEARCH_NOT_CONFIGURED','SEA
 const REPORT_STAGES=new Set(['configuration','search','verification','complete']);
 const CHECK_CODES=new Set(['FOUND','ENCAR_ID_MISMATCH','ENCAR_PLATE_MISMATCH','ENCAR_DUMMY','ENCAR_NOT_ADVERTISING','ENCAR_STATUS_UNVERIFIED','ENCAR_STATE_MISSING','ENCAR_ACCESS_BLOCKED','ENCAR_RATE_LIMITED','ENCAR_UNAVAILABLE']);
 const CHECK_SHAPES=new Set(['preloaded','next_data','missing','official_json','overseas_page']);
+const REPORT_SOURCES=new Set(['trust','senat','autopotok','alokar','makina']);
+const SOURCE_LIMITS={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5};
 function simpleReport(value){
  const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
  try{
   if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
-  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks}=value;
+  const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources}=value;
   if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
   const counts={};for(const [key,maximum]of [['searchRequests',2],['searchResults',16],['candidateIds',6],['nativeRequests',6],['verifiedIds',6]]){const count=inputCounts[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();counts[key]=count;}
   if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
@@ -65,11 +67,23 @@ function simpleReport(value){
    if(verified.length!==counts.verifiedIds||report.code==='FOUND'&&verified[0]?.id!==report.id)return unavailable();
    report.checks=checks;
   }
+  if(inputSources!==undefined){
+   if(!Array.isArray(inputSources)||inputSources.length>5)return unavailable();
+   const sources=[],seen=new Set();let pages=0,extracted=0,failed=0;
+   for(const input of inputSources){
+    if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
+    const source=input.source;if(!REPORT_SOURCES.has(source)||seen.has(source))return unavailable();
+    const row={source};for(const [key,maximum]of Object.entries(SOURCE_LIMITS)){const count=input[key];if(!Number.isSafeInteger(count)||count<0||count>maximum)return unavailable();row[key]=count;}
+    if(row.rawPages>row.pages||row.plateMatchedPages>row.rawPages||row.explicitIdPages>row.plateMatchedPages||row.photoIdPages>row.plateMatchedPages||row.extractedPages>row.pages||row.failedExtractPages>row.pages)return unavailable();
+    pages+=row.pages;extracted+=row.extractedPages;failed+=row.failedExtractPages;sources.push(row);seen.add(source);
+   }
+   if(pages>counts.searchResults||extracted>5||failed>5)return unavailable();report.sources=sources;
+  }
   return report;
  }catch{return unavailable();}
 }
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
-function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.295'}}));}
+function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.296'}}));}
 function error(code,status=502,retryAfter){const response=json({ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE},status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY'||code==='SEARCH_RATE_LIMITED'||code==='ENCAR_RATE_LIMITED')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
 function abortScope(parent,milliseconds){const controller=new AbortController(),abort=()=>controller.abort(parent?.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(()=>controller.abort(fail('REQUEST_TIMEOUT',504)),milliseconds);return{signal:controller.signal,dispose(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};}
 async function boundedJson(url,headers,signal){
@@ -101,7 +115,7 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
   const checked=inspectAPIRequest(request);if(checked.response)return finish(checked.response);
   // Presence only: no secret values, Auth traffic, browser launch or vehicle data.
-  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.295'});
+  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.296'});
   const scope=abortScope(request.signal,45000);
   try{
    const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}

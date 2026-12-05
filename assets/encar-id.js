@@ -19,10 +19,11 @@
  const simpleResult=document.createElement('div');simpleResult.dataset.encarSimpleResult='';simpleResult.hidden=true;simpleResult.setAttribute('role','status');simpleResult.setAttribute('aria-live','polite');
  const simpleFields={};for(const field of['stage','detail','code','counts','verification','http','id','note']){const line=document.createElement('p');line.setAttribute('data-encar-simple-'+field,'');simpleFields[field]=line;simpleResult.append(line);}diagnostics.append(simpleCheck,simpleResult);
  const simpleChecks=document.createElement('div');simpleChecks.dataset.encarSimpleChecks='';simpleChecks.hidden=true;simpleResult.append(simpleChecks);
+ const simpleSources=document.createElement('div');simpleSources.dataset.encarSimpleSources='';simpleSources.hidden=true;simpleResult.append(simpleSources);
  const confirm=document.createElement('button');confirm.type='button';confirm.className='snote-encar-id-confirm';confirm.textContent='확인';confirm.addEventListener('click',close);
  dialog.append(title,loading,adLink,output,status,diagnostics,confirm);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';}
- function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='검색 상세 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;if(session)session.simpleEligible=false;}
+ function clearSimpleProbe(){const job=simpleJob;simpleJob=null;if(job){job.controller.abort();clearTimeout(job.timeout);}simpleCheck.hidden=true;simpleCheck.disabled=false;simpleCheck.textContent='검색 상세 점검';simpleResult.hidden=true;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleSources.textContent='';simpleSources.hidden=true;if(session)session.simpleEligible=false;}
  function clearDiagnostics(){clearSimpleProbe();diagnostics.hidden=true;for(const field of Object.values(diagnosticFields))field.textContent='';}
  // Codes identify observed execution stages, not a third-party outage. Never
  // display arbitrary exception text, provider bodies, credentials or car data.
@@ -112,10 +113,12 @@
  const simpleCountLimits={searchRequests:2,searchResults:16,candidateIds:6,nativeRequests:6,verifiedIds:6};
  const simpleCheckCodes={FOUND:'일치 확인',ENCAR_ID_MISMATCH:'광고 ID 불일치',ENCAR_PLATE_MISMATCH:'차량번호 불일치',ENCAR_DUMMY:'대체 매물',ENCAR_NOT_ADVERTISING:'광고 중 아님',ENCAR_STATUS_UNVERIFIED:'광고 상태 미확인',ENCAR_STATE_MISSING:'차량 정보 미발견',ENCAR_ACCESS_BLOCKED:'접근 제한',ENCAR_RATE_LIMITED:'요청 제한',ENCAR_UNAVAILABLE:'응답 미확인'};
  const simpleCheckShapes={overseas_page:'해외 매물 원문',official_json:'엔카 공식 정보',preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
+ const simpleSourceNames={trust:'Trust Encar',senat:'Senat Cars',autopotok:'Autopotok',alokar:'Alokar Cars',makina:'Makina Korea'};
+ const simpleSourceLimits={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5};
  function simpleReport(data){
   const record=value=>!!value&&typeof value==='object'&&!Array.isArray(value),keys=(value,allowed)=>Object.keys(value).every(key=>allowed.includes(key));
   if(!record(data)||!keys(data,['ok','status','report'])||data.ok!==true||data.status!=='diagnostic'||!record(data.report))return null;
-  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
+  const report=data.report;if(!keys(report,['code','stage','counts','upstreamStatus','id','checks','sources'])||typeof report.code!=='string'||typeof report.stage!=='string'||!Object.hasOwn(simpleCodes,report.code)||!Object.hasOwn(simpleStages,report.stage)||!record(report.counts))return null;
   if(Object.keys(report.counts).length!==5||!keys(report.counts,Object.keys(simpleCountLimits)))return null;
   for(const [name,maximum]of Object.entries(simpleCountLimits))if(!Number.isSafeInteger(report.counts[name])||report.counts[name]<0||report.counts[name]>maximum)return null;
   if(report.counts.verifiedIds>report.counts.nativeRequests||report.counts.nativeRequests>report.counts.candidateIds)return null;
@@ -139,7 +142,18 @@
   }
   const overseas=checks.length>0&&checks.every(value=>value.stateShape==='overseas_page');
   if(report.code==='ENCAR_AMBIGUOUS'&&report.counts.verifiedIds<2&&!(overseas&&report.counts.candidateIds>=2&&report.counts.verifiedIds===0))return null;
-  return {...report,checks};
+  const sources=[];
+  if(Object.hasOwn(report,'sources')){
+   if(!Array.isArray(report.sources)||report.sources.length>5)return null;
+   const seen=new Set();
+   for(const value of report.sources){
+    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||seen.has(value.source))return null;
+    const item={source:value.source};
+    for(const [name,maximum]of Object.entries(simpleSourceLimits)){const count=value[name];if(!Number.isSafeInteger(count)||count<0||count>maximum)return null;item[name]=count;}
+    seen.add(item.source);sources.push(item);
+   }
+  }
+  return {...report,checks,sources};
  }
  function simpleLive(job){return simpleJob===job&&!job.controller.signal.aborted&&live(job.session)&&job.session.simpleEligible&&!diagnostics.hidden;}
  function simpleHTTP(job){return '점검 응답: '+(Number.isInteger(job.httpStatus)&&job.httpStatus>=100&&job.httpStatus<=599?'HTTP '+job.httpStatus:'HTTP 응답 없음');}
@@ -149,10 +163,12 @@
   simpleFields.id.textContent=report.code==='FOUND'?'점검에서 확인한 광고 ID: '+report.id:'';simpleFields.note.textContent='점검 결과이며 차량에 저장하지 않았습니다.';
   simpleChecks.textContent='';simpleChecks.hidden=!report.checks.length;
   for(const check of report.checks){const line=document.createElement('p');line.dataset.encarSimpleCheckRow='';line.textContent='후보 ID '+check.id+' · 판독 상태: '+simpleCheckCodes[check.code]+' ('+check.code+') · 정보 형식: '+simpleCheckShapes[check.stateShape]+' · 기존 표식: '+(check.preloadedMarker?'있음':'없음')+' · 신규 표식: '+(check.nextDataMarker?'있음':'없음')+(Object.hasOwn(check,'upstreamStatus')?' · HTTP '+check.upstreamStatus:'');simpleChecks.append(line);}
+  simpleSources.textContent='';simpleSources.hidden=!report.sources.length;
+  for(const source of report.sources){const line=document.createElement('p');line.dataset.encarSimpleSourceRow=source.source;line.textContent=simpleSourceNames[source.source]+' · 결과 '+source.pages+' · 원문 '+source.rawPages+' · 차량번호 '+source.plateMatchedPages+' · 광고 ID '+source.explicitIdPages+' · 사진 ID '+source.photoIdPages+' · 추출 '+source.extractedPages+' · 추출 실패 '+source.failedExtractPages;simpleSources.append(line);}
  }
  async function probeSimple(){
   const s=session;if(!s||!live(s)||!s.simpleEligible||diagnostics.hidden||simpleCheck.hidden||simpleJob)return false;
-  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent='검색 상세 점검 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleFields.stage.textContent='검색 상세 점검 중…';
+  const controller=new AbortController(),job={session:s,controller,timeout:null,timedOut:false,httpStatus:null};simpleJob=job;simpleCheck.disabled=true;simpleCheck.textContent='검색 상세 점검 중…';simpleResult.hidden=false;for(const field of Object.values(simpleFields))field.textContent='';simpleChecks.textContent='';simpleChecks.hidden=true;simpleSources.textContent='';simpleSources.hidden=true;simpleFields.stage.textContent='검색 상세 점검 중…';
   job.timeout=setTimeout(()=>{job.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(s.context));if(!simpleLive(job))return false;if(typeof token!=='string'||!token)throw Error('AUTH_REQUIRED');
