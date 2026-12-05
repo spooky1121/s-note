@@ -13,8 +13,8 @@ const dialog=p=>p.locator('#snote-encar-id-dialog');
 const found=(id=ID,plate=PLATE,provider='gloar')=>({ok:true,status:'found',plate,id,provider});
 const results=[];
 async function until(p,check,message,ms=15000){const end=Date.now()+ms;while(Date.now()<end){if(await check())return;await p.waitForTimeout(20);}assert.fail(message);}
-async function setup(width=1440,{savedCars=null,wireKRW=false}={}){
- const f=await fixture(width,savedCars,{lookupUnavailable:true}),p=f.page;
+async function setup(width=1440,{savedCars=null,wireKRW=false,manualMessages=false}={}){
+ const f=await fixture(width,savedCars,{lookupUnavailable:true,manualMessages}),p=f.page;
  const state={ids:[],prices:[],idReplies:[],priceReplies:[],holds:[],legacy:[],popups:[],navigations:[],priceWon:12000000};f.ads=state;
  f.context.on('page',popup=>state.popups.push(popup));
  await f.context.route('https://fem.encar.com/**',async route=>{
@@ -30,7 +30,7 @@ async function setup(width=1440,{savedCars=null,wireKRW=false}={}){
   if(url.pathname==='/api/encar-id'){assert.deepEqual(Object.keys(body),['plate']);state.ids.push(body);reply=state.idReplies.shift();assert(reply,'Every GLOAR discovery must have an explicit synthetic response');}
   else{assert.deepEqual(Object.keys(body).sort(),['id','plate']);assert.match(body.id,/^[1-9][0-9]{5,11}$/);state.prices.push(body);reply=state.priceReplies.shift()||{body:{ok:true,id:body.id,plate:body.plate,priceWon:state.priceWon,checkedAt:new Date().toISOString(),source:'encar'}};}
   if(reply.hold)await new Promise(resolve=>state.holds.push({path:url.pathname,release:resolve}));
-  try{await route.fulfill({status:reply.status||200,contentType:'application/json',headers:reply.headers||{},body:JSON.stringify(reply.body)});}catch(error){if(!reply.hold)throw error;}
+  try{await route.fulfill({status:reply.status||200,contentType:reply.contentType||'application/json',headers:reply.headers||{},body:typeof reply.rawBody==='string'?reply.rawBody:JSON.stringify(reply.body)});}catch(error){if(!reply.hold)throw error;}
  });
  await p.waitForFunction(()=>!!window.SnoteEncarId&&typeof snoteEncarIdBridge.saveLink==='function'&&typeof snoteEncarIdBridge.saved==='function');
  // The shared fixture hydrates an authoritative revision-zero dataset without
@@ -60,7 +60,8 @@ async function snapshot(p){return p.evaluate(()=>({runtime:structuredClone(cars)
 async function saved(p,id=CAR){return p.evaluate(id=>{const context=snoteEncarIdBridge.context(id,'detail');return context?snoteEncarIdBridge.saved(context):null;},id);}
 async function awaitSaved(p,id=ID){await p.waitForFunction(({car,id})=>{const context=snoteEncarIdBridge.context(car,'detail');return context&&snoteEncarIdBridge.saved(context)?.id===id;},{car:CAR,id});return saved(p);}
 async function lookup(f,reply=found()){
- f.ads.idReplies.push(reply?.body?reply:{body:reply});await f.page.locator('#vehicle-encar-check').click();await dialog(f.page).waitFor({state:'visible'});
+ const envelope=reply&&['body','rawBody','contentType','headers'].some(key=>Object.hasOwn(reply,key));
+ f.ads.idReplies.push(envelope?reply:{body:reply});await f.page.locator('#vehicle-encar-check').click();await dialog(f.page).waitFor({state:'visible'});
 }
 async function assertFound(p,id=ID){
  await p.locator('#snote-encar-id-dialog [data-encar-ad-id]').filter({hasText:id}).waitFor();
@@ -138,6 +139,62 @@ async function diagnostics(){
   assert.deepEqual((await snapshot(p)).wire,original);assert.equal((await snapshot(p)).writes.length,0);assert.equal(s.prices.length,0);await clean(f);results.push({name:'fixed failure diagnostics and malformed response rejection',passed:true});console.log('PASS bounded GLOAR diagnostics, unknown/private text sanitization, wrong plate/provider/ID rejection and failed-search read-only behavior');
  }catch(error){await f.context.close().catch(()=>{});throw error;}
 }
+async function transportDiagnostics(width){
+ const f=await setup(width,{manualMessages:true}),p=f.page,s=f.ads;
+ if(width<=760)await p.setViewportSize({width,height:700});
+ const fixed='서버에 오류가 있습니다. 잠시후 다시 시도해주세요.';
+ const privateText='PRIVATE_PROVIDER_BODY_2289',requestId='a1111111-1111-4111-8111-111111111111';
+ const oversized=JSON.stringify({ok:false,code:'GLOAR_SEARCH_UNCONFIRMED',error:privateText.repeat(1000)});
+ const messageBox=p.locator('#snote-message-dialog');
+ const field=name=>dialog(p).locator('[data-encar-error-'+name+']');
+ const assertClear=async()=>{
+  assert.equal(await dialog(p).locator('[data-encar-error-details]').isVisible(),false);
+  assert.equal(await dialog(p).locator('[data-encar-error-details]').evaluate(element=>[...element.children].every(child=>child.textContent==='')),true,'Closing or resetting must erase all prior diagnostic fields');
+  assert.equal(await dialog(p).locator('[data-encar-ad-link]').getAttribute('href'),null);assert.equal(await dialog(p).locator('[data-encar-ad-id]').textContent(),'');
+ };
+ const assertPopup=async(text,tone='error')=>{
+  await messageBox.waitFor({state:'visible'});await p.waitForFunction(text=>document.getElementById('snote-message-copy')?.textContent===text,text);
+  assert.equal(await messageBox.getAttribute('role'),'alertdialog');assert.equal(await messageBox.getAttribute('data-message-kind'),'notify');assert.equal(await messageBox.getAttribute('data-tone'),tone);
+  assert.equal(await messageBox.evaluate(element=>element instanceof HTMLDialogElement&&element.matches(':modal')),true,'The shipped message popup must be a native modal dialog');
+  assert.equal(await messageBox.evaluate(element=>{const r=element.getBoundingClientRect(),button=element.querySelector('[data-message-accept]'),b=button.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&element.scrollWidth<=element.clientWidth&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===button;}),true,'The real message popup and its confirmation button must fit and remain clickable in the viewport');
+ };
+ try{
+  const original=await snapshot(p),release=await p.locator('html').getAttribute('data-snote-release');
+  const cases=[
+   {name:'html-502',status:502,contentType:'text/html; charset=utf-8; private=PRIVATE_MIME_2289',rawBody:'<!doctype html><title>'+privateText+'</title><img src=x onerror="window.__encarUnsafeBody=true"><script>window.__encarUnsafeBody=true</script>',headers:{'X-Snote-Request-Id':requestId,'X-Snote-Lookup-Stage':'lookup','X-Snote-Duration-Ms':'17021','CF-Ray':'1234567890ABCDEF-ICN'},code:'HTTP_UNAVAILABLE',message:fixed,type:'HTML',validHeaders:true},
+   {name:'malformed-502',status:502,rawBody:'{"ok":false,"code":"'+privateText,code:'HTTP_UNAVAILABLE',message:fixed,type:'JSON'},
+   {name:'oversized-502',status:502,rawBody:oversized,code:'HTTP_UNAVAILABLE',message:fixed,type:'JSON'},
+   {name:'not-found-502',status:502,body:{ok:false,status:'not_found',code:'NOT_FOUND',error:privateText},code:'HTTP_UNAVAILABLE',message:fixed,type:'JSON'},
+   {name:'known-error-502',status:502,body:{ok:false,code:'GLOAR_SEARCH_UNCONFIRMED',error:privateText},contentType:'application/json; charset=utf-8; private=PRIVATE_MIME_2289',headers:{'X-Snote-Request-Id':'PRIVATE_HEADER_REQUEST_2289','X-Snote-Lookup-Stage':'PRIVATE_HEADER_STAGE_2289','X-Snote-Duration-Ms':'PRIVATE_HEADER_DURATION_2289','CF-Ray':'PRIVATE_HEADER_RAY_2289'},code:'GLOAR_SEARCH_UNCONFIRMED',message:'GLOAR DATA의 검색 결과가 갱신됐는지 확인하지 못했습니다.',type:'JSON',source:/GLOAR/},
+   {name:'malformed-200',status:200,rawBody:'{"ok":'+privateText,code:'RESPONSE_UNREADABLE',message:'광고 ID를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.',type:'JSON'},
+   {name:'oversized-200',status:200,rawBody:oversized,code:'INVALID_RESPONSE',message:'광고 ID를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.',type:'JSON',reset:true}
+  ];
+  for(const item of cases){
+   const started=Date.now();await lookup(f,item);await dialog(p).locator('[data-encar-id-loading]').waitFor({state:'hidden'});await assertPopup(item.message);
+   assert.equal(await field('code').textContent(),'오류 코드: '+item.code);assert.equal(await field('http').textContent(),'S-NOTE 응답: HTTP '+item.status);assert.equal(await field('type').textContent(),'응답 형식: '+item.type);
+   assert.match(await field('source').textContent(),item.source||/확인되지 않음/);
+   const observed=(await field('observed').textContent()).replace(/^확인 시각: /,'');assert.equal(new Date(observed).toISOString(),observed);assert(Date.parse(observed)>=started&&Date.parse(observed)<=Date.now(),'The displayed observation time must belong to the current response');
+   assert.equal(await field('release').textContent(),/^\d{1,3}\.\d{1,3}$/.test(release||'')?'앱 버전: '+release:'');
+   if(item.validHeaders){assert.equal(await field('request').textContent(),'요청 ID: '+requestId);assert.equal(await field('stage').textContent(),'확인 단계: 외부 광고 조회');assert.equal(await field('duration').textContent(),'소요 시간: 17.02초');assert.equal(await field('ray').textContent(),'CF-Ray: 1234567890abcdef-icn');}
+   else for(const name of ['request','duration','ray'])assert.equal(await field(name).textContent(),'','Absent or invalid metadata must not reuse any earlier response header');
+   assert.match(await field('note').textContent(),/서버 장애 여부는 확인되지 않았습니다/);
+   const visible=(await dialog(p).innerText())+'\n'+await messageBox.innerText();assert(!/PRIVATE_|onerror|__encarUnsafeBody/.test(visible),'Provider bodies, MIME parameters and unvalidated headers must never reach the UI');assert(!visible.includes(PLATE));assert(!visible.includes(ID));assert.equal(await p.evaluate(()=>window.__encarUnsafeBody),undefined);assert.equal(await dialog(p).locator('script,img').count(),0);
+   assert.equal(await dialog(p).locator('[data-encar-ad-link]').getAttribute('href'),null);assert.equal(await saved(p),null);assert.equal(s.prices.length,0);assert.deepEqual((await snapshot(p)).wire,original.wire);assert.equal((await snapshot(p)).writes.length,0,'Transport failures must remain read-only');
+   if(item.name==='html-502'||item.name==='known-error-502')await p.screenshot({path:path.join(OUT,'transport-'+item.name+'-'+width+'.png')});
+   if(item.reset){await p.evaluate(()=>SnoteEncarId.reset());await dialog(p).waitFor({state:'hidden'});await messageBox.waitFor({state:'hidden'});}
+   else{
+    await messageBox.locator('[data-message-accept]').click();await messageBox.waitFor({state:'hidden'});
+    assert.equal(await dialog(p).evaluate(element=>{const r=element.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&element.scrollWidth<=element.clientWidth&&document.documentElement.scrollWidth<=innerWidth;}),true,'Error diagnostics must fit the viewport without horizontal overflow');
+    await dialog(p).locator('.snote-encar-id-confirm').scrollIntoViewIfNeeded();assert.equal(await dialog(p).locator('.snote-encar-id-confirm').evaluate(button=>{const r=button.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===button;}),true,'The error dialog confirmation must remain reachable after scrolling');
+    if(item.name==='html-502'||item.name==='known-error-502')await p.screenshot({path:path.join(OUT,'transport-'+item.name+'-details-'+width+'.png')});await closeID(p);
+   }
+   await assertClear();
+  }
+  s.idReplies.push({body:found(),hold:true});await p.locator('#vehicle-encar-check').click();await dialog(p).waitFor({state:'visible'});await until(p,()=>s.holds.length===1,'The retry must reach its held synthetic response');await assertClear();assert.equal(await dialog(p).locator('[data-encar-id-loading]').isVisible(),true,'A retry must show clean loading state without old diagnostics');
+  s.holds.splice(0).forEach(hold=>hold.release());await assertFound(p);await assertPopup('광고 링크를 저장했습니다.','success');await awaitPrice(p,12000000);assert.equal((await saved(p)).id,ID);await p.screenshot({path:path.join(OUT,'transport-recovered-success-'+width+'.png')});await messageBox.locator('[data-message-accept]').click();await closeID(p);await assertClear();await clean(f);
+  results.push({name:'actual popup raw HTTP errors/metadata privacy/reset/success',width,cases:cases.map(item=>item.name),passed:true});console.log('PASS '+width+' actual message popup preserves raw HTTP errors, known JSON codes and bounded private diagnostics; reset/retry succeeds without stale fields');
+ }catch(error){await p.screenshot({path:path.join(OUT,'failure-transport-'+width+'.png')}).catch(()=>{});await f.context.close().catch(()=>{});throw error;}
+}
 async function stale(){
  for(const action of ['close','reopen','other-car','account']){
   const f=await setup(),p=f.page,s=f.ads;try{
@@ -196,6 +253,7 @@ async function main(){
   if(SCENARIO==='all'||SCENARIO==='price'){await comparison(1440);await comparison(390,{wireKRW:true});if(WIDTHS.includes(320))await comparison(320);}
   if(SCENARIO==='all'||SCENARIO==='failures')await failures();
   if(SCENARIO==='all'||SCENARIO==='diagnostics')await diagnostics();
+  if(SCENARIO==='all'||SCENARIO==='transport')for(const width of WIDTHS)await transportDiagnostics(width);
   if(SCENARIO==='all'||SCENARIO==='stale')await stale();
   if(SCENARIO==='all'||SCENARIO==='invalid')await invalidStored();
   if(SCENARIO==='all'||SCENARIO==='permissions')await permissions();

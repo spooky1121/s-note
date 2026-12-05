@@ -140,12 +140,17 @@ export async function searchGloarAdvertisement({plate,browser,signal,pollMs=180}
   if(!focused?.focused)throw failure('GLOAR_FOCUS_FAILED');
   try{await page.keypress('Enter');}catch{check(signal);throw failure('GLOAR_ENTER_FAILED');}
   check(signal);
-  let result,stable='',stableCount=0;
+  const previous=new Set((initial.fingerprint||'').split('|'));
+  let result,stable='',stableCount=0,observedNew=new Map();
   for(let i=0;i<60;i++){
    result=await read('read');const found=proof(result,plate);if(found)return found;
+   if(Array.isArray(result?.links)){
+    const observed=new Map();
+    for(const url of result.links.slice(0,100))if(typeof url==='string'&&url.length<=2048&&/^https:\/\/gloar-data\.com\/en\/lot\/[A-Za-z0-9_-]+\/?$/u.test(url)&&!previous.has(url))observed.set(url,(observedNew.get(url)||0)+1);
+    observedNew=observed;
+   }
    const changed=result?.fingerprint!==initial.fingerprint||result?.url!==initial.url||result?.empty!==initial.empty;
-   const before=new Set((initial.fingerprint||'').split('|'));
-   const newLinks=Array.isArray(result?.links)&&result.links.some(url=>!before.has(url));
+   const newLinks=Array.isArray(result?.links)&&result.links.some(url=>!previous.has(url));
    if(result?.ready&&!result.busy&&changed&&(result.inputMatches||result.detail||newLinks||result.empty&&!initial.empty)){
     const key=(result.sourceUrl||result.url||'')+'|'+result.fingerprint+'|'+result.empty;
     stableCount=key===stable?stableCount+1:1;stable=key;
@@ -153,11 +158,14 @@ export async function searchGloarAdvertisement({plate,browser,signal,pollMs=180}
    }else{stableCount=0;stable='';}
    await pause(signal,pollMs);
   }
-  if(!result?.ready||result.busy||stableCount<3)throw failure('GLOAR_SEARCH_UNCONFIRMED');
-  if(result.detail)throw failure('GLOAR_ID_UNVERIFIED');
-  if(result.empty&&!result.links.length)return {status:'not_found',plate,provider:'gloar',code:'NOT_FOUND'};
-  const previous=new Set((initial.fingerprint||'').split('|')),added=result.links.filter(url=>!previous.has(url));
-  const eligible=added.length?added:result.links,candidates=eligible.slice(0,6);let different=0,unverified=false;
+  const confirmed=!!result?.ready&&!result.busy&&stableCount>=3;
+  if(confirmed&&result.detail)throw failure('GLOAR_ID_UNVERIFIED');
+  if(confirmed&&result.empty&&!result.links.length)return {status:'not_found',plate,provider:'gloar',code:'NOT_FOUND'};
+  // A changing surrounding catalog must not prevent full proof on an observed
+  // new detail. Prefer persistent links, retain the existing visit/deadline
+  // bounds, and never infer absence from this unconfirmed result set.
+  const added=confirmed?result.links.filter(url=>!previous.has(url)):[];
+  const eligible=confirmed?(added.length?added:result.links):[...observedNew].sort((a,b)=>b[1]-a[1]).map(([url])=>url),candidates=eligible.slice(0,6);let different=0,unverified=false;
   for(const url of candidates){
    check(signal);await page.goto(url);
    let detail,otherCount=0;
@@ -168,7 +176,7 @@ export async function searchGloarAdvertisement({plate,browser,signal,pollMs=180}
    }
    if(otherCount>=2)different++;else unverified=true;
   }
-  if(candidates.length&&candidates.length===eligible.length&&different===candidates.length&&!unverified)return {status:'not_found',plate,provider:'gloar',code:'NOT_FOUND'};
+  if(confirmed&&candidates.length&&candidates.length===eligible.length&&different===candidates.length&&!unverified)return {status:'not_found',plate,provider:'gloar',code:'NOT_FOUND'};
   throw failure(unverified?'GLOAR_ID_UNVERIFIED':'GLOAR_SEARCH_UNCONFIRMED');
  }catch(error){if(signal?.aborted||error?.name==='AbortError')throw Object.assign(failure('ABORTED'),{name:'AbortError'});if(/^[A-Z][A-Z0-9_]{0,63}$/u.test(error?.code||''))throw error;throw failure('GLOAR_UNAVAILABLE');}
  finally{await release(page);}

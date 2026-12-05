@@ -14,7 +14,7 @@
  const adLink=document.createElement('a');adLink.dataset.encarAdLink='';adLink.className='snote-encar-id-link';adLink.target='_blank';adLink.rel='noopener noreferrer';adLink.hidden=true;
  const status=document.createElement('p');status.className='snote-encar-id-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const diagnostics=document.createElement('div');diagnostics.dataset.encarErrorDetails='';diagnostics.className='snote-encar-error-details';diagnostics.hidden=true;diagnostics.setAttribute('role','group');diagnostics.setAttribute('aria-label','오류 진단 결과');
- const diagnosticFields={};for(const field of['source','stage','detail','code','http','request','duration','note']){const line=document.createElement('p');line.setAttribute('data-encar-error-'+field,'');diagnosticFields[field]=line;diagnostics.append(line);}
+ const diagnosticFields={};for(const field of['source','stage','detail','code','http','request','duration','type','ray','observed','release','note']){const line=document.createElement('p');line.setAttribute('data-encar-error-'+field,'');diagnosticFields[field]=line;diagnostics.append(line);}
  const confirm=document.createElement('button');confirm.type='button';confirm.className='snote-encar-id-confirm';confirm.textContent='확인';confirm.addEventListener('click',close);
  dialog.append(title,loading,adLink,output,status,diagnostics,confirm);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';}
@@ -23,6 +23,10 @@
  // display arbitrary exception text, provider bodies, credentials or car data.
  const serverStages={request:'요청 형식 확인',auth:'로그인 확인',membership:'상사·권한 확인',lookup:'외부 광고 조회',verification:'조회 결과 검증',complete:'조회 완료'};
  function responseDiagnostics(response){const requestId=response.headers.get('X-Snote-Request-Id'),stage=response.headers.get('X-Snote-Lookup-Stage'),text=response.headers.get('X-Snote-Duration-Ms'),durationMs=Number(text);return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId||'')&&Object.hasOwn(serverStages,stage)&&/^\d{1,9}$/.test(text||'')&&Number.isSafeInteger(durationMs)?{requestId,stage,durationMs}:null;}
+ function responseMetadata(response){
+  const mime=(response.headers.get('Content-Type')||'').slice(0,256).split(';',1)[0].trim().toLowerCase(),ray=response.headers.get('CF-Ray')||'',release=document.documentElement?.dataset.snoteRelease||'';
+  return{type:mime==='application/json'?'json':mime==='text/html'||mime==='application/xhtml+xml'?'html':/^text\/[a-z0-9.+-]+$/.test(mime)?'text':'other',rayId:/^[0-9a-f]{16}(?:-[a-z]{3})?$/i.test(ray)?ray.toLowerCase():null,observedAt:new Date().toISOString(),release:/^\d{1,3}\.\d{1,3}$/.test(release)?release:null};
+ }
  function diagnosticText(value){return value?'\n요청 ID: '+value.requestId+'\n확인 단계: '+serverStages[value.stage]+' · 소요 시간: '+(value.durationMs/1000).toFixed(2)+'초':'';}
  const diagnosticCodes={
   GLOAR_INPUT_UNCONFIRMED:['gloar','차량번호 입력값 확인','GLOAR 검색창의 차량번호 입력값을 확인하지 못했습니다.'],
@@ -69,6 +73,7 @@
   diagnosticFields.source.textContent='오류 구간: '+source;diagnosticFields.stage.textContent='확인 단계: '+info[1];diagnosticFields.detail.textContent=info[2];diagnosticFields.code.textContent='오류 코드: '+safeCode;
   diagnosticFields.http.textContent='S-NOTE 응답: '+(Number.isInteger(s.httpStatus)&&s.httpStatus>=100&&s.httpStatus<=599?'HTTP '+s.httpStatus:'HTTP 응답 없음');
   if(s.diagnostic){diagnosticFields.request.textContent='요청 ID: '+s.diagnostic.requestId;diagnosticFields.stage.textContent='확인 단계: '+serverStages[s.diagnostic.stage];diagnosticFields.duration.textContent='소요 시간: '+(s.diagnostic.durationMs/1000).toFixed(2)+'초';}
+  if(s.response){diagnosticFields.type.textContent='응답 형식: '+{json:'JSON',html:'HTML',text:'텍스트',other:'기타'}[s.response.type];diagnosticFields.observed.textContent='확인 시각: '+s.response.observedAt;if(s.response.rayId)diagnosticFields.ray.textContent='CF-Ray: '+s.response.rayId;if(s.response.release)diagnosticFields.release.textContent='앱 버전: '+s.response.release;}
   diagnosticFields.note.textContent=info[3]?'해당 처리 결과를 확인했습니다.':'해당 구간에서 중단됐으며, 서버 장애 여부는 확인되지 않았습니다.';
   diagnostics.hidden=false;
  }
@@ -181,7 +186,9 @@
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(context));if(!live(s))return false;if(!token)throw Error('AUTH_REQUIRED');
    s.phase='request';const response=await abortable(controller.signal,()=>fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({plate:context.plate}),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal}));
-   s.httpStatus=response.status;s.diagnostic=responseDiagnostics(response);s.phase='response';const data=await json(response,controller.signal);if(!live(s))return false;s.phase='result';
+   s.httpStatus=response.status;s.diagnostic=responseDiagnostics(response);s.response=responseMetadata(response);s.phase='response';let data;
+   try{data=await json(response,controller.signal);}catch(error){if(!response.ok&&!controller.signal.aborted)throw Error('HTTP_UNAVAILABLE');throw error;}
+   if(!live(s))return false;s.phase='result';
    if(!response.ok)throw Error(typeof data?.code==='string'&&data.code!=='NOT_FOUND'?data.code:'HTTP_UNAVAILABLE');
    if(response.status===200&&data?.ok===false&&data.status==='not_found'&&data.code==='NOT_FOUND')throw Error('NOT_FOUND');
    if(data?.ok!==true||data.status!=='found')throw Error(data?.code!=='NOT_FOUND'&&Object.hasOwn(diagnosticCodes,data?.code)?data.code:'INVALID_RESPONSE');
