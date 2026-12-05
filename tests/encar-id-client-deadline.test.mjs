@@ -9,8 +9,8 @@ import { setImmediate } from 'node:timers/promises';
 const source=fs.readFileSync(new URL('../assets/encar-id.js',import.meta.url),'utf8');
 const PLATE='12가3456',TOKEN='synthetic.token.value';
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};}
-function fixture({token=()=>Promise.resolve(TOKEN),fetchResponse}={}){
- const elements=[],timers=new Map(),context={plate:PLATE};let nextTimer=0;
+function fixture({token=()=>Promise.resolve(TOKEN),fetchResponse,release='2.288'}={}){
+ const elements=[],timers=new Map(),context={plate:PLATE};let nextTimer=0,contextCurrent=true;
  function element(tag){
   const listeners=new Map();
   const node={tag,attributes:new Map(),dataset:{},children:[],open:false,hidden:false,value:'',textContent:'',disabled:false,
@@ -20,18 +20,19 @@ function fixture({token=()=>Promise.resolve(TOKEN),fetchResponse}={}){
   elements.push(node);return node;
  }
  const button=element('button');button.dataset.encarIdCar='synthetic-car';
- const state={requests:[],responses:[],notifications:[],context};let savedRecord=null;
+ const state={requests:[],responses:[],notifications:[],saves:[],context};let savedRecord=null;
  const sandbox={AbortController,Uint8Array,TextDecoder,Error,Set,Promise,queueMicrotask,
-  document:{createElement:element,body:{append(){}},querySelectorAll(){return[button];},getElementById(){return null;},addEventListener(){}},
+  document:{createElement:element,documentElement:{dataset:{snoteRelease:release}},body:{append(){}},querySelectorAll(){return[button];},getElementById(){return null;},addEventListener(){}},
   setTimeout(fn,ms){const id=++nextTimer;timers.set(id,{fn,ms});return id;},clearTimeout(id){timers.delete(id);},setInterval(){},
   fetch(...args){state.requests.push(args);return fetchResponse?fetchResponse(...args):Promise.resolve(state.responses.shift()??success());},
-  window:{addEventListener(){},snoteNotify(message,options={}){if(!options.isCurrent||options.isCurrent()===true)state.notifications.push({message,tone:options.tone});},SnoteMessages:{active:()=>false},snoteEncarIdBridge:{context(carId){return carId==='synthetic-car'?context:null;},current(value){return value===context;},accessToken:token,
+  window:{addEventListener(){},snoteNotify(message,options={}){if(!options.isCurrent||options.isCurrent()===true)state.notifications.push({message,tone:options.tone});},SnoteMessages:{active:()=>false},snoteEncarIdBridge:{context(carId){return contextCurrent&&carId==='synthetic-car'?context:null;},current(value){return contextCurrent&&value===context;},accessToken:token,
    saved(){const popup=elements.find(e=>e.tag==='dialog'),output=elements.find(e=>e.tag==='output');return popup?.open&&!output?.hidden&&output?.value===savedRecord?.id?savedRecord:null;},
-   async saveLink(base,value){savedRecord={version:2,plate:base.plate,id:value.id,url:'https://fem.encar.com/cars/detail/'+value.id+'?listAdvType=share&adnm=mo_detail_url',verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null};return{record:savedRecord,saved:true};}
+   async saveLink(base,value){state.saves.push(value);savedRecord={version:2,plate:base.plate,id:value.id,url:'https://fem.encar.com/cars/detail/'+value.id+'?listAdvType=share&adnm=mo_detail_url',verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null};return{record:savedRecord,saved:true};}
   }}};
  vm.runInNewContext(source,sandbox,{filename:'assets/encar-id.js'});
  const dialog=elements.find(e=>e.tag==='dialog'),status=elements.find(e=>e.tag==='p'),output=elements.find(e=>e.tag==='output'),loading=elements.find(e=>e.className==='snote-encar-id-loading');
- return{...state,button,dialog,status,output,loading,diagnostics:elements.find(e=>Object.hasOwn(e.dataset,'encarErrorDetails')),diagnostic(field){return elements.find(e=>e.attributes.has('data-encar-error-'+field)).textContent;},api:sandbox.window.SnoteEncarId,
+ return{...state,button,dialog,status,output,loading,link:elements.find(e=>Object.hasOwn(e.dataset,'encarAdLink')),diagnostics:elements.find(e=>Object.hasOwn(e.dataset,'encarErrorDetails')),diagnostic(field){return elements.find(e=>e.attributes.has('data-encar-error-'+field)).textContent;},api:sandbox.window.SnoteEncarId,
+  invalidate(){contextCurrent=false;sandbox.window.SnoteEncarId.sync();},
   deadline(){const timer=[...timers.values()].find(t=>t.ms===55000);assert(timer,'The active client deadline must exist');timer.fn();},
   start(){return sandbox.window.SnoteEncarId.lookup('synthetic-car');}};
 }
@@ -112,7 +113,7 @@ test('diagnostics distinguish the observed GLOAR, Cloudflare and S-NOTE stages w
 });
 
 test('network, unreadable and unknown failures remain unconfirmed and never echo provider diagnostics or raw bodies',async()=>{
- for(const [fetchResponse,code,http] of [[()=>{throw new TypeError('PRIVATE_NETWORK_TOKEN');},'NETWORK_ERROR','HTTP 응답 없음'],[()=>Promise.resolve(new Response('PRIVATE_BODY',{status:503,headers:{'Content-Type':'application/json'}})),'RESPONSE_UNREADABLE','HTTP 503'],[()=>Promise.resolve(new Response(JSON.stringify({ok:false,code:'PRIVATE_VENDOR_CODE',error:'PRIVATE_VENDOR_BODY',diagnostics:{source:'gloar',detail:'PRIVATE_DETAIL'}}),{status:502,headers:{'Content-Type':'application/json'}})),'UNKNOWN_ERROR','HTTP 502']]){
+ for(const [fetchResponse,code,http] of [[()=>{throw new TypeError('PRIVATE_NETWORK_TOKEN');},'NETWORK_ERROR','HTTP 응답 없음'],[()=>Promise.resolve(new Response('PRIVATE_BODY',{status:503,headers:{'Content-Type':'application/json'}})),'HTTP_UNAVAILABLE','HTTP 503'],[()=>Promise.resolve(new Response(JSON.stringify({ok:false,code:'PRIVATE_VENDOR_CODE',error:'PRIVATE_VENDOR_BODY',diagnostics:{source:'gloar',detail:'PRIVATE_DETAIL'}}),{status:502,headers:{'Content-Type':'application/json'}})),'UNKNOWN_ERROR','HTTP 502']]){
   const f=fixture({fetchResponse});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(f.diagnostic('code'),'오류 코드: '+code);assert.equal(f.diagnostic('http'),'S-NOTE 응답: '+http);assert(![...f.notifications.map(note=>note.message),f.status.textContent,...f.diagnostics.children.map(e=>e.textContent)].join(' ').includes('PRIVATE'));f.api.reset();
  }
 });
@@ -130,4 +131,83 @@ test('a 503 response can never become a no-match and trusted diagnostics are bou
  }
  const privateHeaders={...headers,'X-Snote-Request-Id':'PRIVATE_REQUEST','X-Snote-Lookup-Stage':'PRIVATE_PROVIDER_PATH','X-Snote-Duration-Ms':'Infinity'};
  const f=fixture({fetchResponse:()=>Promise.resolve(new Response('{"ok":false,"code":"GLOAR_UNAVAILABLE"}',{status:503,headers:privateHeaders}))});assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('request'),'');assert.equal(f.diagnostic('duration'),'');assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));f.api.reset();
+});
+
+test('failed HTTP envelopes preserve their HTTP error instead of blaming vehicle or advertisement validation',async()=>{
+ const privateBody='<script>PRIVATE_PROVIDER_TOKEN '+PLATE+' https://private.invalid/?token=PRIVATE_SECRET</script>';
+ const cases=[
+  ['HTML',()=>new Response(privateBody,{status:502,headers:{'Content-Type':'text/html; PRIVATE_MIME_PARAMETER'}}),'HTML'],
+  ['missing media type',()=>new Response(new TextEncoder().encode(privateBody),{status:502}),'기타'],
+  ['malformed JSON',()=>new Response(privateBody,{status:502,headers:{'Content-Type':'application/json'}}),'JSON'],
+  ['oversized JSON',()=>new Response(JSON.stringify({privateBody,padding:'x'.repeat(16384)}),{status:502,headers:{'Content-Type':'application/json'}}),'JSON'],
+  ['missing reader',()=>({status:502,ok:false,headers:new Headers({'Content-Type':'application/json'}),body:null}),'JSON'],
+  ['non-JSON rate-limit response',()=>new Response(privateBody,{status:429,headers:{'Content-Type':'text/plain'}}),'텍스트']
+ ];
+ for(const [name,response,type] of cases){
+  const f=fixture({fetchResponse:()=>Promise.resolve(response())});assert.equal(await settled(f.start()),false,name);
+  assert.equal(f.diagnostic('code'),'오류 코드: HTTP_UNAVAILABLE',name);assert.equal(f.diagnostic('source'),'오류 구간: 확인되지 않음',name);assert.equal(f.diagnostic('stage'),'확인 단계: S-NOTE 서버 응답',name);
+  assert.equal(f.diagnostic('http'),'S-NOTE 응답: HTTP '+(name==='non-JSON rate-limit response'?429:502),name);assert.equal(f.diagnostic('type'),'응답 형식: '+type,name);
+  assert.equal(f.notifications.at(-1)?.message,'서버에 오류가 있습니다. 잠시후 다시 시도해주세요.',name);assert.equal(f.loading.hidden,true,name);assert.equal(f.output.hidden,true,name);assert.equal(f.link.hidden,true,name);assert.equal(f.link.textContent,'',name);
+  assert.equal(f.requests.length,1,name);assert.equal(f.saves.length,0,name);assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'),name);assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes(PLATE),name);f.api.reset();
+ }
+});
+
+test('HTTP errors retain known structured codes and only bounded header evidence without attributing an outage',async()=>{
+ const requestId='a1111111-1111-4111-8111-111111111111',headers={'Content-Type':'application/json; PRIVATE_MIME_PARAMETER','X-Snote-Request-Id':requestId,'X-Snote-Lookup-Stage':'lookup','X-Snote-Duration-Ms':'17000','CF-Ray':'ABCDEF1234567890-ICN','X-Private':'PRIVATE_HEADER_TOKEN'};
+ const before=Date.now(),f=fixture({fetchResponse:()=>Promise.resolve(new Response('{"ok":false,"code":"GLOAR_INPUT_UNCONFIRMED","error":"PRIVATE_PROVIDER_BODY"}',{status:502,headers}))});
+ assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('code'),'오류 코드: GLOAR_INPUT_UNCONFIRMED');assert.equal(f.diagnostic('source'),'오류 구간: GLOAR 검색 화면');assert.equal(f.diagnostic('stage'),'확인 단계: 외부 광고 조회');assert.equal(f.diagnostic('request'),'요청 ID: '+requestId);assert.equal(f.diagnostic('duration'),'소요 시간: 17.00초');
+ assert.equal(f.diagnostic('type'),'응답 형식: JSON');assert.equal(f.diagnostic('ray'),'CF-Ray: abcdef1234567890-icn');assert.equal(f.diagnostic('release'),'앱 버전: 2.288');
+ const observed=f.diagnostic('observed').replace('확인 시각: ','');assert.match(observed,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);assert(Date.parse(observed)>=before&&Date.parse(observed)<=Date.now());
+ assert.equal(f.diagnostic('note'),'해당 구간에서 중단됐으며, 서버 장애 여부는 확인되지 않았습니다.');assert.equal(f.saves.length,0);assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));f.api.reset();
+ const html=fixture({fetchResponse:()=>Promise.resolve(new Response('PRIVATE_HTML_BODY',{status:502,headers:{...headers,'Content-Type':'text/html'}}))});
+ assert.equal(await settled(html.start()),false);assert.equal(html.diagnostic('code'),'오류 코드: HTTP_UNAVAILABLE');assert.equal(html.diagnostic('source'),'오류 구간: 확인되지 않음');assert.equal(html.diagnostic('stage'),'확인 단계: 외부 광고 조회');assert.equal(html.diagnostic('request'),'요청 ID: '+requestId);assert.equal(html.diagnostic('ray'),'CF-Ray: abcdef1234567890-icn');assert.equal(html.diagnostic('type'),'응답 형식: HTML');assert.equal(html.saves.length,0);html.api.reset();
+});
+
+test('invalid diagnostic headers, MIME parameters and app version cannot enter displayed response evidence',async()=>{
+ const valid={'Content-Type':'text/html; PRIVATE_MIME_PARAMETER','X-Snote-Request-Id':'a1111111-1111-4111-8111-111111111111','X-Snote-Lookup-Stage':'lookup','X-Snote-Duration-Ms':'1234','CF-Ray':'abcdef1234567890-icn'};
+ for(const [field,value] of [['X-Snote-Request-Id','PRIVATE_REQUEST_TOKEN'],['X-Snote-Lookup-Stage','PRIVATE_PROVIDER_PATH'],['X-Snote-Duration-Ms','Infinity']]){
+  const f=fixture({release:'PRIVATE_APP_VERSION',fetchResponse:()=>Promise.resolve(new Response('PRIVATE_BODY',{status:502,headers:{...valid,[field]:value,'CF-Ray':'abcdef1234567890-PRIVATE_REGION'}}))});
+  assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('request'),'');assert.equal(f.diagnostic('duration'),'');assert.equal(f.diagnostic('stage'),'확인 단계: S-NOTE 서버 응답');assert.equal(f.diagnostic('ray'),'');assert.equal(f.diagnostic('release'),'');assert.equal(f.diagnostic('type'),'응답 형식: HTML');assert(!f.diagnostics.children.map(e=>e.textContent).join(' ').includes('PRIVATE'));f.api.reset();
+ }
+ for(const ray of ['abcdef123456789','abcdef12345678900','abcdef1234567890-icnn','abcdef1234567890-12a','https://private.invalid/abcdef1234567890','abcdef1234567890\nPRIVATE_RAY']){
+  const f=fixture({fetchResponse:()=>Promise.resolve({status:502,ok:false,headers:{get(name){return name==='Content-Type'?'text/plain':name==='CF-Ray'?ray:null;}},body:null})});
+  assert.equal(await settled(f.start()),false);assert.equal(f.diagnostic('ray'),'');assert.equal(f.diagnostic('source'),'오류 구간: 확인되지 않음');f.api.reset();
+ }
+});
+
+test('response evidence clears on a new lookup, reset, normal absence and success, and stale responses cannot restore it',async()=>{
+ const headers={'Content-Type':'text/html','CF-Ray':'abcdef1234567890-icn'},pending=deferred();let calls=0;
+ const f=fixture({fetchResponse:()=>++calls===1?Promise.resolve(new Response('PRIVATE_HTML_BODY',{status:502,headers})):pending.promise});
+ await settled(f.start());assert.equal(f.diagnostic('ray'),'CF-Ray: abcdef1234567890-icn');f.api.reset();
+ for(const field of ['type','ray','observed','release'])assert.equal(f.diagnostic(field),'');
+ const fresh=f.start();await flush();assert.equal(f.diagnostics.hidden,true);for(const field of ['type','ray','observed','release'])assert.equal(f.diagnostic(field),'');
+ pending.resolve(success());assert.equal(await settled(fresh),true);assert.equal(f.saves.length,1);assert.equal(f.diagnostics.hidden,true);for(const field of ['type','ray','observed','release'])assert.equal(f.diagnostic(field),'');f.api.reset();
+ const absent=fixture({fetchResponse:()=>Promise.resolve(new Response('{"ok":false,"status":"not_found","code":"NOT_FOUND"}',{headers:{...headers,'Content-Type':'application/json'}}))});assert.equal(await settled(absent.start()),false);assert.equal(absent.diagnostics.hidden,true);for(const field of ['type','ray','observed','release'])assert.equal(absent.diagnostic(field),'');assert.equal(absent.saves.length,0);absent.api.reset();
+ for(const stale of ['reset','context']){
+  const response=deferred(),g=fixture({fetchResponse:()=>response.promise}),lookup=g.start();await flush();if(stale==='reset')g.api.reset();else g.invalidate();assert.equal(await settled(lookup),false);
+  response.resolve(new Response('PRIVATE_LATE_HTML',{status:502,headers}));await flush();assert.equal(g.dialog.open,false);assert.equal(g.diagnostics.hidden,true);for(const field of ['type','ray','observed','release'])assert.equal(g.diagnostic(field),'');assert.equal(g.saves.length,0);assert.equal(g.notifications.length,0);
+ }
+});
+
+test('a failed HTTP body that stalls still obeys the deadline and context cancellation',async()=>{
+ for(const action of ['deadline','reset','context']){
+  const body=heldBody();body.response.status=502;body.response.ok=false;body.response.headers.set('CF-Ray','abcdef1234567890-icn');
+  const f=fixture({fetchResponse:()=>Promise.resolve(body.response)}),lookup=f.start();await flush();assert.equal(body.state.reads,1);
+  if(action==='deadline')f.deadline();else if(action==='reset')f.api.reset();else f.invalidate();assert.equal(await settled(lookup),false);assert.equal(f.loading.hidden,true);assert.equal(body.state.cancels,1);assert.equal(body.state.releases,1);assert.equal(f.saves.length,0);
+  if(action==='deadline'){assert.equal(f.diagnostic('code'),'오류 코드: REQUEST_TIMEOUT');assert.equal(f.diagnostic('http'),'S-NOTE 응답: HTTP 502');assert.equal(f.diagnostic('ray'),'CF-Ray: abcdef1234567890-icn');assert.match(f.notifications.at(-1)?.message||'',/시간이 초과/);f.api.reset();}
+  else{assert.equal(f.dialog.open,false);assert.equal(f.notifications.length,0);}
+  body.read.resolve({done:false,value:new TextEncoder().encode('PRIVATE_LATE_BODY')});await flush();assert.equal(f.diagnostics.hidden,true);assert.equal(f.output.hidden,true);for(const field of ['type','ray','observed','release'])assert.equal(f.diagnostic(field),'');assert.equal(f.saves.length,0);body.cancel.resolve();
+ }
+});
+
+test('successful HTTP responses still require valid JSON, exact vehicle identity, supported provider and string advertisement ID',async()=>{
+ const good={ok:true,status:'found',plate:PLATE,id:'43123456',provider:'gloar'};
+ const cases=[
+  ['non-JSON',()=>new Response('PRIVATE_HTML',{headers:{'Content-Type':'text/html'}}),'INVALID_RESPONSE'],
+  ['malformed JSON',()=>new Response('{broken',{headers:{'Content-Type':'application/json'}}),'RESPONSE_UNREADABLE'],
+  ['oversized JSON',()=>new Response(JSON.stringify({...good,padding:'x'.repeat(16384)}),{headers:{'Content-Type':'application/json'}}),'INVALID_RESPONSE'],
+  ...[{}, {...good,plate:'34나5678'}, {...good,provider:'trust'}, {...good,id:43123456}, {...good,id:'00000000'}, {...good,id:'<script>PRIVATE_ID</script>'}].map(body=>['invalid result',()=>new Response(JSON.stringify(body),{headers:{'Content-Type':'application/json'}}),'INVALID_RESPONSE'])
+ ];
+ for(const [name,response,code] of cases){const f=fixture({fetchResponse:()=>Promise.resolve(response())});assert.equal(await settled(f.start()),false,name);assert.equal(f.diagnostic('code'),'오류 코드: '+code,name);assert.equal(f.diagnostic('http'),'S-NOTE 응답: HTTP 200',name);assert.equal(f.output.hidden,true,name);assert.equal(f.link.hidden,true,name);assert.equal(f.saves.length,0,name);assert.equal(f.requests.length,1,name);f.api.reset();}
+ const f=fixture();assert.equal(await settled(f.start()),true);assert.equal(f.saves.length,1);assert.equal(f.saves[0].id,good.id);assert.equal(f.saves[0].plate,PLATE);assert.equal(f.saves[0].provider,'gloar');assert.equal(f.diagnostics.hidden,true);f.api.reset();
 });
