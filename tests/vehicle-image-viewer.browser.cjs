@@ -26,6 +26,8 @@ async function blobs(p){await p.evaluate(async()=>{
  __viewerTest.blobs=all;
  });}
 async function ownSetup(width,height){const f=await fixture(width,null,{lookupUnavailable:true}),p=f.page;await p.setViewportSize({width,height});await instruments(p);await blobs(p);await p.evaluate(()=>{
+ const S=__encarFixtureState,rpc=S.client.rpc.bind(S.client);let coverRevision=1;S.revisions.set('covers:'+S.user.id,coverRevision);
+ S.client.rpc=async(name,args)=>{if(name==='zc_write_dataset'&&args.p_dataset==='covers'){if(args.p_company!==S.company.id||args.p_owner!==S.user.id||args.p_expected!==coverRevision)return{data:null,error:{code:'CONFLICT',message:'CONFLICT'}};return{data:++coverRevision,error:null};}return rpc(name,args);};
  const car=cars.find(c=>c.id===activeCarId),groups=['photos','photos','photos','registration','inspection1','inspection2'];
  __viewerTest.carId=car.id;__viewerTest.records=groups.map((group,i)=>({id:i<3?'viewer-photo-'+i:'viewer-'+group,carId:car.id,ownerId:car.ownerId,group,filename:'synthetic-'+(i<3?'photo-'+i:group)+'.png',createdAt:i+1,blob:__viewerTest.blobs[i%3]}));
  mediaByCar[car.id]=__viewerTest.records.map(r=>({...r,url:URL.createObjectURL(r.blob)}));mediaObjectUrls.push(...mediaByCar[car.id].map(r=>r.url));__viewerTest.originalCars=JSON.stringify(cars);

@@ -1,7 +1,7 @@
 /* Optional workspace tools. Authentication, policies and signature/account gates stay eager. */
 (()=>{'use strict';
  if(window.SnoteFeatures)return;
- const base=new URL('.',document.currentScript.src),pending=new Map(),loaded=new Set(),files=new Map(),attempts=new Map();
+ const base=new URL('.',document.currentScript.src),pending=new Map(),loaded=new Set(),files=new Map(),attempts=new Map(),styleFiles=new Map(),styleAttempts=new Map(),modules=new Map();
  const groups=Object.freeze({
   catalog:['vehicle-catalog.js?v=2.185'],
   inspection:['vehicle-inspection-learning-data.js?v=2.236','vehicle-inspection.js?v=2.236'],
@@ -26,6 +26,40 @@
   mobileDocument:['mobile-document-editor.js?v=2.184'],
   office:['transfer-document-layout.js?v=2.194','transfer-name-seal.js?v=2.192','transfer-company-seal.js?v=2.194','company-assets.js?v=2.192','contract-registration-store.js?v=2.244','contract-office.js?v=2.246']
  });
+ const styles=Object.freeze({
+  calculator:['quick-calculator.css?v=2.85'],
+  tutorial:['snote-tutorial.css?v=2.233'],
+  taxonomyProbe:['vehicle-taxonomy-probe.css?v=2.80'],
+  information:['accountant-information.css?v=2.246'],
+  accountantBusiness:['accountant-business-pages.css?v=2.246'],
+  customerList:['customer-list-view.css?v=2.102'],
+  dealerForms:['dealer-forms.css?v=2.306'],
+  recycle:['recycle-bin.css?v=2.77'],
+  scanner:['scanner.css?v=2.280'],
+  office:['contract-office.css?v=2.246']
+ });
+ function loadStyle(file){
+  const url=new URL(file,base),key=url.href;if(styleFiles.has(key))return styleFiles.get(key);
+  const doc=window.document,existing=[...doc.querySelectorAll('link[rel="stylesheet"]')].find(link=>link.href===key||link.dataset.snoteFeatureStyle===key);
+  if(existing?.sheet){const task=Promise.resolve(true);styleFiles.set(key,task);return task;}
+  const link=existing||doc.createElement('link'),attempt=styleAttempts.get(key)||0;
+  if(!existing){if(attempt)url.searchParams.set('snote_retry',String(attempt));link.rel='stylesheet';link.href=url.href;link.dataset.snoteFeatureStyle=key;}
+  let timer;
+  const task=new Promise((resolve,reject)=>{
+   const clear=()=>{clearTimeout(timer);link.removeEventListener('load',done);link.removeEventListener('error',failed);};
+   const done=()=>{clear();resolve(true);};
+   const failed=()=>{clear();link.remove();styleAttempts.set(key,attempt+1);reject(Error('OPTIONAL_STYLE_UNAVAILABLE'));};
+   link.addEventListener('load',done,{once:true});link.addEventListener('error',failed,{once:true});timer=setTimeout(failed,12000);
+   if(!existing){
+    // Keep the original cascade position when a page supplies a deferred-style
+    // marker. Other entry pages can use the same optional loader without one.
+    const marker=doc.querySelector('meta[data-snote-feature-style="'+file.split('?')[0]+'"]');
+    if(marker?.parentNode)marker.parentNode.insertBefore(link,marker);else doc.head.append(link);
+   }
+  }).catch(error=>{if(styleFiles.get(key)===task)styleFiles.delete(key);throw error;});
+  styleFiles.set(key,task);return task;
+ }
+ function loadStyles(name){return Promise.all((styles[name]||[]).map(loadStyle));}
  function loadFile(file){
   const url=new URL(file,base),key=url.href;
   if(files.has(key))return files.get(key);
@@ -39,12 +73,15 @@
  function load(name){
   if(!Object.hasOwn(groups,name))return Promise.reject(Error('UNKNOWN_OPTIONAL_FEATURE'));
   if(pending.has(name))return pending.get(name);
-  const task=Promise.all(groups[name].map(loadFile)).then(()=>{loaded.add(name);return true;}).catch(error=>{if(pending.get(name)===task)pending.delete(name);throw error;});
+  const task=loadStyles(name).then(()=>Promise.all(groups[name].map(loadFile))).then(()=>{loaded.add(name);return true;}).catch(error=>{if(pending.get(name)===task)pending.delete(name);throw error;});
   pending.set(name,task);return task;
  }
  function module(name){
   if(!Object.hasOwn(groups,name)||groups[name].length!==1)return Promise.reject(Error('UNKNOWN_OPTIONAL_MODULE'));
-  return loadFile(groups[name][0]);
+  if(!styles[name])return loadFile(groups[name][0]);
+  if(modules.has(name))return modules.get(name);
+  const task=loadStyles(name).then(()=>loadFile(groups[name][0])).catch(error=>{if(modules.get(name)===task)modules.delete(name);throw error;});
+  modules.set(name,task);return task;
  }
  window.SnoteFeatures=Object.freeze({load,module,loaded:name=>loaded.has(name)});
  // Only view tools are deferred. The caller owns authorization, financial
