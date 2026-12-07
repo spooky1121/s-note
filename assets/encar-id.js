@@ -2,6 +2,7 @@
 (()=>{'use strict';
  if(window.SnoteEncarId)return;
  const bridge=()=>window.snoteEncarIdBridge,ID=/^[1-9][0-9]{5,11}$/,providers=new Set(['overseas','encar','gloar']);
+ function lookupRequest(context,diagnostic=false){const vin=typeof context.vin==='string'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(context.vin)?context.vin:'';return{plate:context.plate,...(vin?{vin}:{}),...(diagnostic?{diagnostic:'simple'}:{})};}
  let session=null,sequence=0,priceJob=null,priceWrite=null,priceState=null,pendingComparison=null,detailScope=null,priceComparison=null,simpleJob=null,originalCopyJob=null;
  const compared=new Set(),MAX_WON=1000000000000,FRESH_MS=15*60*1000;
  const dialog=document.createElement('dialog');dialog.id='snote-encar-id-dialog';dialog.className='snote-encar-id-dialog snote-popup-native';dialog.setAttribute('aria-labelledby','snote-encar-id-title');
@@ -147,12 +148,12 @@
  async function json(response,signal){if(!/application\/json/i.test(response.headers.get('Content-Type')||''))throw Error('INVALID_RESPONSE');const reader=response.body?.getReader();if(!reader)throw Error('INVALID_RESPONSE');let size=0;const chunks=[];try{for(;;){const{done,value}=await abortable(signal,()=>reader.read());if(done)break;size+=value.byteLength;if(size>16384)throw Error('INVALID_RESPONSE');chunks.push(value);}}catch(e){try{void Promise.resolve(reader.cancel()).catch(()=>{});}catch{}throw e;}finally{reader.releaseLock();}const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}return JSON.parse(new TextDecoder().decode(bytes));}
  const simpleStages={configuration:'검색 서비스 설정',search:'선정 해외 매물 검색',verification:'매물 원문 확인',complete:'점검 완료'};
  const simpleCodes={FOUND:'매물 원문의 차량번호와 엔카 광고 ID를 확인했습니다.',INVALID_PLATE:'차량번호 형식을 확인해야 합니다.',SEARCH_NOT_CONFIGURED:'기존 검색 서비스 키가 설정되지 않았습니다.',SEARCH_AUTH_FAILED:'검색 서비스에서 인증을 거절했습니다.',SEARCH_RATE_LIMITED:'검색 서비스에서 요청 제한을 확인했습니다.',SEARCH_UNAVAILABLE:'검색 서비스의 응답을 확인하지 못했습니다.',SEARCH_NO_CANDIDATE:'선정 해외 사이트에서 확인할 광고 ID 후보를 얻지 못했습니다.',ENCAR_ACCESS_BLOCKED:'엔카 원본 화면에서 접근 제한을 확인했습니다.',ENCAR_RATE_LIMITED:'엔카 원본 조회에서 요청 제한을 확인했습니다.',ENCAR_UNAVAILABLE:'엔카 원본 화면의 응답을 확인하지 못했습니다.',ENCAR_ID_UNVERIFIED:'선정 해외 매물의 차량번호와 엔카 광고 ID를 확인하지 못했습니다.',ENCAR_AMBIGUOUS:'같은 차량번호에 연결된 광고 ID가 여러 개여서 하나로 확정하지 못했습니다.',REQUEST_ABORTED:'점검 요청이 종료됐습니다.',REQUEST_TIMEOUT:'점검 제한 시간이 초과됐습니다.',REPORT_UNAVAILABLE:'점검 결과를 정리하지 못했습니다. 다시 확인해 주세요.'};
- const simpleCountLimits={searchRequests:5,searchResults:16,candidateIds:6,nativeRequests:6,verifiedIds:6};
+ const simpleCountLimits={searchRequests:9,searchResults:27,candidateIds:6,nativeRequests:6,verifiedIds:6};
  const simpleCheckCodes={FOUND:'일치 확인',ENCAR_ID_MISMATCH:'광고 ID 불일치',ENCAR_PLATE_MISMATCH:'차량번호 불일치',ENCAR_DUMMY:'대체 매물',ENCAR_NOT_ADVERTISING:'광고 중 아님',ENCAR_STATUS_UNVERIFIED:'광고 상태 미확인',ENCAR_STATE_MISSING:'차량 정보 미발견',ENCAR_ACCESS_BLOCKED:'접근 제한',ENCAR_RATE_LIMITED:'요청 제한',ENCAR_UNAVAILABLE:'응답 미확인'};
- const simpleCheckShapes={overseas_page:'해외 매물 원문',official_json:'엔카 공식 정보',preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
- const simpleSourceNames={trust:'Trust Encar',senat:'Senat Cars',autopotok:'Autopotok',alokar:'Alokar Cars',makina:'Makina Korea'};
+ const simpleCheckShapes={overseas_page:'해외 매물 원문',official_json:'엔카 공식 정보',official_page:'엔카 공식 원문',preloaded:'기존 차량 정보',next_data:'신규 차량 정보',missing:'미발견'};
+ const simpleSourceNames={trust:'Trust Encar',senat:'Senat Cars',autopotok:'Autopotok',alokar:'Alokar Cars',makina:'Makina Korea',vostok:'VostokDrive',tlv:'TLV Auto',pro100:'Pro100 Korea',family:'Family Motors',region:'Region Auto',ngt:'NGT Auto',auvan:'Auvan',luxury:'Luxury Cars Kosova',umex:'UMEX',dkauto:'DKAuto'};
  const simpleSearchOutcomes={complete:'조회 완료',timeout:'시간 초과',network_error:'연결 실패',http_error:'HTTP 오류',invalid_response:'응답 형식 오류',aborted:'조회 취소'};
- const simpleSourceLimits={pages:16,rawPages:16,plateMatchedPages:16,explicitIdPages:16,photoIdPages:16,extractedPages:5,failedExtractPages:5};
+ const simpleSourceLimits={pages:27,rawPages:27,plateMatchedPages:27,explicitIdPages:27,photoIdPages:27,extractedPages:5,failedExtractPages:5};
  const simpleObservationPlates={missing:'없음',target:'일치',other:'다름',multiple:'여러 번호'};
  const simpleObservationOrigins={encar:'엔카',other:'기타',missing:'없음',conflicting:'혼재'};
  const simpleObservationReasons={no_body:'본문 없음',raw_plate_conflict:'본문 차량번호 충돌',indexed_plate_missing:'검색 결과에 차량번호 없음',indexed_field_unmatched:'차량번호 항목 확인 안 됨',origin_missing:'엔카 출처 확인 안 됨',origin_conflict:'출처 정보 충돌',gallery_missing:'사진 정보 없음',id_missing:'광고 ID 확인 안 됨',matched:'차량번호·ID 단서 확인',page_conflict:'같은 매물의 정보 충돌'};
@@ -175,14 +176,14 @@
    for(const value of report.checks){
     if(!record(value))return null;const{id,code,stateShape,preloadedMarker,nextDataMarker,upstreamStatus}=value;
     if(typeof id!=='string'||!ID.test(id)||seen.has(id)||typeof code!=='string'||!Object.hasOwn(simpleCheckCodes,code)||typeof stateShape!=='string'||!Object.hasOwn(simpleCheckShapes,stateShape)||typeof preloadedMarker!=='boolean'||typeof nextDataMarker!=='boolean')return null;
-    if(['overseas_page','official_json'].includes(stateShape)&&(preloadedMarker||nextDataMarker)||stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||code==='FOUND'&&!['overseas_page','official_json','preloaded'].includes(stateShape))return null;
+    if(['overseas_page','official_json','official_page'].includes(stateShape)&&(preloadedMarker||nextDataMarker)||stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||code==='FOUND'&&!['overseas_page','official_json','official_page','preloaded'].includes(stateShape))return null;
     const check={id,code,stateShape,preloadedMarker,nextDataMarker};
     if(Object.hasOwn(value,'upstreamStatus')){if(!Number.isInteger(upstreamStatus)||upstreamStatus<100||upstreamStatus>599)return null;check.upstreamStatus=upstreamStatus;}
     seen.add(id);checks.push(check);
    }
    const matched=checks.filter(value=>value.code==='FOUND');if(matched.length!==report.counts.verifiedIds||report.code==='FOUND'&&matched[0]?.id!==report.id)return null;
   }
-  const overseas=checks.length>0&&checks.every(value=>value.stateShape==='overseas_page');
+  const overseas=checks.length>0&&checks.every(value=>['overseas_page','official_page'].includes(value.stateShape));
   if(report.code==='ENCAR_AMBIGUOUS'&&report.counts.verifiedIds<2&&!(overseas&&report.counts.candidateIds>=2&&report.counts.verifiedIds===0))return null;
   const sourceLinks=[];
   if(Object.hasOwn(report,'sourceLinks')){
@@ -199,10 +200,10 @@
   }
   const searches=[];
   if(Object.hasOwn(report,'searches')){
-   if(!Array.isArray(report.searches)||report.searches.length>5)return null;
+   if(!Array.isArray(report.searches)||report.searches.length>Object.keys(simpleSourceNames).length)return null;
    const seen=new Set();
    for(const value of report.searches){
-    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||seen.has(value.source)||typeof value.outcome!=='string'||!Object.hasOwn(simpleSearchOutcomes,value.outcome)||!Number.isSafeInteger(value.results)||value.results<0||value.results>3||value.outcome!=='complete'&&value.results!==0||!Number.isSafeInteger(value.elapsedMs)||value.elapsedMs<0||value.elapsedMs>45000)return null;
+    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||seen.has(value.source)||typeof value.outcome!=='string'||!Object.hasOwn(simpleSearchOutcomes,value.outcome)||!Number.isSafeInteger(value.results)||value.results<0||value.results>9||value.outcome!=='complete'&&value.results!==0||!Number.isSafeInteger(value.elapsedMs)||value.elapsedMs<0||value.elapsedMs>45000)return null;
     const item={source:value.source,outcome:value.outcome,results:value.results,elapsedMs:value.elapsedMs};
     if(Object.hasOwn(value,'upstreamStatus')){if(!Number.isInteger(value.upstreamStatus)||value.upstreamStatus<100||value.upstreamStatus>599||value.outcome==='complete'&&(value.upstreamStatus<200||value.upstreamStatus>299))return null;item.upstreamStatus=value.upstreamStatus;}
     seen.add(item.source);searches.push(item);
@@ -210,7 +211,7 @@
   }
   const sources=[];
   if(Object.hasOwn(report,'sources')){
-   if(!Array.isArray(report.sources)||report.sources.length>5)return null;
+   if(!Array.isArray(report.sources)||report.sources.length>Object.keys(simpleSourceNames).length)return null;
    const seen=new Set();
    for(const value of report.sources){
     if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||seen.has(value.source))return null;
@@ -221,12 +222,12 @@
   }
   const observations=[];
   if(Object.hasOwn(report,'observations')){
-   if(!Array.isArray(report.observations)||report.observations.length>21)return null;
+   if(!Array.isArray(report.observations)||report.observations.length>32)return null;
    for(const value of report.observations){
-    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||!Number.isSafeInteger(value.pageIndex)||value.pageIndex<0||value.pageIndex>15||!['search','extract'].includes(value.phase)||typeof value.rawPlate!=='string'||!Object.hasOwn(simpleObservationPlates,value.rawPlate)||typeof value.indexedPlate!=='string'||!Object.hasOwn(simpleObservationPlates,value.indexedPlate)||typeof value.origin!=='string'||!Object.hasOwn(simpleObservationOrigins,value.origin)||typeof value.reason!=='string'||!Object.hasOwn(simpleObservationReasons,value.reason))return null;
+    if(!record(value)||typeof value.source!=='string'||!Object.hasOwn(simpleSourceNames,value.source)||!Number.isSafeInteger(value.pageIndex)||value.pageIndex<0||value.pageIndex>26||!['search','extract'].includes(value.phase)||typeof value.rawPlate!=='string'||!Object.hasOwn(simpleObservationPlates,value.rawPlate)||typeof value.indexedPlate!=='string'||!Object.hasOwn(simpleObservationPlates,value.indexedPlate)||typeof value.origin!=='string'||!Object.hasOwn(simpleObservationOrigins,value.origin)||typeof value.reason!=='string'||!Object.hasOwn(simpleObservationReasons,value.reason))return null;
     const item={source:value.source,pageIndex:value.pageIndex,phase:value.phase,rawPlate:value.rawPlate,indexedPlate:value.indexedPlate,origin:value.origin,reason:value.reason};
     for(const field of simpleObservationFlags){if(typeof value[field]!=='boolean')return null;item[field]=value[field];}
-    if(Object.hasOwn(value,'urlId')){if(!['trust','senat','autopotok'].includes(item.source)||typeof value.urlId!=='string'||!ID.test(value.urlId))return null;item.urlId=value.urlId;}
+    if(Object.hasOwn(value,'urlId')){if(!Object.hasOwn(simpleSourceNames,item.source)||typeof value.urlId!=='string'||!ID.test(value.urlId))return null;item.urlId=value.urlId;}
     observations.push(item);
    }
   }
@@ -259,7 +260,7 @@
   job.timeout=setTimeout(()=>{job.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(s.context));if(!simpleLive(job))return false;if(typeof token!=='string'||!token)throw Error('AUTH_REQUIRED');
-   const pending=Promise.resolve().then(()=>{if(!simpleLive(job))throw Error('ABORTED');return fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({plate:s.context.plate,diagnostic:'simple'}),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});});
+   const pending=Promise.resolve().then(()=>{if(!simpleLive(job))throw Error('ABORTED');return fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(lookupRequest(s.context,true)),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});});
    void pending.then(response=>{if(!simpleLive(job))try{void Promise.resolve(response?.body?.cancel?.()).catch(()=>{});}catch{}},()=>{});
    const response=await abortable(controller.signal,()=>pending);job.httpStatus=response.status;const data=await json(response,controller.signal);if(!simpleLive(job))return false;if(response.status!==200||!response.ok)throw Error('HTTP_UNAVAILABLE');
    const report=simpleReport(data);if(!report)throw Error('INVALID_RESPONSE');renderSimpleReport(report,job);return true;
@@ -375,7 +376,7 @@
   s.timeout=setTimeout(()=>{s.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(context));if(!live(s))return false;if(!token)throw Error('AUTH_REQUIRED');
-   s.phase='request';const response=await abortable(controller.signal,()=>fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({plate:context.plate}),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal}));
+   s.phase='request';const response=await abortable(controller.signal,()=>fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(lookupRequest(context)),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal}));
    s.httpStatus=response.status;s.diagnostic=responseDiagnostics(response);s.response=responseMetadata(response);s.phase='response';let data;
    try{data=await json(response,controller.signal);}catch(error){if(!response.ok&&!controller.signal.aborted)throw Error('HTTP_UNAVAILABLE');throw error;}
    if(!live(s))return false;s.phase='result';

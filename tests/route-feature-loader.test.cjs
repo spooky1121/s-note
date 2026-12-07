@@ -1,6 +1,6 @@
 'use strict';
 // Execute the shipped loader/helper in an isolated VM. Only the dynamic-import
-// transport is replaced; all routing, scope, state and retry logic is real.
+// and stylesheet completion transports are replaced; routing, scope, state and retry logic are real.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..'),SOURCE=fs.readFileSync(path.join(ROOT,'assets/feature-loader.js'),'utf8');
 const OUT=process.env.SNOTE_ROUTE_FEATURE_UNIT_DIR||'/workspace/work/loading-duplicate-audit-v2262';
@@ -12,7 +12,8 @@ const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes;});r
 const plain=value=>JSON.parse(JSON.stringify(value));
 function fixture({eagerModel=true,domReady=true,fail=()=>false,hold=()=>null}={}){
  const requests=[],executions=[],counts={},listeners=new Map();let ready=domReady?'complete':'loading';
- const document={currentScript:{src:'https://route-feature.example/assets/feature-loader.js?v=fixture'},get readyState(){return ready;},addEventListener(name,listener){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(listener);},removeEventListener(name,listener){listeners.get(name)?.delete(listener);}};
+ const styleLinks=[];
+ const document={currentScript:{src:'https://route-feature.example/assets/feature-loader.js?v=fixture'},get readyState(){return ready;},addEventListener(name,listener){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(listener);},removeEventListener(name,listener){listeners.get(name)?.delete(listener);},querySelectorAll:()=>styleLinks,querySelector:()=>null,createElement(tag){assert.equal(tag,'link');const events=new Map();return{dataset:{},sheet:null,addEventListener:(name,callback)=>events.set(name,callback),removeEventListener:name=>events.delete(name),remove(){const index=styleLinks.indexOf(this);if(index>=0)styleLinks.splice(index,1);},loaded(){this.sheet={};events.get('load')?.();}};},head:{append(link){styleLinks.push(link);queueMicrotask(()=>link.loaded());}}};
  const window={document,setTimeout,clearTimeout,queueMicrotask,requestAnimationFrame:callback=>setTimeout(()=>callback(Date.now()),0),cancelAnimationFrame:clearTimeout};
  if(eagerModel)window.SnoteSalesOverviewModel={syntheticEager:true};
  const sandbox={window,document,URL,console,setTimeout,clearTimeout,queueMicrotask};

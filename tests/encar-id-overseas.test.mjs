@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { findOverseasEncarAdvertisement, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl, probeOverseasEncarLookup } from '../functions/_shared/encar-id-overseas.mjs';
+import { findOverseasEncarAdvertisement, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl, probeOverseasEncarLookup, OVERSEAS_PUBLISHERS } from '../functions/_shared/encar-id-overseas.mjs';
 
 // Synthetic public-source-shaped responses only. These tests never call Tavily,
 // native Encar, browsers, images, production data or a paid external service.
 const PLATE = '28오6877', OTHER = '12가3456', ID = '43123456', SECOND = '43999999', KEY = 'synthetic-overseas-key';
 const SEARCH = 'https://api.tavily.com/search', EXTRACT = 'https://api.tavily.com/extract';
 const BATCHES = [['encar.spb.ru', 'senatcars.ru', 'autopotok.kg'], ['alokar-cars.com', 'makinakorea.com']];
-const HOSTS = BATCHES.flat();
-const SOURCES = ['trust', 'senat', 'autopotok', 'alokar', 'makina'];
+const HOSTS = OVERSEAS_PUBLISHERS.slice(0, 7).map(row => row.host);
+const SOURCES = OVERSEAS_PUBLISHERS.map(row => row.id);
 const URLS = {
   trust: 'https://encar.spb.ru/auto/' + ID + '/',
   alokar: 'https://alokar-cars.com/apicars/car/27198072/',
@@ -34,7 +34,7 @@ const autoRaw = (plate = '') => '# Synthetic vehicle\n\n' + autoOrigin + '\n\nMi
 const record = (url = URLS.trust, raw_content = explicit(), extra = {}) => ({ url, title: 'Synthetic vehicle', content: 'Synthetic source preview', raw_content, ...extra });
 
 function fixture({ searches = [[record()], []], hostReplies, extraction = { results: [], failed_results: [] }, queryPlate = PLATE } = {}) {
-  const calls = [], searchCalls = [], extractCalls = [];
+  const calls = [], searchCalls = [], extractCalls = [], nativeExtractCalls = [];
   // Existing scenarios describe source records, not request order. Route their
   // facts to the corresponding singleton-host response; hostReplies can inject
   // a deliberately misbound upstream result for the source-binding regression.
@@ -69,13 +69,15 @@ function fixture({ searches = [[record()], []], hostReplies, extraction = { resu
     assert.equal(options.headers.Authorization, 'Bearer ' + KEY); assert.equal(options.headers['Content-Type'], 'application/json');
     const body = JSON.parse(options.body);
     if (url === SEARCH) {
+      if (body.include_domains?.length > 1) { searchCalls.push({ host: null, body }); assert(searchCalls.length <= 9); assert.equal(body.chunks_per_source, 3); return Response.json({ results: [] }); }
       const host = body.include_domains?.[0];
       assert(HOSTS.includes(host) && body.include_domains.length === 1, 'Each Search is bound to one approved host'); assert(!searchCalls.some(call => call.host === host), 'Each approved host is searched once');
-      searchCalls.push({ host, body }); assert(searchCalls.length <= 5);
-      assert.deepEqual(body, { query: '"' + queryPlate + '" site:' + host, include_domains: [host], include_domains_mode: 'restrict', exact_match: true, search_depth: 'advanced', chunks_per_source: 5, max_results: 3, include_raw_content: 'markdown', include_images: true, auto_parameters: false, include_answer: false });
+      searchCalls.push({ host, body }); assert(searchCalls.length <= 9);
+      assert.deepEqual(body, { query: '"' + queryPlate + '" site:' + host, include_domains: [host], include_domains_mode: 'restrict', exact_match: true, search_depth: 'advanced', chunks_per_source: 3, max_results: 3, include_raw_content: 'markdown', include_images: true, auto_parameters: false, include_answer: false });
       const reply = (await prepared)[host];
       return typeof reply === 'function' ? reply(options) : reply instanceof Response ? reply : Response.json({ results: reply });
     }
+    if (body.urls?.every(url => /^https:\/\/fem\.encar\.com\/cars\/detail\/[1-9][0-9]{5,11}$/u.test(url))) { nativeExtractCalls.push(body); assert(nativeExtractCalls.length <= 2); assert.equal(body.include_images, false); return Response.json({ results: [] }); }
     extractCalls.push(body); assert(extractCalls.length <= 1, 'At most one observed-source extraction batch');
     assert.deepEqual(Object.keys(body).sort(), ['urls', 'extract_depth', 'format', 'include_images', 'timeout'].sort());
     assert.equal(body.extract_depth, 'advanced'); assert.equal(body.format, 'markdown'); assert.equal(body.include_images, true); assert(Number.isInteger(body.timeout) && body.timeout >= 1 && body.timeout <= 20);
@@ -83,7 +85,7 @@ function fixture({ searches = [[record()], []], hostReplies, extraction = { resu
     for (const target of body.urls) assert.equal(validatedOverseasSourceUrl(target), target, 'Extract only canonical observed detail URLs');
     return typeof extraction === 'function' ? extraction(body, options) : extraction instanceof Response ? extraction : Response.json(extraction);
   };
-  return { calls, searchCalls, extractCalls, fetchImpl };
+  return { calls, searchCalls, extractCalls, nativeExtractCalls, fetchImpl };
 }
 const run = async (f, options = {}) => {
   const report = await probeOverseasEncarLookup({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl, ...options });
@@ -95,7 +97,7 @@ function safe(report) {
   assert(CODES.has(report.code)); assert(['configuration', 'search', 'verification', 'complete'].includes(report.stage));
   assert.deepEqual(Object.keys(report).sort(), ['code', 'stage', 'counts', 'checks', ...(Object.hasOwn(report, 'sources') ? ['sources'] : []), ...(Object.hasOwn(report, 'observations') ? ['observations'] : []), ...(Object.hasOwn(report, 'searches') ? ['searches'] : []), ...(Object.hasOwn(report, 'candidates') ? ['candidates'] : []), ...(Object.hasOwn(report, 'sourceLinks') ? ['sourceLinks'] : []), ...(Object.hasOwn(report, 'upstreamStatus') ? ['upstreamStatus'] : []), ...(Object.hasOwn(report, 'id') ? ['id'] : [])].sort());
   assert.deepEqual(Object.keys(report.counts).sort(), ['searchRequests', 'searchResults', 'candidateIds', 'nativeRequests', 'verifiedIds'].sort());
-  for (const [name, max] of Object.entries({ searchRequests: 5, searchResults: 16, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
+  for (const [name, max] of Object.entries({ searchRequests: 9, searchResults: 27, candidateIds: 6, nativeRequests: 6, verifiedIds: 6 })) assert(Number.isInteger(report.counts[name]) && report.counts[name] >= 0 && report.counts[name] <= max);
   assert(report.counts.candidateIds >= report.counts.nativeRequests, 'Preview IDs may enlarge the bounded union while nativeRequests remains strict reviewed IDs');
   assert(report.counts.verifiedIds <= report.counts.nativeRequests);
   assert(Array.isArray(report.checks) && report.checks.length <= 6); assert.equal(report.checks.length, report.counts.nativeRequests);
@@ -103,24 +105,24 @@ function safe(report) {
   for (const check of report.checks) {
     assert.deepEqual(Object.keys(check).sort(), ['id', 'code', 'stateShape', 'preloadedMarker', 'nextDataMarker', ...(Object.hasOwn(check, 'upstreamStatus') ? ['upstreamStatus'] : [])].sort());
     assert(/^[1-9][0-9]{5,11}$/u.test(check.id)); assert(['FOUND', 'ENCAR_STATE_MISSING'].includes(check.code));
-    assert.equal(check.stateShape, 'overseas_page'); assert.equal(check.preloadedMarker, false); assert.equal(check.nextDataMarker, false);
+    assert(['overseas_page', 'official_page'].includes(check.stateShape)); assert.equal(check.preloadedMarker, false); assert.equal(check.nextDataMarker, false);
     if (Object.hasOwn(check, 'upstreamStatus')) assert(Number.isInteger(check.upstreamStatus) && check.upstreamStatus >= 100 && check.upstreamStatus <= 599);
   }
   if (Object.hasOwn(report, 'upstreamStatus')) assert(Number.isInteger(report.upstreamStatus) && report.upstreamStatus >= 100 && report.upstreamStatus <= 599);
   if (Object.hasOwn(report, 'sources')) {
-    assert.equal(report.sources.length, 5); assert.deepEqual(report.sources.map(value => value.source), SOURCES);
+    assert.equal(report.sources.length, SOURCES.length); assert.deepEqual(report.sources.map(value => value.source), SOURCES);
     for (const row of report.sources) {
       assert.deepEqual(Object.keys(row).sort(), ['source', 'pages', 'rawPages', 'plateMatchedPages', 'explicitIdPages', 'photoIdPages', 'extractedPages', 'failedExtractPages'].sort());
-      for (const field of ['pages', 'rawPages', 'plateMatchedPages', 'explicitIdPages', 'photoIdPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 16);
+      for (const field of ['pages', 'rawPages', 'plateMatchedPages', 'explicitIdPages', 'photoIdPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 27);
       for (const field of ['extractedPages', 'failedExtractPages']) assert(Number.isInteger(row[field]) && row[field] >= 0 && row[field] <= 5);
       assert(row.rawPages <= row.pages && row.plateMatchedPages <= row.rawPages && row.explicitIdPages <= row.plateMatchedPages && row.photoIdPages <= row.plateMatchedPages);
     }
   }
   if (Object.hasOwn(report, 'observations')) {
-    assert(Array.isArray(report.observations) && report.observations.length <= 21);
+    assert(Array.isArray(report.observations) && report.observations.length <= 32);
     for (const row of report.observations) {
       assert.deepEqual(Object.keys(row).sort(), ['source', 'pageIndex', 'phase', 'rawPlate', 'indexedPlate', 'indexedFieldMatched', 'indexedStandaloneMatched', 'rawContentPresent', 'indexedContentPresent', 'origin', 'publisherIdHint', 'imageArrayPresent', 'ciImagesPresent', 'multiViewPresent', 'reason', ...(Object.hasOwn(row, 'urlId') ? ['urlId'] : [])].sort());
-      assert(SOURCES.includes(row.source)); assert(Number.isInteger(row.pageIndex) && row.pageIndex >= 0 && row.pageIndex <= 15); assert(['search', 'extract'].includes(row.phase));
+      assert(SOURCES.includes(row.source)); assert(Number.isInteger(row.pageIndex) && row.pageIndex >= 0 && row.pageIndex <= 26); assert(['search', 'extract'].includes(row.phase));
       assert(['missing', 'target', 'other', 'multiple'].includes(row.rawPlate)); assert(['missing', 'target', 'other', 'multiple'].includes(row.indexedPlate)); assert(['encar', 'other', 'missing', 'conflicting'].includes(row.origin));
       for (const field of ['indexedFieldMatched', 'indexedStandaloneMatched', 'rawContentPresent', 'indexedContentPresent', 'publisherIdHint', 'imageArrayPresent', 'ciImagesPresent', 'multiViewPresent']) assert.equal(typeof row[field], 'boolean');
       assert(['no_body', 'raw_plate_conflict', 'indexed_plate_missing', 'indexed_field_unmatched', 'origin_missing', 'origin_conflict', 'gallery_missing', 'id_missing', 'matched', 'page_conflict'].includes(row.reason));
@@ -128,12 +130,12 @@ function safe(report) {
     }
   }
   if (Object.hasOwn(report, 'searches')) {
-    assert(Array.isArray(report.searches) && report.searches.length <= 5); assert.equal(new Set(report.searches.map(row => row.source)).size, report.searches.length);
+    assert(Array.isArray(report.searches) && report.searches.length <= SOURCES.length); assert.equal(new Set(report.searches.map(row => row.source)).size, report.searches.length);
     assert.deepEqual(report.searches.map(row => row.source), SOURCES.filter(source => report.searches.some(row => row.source === source)));
     for (const row of report.searches) {
       assert.deepEqual(Object.keys(row).sort(), ['source', 'outcome', 'results', 'elapsedMs', ...(Object.hasOwn(row, 'upstreamStatus') ? ['upstreamStatus'] : [])].sort());
       assert(SOURCES.includes(row.source)); assert(['complete', 'timeout', 'network_error', 'http_error', 'invalid_response', 'aborted'].includes(row.outcome));
-      assert(Number.isInteger(row.results) && row.results >= 0 && row.results <= 3); assert(Number.isInteger(row.elapsedMs) && row.elapsedMs >= 0 && row.elapsedMs <= 45000);
+      assert(Number.isInteger(row.results) && row.results >= 0 && row.results <= 9); assert(Number.isInteger(row.elapsedMs) && row.elapsedMs >= 0 && row.elapsedMs <= 45000);
       if (row.outcome !== 'complete') assert.equal(row.results, 0);
       if (Object.hasOwn(row, 'upstreamStatus')) { assert(Number.isInteger(row.upstreamStatus) && row.upstreamStatus >= 100 && row.upstreamStatus <= 599); if (row.outcome === 'complete') assert(row.upstreamStatus >= 200 && row.upstreamStatus < 300); }
     }
@@ -156,8 +158,8 @@ function safe(report) {
 test('explicit raw Encar source proof from an approved foreign page resolves without native traffic', async () => {
   for (const url of Object.values(URLS)) {
     const f = fixture({ searches: [[record(url)], []] }), report = safe(await run(f));
-    assert.equal(report.code, 'FOUND', url); assert.equal(report.id, ID); assert.equal(report.counts.searchRequests, 5); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.verifiedIds, 1);
-    assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+    assert.equal(report.code, 'FOUND', url); assert.equal(report.id, ID); assert.equal(report.counts.searchRequests, 7); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.verifiedIds, 1);
+    assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 7);
   }
 });
 
@@ -170,16 +172,16 @@ test('the same source-proof flow applies to a different full three-digit plate a
   const plate = '378더9436', id = '54987654', url = 'https://encar.spb.ru/auto/' + id + '/';
   const f = fixture({ searches: [[record(url, explicit(plate, id))], []], queryPlate: plate });
   const result = await findOverseasEncarAdvertisement({ plate, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl });
-  assert.deepEqual(result, { status: 'found', plate, id, provider: 'overseas', sourceUrl: url }); assert.equal(f.calls.length, 5);
+  assert.deepEqual(result, { status: 'found', plate, id, provider: 'overseas', sourceUrl: url }); assert.equal(f.calls.length, 7);
 });
 
-test('all five approved singleton hosts are searched in parallel', async () => {
+test('all seven initial singleton hosts are searched in parallel', async () => {
   const started = HOSTS.map(() => deferred()), release = deferred();
   const hostReplies = Object.fromEntries(HOSTS.map((host, index) => [host, () => { started[index].resolve(); return release.promise.then(() => Response.json({ results: [] })); }]));
   const f = fixture({ hostReplies });
-  const pending = run(f); await startedBeforeCompletion({ promise: Promise.all(started.map(value => value.promise)) }, pending); assert.equal(f.searchCalls.length, 5);
+  const pending = run(f); await startedBeforeCompletion({ promise: Promise.all(started.map(value => value.promise)) }, pending); assert.equal(f.searchCalls.length, 7);
   release.resolve(); const report = safe(await pending); assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(f.extractCalls.length, 0);
-  assert.equal(report.searches.length, 5); assert(report.searches.every(row => row.outcome === 'complete' && row.results === 0));
+  assert.equal(report.searches.length, 7); assert(report.searches.every(row => row.outcome === 'complete' && row.results === 0));
 });
 
 test('a registered result from the wrong requested host is ignored while its returned record is counted', async () => {
@@ -190,7 +192,7 @@ test('a registered result from the wrong requested host is ignored while its ret
 test('fulfilled source proof survives peer HTTP failures after all searches are collected', async () => {
   for (const status of [401, 429, 503]) {
     const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status }) } }), report = safe(await run(f));
-    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.searchRequests, 5); assert.equal(report.counts.searchResults, 1); assert.equal(f.extractCalls.length, 0);
+    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.searchRequests, 7); assert.equal(report.counts.searchResults, 1); assert.equal(f.extractCalls.length, 0);
     assert.equal(report.sources.find(row => row.source === 'trust').explicitIdPages, 1); assert(report.observations.some(row => row.source === 'trust' && row.rawPlate === 'target'));
     const failed = report.searches.find(row => row.source === 'autopotok'); assert.equal(failed.outcome, 'http_error'); assert.equal(failed.upstreamStatus, status); assert.equal(failed.results, 0);
   }
@@ -199,14 +201,14 @@ test('fulfilled source proof survives peer HTTP failures after all searches are 
 test('conflicting fulfilled IDs take precedence over a failed peer without choosing an ID', async () => {
   const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'senatcars.ru': [record(URLS.senat, explicit(PLATE, SECOND))], 'autopotok.kg': new Response('PRIVATE_SOURCE', { status: 401 }) } }), report = safe(await run(f));
   assert.equal(report.code, 'ENCAR_AMBIGUOUS'); assert.equal(report.counts.candidateIds, 2); assert.equal(report.counts.verifiedIds, 0); assert.equal(Object.hasOwn(report, 'id'), false);
-  assert.equal(report.searches.filter(row => row.outcome === 'complete').length, 4); assert.equal(report.searches.find(row => row.source === 'autopotok').upstreamStatus, 401);
+  assert.equal(report.searches.filter(row => row.outcome === 'complete').length, 6); assert.equal(report.searches.find(row => row.source === 'autopotok').upstreamStatus, 401);
 });
 
-test('a valid source waits for a twenty-second peer timeout and ignores its late conflicting result', async t => {
+test('a valid source waits for a fourteen-second peer timeout and ignores its late conflicting result', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), late = deferred();
   const f = fixture({ hostReplies: { 'encar.spb.ru': [record()], 'autopotok.kg': () => { started.resolve(); return late.promise; } } });
   const pending = run(f); let settled = false; void pending.then(() => { settled = true; }); await startedBeforeCompletion(started, pending); await setImmediate(); assert.equal(settled, false);
-  t.mock.timers.tick(19999); await setImmediate(); assert.equal(settled, false); t.mock.timers.tick(1);
+  t.mock.timers.tick(13999); await setImmediate(); assert.equal(settled, false); t.mock.timers.tick(1);
   const report = safe(await pending); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.searchResults, 1); assert.equal(report.searches.find(row => row.source === 'autopotok').outcome, 'timeout');
   const snapshot = JSON.stringify(report); late.resolve(Response.json({ results: [record(autoListing(SECOND), explicit(PLATE, SECOND))] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
 });
@@ -224,7 +226,7 @@ test('failed searches expose safe failure kinds and never convert incomplete cov
   ];
   for (const [reply, outcome, code, status] of cases) {
     const f = fixture({ hostReplies: { 'encar.spb.ru': reply } }), report = safe(await run(f)); assert.equal(report.code, code); assert.notEqual(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(f.extractCalls.length, 0);
-    const failed = report.searches.find(row => row.source === 'trust'); assert.equal(failed.outcome, outcome); assert.equal(failed.results, 0); assert.equal(failed.upstreamStatus, status); assert.equal(report.searches.length, 5);
+    const failed = report.searches.find(row => row.source === 'trust'); assert.equal(failed.outcome, outcome); assert.equal(failed.results, 0); assert.equal(failed.upstreamStatus, status); assert.equal(report.searches.length, 7);
   }
   const allFailed = fixture({ hostReplies: Object.fromEntries(HOSTS.map(host => [host, () => { throw Error('PRIVATE_SOURCE'); }])) }), report = safe(await run(allFailed));
   assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert(report.searches.every(row => row.outcome === 'network_error')); assert.equal(report.counts.searchResults, 0);
@@ -240,7 +242,7 @@ test('unverified partial coverage can extract once while authentication or quota
 test('a search body timeout is distinct from invalid JSON and retains the observed HTTP status', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), body = deferred(); let cancelled = 0, released = 0;
   const response = { ok: true, status: 200, headers: new Headers({ 'Content-Type': 'application/json' }), body: { getReader: () => ({ read: () => { started.resolve(); return body.promise; }, cancel: async () => { cancelled++; }, releaseLock: () => { released++; } }) } };
-  const f = fixture({ hostReplies: { 'encar.spb.ru': () => response } }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(20000);
+  const f = fixture({ hostReplies: { 'encar.spb.ru': () => response } }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(14000);
   const report = safe(await pending), failed = report.searches.find(row => row.source === 'trust'); assert.equal(report.code, 'SEARCH_UNAVAILABLE'); assert.equal(failed.outcome, 'timeout'); assert.equal(failed.upstreamStatus, 200); assert(cancelled >= 1); assert.equal(released, 1); body.resolve({ done: true });
 });
 
@@ -267,7 +269,7 @@ test('Extract respects the remaining caller budget and skips unusable provider-t
   const edge = fixture({ searches: [[record(URLS.trust, null)], []], extraction: { results: [{ url: URLS.trust, raw_content: explicit() }], failed_results: [] } }), found = safe(await run(edge, { deadlineAt: Date.now() + 1750 }));
   assert.equal(found.code, 'FOUND'); assert.equal(edge.extractCalls[0].timeout, 1);
   const started = deferred(), late = deferred(), f = fixture({ searches: [[record(URLS.trust, null)], []], extraction: () => { started.resolve(); return late.promise; } });
-  const pending = run(f, { deadlineAt: Date.now() + 3750 }); await startedBeforeCompletion(started, pending); assert.equal(f.extractCalls[0].timeout, 3); t.mock.timers.tick(3500);
+  const pending = run(f, { deadlineAt: Date.now() + 3750 }); await startedBeforeCompletion(started, pending); assert.equal(f.extractCalls[0].timeout, 1, 'The short caller budget reserves time for official confirmation'); t.mock.timers.tick(3500);
   const report = safe(await pending); assert.notEqual(report.code, 'FOUND'); const snapshot = JSON.stringify(report); late.resolve(Response.json({ results: [{ url: URLS.trust, raw_content: explicit() }] })); await setImmediate(); assert.equal(JSON.stringify(report), snapshot);
 });
 
@@ -330,7 +332,7 @@ test('an actual Senat Search home result remains a display-only source link with
   const url = 'http://www.senatcars.ru/?search=synthetic#results';
   const f = fixture({ hostReplies: { 'senatcars.ru': [record(url, '# Public search result')] } }), report = safe(await run(f));
   assert.equal(report.code, 'SEARCH_NO_CANDIDATE'); assert.equal(report.counts.searchResults, 1); assert.equal(report.counts.candidateIds, 0); assert.equal(report.sources.find(row => row.source === 'senat').pages, 0);
-  assert.deepEqual(report.sourceLinks, [{ source: 'senat', url }]); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+  assert.deepEqual(report.sourceLinks, [{ source: 'senat', url }]); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 9);
   const wrong = fixture({ hostReplies: { 'encar.spb.ru': [record(url, '# Public search result')] } }), ignored = safe(await run(wrong));
   assert.equal(ignored.counts.searchResults, 1); assert.deepEqual(ignored.sourceLinks || [], []); assert.equal(wrong.extractCalls.length, 0);
 });
@@ -340,7 +342,7 @@ test('Senat display links are deduplicated, bounded and collected only from the 
   assert.deepEqual(deduplicated.sourceLinks, [{ source: 'senat', url: 'https://senatcars.ru/search?q=synthetic' }]); assert.equal(duplicate.extractCalls.length, 0);
   const urls = ['http://senatcars.ru/', 'https://senatcars.ru/china', 'https://www.senatcars.ru/search?q=synthetic#results'];
   const f = fixture({ hostReplies: { 'senatcars.ru': urls.map(url => record(url, '# Public search result')) } }), report = safe(await run(f));
-  assert.deepEqual(report.sourceLinks, urls.map(url => ({ source: 'senat', url }))); assert.equal(f.calls.length, 5); assert.equal(report.counts.candidateIds, 0);
+  assert.deepEqual(report.sourceLinks, urls.map(url => ({ source: 'senat', url }))); assert.equal(f.calls.length, 9); assert.equal(report.counts.candidateIds, 0);
   const extracted = fixture({ searches: [[record(URLS.trust, null)], []], extraction: { results: [{ url: 'https://senatcars.ru/search?q=unrequested', raw_content: '# Public page' }], failed_results: [] } }), fromExtract = safe(await run(extracted));
   assert.deepEqual(fromExtract.sourceLinks || [], []);
 });
@@ -442,7 +444,7 @@ test('an Autopotok Encar-origin publisher page can associate its path ID without
     ['# Vehicle\n**Объявление** с корейской\nплощадки **Encar**\n' + PLATE, 'Source preview']
   ]) {
     const f = fixture({ searches: [[record(autoListing(), raw, { content })], []] }), report = safe(await run(f));
-    assert.equal(report.code, 'FOUND', content); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+    assert.equal(report.code, 'FOUND', content); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 7);
   }
 });
 
@@ -504,7 +506,7 @@ test('blank Extract content and an earlier blank Search duplicate preserve the s
   for (const blank of ['', ' \n ']) for (const duplicate of [false, true]) {
     const records = [...(duplicate ? [record(url, null, { content: '' })] : []), record(url, null, { content })];
     const f = fixture({ searches: [records, []], extraction: { results: [{ url, raw_content: autoRaw(), content: blank }], failed_results: [] } }), report = safe(await run(f));
-    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.calls.length, 6);
+    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.calls.length, 8);
     const row = report.observations.find(value => value.phase === 'extract'); assert.equal(row.indexedContentPresent, true); assert.equal(row.indexedPlate, 'target'); assert.equal(row.indexedStandaloneMatched, true);
   }
   const contrary = fixture({ searches: [[record(url, null, { content })], []], extraction: { results: [{ url, raw_content: autoRaw(), content: OTHER + '. Даты объявления.' }], failed_results: [] } });
@@ -573,17 +575,17 @@ test('same-page veto is visible in observations and application errors retain th
   assert(report.observations.some(row => row.reason === 'page_conflict')); assert(report.observations.some(row => row.rawPlate === 'other'));
   const empty = fixture({ searches: [[], []] }); let error;
   try { await findOverseasEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: empty.fetchImpl }); } catch (caught) { error = caught; }
-  assert(error); assert.equal(error.code, 'SEARCH_NO_CANDIDATE'); const sameRun = safe(error.report); assert.equal(sameRun.code, error.code); assert.equal(sameRun.counts.searchRequests, 5); assert.equal(empty.calls.length, 5); assert.equal(empty.extractCalls.length, 0);
+  assert(error); assert.equal(error.code, 'SEARCH_NO_CANDIDATE'); const sameRun = safe(error.report); assert.equal(sameRun.code, error.code); assert.equal(sameRun.counts.searchRequests, 9); assert.equal(empty.calls.length, 9); assert.equal(empty.extractCalls.length, 0);
 });
 
-test('a missing-plate official gallery exposes a public ID preview without verification or extraction', async () => {
+test('a missing-plate official gallery uses bounded official confirmation without claiming verification', async () => {
   for (const raw of [autoRaw(), null]) {
     const f = fixture({ searches: [[record(URLS.auto, raw, { images: [photo(), photoView()] })], []] }), report = safe(await run(f));
-    assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.nativeRequests, 0); assert.equal(report.counts.verifiedIds, 0); assert.deepEqual(report.checks, []); assert.equal(Object.hasOwn(report, 'id'), false); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+    assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.nativeRequests, 1); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.checks.length, 1); assert.equal(report.checks[0].stateShape, 'official_page'); assert.equal(report.checks[0].code, 'ENCAR_STATE_MISSING'); assert.equal(Object.hasOwn(report, 'id'), false); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 10);
   }
   const f = fixture({ searches: [[record(URLS.auto, autoRaw(), { images: [photo(), photoView()] })], []] }); let error;
   try { await findOverseasEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl }); } catch (caught) { error = caught; }
-  assert(error); assert.equal(error.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(safe(error.report).candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(f.calls.length, 5); assert.equal(f.extractCalls.length, 0);
+  assert(error); assert.equal(error.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(safe(error.report).candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(f.calls.length, 10); assert.equal(f.extractCalls.length, 0);
 });
 
 test('one primary CI photo previews a strict matching-plate hint but never a missing-plate hint', async () => {
@@ -599,7 +601,7 @@ test('primary explicit Encar references and Trust lot fields can preview IDs wit
     [URLS.makina, '# Vehicle\nEncar ID: ' + ID, 'makina'],
     ['https://encar.spb.ru/auto/' + SECOND + '/', '# Vehicle\nЛот: ' + ID, 'trust']
   ]) {
-    const f = fixture({ searches: [[record(url, raw)], []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: sourceName }]); assert.equal(report.counts.nativeRequests, 0); assert.deepEqual(report.checks, []); assert.equal(f.extractCalls.length, 0);
+    const f = fixture({ searches: [[record(url, raw)], []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: sourceName }]); assert.equal(report.counts.nativeRequests, 1); assert.equal(report.checks.length, 1); assert.equal(report.checks[0].stateShape, 'official_page'); assert.equal(f.extractCalls.length, 0);
   }
 });
 
@@ -648,12 +650,12 @@ test('single-view recommendations, crop aliases and hidden or arbitrary numbers 
   }
 });
 
-test('preview-only IDs stay bounded and stable without manufacturing strict checks', async () => {
+test('preview-only IDs stay bounded and stable with bounded official checks', async () => {
   const rows = Array.from({ length: 8 }, (_, index) => {
     const id = String(44999000 + index), url = index < 3 ? 'https://encar.spb.ru/auto/' + id + '/' : index < 6 ? URLS.senat + '-preview-' + index : URLS.makina + '-preview-' + index;
     return record(url, '# Vehicle\nEncar ID: ' + id);
   });
-  const f = fixture({ searches: [rows, []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.candidateIds, 6); assert.equal(report.counts.nativeRequests, 0); assert.equal(report.counts.verifiedIds, 0); assert.deepEqual(report.checks, []); assert.equal(report.candidates.length, 6); assert.equal(f.extractCalls.length, 0);
+  const f = fixture({ searches: [rows, []] }), report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.equal(report.counts.candidateIds, 6); assert.equal(report.counts.nativeRequests, 3); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.checks.length, 3); assert(report.checks.every(check => check.stateShape === 'official_page' && check.code === 'ENCAR_STATE_MISSING')); assert.equal(report.candidates.length, 6); assert.equal(f.extractCalls.length, 0);
   const again = fixture({ searches: [rows, []] }); assert.deepEqual(safe(await run(again)).candidates, report.candidates);
 });
 
@@ -669,7 +671,7 @@ test('strict publisher-document IDs retain priority in the bounded strict-plus-p
 test('preview fast paths retain partial search failures and never start an extra extraction', async () => {
   for (const [status, code] of [[401, 'SEARCH_AUTH_FAILED'], [429, 'SEARCH_RATE_LIMITED'], [503, 'SEARCH_UNAVAILABLE']]) {
     const f = fixture({ hostReplies: { 'encar.spb.ru': new Response('PRIVATE_SOURCE', { status }), 'autopotok.kg': [record(URLS.auto, autoRaw(), { images: [photo(), photoView()] })] } }), report = safe(await run(f));
-    assert.equal(report.code, code); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.nativeRequests, 0); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+    assert.equal(report.code, code); assert.deepEqual(report.candidates, [{ id: ID, source: 'autopotok' }]); assert.equal(report.counts.nativeRequests, 1); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, status === 503 ? 10 : 8);
   }
 });
 
@@ -754,7 +756,7 @@ test('every observed requested-plate ID conflict suppresses FOUND, including a s
 
 test('two distinct approved domains can agree on a sole raw primary CI association', async () => {
   const f = fixture({ searches: [[], [record(URLS.alokar, gallery()), record(URLS.makina, gallery())]] }), report = safe(await run(f));
-  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(f.calls.length, 5);
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.candidateIds, 1); assert.equal(f.calls.length, 7);
 });
 
 test('one matching raw primary publisher can establish a gallery association with two distinct photo paths', async () => {
@@ -768,7 +770,7 @@ test('Autopotok photo proxies normalize only source-bound canonical official gal
   for (const asRaw of [true, false]) {
     const raw = '# Vehicle\nLicense plate: ' + PLATE + (asRaw ? '\n' + images.map(url => '![View](' + url + ')').join('\n') : '');
     const f = fixture({ searches: [[record(autoListing(), raw, asRaw ? {} : { images })], []] }), report = safe(await run(f));
-    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.calls.length, 5); assert.equal(f.extractCalls.length, 0);
+    assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.calls.length, 7); assert.equal(f.extractCalls.length, 0);
     const row = report.observations.find(value => value.phase === 'search'); assert.equal(row.origin, 'missing'); assert.equal(row.ciImagesPresent, true); assert.equal(row.multiViewPresent, true);
   }
   for (const alphabet of ['base64', 'base64url']) {
@@ -867,7 +869,7 @@ test('same-page raw contradictions veto indexed proof across duplicate Search re
 test('source-bound Search images can establish agreement while global Search images cannot', async () => {
   const pages = [URLS.alokar, URLS.makina].map(url => record(url, '# Vehicle\nLicense plate: ' + PLATE, { images: [photo() + '?crop=small'] }));
   const f = fixture({ searches: [[], Response.json({ results: pages, images: [photo(SECOND)] })] }), report = safe(await run(f));
-  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 5);
+  assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(f.extractCalls.length, 0); assert.equal(f.calls.length, 7);
   const globalOnly = fixture({ searches: [[], Response.json({ results: pages.map(({ images, ...page }) => page), images: [photo()] })] });
   assert.notEqual(safe(await run(globalOnly)).code, 'FOUND');
 });
@@ -889,7 +891,7 @@ test('per-source diagnostics count unique pages and bound extraction results wit
     row('trust', { pages: 3, rawPages: 3, plateMatchedPages: 2, explicitIdPages: 1, extractedPages: 1 }),
     row('senat'), row('autopotok'),
     row('alokar', { pages: 1, rawPages: 1, plateMatchedPages: 1, photoIdPages: 1, extractedPages: 1 }),
-    row('makina', { pages: 1, failedExtractPages: 1 })
+    row('makina', { pages: 1, failedExtractPages: 1 }), ...SOURCES.slice(5).map(source => row(source))
   ]);
   for (const secret of [PLATE, OTHER, KEY, 'PRIVATE_SOURCE', 'https://', 'http://', 'raw_content', 'utm_source']) assert.equal(JSON.stringify(report.sources).includes(secret), false);
 });
@@ -916,7 +918,7 @@ test('CI references need sole plain primary plates on each domain and strict pho
 test('source extraction uses only observed canonical detail URLs once and can complete raw proof', async () => {
   const observed = URLS.alokar;
   const f = fixture({ searches: [[], [record(observed, null, { content: 'A source preview' })]], extraction: { results: [{ url: observed, raw_content: explicit() }], failed_results: [] } });
-  const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.deepEqual(f.extractCalls[0].urls, [observed]); assert.equal(f.calls.length, 6);
+  const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.deepEqual(f.extractCalls[0].urls, [observed]); assert.equal(f.calls.length, 10);
 });
 
 test('unrequested extraction records and unassociated global images cannot substitute source evidence', async () => {
@@ -991,7 +993,7 @@ test('configuration, malformed plate and pre-abort checks perform no external wo
 test('search HTTP authentication and quota failures are safe and cannot trigger another service', async () => {
   for (const [status, code] of [[401, 'SEARCH_AUTH_FAILED'], [403, 'SEARCH_AUTH_FAILED'], [429, 'SEARCH_RATE_LIMITED']]) {
     const f = fixture({ searches: [new Response('PRIVATE_SOURCE ' + KEY, { status }), []] }), report = safe(await run(f));
-    assert.equal(report.code, code); assert.equal(report.upstreamStatus, status); assert.equal(f.extractCalls.length, 0); assert(f.calls.length <= 5);
+    assert.equal(report.code, code); assert.equal(report.upstreamStatus, status); assert.equal(f.extractCalls.length, 0); assert(f.calls.length <= 9);
   }
 });
 
@@ -1009,7 +1011,7 @@ test('malformed and oversized extraction bodies remain bounded and cannot promot
     new Response('{}', { headers: { 'Content-Type': 'application/json', 'Content-Length': String(2 * 1024 * 1024 + 1) } }), Response.json({ results: [], padding: 'x'.repeat(2 * 1024 * 1024) })
   ]) {
     const f = fixture({ searches: [[record(URLS.trust, null, { content: labelled() })], []], extraction }), report = safe(await run(f));
-    assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1); assert.equal(f.calls.length, 6);
+    assert.notEqual(report.code, 'FOUND'); assert.equal(f.extractCalls.length, 1); assert.equal(f.calls.length, 8);
   }
 });
 
@@ -1024,7 +1026,7 @@ test('caller cancellation during parallel search or extraction ignores late sour
 
 test('whole request and stage deadlines settle uncooperative external work', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] }); const started = deferred(), late = deferred();
-  const f = fixture({ searches: [() => { started.resolve(); return late.promise; }, []] }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(20000);
+  const f = fixture({ searches: [() => { started.resolve(); return late.promise; }, []] }), pending = run(f); await startedBeforeCompletion(started, pending); t.mock.timers.tick(14000);
   assert.equal(safe(await pending).code, 'SEARCH_UNAVAILABLE'); late.resolve(Response.json({ results: [record()] })); await setImmediate();
 });
 

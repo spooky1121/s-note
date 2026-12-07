@@ -13,6 +13,7 @@ async function fixture(browser,fail){
   const file=path.basename(url.pathname);if(file==='feature-loader.js')return route.fulfill({contentType:'application/javascript',body:loader});
   if(fail(file,url))return route.fulfill({status:503,contentType:'application/javascript',body:''});
   if(file==='vehicle-catalog.json')return route.fulfill({contentType:'application/json',body:source(file)});
+  if(file.endsWith('.css'))return route.fulfill({contentType:'text/css',body:source(file)});
   assert(/^[a-z-]+\.js$/.test(file));
   const actual=['vehicle-catalog.js','vehicle-taxonomy-store.js','vehicle-taxonomy-ui.js'].includes(file);
   const body=(actual?source(file):'')+'\n;window.__moduleExecutions??={};window.__moduleExecutions['+JSON.stringify(file)+']=(window.__moduleExecutions['+JSON.stringify(file)+']||0)+1;';

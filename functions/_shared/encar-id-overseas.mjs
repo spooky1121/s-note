@@ -1,10 +1,21 @@
-// These five foreign publishers establish a plate-to-advertisement association.
+// Approved foreign publishers establish a plate-to-advertisement association.
 // This module never claims native Encar availability, status or current price.
-const SOURCES = Object.freeze([
-  ['trust', 'encar.spb.ru'], ['senat', 'senatcars.ru'], ['autopotok', 'autopotok.kg'],
-  ['alokar', 'alokar-cars.com'], ['makina', 'makinakorea.com']
-]);
-const HOSTS = new Set(SOURCES.map(([, host]) => host));
+export const OVERSEAS_PUBLISHERS = Object.freeze([
+  ['trust', 'encar.spb.ru', 'Trust Encar'], ['senat', 'senatcars.ru', 'Senat Cars'], ['autopotok', 'autopotok.kg', 'Autopotok'],
+  ['alokar', 'alokar-cars.com', 'Alokar Cars'], ['makina', 'makinakorea.com', 'Makina Korea'],
+  ['vostok', 'vostokdrive.by', 'VostokDrive'], ['tlv', 'tlv-auto-korea.kg', 'TLV Auto'],
+  ['pro100', 'pro100avtokorea.com', 'Pro100 Korea'], ['family', 'familymotors.ru', 'Family Motors'],
+  ['region', 'regionauto.org', 'Region Auto'], ['ngt', 'ngt-auto.ru', 'NGT Auto'],
+  ['auvan', 'auvan.ru', 'Auvan'], ['luxury', 'luxurycarskosova.com', 'Luxury Cars Kosova'],
+  ['umex', 'umex.uz', 'UMEX'], ['dkauto', 'dkauto.kr', 'DKAuto']
+].map(([id, host, label]) => Object.freeze({ id, host, label })));
+export const OVERSEAS_LOOKUP_LIMITS = Object.freeze({ searchRequests: 9, searchResults: 27, pages: 27, observations: 32, sourceResults: 9, foreignExtracts: 5, nativeCandidates: 3 });
+const SOURCES = OVERSEAS_PUBLISHERS.map(({ id, host }) => [id, host]);
+const INITIAL_SOURCES = SOURCES.slice(0, 7);
+const TRUST_ALIASES = ['rnd.trust-encar.ru', 'sochi.trust-encar.ru', 'lipetsk.trust-encar.ru', 'kazan.trust-encar.ru', 'encar.cbg.ru'];
+const HOSTS = new Set([...SOURCES.map(([, host]) => host), ...TRUST_ALIASES]);
+const publisherFor = host => TRUST_ALIASES.includes(host) ? 'trust' : SOURCES.find(([, value]) => value === host)?.[0];
+const nativeOnly = host => !SOURCES.slice(0, 5).some(([, value]) => value === host) && !TRUST_ALIASES.includes(host);
 const SEARCH = 'https://api.tavily.com/search', EXTRACT = 'https://api.tavily.com/extract';
 const MAX_BYTES = 2 * 1024 * 1024;
 const ID = /^[1-9][0-9]{5,11}$/u;
@@ -36,14 +47,23 @@ export function validatedOverseasSourceUrl(value) {
   const url = parsedURL(value); if (!url || url.protocol !== 'https:') return '';
   const host = url.hostname.replace(/^www\./u, ''); if (!HOSTS.has(host)) return '';
   const path = url.pathname.replace(/\/$/u, '');
-  const valid = host === 'encar.spb.ru' ? /^\/auto\/[1-9][0-9]{5,11}$/u.test(path)
+  const valid = publisherFor(host) === 'trust' ? /^\/auto\/[1-9][0-9]{5,11}$/u.test(path)
     : host === 'senatcars.ru' ? /^\/korean\/(?:car|documentation\/(?:passport|certificate))\/[A-Za-z0-9][A-Za-z0-9._-]{0,300}$/u.test(path)
     : host === 'autopotok.kg' ? /^\/catalog\/korea\/[1-9][0-9]{0,11}$/u.test(path)
     : host === 'alokar-cars.com' ? /^\/apicars\/car\/[1-9][0-9]{0,11}$/u.test(path)
+    : host === 'vostokdrive.by' ? /^\/(?:catalog\/korea\/)?car\/[1-9][0-9]{5,11}$/u.test(path)
+    : host === 'tlv-auto-korea.kg' ? /^\/catalog\/[1-9][0-9]{5,11}$/u.test(path)
+    : host === 'pro100avtokorea.com' ? /^\/cars\/[A-Za-z0-9-]{1,250}-[a-f0-9]{24}$/u.test(path)
+    : host === 'familymotors.ru' ? /^\/catalog\/[A-Za-z0-9-]{1,250}-[1-9][0-9]{5,11}$/u.test(path)
+    : ['regionauto.org', 'ngt-auto.ru'].includes(host) ? /^\/korea\/[A-Za-z0-9-]{1,100}\/[A-Za-z0-9-]{1,100}\/[1-9][0-9]{0,11}\.html$/u.test(path)
+    : host === 'auvan.ru' ? /^\/cars\/korea\/[1-9][0-9]{5,11}$/u.test(path)
+    : host === 'luxurycarskosova.com' ? /^\/(?:[a-z]{2}\/)?car\/[A-Za-z0-9-]{1,250}-ENCAR[1-9][0-9]{5,11}$/u.test(path)
+    : host === 'umex.uz' ? /^\/korean-vehicles\/[1-9][0-9]{5,11}$/u.test(path)
+    : host === 'dkauto.kr' ? /^\/en\/catalog\/[1-9][0-9]{5,11}(?:\/reports)?$/u.test(path)
     : /^\/(?:al\/makina|ru\/avto)\/[A-Za-z0-9][A-Za-z0-9-]{0,300}$/u.test(path);
   if (!valid) return '';
   for (const [name, value] of url.searchParams) if (!/^(?:utm_[a-z_]+|gclid|fbclid|srsltid)$/iu.test(name) && !(host === 'senatcars.ru' && /^\/korean\/documentation\/(?:passport|certificate)\//u.test(path) && name === 'id' && value.length <= 512 && !/[\u0000-\u001f\u007f-\u009f]/u.test(value))) return '';
-  return 'https://' + host + path + (host === 'encar.spb.ru' || host === 'alokar-cars.com' ? '/' : '');
+  return 'https://' + host + path + (publisherFor(host) === 'trust' || host === 'alokar-cars.com' || host === 'familymotors.ru' ? '/' : '');
 }
 const SENSITIVE_SEARCH_KEYS = new Set(['token', 'access_token', 'refresh_token', 'api_key', 'apikey', 'secret', 'api_secret', 'authorization', 'password', 'jwt', 'session', 'sessionid', 'signature', 'sig']);
 /** Display-only original search result; never vehicle identity or a fetch target. */
@@ -86,6 +106,18 @@ function sourcePhotoUrl(value, sourceUrl) {
     const original = parsedURL(decoded);
     return original && decoded === 'https://ci.encar.com' + original.pathname + original.search ? decoded : '';
   } catch { return ''; }
+}
+function discoveryPhotoId(value, sourceUrl) {
+  if (typeof value !== 'string' || value.length > 4096) return '';
+  let url; try { url = new URL(value); } catch { return ''; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) return '';
+  if (url.hostname === new URL(sourceUrl).hostname && url.pathname === '/_next/image') {
+    const targets = url.searchParams.getAll('url'); if (targets.length !== 1) return '';
+    try { url = new URL(targets[0]); } catch { return ''; }
+  }
+  if (url.protocol !== 'https:' || url.hostname !== 'ci.encar.com' || url.username || url.password || url.port || url.hash) return '';
+  const match = /^\/(?:carpicture\/)?carpicture[0-9]{2}\/pic([0-9]{4})\/([1-9][0-9]{5,11})_[0-9]{3}\.jpg$/u.exec(url.pathname);
+  return match && match[1] === match[2].slice(0, 4) ? match[2] : '';
 }
 function endOf(text, at, open, close) {
   let depth = 1, quote = '';
@@ -272,14 +304,42 @@ function autopotokPublisherId(sourceUrl, plain, plates, rawMatch, content, plate
   if (indexedPlateMatches(content, sourceUrl, plate)) return id;
   return indexedStandaloneMatches(content, plate) ? id : '';
 }
+function vostokPrimary(primary) {
+  if (!primary) return '';
+  // The page also advertises other listings of the same VIN. Only the current
+  // vehicle's labelled identity and original-ad field belong to this detail.
+  const lines = primary.split(/\r?\n/u), fields = [];
+  for (let at = 0; at < lines.length; at++) {
+    const line = cleanLine(lines[at]);
+    if (/^#{1,6}\s+(?:Предложения\s+партн[её]ров|Информация\s+от\s+страховой|Объявления\s+на\s+encar)/iu.test(line)) break;
+    if (!/^(?:Госномер\s*\(\s*Корея\s*\)|Объявление\s+на\s+encar)(?=$|\s|[[:：№#\d])/iu.test(line)) continue;
+    fields.push(line);
+    if (/^(?:Госномер\s*\(\s*Корея\s*\)|Объявление\s+на\s+encar)\s*[:：]?\s*$/iu.test(line)) {
+      let next = at + 1; while (next < lines.length && !cleanLine(lines[next])) next++;
+      if (next < lines.length && !/^#/u.test(cleanLine(lines[next]))) fields.push(cleanLine(lines[next]));
+    }
+  }
+  return fields.length ? '# Current vehicle\n' + fields.join('\n') : '';
+}
 function primaryFacts(result, sourceUrl) {
-  const primary = primaryRaw(result?.raw_content);
+  let primary = primaryRaw(result?.raw_content);
+  if (new URL(sourceUrl).hostname === 'vostokdrive.by') primary = vostokPrimary(primary);
   const raw = !!primary?.trim(), images = [], visible = raw ? withoutImages(primary, images) : '';
   // URLs and reference definitions are not visible plate fields. Extract
   // explicit source targets separately before removing their destinations.
   const plain = plainFields(visible);
   const strong = new Set(labelledIds(plain.split(/\r?\n/u), ENCAR_LABEL));
-  if (new URL(sourceUrl).hostname === 'encar.spb.ru') for (const id of labelledIds(plain.split(/\r?\n/u), LOT_LABEL)) strong.add(id);
+  if (new URL(sourceUrl).hostname === 'vostokdrive.by') {
+    const current = /(?:^|\n)Объявление\s+на\s+encar\s*[:：]?\s*(?:\n\s*)?(?:№|#)?\s*([1-9][0-9]{5,11})(?:\s*↗)?\s*(?=\n|$)/iu.exec(visible);
+    if (current) strong.add(current[1]);
+    for (const line of visible.split(/\r?\n/u)) {
+      const field = /^Объявление\s+на\s+encar\s*[:：]?\s*(.*)$/iu.exec(cleanLine(line));
+      if (!field) continue;
+      const match = /^(?:№|#)?\s*([1-9][0-9]{5,11})(?:\s*[↗↗️]*)?\s*$/u.exec(field[1]);
+      if (match) strong.add(match[1]);
+    }
+  }
+  if (publisherFor(new URL(sourceUrl).hostname) === 'trust') for (const id of labelledIds(plain.split(/\r?\n/u), LOT_LABEL)) strong.add(id);
   for (const match of visible.matchAll(/\[[^\]\n]*\]\(\s*(https?:\/\/[^\s<>()[\]]+)\s*(?:["'][^\n]*["']\s*)?\)/giu)) { const id = originalId(match[1]); if (id) strong.add(id); }
   for (const line of visible.split(/\r?\n/u)) {
     const match = /^(?:(?:source|original(?:\s+encar)?|encar)\s*[:：]?\s*)?(https?:\/\/\S+)\s*$/iu.exec(line.trim());
@@ -308,7 +368,12 @@ function primaryFacts(result, sourceUrl) {
     photos.add(id); for (const path of paths) addView(id, 'https://ci.encar.com' + path);
   }
   const multiView = [...views].filter(([, paths]) => paths.size >= 2).map(([id]) => id);
-  return { raw, plain, strong: [...strong], photos: [...photos], multiView, ciImagesPresent, imageArrayPresent: Array.isArray(result?.images) };
+  const discovery = new Set();
+  if (nativeOnly(new URL(sourceUrl).hostname)) {
+    for (const value of [...images, ...associatedImages]) { const id = discoveryPhotoId(value, sourceUrl); if (id) discovery.add(id); }
+    if (Array.isArray(result?.links) && result.links.length <= 256) for (const value of result.links) if (typeof value === 'string') { const id = originalId(value); if (id) discovery.add(id); }
+  }
+  return { raw, plain, strong: [...strong], photos: [...photos], multiView, discovery: [...discovery], ciImagesPresent, imageArrayPresent: Array.isArray(result?.images) };
 }
 function evidence(result, sourceUrl, plate, facts = primaryFacts(result, sourceUrl)) {
   if (!facts.raw) return { sourceUrl, raw: false, matching: false, strong: [], photos: [], multiView: [] };
@@ -344,7 +409,7 @@ function observation(result, sourceUrl, plate, proof, phase, pageIndex, facts = 
   else if (rawPlate !== 'target' && !multiViewPresent) reason = 'gallery_missing';
   const present = value => typeof value === 'string' && value.length <= MAX_BYTES && !!value.trim();
   return {
-    source: SOURCES.find(([, value]) => value === host)[0], pageIndex, phase, rawPlate, indexedPlate, indexedFieldMatched, indexedStandaloneMatched,
+    source: publisherFor(host), pageIndex, phase, rawPlate, indexedPlate, indexedFieldMatched, indexedStandaloneMatched,
     rawContentPresent: present(result?.raw_content),
     // Indexed fields describe the effective same-page content, including a preserved Search snippet.
     indexedContentPresent: present(result?.content), origin, publisherIdHint: !!urlId,
@@ -390,7 +455,32 @@ function summarize(pages) {
 }
 function cancel(response) { try { void response?.body?.cancel().catch(() => {}); } catch {} }
 
-async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fetchImpl = fetch } = {}) {
+export function readOfficialEncarIdentity(result, requestedId, plate) {
+  if (typeof requestedId !== 'string' || !ID.test(requestedId) || typeof plate !== 'string' || !PLATE.test(plate)) return { code: 'ENCAR_STATE_MISSING' };
+  const url = parsedURL(result?.url);
+  if (!url || result.url !== 'https://fem.encar.com/cars/detail/' + requestedId) return { code: 'ENCAR_STATE_MISSING' };
+  const raw = primaryRaw(result?.raw_content);
+  if (!raw?.trim()) return { code: 'ENCAR_STATE_MISSING' };
+  const lines = visibleEmphasis(plainFields(withoutImages(raw))).split(/\r?\n/u).map(cleanLine);
+  const field = pattern => {
+    const values = [];
+    for (let at = 0; at < lines.length; at++) {
+      const match = pattern.exec(lines[at]); if (!match) continue;
+      let value = match[1].trim();
+      if (!value) { let next = at + 1; while (next < lines.length && !lines[next]) next++; value = lines[next] || ''; }
+      values.push(value);
+    }
+    return values;
+  };
+  const plates = field(/^(?:차량\s*번호|차량\s*등록번호)\s*[:：|]?\s*(.*)$/u).map(normalizePlate);
+  if (!plates.length || plates.some(value => !PLATE.test(value))) return { code: 'ENCAR_STATE_MISSING' };
+  if (plates.some(value => value !== plate)) return { code: 'ENCAR_PLATE_MISMATCH' };
+  const ids = field(/^등록번호\s*[:：|]?\s*(.*)$/u);
+  if (!ids.length || ids.some(value => !ID.test(value)) || new Set(ids).size !== 1) return { code: 'ENCAR_STATE_MISSING' };
+  return { code: 'FOUND', id: ids[0] };
+}
+
+async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt, fetchImpl = fetch } = {}) {
   const ownDeadline = Date.now() + 45000;
   const deadline = Number.isSafeInteger(deadlineAt) ? Math.min(ownDeadline, deadlineAt) : ownDeadline;
   const remaining = () => Math.max(0, deadline - Date.now());
@@ -399,8 +489,9 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
   const observations = [];
   const searches = [];
   const sourceLinks = [], sourceLinkUrls = new Set();
+  const nativeChecks = new Map(), nativeMatches = new Map();
   const sourceCounters = () => SOURCES.map(([source, host]) => {
-    const selected = [...pages.values()].filter(page => new URL(page.url).hostname === host);
+    const selected = [...pages.values()].filter(page => publisherFor(new URL(page.url).hostname) === source);
     return {
       source, pages: selected.length,
       rawPages: selected.filter(page => page.proofs.some(proof => proof.raw)).length,
@@ -419,12 +510,24 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
   const apiKey = keyOf(env); if (!apiKey) return output('SEARCH_NOT_CONFIGURED');
   if (typeof fetchImpl !== 'function') return output('SEARCH_UNAVAILABLE');
   const record = (result, page, phase) => {
-    const facts = primaryFacts(result, page.url), proof = evidence(result, page.url, plate, facts); page.proofs.push(proof);
+    const facts = primaryFacts(result, page.url), proof = evidence(result, page.url, plate, facts);
+    if (nativeOnly(new URL(page.url).hostname)) { proof.matching = false; proof.strong = []; proof.photos = []; proof.multiView = []; proof.document = null; proof.publisherId = ''; }
+    page.proofs.push(proof);
     const row = observation(result, page.url, plate, proof, phase, page.index, facts);
+    page.priority = Math.max(page.priority || 0, (row.rawPlate === 'target' ? 100 : row.indexedPlate === 'target' ? 50 : 0) + (facts.strong.length ? 20 : facts.multiView.length ? 10 : 0));
     // Preview links remain unverified, including source-bound metadata galleries
     // when no usable body exists. Known contrary identities block the whole page.
     page.previewBlocked ||= ['other', 'multiple'].includes(row.rawPlate) || ['other', 'multiple'].includes(row.indexedPlate) || row.source === 'autopotok' && ['other', 'conflicting'].includes(row.origin);
     page.previewIds ||= new Set(); for (const id of [...facts.strong, ...facts.multiView, ...(proof.matching ? facts.photos : [])]) page.previewIds.add(id);
+    if (nativeOnly(new URL(page.url).hostname)) {
+      const path = new URL(page.url).pathname;
+      const match = /^\/(?:korean-vehicles|en\/catalog|catalog|(?:catalog\/korea\/)?car)\/([1-9][0-9]{5,11})(?:\/reports)?\/?$/u.exec(path)
+        || (new URL(page.url).hostname === 'familymotors.ru' ? /-([1-9][0-9]{5,11})\/?$/u.exec(path) : null);
+      if (page.previewIds.size) delete page.nativeHint;
+      else if (match) page.nativeHint = match[1];
+      page.nativeHints ||= new Set(); for (const id of facts.discovery) page.nativeHints.add(id);
+    }
+    if (proof.document && proof.matching) page.nativeHint = proof.document.id;
     observations.push({ row, proof, page });
   };
   const controller = new AbortController(); let aborted = '';
@@ -466,76 +569,155 @@ async function resolveOverseas({ plate: input, env = {}, signal, deadlineAt, fet
   const update = () => {
     const summary = summarize(pages), strictIds = [...summary.ids.keys()].slice(0, 6), preview = new Map();
     for (const page of pages.values()) if (!page.previewBlocked) for (const id of page.previewIds || []) {
-      if (!preview.has(id) && preview.size < 6) preview.set(id, SOURCES.find(([, host]) => new URL(page.url).hostname === host)[0]);
+      if (!preview.has(id) && preview.size < 6) preview.set(id, publisherFor(new URL(page.url).hostname));
     }
-    const union = new Set([...new Set([...strictIds, ...preview.keys()])].slice(0, 6));
-    counts.candidateIds = union.size; counts.nativeRequests = strictIds.length; counts.verifiedIds = summary.accepted ? 1 : 0;
-    checks = strictIds.map(id => ({ id, code: summary.accepted?.id === id ? 'FOUND' : 'ENCAR_STATE_MISSING', stateShape: 'overseas_page', preloadedMarker: false, nextDataMarker: false }));
+    const reviewed = [...new Set([...nativeChecks.keys(), ...strictIds])].slice(0, 6);
+    const union = new Set([...new Set([...reviewed, ...preview.keys()])].slice(0, 6));
+    counts.candidateIds = union.size; counts.nativeRequests = reviewed.length; counts.verifiedIds = summary.accepted || nativeMatches.size === 1 ? 1 : 0;
+    checks = reviewed.map(id => {
+      const native = nativeChecks.get(id), found = summary.accepted?.id === id || nativeMatches.size === 1 && nativeMatches.has(id);
+      return { id, code: found ? 'FOUND' : native?.code === 'FOUND' ? 'ENCAR_STATE_MISSING' : native?.code || 'ENCAR_STATE_MISSING', stateShape: native ? 'official_page' : 'overseas_page', preloadedMarker: false, nextDataMarker: false };
+    });
     candidates = [...preview].filter(([id]) => union.has(id)).map(([id, source]) => ({ id, source }));
     selectedSource = summary.sourceUrl; return summary;
   };
+  async function confirmObservedIds() {
+    const observed = new Map();
+    const ranked = [...pages.values()].filter(page => !page.previewBlocked).sort((a, b) => {
+      const score = page => page.priority || 0;
+      return score(b) - score(a);
+    });
+    for (const page of ranked) for (const id of [...page.previewIds || [], ...page.nativeHints || [], ...(page.nativeHint ? [page.nativeHint] : [])]) if (!observed.has(id) && observed.size < OVERSEAS_LOOKUP_LIMITS.nativeCandidates) observed.set(id, page.url);
+    if (!observed.size || remaining() < 1500) return null;
+    const read = async (entries, canonical = false) => {
+      const ids = [...entries.keys()];
+      for (const id of ids) nativeChecks.set(id, { code: 'ENCAR_STATE_MISSING' });
+      let response;
+      try {
+        const ms = Math.min(canonical ? 6000 : 8000, remaining() - (canonical ? 250 : 6500));
+        if (ms < 1000) return [];
+        response = await request(EXTRACT, { urls: ids.map(id => 'https://fem.encar.com/cars/detail/' + id), extract_depth: 'advanced', format: 'markdown', include_images: false, timeout: Math.max(1, Math.floor((ms - 500) / 1000)) }, ms);
+      } catch (error) {
+        check(); searchErrors.push(error); for (const id of ids) nativeChecks.set(id, { code: 'ENCAR_UNAVAILABLE' }); return [];
+      }
+      upstreamStatus = response.status;
+      if (!Array.isArray(response.data?.results) || response.data.results.length > ids.length || response.data.failed_results !== undefined && !Array.isArray(response.data.failed_results)) return [];
+      const facts = [], seen = new Set(), duplicates = new Set();
+      for (const result of response.data.results) {
+        const id = typeof result?.url === 'string' ? /^https:\/\/fem\.encar\.com\/cars\/detail\/([1-9][0-9]{5,11})$/u.exec(result.url)?.[1] : '';
+        if (!id || !entries.has(id)) continue;
+        if (seen.has(id)) { duplicates.add(id); nativeChecks.set(id, { code: 'ENCAR_STATE_MISSING' }); continue; }
+        seen.add(id);
+        const fact = readOfficialEncarIdentity(result, id, plate); nativeChecks.set(id, { code: fact.code });
+        facts.push({ requestedId: id, ...fact, sourceUrl: entries.get(id) });
+      }
+      return facts.filter(fact => !duplicates.has(fact.requestedId));
+    };
+    const aliases = new Map();
+    for (const fact of await read(observed)) {
+      if (fact.code !== 'FOUND') continue;
+      if (fact.id === fact.requestedId) nativeMatches.set(fact.id, fact.sourceUrl);
+      else { nativeChecks.set(fact.requestedId, { code: 'ENCAR_ID_MISMATCH' }); aliases.set(fact.id, fact.sourceUrl); }
+    }
+    // Some public detail URLs are aliases. Recheck the explicitly displayed
+    // registration ID before returning it; the foreign route is never an ID.
+    if (aliases.size && remaining() >= 1500) for (const fact of await read(aliases, true)) if (fact.code === 'FOUND' && fact.id === fact.requestedId) nativeMatches.set(fact.id, fact.sourceUrl);
+    update(); check();
+    if (nativeMatches.size > 1) return output('ENCAR_AMBIGUOUS');
+    if (nativeMatches.size === 1) { const [id, sourceUrl] = nativeMatches.entries().next().value; selectedSource = sourceUrl; return output('FOUND', id); }
+    return null;
+  }
+  const searchErrors = [];
+  const searchRow = (source, outcome, results, elapsedMs, status) => {
+    const index = SOURCES.findIndex(([id]) => id === source); if (index < 0) return;
+    const previous = searches[index], complete = outcome === 'complete' || previous?.outcome === 'complete';
+    searches[index] = { source, outcome: complete ? 'complete' : outcome, results: (previous?.results || 0) + results, elapsedMs: Math.max(previous?.elapsedMs || 0, Math.max(0, Math.min(45000, Math.round(elapsedMs)))), ...(complete ? { upstreamStatus: outcome === 'complete' ? status : previous.upstreamStatus } : Number.isInteger(status) ? { upstreamStatus: status } : {}) };
+  };
+  async function search(query, hosts, source = null) {
+    counts.searchRequests++; const started = Date.now(); let response;
+    try {
+      response = await request(SEARCH, { query, exact_match: true, search_depth: 'advanced', chunks_per_source: 3, max_results: 3, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: hosts, include_domains_mode: 'restrict' }, Math.min(source ? 14000 : 7000, remaining()));
+      if (!Array.isArray(response.data?.results) || response.data.results.length > 3) throw transportFailure('SEARCH_UNAVAILABLE', response.status, 'invalid_response');
+      if (source) searchRow(source, 'complete', response.data.results.length, Date.now() - started, response.status);
+      else {
+        const perSource = new Map();
+        for (const result of response.data.results) { const host = parsedURL(result?.url)?.hostname.replace(/^www\./u, ''), id = publisherFor(host); if (id) perSource.set(id, (perSource.get(id) || 0) + 1); }
+        for (const [id, count] of perSource) searchRow(id, 'complete', count, Date.now() - started, response.status);
+      }
+      counts.searchResults += response.data.results.length; upstreamStatus = response.status;
+      for (const result of response.data.results) {
+        const senatLink = hosts.includes('senatcars.ru') && (!source || source === 'senat') ? validatedSenatSearchUrl(result?.url) : '';
+        if (senatLink && sourceLinks.length < 3 && !sourceLinkUrls.has(senatLink)) { sourceLinkUrls.add(senatLink); sourceLinks.push({ source: 'senat', url: senatLink }); }
+        const observed = parsedURL(result?.url), host = observed?.hostname.replace(/^www\./u, '');
+        if (!host || !hosts.includes(host)) continue;
+        if (host === 'senatcars.ru') { const url = validatedSenatSearchUrl(result.url); if (url && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); } }
+        const url = validatedOverseasSourceUrl(result.url); if (!url) continue;
+        let page = pages.get(url); if (!page) { if (pages.size >= OVERSEAS_LOOKUP_LIMITS.pages) continue; page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
+        if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
+        // Repeated fallback hits are discovery, not independent corroboration.
+        if (page.proofs.length < 2) record(result, page, 'search');
+      }
+    } catch (error) {
+      const outcome = controller.signal.aborted || ['REQUEST_ABORTED', 'REQUEST_TIMEOUT'].includes(error?.code) ? 'aborted' : ['timeout', 'http_error', 'invalid_response'].includes(error?.searchOutcome) ? error.searchOutcome : 'network_error';
+      if (source) searchRow(source, outcome, 0, Date.now() - started, error?.upstreamStatus ?? response?.status);
+      searchErrors.push(error);
+    }
+  }
+  const preferredFailure = () => searchErrors.find(value => value?.code === 'SEARCH_AUTH_FAILED') || searchErrors.find(value => value?.code === 'SEARCH_RATE_LIMITED') || searchErrors[0];
+  const failedOutput = () => { const error = preferredFailure(); if (Number.isInteger(error?.upstreamStatus)) upstreamStatus = error.upstreamStatus; return output(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE'); };
+  async function acceptedOutput(summary) {
+    if (!summary.accepted) return null;
+    // New primary publishers can expose a public URL alias. Confirm the displayed
+    // official registration before applying a canonical ID from these sources.
+    if (['vostokdrive.by', 'tlv-auto-korea.kg'].includes(new URL(summary.sourceUrl).hostname)) return await confirmObservedIds() || output('ENCAR_ID_UNVERIFIED');
+    return output('FOUND', summary.accepted.id);
+  }
+  const unverifiedOutput = () => preferredFailure() ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
+  const exactIdentitySeen = () => [...pages.values()].some(page => !page.previewBlocked && (page.proofs.some(proof => proof.matching) || observations.some(({ page: seen, row }) => seen === page && [row.rawPlate, row.indexedPlate].includes('target'))));
   try {
     check(); stage = 'search';
-    const settled = await Promise.allSettled(SOURCES.map(async ([source, host], index) => {
-      counts.searchRequests++;
-      const started = Date.now(); let response;
-      const row = (outcome, results, status) => ({ source, outcome, results, elapsedMs: Math.max(0, Math.min(45000, Math.round(Date.now() - started))), ...(Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}) });
-      try {
-        response = await request(SEARCH, { query: '"' + plate + '" site:' + host, exact_match: true, search_depth: 'advanced', chunks_per_source: 5, max_results: 3, auto_parameters: false, include_answer: false, include_raw_content: 'markdown', include_images: true, include_domains: [host], include_domains_mode: 'restrict' }, Math.min(20000, remaining()));
-        if (!Array.isArray(response.data?.results) || response.data.results.length > 3) throw transportFailure('SEARCH_UNAVAILABLE', response.status, 'invalid_response');
-        searches[index] = row('complete', response.data.results.length, response.status);
-        return { ...response, host };
-      } catch (error) {
-        const outcome = controller.signal.aborted || ['REQUEST_ABORTED', 'REQUEST_TIMEOUT'].includes(error?.code) ? 'aborted' : ['timeout', 'http_error', 'invalid_response'].includes(error?.searchOutcome) ? error.searchOutcome : 'network_error';
-        searches[index] = row(outcome, 0, error?.upstreamStatus ?? response?.status); throw error;
-      }
-    }));
-    const failures = settled.filter(value => value.status === 'rejected').map(value => value.reason);
-    const searchFailure = failures.find(value => value?.code === 'SEARCH_AUTH_FAILED') || failures.find(value => value?.code === 'SEARCH_RATE_LIMITED') || failures[0];
-    const failedOutput = () => { if (Number.isInteger(searchFailure?.upstreamStatus)) upstreamStatus = searchFailure.upstreamStatus; return output(['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure?.code) ? searchFailure.code : 'SEARCH_UNAVAILABLE'); };
-    for (const value of settled) {
-      if (value.status !== 'fulfilled') continue;
-      const batch = value.value;
-      upstreamStatus = batch.status; counts.searchResults += batch.data.results.length;
-      for (const result of batch.data.results) {
-        if (batch.host === 'senatcars.ru') {
-          const url = validatedSenatSearchUrl(result?.url);
-          if (url && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); }
-        }
-        const url = validatedOverseasSourceUrl(result?.url); if (!url || new URL(url).hostname !== batch.host) continue;
-        let page = pages.get(url); if (!page) { page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
-        if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
-        record(result, page, 'search');
-      }
-    }
-    check(); stage = 'verification'; let summary = update(); check();
+    await Promise.all(INITIAL_SOURCES.map(([source, host]) => search('"' + plate + '" site:' + host, [host], source)));
+    check(); stage = 'verification'; let summary = update();
     if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
-    if (summary.accepted) return output('FOUND', summary.accepted.id);
-    if (candidates.length) {
-      if (searchFailure && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure.code)) stage = 'search';
-      return searchFailure ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
+    if (summary.accepted) return await acceptedOutput(summary);
+    if (candidates.length && (exactIdentitySeen() || searchErrors.some(error => ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code)))) return await confirmObservedIds() || unverifiedOutput();
+    const fatal = preferredFailure();
+    if (fatal && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(fatal.code)) { stage = 'search'; return failedOutput(); }
+    const relevant = exactIdentitySeen();
+    if (!relevant && remaining() >= 15000) {
+      stage = 'search';
+      const validVin = typeof vin === 'string' && /^[A-HJ-NPR-Z0-9]{17}$/u.test(vin.toUpperCase()) ? vin.toUpperCase() : '';
+      const spaced = plate.replace(/([0-9])([가-힣])([0-9])/u, '$1 $2 $3');
+      await Promise.all(['"' + plate + '" Encar', '"' + (validVin || spaced) + '" Encar'].map(query => search(query, [...HOSTS])));
+      check(); stage = 'verification'; summary = update();
+      if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
+      if (summary.accepted) return await acceptedOutput(summary);
+      if (candidates.length) return await confirmObservedIds() || unverifiedOutput();
     }
-    if (searchFailure && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(searchFailure.code)) { stage = 'search'; return failedOutput(); }
-    if (!pages.size) { stage = 'search'; return searchFailure ? failedOutput() : output('SEARCH_NO_CANDIDATE'); }
-    // Prefer one observed detail per publisher, then fill remaining slots.
-    const ordered = [...pages.values()].sort((a, b) => Number(usableProofs(b).some(value => value.matching)) - Number(usableProofs(a).some(value => value.matching)));
-    const urls = [], domains = new Set();
-    for (const page of ordered) { const host = new URL(page.url).hostname; if (!domains.has(host)) { domains.add(host); urls.push(page.url); } if (urls.length === 5) break; }
+    if (!pages.size) { stage = 'search'; return preferredFailure() ? failedOutput() : output('SEARCH_NO_CANDIDATE'); }
+    const rank = page => page.proofs.some(proof => proof.matching) ? 3 : observations.some(({ page: seen, row }) => seen === page && row.rawPlate === 'target') ? 2 : observations.some(({ page: seen, row }) => seen === page && row.indexedPlate === 'target') ? 1 : page.previewBlocked ? -1 : 0;
+    const ordered = [...pages.values()].sort((a, b) => rank(b) - rank(a)), urls = [], domains = new Set();
+    for (const page of ordered) if (rank(page) > 0 && urls.length < 5) { urls.push(page.url); domains.add(new URL(page.url).hostname); }
+    for (const page of ordered) { const host = new URL(page.url).hostname; if (urls.length < 5 && !domains.has(host)) { domains.add(host); urls.push(page.url); } }
     for (const page of ordered) if (urls.length < 5 && !urls.includes(page.url)) urls.push(page.url);
-    const extractMs = Math.min(25000, remaining() - 250), extractTimeout = Math.min(20, Math.floor((extractMs - 500) / 1000));
+    const extractMs = Math.min(9000, Math.max(1500, remaining() - 14500), remaining() - 250), extractTimeout = Math.min(8, Math.floor((extractMs - 500) / 1000));
     if (remaining() < 1500 || extractTimeout < 1) { expire(); check(); }
-    const extracted = await request(EXTRACT, { urls, extract_depth: 'advanced', format: 'markdown', include_images: true, timeout: extractTimeout }, extractMs); check(); upstreamStatus = extracted.status;
+    let extracted;
+    try { extracted = await request(EXTRACT, { urls, extract_depth: 'advanced', format: 'markdown', include_images: true, timeout: extractTimeout }, extractMs); }
+    catch (error) { check(); searchErrors.push(error); for (const url of urls) pages.get(url).failedExtract = true; extracted = { data: { results: [] }, status: error?.upstreamStatus || upstreamStatus }; }
+    check(); upstreamStatus = extracted.status;
     if (!Array.isArray(extracted.data?.results) || extracted.data.results.length > 5 || extracted.data.failed_results !== undefined && !Array.isArray(extracted.data.failed_results)) throw failure('SEARCH_UNAVAILABLE', extracted.status);
     for (const result of extracted.data.results) {
       const url = validatedOverseasSourceUrl(result?.url); if (!url || !urls.includes(url)) continue;
       const page = pages.get(url); page.extracted = true;
       record(typeof result?.content === 'string' && result.content.trim() ? result : { ...result, content: page.content }, page, 'extract');
     }
-    for (const result of extracted.data.failed_results || []) {
-      const url = validatedOverseasSourceUrl(result?.url); if (url && urls.includes(url)) pages.get(url).failedExtract = true;
-    }
+    for (const result of extracted.data.failed_results || []) { const url = validatedOverseasSourceUrl(result?.url); if (url && urls.includes(url)) pages.get(url).failedExtract = true; }
     summary = update(); check();
-    return summary.ambiguous ? output('ENCAR_AMBIGUOUS') : summary.accepted ? output('FOUND', summary.accepted.id) : searchFailure ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
+    if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
+    if (summary.accepted) return await acceptedOutput(summary);
+    if (candidates.length || [...pages.values()].some(page => (page.nativeHint || page.nativeHints?.size) && !page.previewBlocked)) return await confirmObservedIds() || unverifiedOutput();
+    return preferredFailure() ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
   } catch (error) {
     if (Number.isInteger(error?.upstreamStatus)) upstreamStatus = error.upstreamStatus;
     return output(controller.signal.aborted ? aborted || 'REQUEST_ABORTED' : ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code) ? error.code : 'SEARCH_UNAVAILABLE');

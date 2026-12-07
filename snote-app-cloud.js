@@ -1332,34 +1332,85 @@ async function registerAccount(kind){
 const prevUpdate=updateDB;
 const prevRefresh=refreshMedia;
 let snoteServerMediaEpoch=0,snoteServerModelEpoch=0;
+const snoteMediaBindings=new WeakMap(),snoteMediaPending=new Map(),snoteMediaActive=new Set(),snoteMediaQueue=[];
+function snoteMediaTargetCurrent(target){
+ const image=target?.image;if(document.hidden||!image?.isConnected||target.page!==route||!image.getClientRects().length||getComputedStyle(image).visibility==='hidden')return false;
+ const box=image.getBoundingClientRect();let left=Math.max(0,box.left),top=Math.max(0,box.top),right=Math.min(innerWidth,box.right),bottom=Math.min(innerHeight,box.bottom);
+ for(let parent=image.parentElement;parent&&right>left&&bottom>top;parent=parent.parentElement){const style=getComputedStyle(parent);if(/auto|scroll|hidden|clip/.test(style.overflowX+' '+style.overflowY)){const clip=parent.getBoundingClientRect();if(/auto|scroll|hidden|clip/.test(style.overflowX)){left=Math.max(left,clip.left);right=Math.min(right,clip.right);}if(/auto|scroll|hidden|clip/.test(style.overflowY)){top=Math.max(top,clip.top);bottom=Math.min(bottom,clip.bottom);}}}
+ return right>left&&bottom>top;
+}
+function snoteMediaBindingCurrent(row,binding=snoteMediaBindings.get(row)){
+ if(!binding||!snoteMediaCurrent(binding.base)||snoteMediaBindings.get(row)!==binding)return false;
+ return binding.kind==='model'?binding.request===snoteServerModelEpoch&&modelPhotos.includes(row):binding.request===snoteServerMediaEpoch&&(mediaByCar[row.carId]||[]).includes(row);
+}
+function snoteMediaCancelPending(){
+ for(const [row,entry]of snoteMediaPending)if(!snoteMediaBindingCurrent(row,entry.binding)){entry.cancelled=true;if(!snoteMediaActive.has(entry))clearTimeout(entry.timer);entry.resolve(null);snoteMediaPending.delete(row);}
+ snoteMediaQueue.splice(0,snoteMediaQueue.length,...snoteMediaQueue.filter(entry=>!entry.cancelled));snoteMediaPump();
+}
+function snoteMediaPump(){
+ while(snoteMediaActive.size<4&&snoteMediaQueue.length){const entry=snoteMediaQueue.shift();if(entry.cancelled)continue;const {row,binding}=entry;if(!snoteMediaBindingCurrent(row,binding)||!entry.explicit&&![...entry.targets.values()].some(snoteMediaTargetCurrent)){entry.resolve(null);if(snoteMediaPending.get(row)===entry)snoteMediaPending.delete(row);continue;}
+  snoteMediaActive.add(entry);
+  void(async()=>{try{
+   const result=await Promise.race([binding.base.client.storage.from(BUCKET).download(row.filePath),new Promise((_,reject)=>{entry.timer=setTimeout(()=>reject(Error('사진 응답이 지연되고 있습니다. 다시 눌러 주세요.')),15000);})]);
+   if(entry.cancelled||!snoteMediaBindingCurrent(row,binding)){entry.resolve(null);return;}if(result.error)throw result.error;if(!(result.data instanceof Blob))throw Error('사진을 불러오지 못했습니다. 다시 눌러 주세요.');
+   const url=URL.createObjectURL(result.data);if(!snoteMediaBindingCurrent(row,binding)){URL.revokeObjectURL(url);entry.resolve(null);return;}row.blob=result.data;row.url=url;(binding.kind==='model'?modelPhotoUrls:mediaObjectUrls).push(url);entry.resolve(row);
+  }catch(error){if(!entry.cancelled&&snoteMediaBindingCurrent(row,binding))entry.reject(error);else entry.resolve(null);}
+  finally{clearTimeout(entry.timer);snoteMediaActive.delete(entry);if(snoteMediaPending.get(row)===entry)snoteMediaPending.delete(row);snoteMediaPump();}})();
+ }
+}
+function snoteMediaEnsure(row,target=null){
+ if(!row?.filePath)return Promise.resolve(row?.blob&&row?.url?row:null);
+ const binding=snoteMediaBindings.get(row);if(!snoteMediaBindingCurrent(row,binding))return Promise.resolve(null);if(row.blob&&row.url)return Promise.resolve(row);
+ const prior=snoteMediaPending.get(row);if(prior?.binding===binding&&!prior.cancelled){if(target)prior.targets.set(target.image,target);else prior.explicit=true;return prior.promise;}
+ let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;}),entry={row,binding,promise,resolve,reject,explicit:!target,targets:new Map(target?[[target.image,target]]:[]),cancelled:false,timer:null};snoteMediaPending.set(row,entry);snoteMediaQueue.push(entry);snoteMediaPump();return promise;
+}
+function snoteMediaRevoke(row){if(row?.url){try{URL.revokeObjectURL(row.url);}catch{}mediaObjectUrls=mediaObjectUrls.filter(url=>url!==row.url);modelPhotoUrls=modelPhotoUrls.filter(url=>url!==row.url);delete row.url;delete row.blob;}}
+function snoteMediaFingerprint(row){return JSON.stringify([row.id,row.carId,row.ownerId,row.filePath,row.group,row.filename,row.createdAt,row.keySuffix]);}
+const snoteMediaObserved=new WeakSet();let snoteMediaObserver=null;
+function snoteMediaObserve(root=document,refresh=false){
+ if(!snoteMediaObserver&&typeof IntersectionObserver==='function')snoteMediaObserver=new IntersectionObserver(entries=>{for(const entry of entries){const image=entry.target;if(!image.isConnected){snoteMediaObserver.unobserve(image);snoteMediaObserved.delete(image);continue;}if(entry.isIntersecting&&image.dataset.snoteMediaState!=='loading')void snoteMediaLoadImage(image);}});
+ const images=[...(root.matches?.('img[data-snote-media-lazy]')?[root]:[]),...root.querySelectorAll('img[data-snote-media-lazy]')];
+ for(const image of images){if(snoteMediaObserved.has(image)&&!refresh)continue;snoteMediaObserved.add(image);if(snoteMediaObserver){if(refresh)snoteMediaObserver.unobserve(image);snoteMediaObserver.observe(image);}else if(image.getClientRects().length)void snoteMediaLoadImage(image);}
+}
+async function snoteMediaLoadImage(image){
+ const id=image.dataset.snoteMediaLazy,owner=image.dataset.snoteMediaOwner,matches=Object.values(mediaByCar).flat().filter(row=>String(row.id)===id&&row.ownerId===owner);if(matches.length!==1||!image.isConnected||!image.getClientRects().length)return;
+ const row=matches[0],binding=snoteMediaBindings.get(row),target={image,page:route};image.dataset.snoteMediaState='loading';
+ try{const result=await snoteMediaEnsure(row,target);if(!result||!snoteMediaTargetCurrent(target)){if(image.isConnected&&snoteMediaBindingCurrent(row,binding))image.dataset.snoteMediaState='waiting';return;}if(!image.isConnected||!snoteMediaBindingCurrent(row,binding)||image.dataset.snoteMediaLazy!==id||image.dataset.snoteMediaOwner!==owner)return;image.src=result.url;image.dataset.snoteMediaState='ready';snoteMediaObserver?.unobserve(image);}
+ catch(_){if(image.isConnected&&snoteMediaBindingCurrent(row,binding)){image.dataset.snoteMediaState='error';image.title='사진을 불러오지 못했습니다. 눌러서 다시 시도해 주세요.';}}
+}
+window.snoteMediaDemand=Object.freeze({ensure:row=>snoteMediaEnsure(row),observe:snoteMediaObserve});
+for(const id of ['list-table','list-mobile','photo-grid','doc-grid']){const root=byId(id);if(root){new MutationObserver(records=>{for(const record of records)for(const removed of record.removedNodes){const images=[...(removed.matches?.('img[data-snote-media-lazy]')?[removed]:[]),...(removed.querySelectorAll?.('img[data-snote-media-lazy]')||[])];for(const image of images)if(!image.isConnected){snoteMediaObserver?.unobserve(image);snoteMediaObserved.delete(image);}}snoteMediaObserve(root);}).observe(root,{childList:true,subtree:true});snoteMediaObserve(root);}}
+let snoteMediaObserveScheduled=false;
+function snoteMediaObserveVisible(){if(snoteMediaObserveScheduled)return;snoteMediaObserveScheduled=true;requestAnimationFrame(()=>{snoteMediaObserveScheduled=false;snoteMediaObserve(document,true);});}
+const snoteMediaVisibilityObserver=new MutationObserver(snoteMediaObserveVisible);
+for(const root of [document.querySelector('main.content'),byId('vehicle-overlay')])if(root)snoteMediaVisibilityObserver.observe(root,{attributes:true,attributeFilter:['data-route-transition','class','style','hidden','aria-hidden']});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)snoteMediaObserveVisible();});
 function snoteResetLoginMedia(){
  ++snoteServerMediaEpoch;++snoteServerModelEpoch;
+ snoteMediaCancelPending();
+ if(zoomRecordId)void closeZoom({restoreFocus:false});
  snote238RegistrationReset();
  snote174VehicleDocumentSnapshot=null;
  for(const url of [...mediaObjectUrls,...modelPhotoUrls])try{URL.revokeObjectURL(url)}catch{}
  mediaObjectUrls=[];modelPhotoUrls=[];mediaByCar={};modelPhotos=[];
 }
-function snoteMediaScope(){return {client:S.client,user:S.user,actor:currentUser,companyId:S.company?.id,epoch:snote220CatalogEpoch};}
-function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor&&base.actor.username===ownerAlias(base.user.id)&&!!base.companyId&&S.client===base.client&&S.user===base.user&&currentUser===base.actor&&S.company?.id===base.companyId&&snote220CatalogEpoch===base.epoch;}
+function snoteMediaScope(){return {client:S.client,user:S.user,actor:currentUser,role:currentUser?.role,companyId:S.company?.id,epoch:snote220CatalogEpoch};}
+function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor&&base.actor.username===ownerAlias(base.user.id)&&!!base.companyId&&S.client===base.client&&S.user===base.user&&currentUser===base.actor&&currentUser.role===base.role&&['dealer','admin','accountant'].includes(base.role)&&S.members.some(member=>member.user_id===base.user.id&&member.company_id===base.companyId&&member.active===true&&member.role===base.role)&&S.company?.id===base.companyId&&snote220CatalogEpoch===base.epoch;}
 function snoteMediaScopeError(){const error=new Error('로그인 또는 상사가 변경되었습니다.');error.code='CONTEXT_CHANGED';return error;}
 async function serverMediaRefresh(){
- const base=snoteMediaScope(),request=++snoteServerMediaEpoch,urls=[],next=Object.create(null);let committed=false;
+ const base=snoteMediaScope(),request=++snoteServerMediaEpoch,next=Object.create(null),previous=Object.values(mediaByCar).flat(),cached=new Map(previous.filter(row=>snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{})).map(row=>[snoteMediaFingerprint(row),row]));
  const current=()=>snoteMediaCurrent(base)&&request===snoteServerMediaEpoch;
  try{
   if(!current())throw snoteMediaScopeError();
   const countDocuments=true;
   const r=await base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).limit(3000);if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
-  const all=(r.data||[]).filter(m=>!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();let cursor=0;
+  const all=(r.data||[]).filter(m=>m.company_id===base.companyId&&!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
-  async function worker(){while(cursor<all.length&&current()){const m=all[cursor++];try{
-   const download=await base.client.storage.from(BUCKET).download(m.file_path);if(!current())return;if(download.error)throw download.error;
-   const row={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,blob:download.data,filename:m.original_name,createdAt:new Date(m.created_at).getTime()};
-   row.url=URL.createObjectURL(row.blob);urls.push(row.url);(next[row.carId]||(next[row.carId]=[])).push(row);
-  }catch(_){if(current())console.warn('파일 조회 실패',m.id);}}}
-  await Promise.all(Array.from({length:Math.min(5,all.length)},()=>worker()));if(!current())throw snoteMediaScopeError();
-  for(const url of mediaObjectUrls)try{URL.revokeObjectURL(url)}catch{};
-  mediaObjectUrls=urls;mediaByCar=next;snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),documentRows:all.filter(row=>row.company_id===base.companyId&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)).map(row=>({carId:row.car_id,group:row.group_name})),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};committed=true;renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId)renderVehicle();
- }finally{if(!committed)for(const url of urls)try{URL.revokeObjectURL(url)}catch{}}
+  for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
+  if(!current())throw snoteMediaScopeError();mediaByCar=next;for(const row of previous)if(!(next[row.carId]||[]).includes(row))snoteMediaRevoke(row);snoteMediaCancelPending();
+  snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),documentRows:all.filter(row=>typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)).map(row=>({carId:row.car_id,group:row.group_name})),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId)renderVehicle();snoteMediaObserve(document,true);
+ }catch(error){if(current())for(const row of previous)if((mediaByCar[row.carId]||[]).includes(row)&&snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{}))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});throw error;}
+ finally{snoteMediaCancelPending();}
 }
 refreshMedia=async function(){if(!S.ready&&!S.user)return prevRefresh();try{await serverMediaRefresh()}catch(e){if(e?.code!=='CONTEXT_CHANGED')fail(e,'사진 조회')}};
 updateDB=async function(records,removeIds=[]){
@@ -1376,16 +1427,14 @@ const prevImportModels=importModelPhotoBundle;
 const prevRemoveModel=removeReferencePhoto;
 async function modelPhotoRows(base=snoteMediaScope()){const {data,error}=await base.client.from('zc_media').select('*').eq('company_id',base.companyId).eq('owner_id',base.user.id).eq('group_name','modelPhoto').limit(400);if(!snoteMediaCurrent(base))throw snoteMediaScopeError();if(error)throw error;return data||[];}
 refreshModelPhotos=async function(){if(!S.ready&&!S.user)return prevModelPhotos();
- const base=snoteMediaScope(),request=++snoteServerModelEpoch,urls=[],next=[];let committed=false;
+ const base=snoteMediaScope(),request=++snoteServerModelEpoch,next=[],previous=modelPhotos,cached=new Map(previous.filter(row=>snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{})).map(row=>[snoteMediaFingerprint(row),row]));
  const current=()=>snoteMediaCurrent(base)&&request===snoteServerModelEpoch;
  try{
   if(!current())return false;const rows=await modelPhotoRows(base);if(!current())return false;
-  for(const m of rows){try{const {data,error}=await base.client.storage.from(BUCKET).download(m.file_path);if(!current())return false;if(error)throw error;
-   const url=URL.createObjectURL(data);urls.push(url);next.push({key:base.actor.username+'|'+m.meta.keySuffix,keySuffix:m.meta.keySuffix,ownerId:base.actor.username,filename:m.original_name,blob:data,url,createdAt:new Date(m.created_at).getTime()});
-  }catch(_){if(current())console.warn('모델 참고사진 다운로드 실패');}}
-  if(!current())return false;for(const url of modelPhotoUrls)try{URL.revokeObjectURL(url)}catch{};
-  modelPhotoUrls=urls;modelPhotos=next;committed=true;return true;
- }finally{if(!committed)for(const url of urls)try{URL.revokeObjectURL(url)}catch{}}
+  for(const m of rows){if(m.company_id!==base.companyId||m.owner_id!==base.user.id||typeof m.meta?.keySuffix!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,key:base.actor.username+'|'+m.meta.keySuffix,keySuffix:m.meta.keySuffix,ownerId:base.actor.username,filePath:m.file_path,group:'modelPhoto',filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;snoteMediaBindings.set(row,{base,request,kind:'model'});next.push(row);}
+  if(!current())return false;modelPhotos=next;for(const row of previous)if(!next.includes(row))snoteMediaRevoke(row);return true;
+ }catch(error){if(current())for(const row of previous)if(modelPhotos.includes(row)&&snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{}))snoteMediaBindings.set(row,{base,request,kind:'model'});throw error;}
+ finally{snoteMediaCancelPending();}
 };
 async function storeModelPhoto(file,suffix){
  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10485760)throw Error('JPG/PNG/WEBP 최대 10MB 사진만 등록할 수 있습니다.');
@@ -1771,6 +1820,7 @@ function snoteIdleAssert(context,ready=false){if(!snoteIdleCurrent(context)||(re
 function snoteIdleMinutes(value){return [5,10,15,30,60].includes(value)?value:30;}
 function snoteIdleVeil(context){const veil=document.createElement('div');veil.id='snote-idle-veil';veil.setAttribute('role','status');veil.setAttribute('aria-live','polite');veil.textContent='개인정보 보호를 위해 로그아웃하고 있습니다…';Object.assign(veil.style,{position:'fixed',inset:'0',zIndex:'2147483647',background:'#f7f9fc',display:'grid',placeItems:'center',color:'#526174',fontSize:'15px'});document.body.appendChild(veil);document.body.classList.add('snote-idle-locking');for(const dialog of document.querySelectorAll('dialog[open]'))try{dialog.close();}catch(_){}const app=byId('snote-app');if(app)app.inert=true;return {veil,app};}
 function snoteIdleClearPrivateUi(){
+ snoteResetLoginMedia();
  const call=fn=>{try{fn();}catch(_){}};
  call(()=>window.snoteResetDealerScheduler?.());
  call(()=>window.SnoteMessages?.clear());
@@ -1942,13 +1992,14 @@ function snote145EncarContext(carId,entry){
  if(!actor||actor.role!==currentUser.role)return null;
  const matches=cars.filter(car=>String(car?.id)===carId);if(matches.length!==1)return null;
  const car=matches[0],plate=snoteEncarLinksPlate(car.plate);if(!plate||car.status==='판매완료')return null;
+ const candidateVin=typeof car.vin==='string'?car.vin.normalize('NFKC').trim().toUpperCase():'',vin=/^[A-HJ-NPR-Z0-9]{17}$/.test(candidateVin)?candidateVin:'';
  entry=entry||(snoteEncarLinksOverlay?.classList.contains('open')&&String(activeCarId)===carId?'detail':'list');
  if(entry==='detail'){
   if(!snoteEncarLinksOverlay?.classList.contains('open')||String(activeCarId)!==carId)return null;
   const owner=snoteCompanyOwnerRows().find(member=>member.company_id===S.company.id&&ownerAlias(member.user_id)===car.ownerId);
   if(!owner||(actor.role==='dealer'&&owner.user_id!==S.user.id))return null;
  }else if(entry!=='list'||!isPurchaseListRoute()||!snotePurchaseCarVisible(car)||snoteEncarLinksOverlay?.classList.contains('open'))return null;
- return {key:JSON.stringify([S.company.id,S.user.id,car.ownerId,carId,plate,route,entry,entry==='detail'?snote224VehicleOpen:null,snoteEncarLinksEpoch]),carId,plate,entry,actor:currentUser,user:S.user,company:S.company,client:S.client,car};
+ return {key:JSON.stringify([S.company.id,S.user.id,car.ownerId,carId,plate,vin,route,entry,entry==='detail'?snote224VehicleOpen:null,snoteEncarLinksEpoch]),carId,plate,vin,entry,actor:currentUser,user:S.user,company:S.company,client:S.client,car};
 }
 function snote145EncarCurrent(base){const now=base&&snote145EncarContext(base.carId,base.entry);return !!now&&now.key===base.key&&now.actor===base.actor&&now.user===base.user&&now.company===base.company&&now.client===base.client&&now.car===base.car;}
 window.snoteEncarIdBridge=Object.freeze({context:snote145EncarContext,current:snote145EncarCurrent,
@@ -2152,8 +2203,8 @@ function snoteDocumentCurrent(base){const now=snoteDocumentContext();return !!ba
 window.snoteDocumentMmsBridge={context:snoteDocumentContext,current:snoteDocumentCurrent,kind:()=>activeDocTab==='inspection'?'inspection':'registration',
  async token(base){if(!snoteDocumentCurrent(base))return null;const {data,error}=await S.client.auth.getSession();return !error&&snoteDocumentCurrent(base)?data?.session?.access_token||null:null;},
  async flush(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const result=await flush();if(!snoteDocumentCurrent(base)||result?.ok!==true||S.conflict)throw Error('기존 서버 저장을 먼저 확인해 주세요.');},
- files(base){if(!snoteDocumentCurrent(base))return [];return carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&['registration','inspection1','inspection2'].includes(row.group)).map(row=>({id:row.id,group:row.group,blob:row.blob}));},
- async refresh(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');await serverMediaRefresh();if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');}
+ files(base){if(!snoteDocumentCurrent(base))return [];return carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&row.blob&&['registration','inspection1','inspection2'].includes(row.group)).map(row=>({id:row.id,group:row.group,blob:row.blob}));},
+ async refresh(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');await serverMediaRefresh();if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const files=carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&['registration','inspection1','inspection2'].includes(row.group));const loaded=await Promise.all(files.map(row=>snoteMediaEnsure(row)));if(!snoteDocumentCurrent(base)||loaded.some(row=>!row?.blob))throw Error('차량 서류를 불러오지 못했습니다. 다시 시도해 주세요.');}
 };
 // A view-scoped acknowledgement check prevents discarding an edit that a later
 // successful autosave already confirmed. No payload or credentials are exposed.
@@ -2693,7 +2744,7 @@ window.addEventListener('online',()=>{if(S.ready&&!S.conflict)flush()});
 window.addEventListener('offline',()=>{if(S.ready)showStatus('● 인터넷 연결 끊김 · 저장 불가','bad')});
 
 async function signOut(){const client=S.client,user=S.user,company=S.company?.id,current=snote253MessageCurrent(()=>S.client===client&&S.user===user&&S.company?.id===company);if(!await window.snoteConfirm('온라인 계정에서 로그아웃할까요?',{isCurrent:current})||!current())return;
- await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
+ await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
  if(currentUser){zc80SensitiveLock();currentUser=null;cars=[];covers={};}
  sessionStorage.removeItem('s-note-office-v12-session');snoteResetWorkspaceNavigation();
  byId('zc86-topbar').hidden=true;status.hidden=true;snoteShowAuth('login',true,true);msg('로그아웃되었습니다.');
