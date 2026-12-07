@@ -166,7 +166,7 @@
   const work=node('div',null,'snote-home-work');
   if(data.series===null){const pending=node('section',null,'snote-home-chart-group');pending.dataset.chartScope='accountant';pending.append(node('h2','최근 3개월 흐름'),node('p','매입·매도 자료를 확인하고 있습니다.','snote-home-chart-masked'));work.append(pending);}
   else work.append(charts(data,key,true,{accountant:true}));
-  host.append(priorityPanel(tasks,key),overview,scheduler(work),auxiliary(key,{accountant:true}));restoreWeatherFocus(key);announced('accountant',key);
+  host.append(overview,scheduler(work),auxiliary(key,{accountant:true}));restoreWeatherFocus(key);announced('accountant',key);
  }
  function refresh(){
   scheduled=false;if(!active){clear();return;}host.hidden=false;

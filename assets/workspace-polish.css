@@ -33,6 +33,21 @@
 #snote-prestock-account dl{display:grid;gap:17px;margin:0}
 #snote-prestock-account dt{color:#8a97a8;font-size:11px;margin-bottom:6px}
 #snote-prestock-account dd{margin:0;color:#304967;font-size:15px;overflow-wrap:anywhere}
+#snote-prestock-account #ps-bank-total-form{margin-bottom:22px;padding-bottom:20px;border-bottom:1px solid #e9edf3}
+#snote-prestock-account #ps-bank-total-form label{display:block;margin-bottom:8px;color:#53667f;font-size:12px;font-weight:600}
+#snote-prestock-account #ps-bank-total-form label span{color:#8a97a8;font-weight:400}
+#snote-prestock-account #ps-bank-total-input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #dfe6ef;border-radius:9px;background:#f8fafc;color:#304967;font:inherit;font-size:18px;font-variant-numeric:tabular-nums}
+#snote-prestock-account #ps-bank-total-input:focus{border-color:#9db8df;outline:2px solid #d8e5f880;outline-offset:1px}
+#snote-prestock-account #ps-bank-total-input[aria-invalid=true]{border-color:#da9098;background:#fff8f8}
+#snote-prestock-account #ps-bank-total-input:disabled{color:#8c99a9}
+#snote-prestock-account .bank-help{margin:8px 0 13px;color:#929dae;font-size:11px;line-height:1.6}
+#snote-prestock-account .bank-actions{display:flex;align-items:center;gap:12px}
+#snote-prestock-account #ps-bank-total-status{flex:1;min-width:0;margin:0;color:#7e8da1;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+#snote-prestock-account #ps-bank-total-status[data-tone=error]{color:#b7515d}
+#snote-prestock-account #ps-bank-total-status[data-tone=success]{color:#3b8768}
+#snote-prestock-account #ps-bank-total-save{flex:none;min-height:38px;min-width:66px;padding:8px 14px;border:1px solid #4976bd;border-radius:8px;background:#4976bd;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+#snote-prestock-account #ps-bank-total-save:hover:not(:disabled){background:#3d68ab}
+#snote-prestock-account #ps-bank-total-save:disabled{opacity:.5;cursor:default}
 @media(max-width:650px){#list-screen .panel-head{position:relative;display:block}#list-screen .zc-list-actions{position:absolute;top:18px;right:18px;gap:7px}#list-screen .list-title-line{gap:10px}#list-screen .list-title-line h2{width:100%;padding-right:85px;box-sizing:border-box}#buy-search-host{flex-basis:100%;min-width:0;max-width:none;width:100%}#vehicle-overlay .detail-repair .repair-row{grid-template-columns:minmax(0,1fr) 90px 32px;gap:8px}}
 @media screen{
  .snote-popup-overlay,.overlay,#vehicle-overlay,#zc72-sale-modal,#zc76-receipt-overlay,#zc182-finance-overlay,#zc-auto-reg-overlay,#zc80-unlock,#zoom-overlay,#snote201-image-zoom{background-color:rgba(20,34,54,.32)!important;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}

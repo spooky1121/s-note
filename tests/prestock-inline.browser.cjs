@@ -34,7 +34,7 @@ async function boot(width=1440){
  });
  f.answerConfirm(true,/서버에 저장된 데이터로 다시 불러올까요/);await p.evaluate(()=>zc86Cloud.reload());
  await p.evaluate(()=>{closeDashboardGate();navigate('prestock');__prestockTest.carsBefore=JSON.stringify(cars);});
- await p.locator('#prestock-card').waitFor();return f;
+ await p.locator('#prestock-card').waitFor();await p.waitForFunction(()=>window.SnoteRouteTransition?.pending()!==true);return f;
 }
 function field(p,width,key,id='ps-inline-1'){return p.locator((width<=760?'#ps-mobile-list':'#ps-scroll')+' [data-ps-row="'+id+'"][data-ps-field="'+key+'"]');}
 async function success(p){await p.waitForFunction(()=>document.getElementById('ps-inline-status')?.dataset.tone==='success');}
