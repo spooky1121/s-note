@@ -34,6 +34,19 @@ async function templateDecision(f,month='2026-10'){
  assert.equal(await f.p.evaluate(()=>typeof SnoteMessages.confirm),'function');return confirm;
 }
 (async()=>{browser=await chromium.launch({executablePath,headless:true});try{
+ {
+  const f=await fixture(),frame=f.frame;
+  const accounts=frame.locator('#account-body [data-field=balance]');
+  const opening=frame.locator('#opening-mode');await opening.selectOption('manual');
+  await frame.locator('#opening-amount').fill('100');
+  await accounts.nth(0).fill('100');
+  assert.match(await frame.locator('#bank-description').textContent(),/대사 미완료 · 1\/3개 입력/);
+  assert.equal(await frame.locator('[data-total=bankDifference]').textContent(),'—');
+  await accounts.nth(1).fill('0');await accounts.nth(2).fill('0');
+  assert.match(await frame.locator('#bank-description').textContent(),/일치합니다/);
+  assert.equal(await frame.locator('[data-total=bankDifference]').textContent(),'0');
+  await finish(f);console.log('PASS partial account balances do not claim reconciliation; explicit zero completes the check');
+ }
  // Exercise the actual child emitter with both a current and an already-open
  // legacy parent. The transport must remain same-origin and source-pinned.
  {

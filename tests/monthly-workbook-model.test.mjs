@@ -115,7 +115,7 @@ test('validation rejects malformed schema, bad row identifiers and limits', () =
 test('all contractual money fields allow negatives except finance principal/limit', () => {
   const book = manual('2026-01', -10);
   book.dealers[0].buyFee = -1; book.expenses[0].amount = -2;
-  book.adjustments[0].amount = -3; book.accounts[0].balance = -4;
+  book.adjustments[0].amount = -3; book.accounts[0].balance = -4; book.accounts.splice(1);
   book.receivables[0].amount = -5;
   assert.equal(validateBook(book).ok, true);
   const total = calculate(book);
@@ -128,7 +128,7 @@ test('fee income, costs and cash adjustments stay separate from credit and recei
   Object.assign(book.dealers[0], { buyCount: 2, sellCount: 3, buyFee: 20, sellFee: 30, yardFee: 40 });
   book.expenses[0].amount = 50; book.adjustments[0].amount = -7;
   Object.assign(book.finance[0], { limit: 9000, used: 7000, rate: 12.5 });
-  book.receivables[0].amount = 12345; book.accounts[0].balance = 100;
+  book.receivables[0].amount = 12345; book.accounts[0].balance = 100; book.accounts.splice(1);
   const t = calculate(book);
   assert.deepEqual([t.buyCount, t.sellCount, t.buyFee, t.sellFee, t.yardFee], [2, 3, 20, 30, 40]);
   assert.deepEqual([t.income, t.expense, t.operatingNet, t.adjustment, t.cashNet], [90, 50, 40, -7, 33]);
@@ -145,7 +145,7 @@ test('blank versus explicit zero is preserved for opening, bank and finance', ()
   assert.equal(total.openingSource, 'missing'); assert.equal(total.bankKnown, false); assert.equal(total.bankActual, null);
   assert.equal(total.bankDifference, null); assert.equal(total.financeKnown, false);
   assert.equal(total.financeLimit, null); assert.equal(total.financeUsed, null); assert.equal(total.financeRemaining, null);
-  book.opening = { mode: 'manual', amount: 0 }; book.accounts[0].balance = 0;
+  book.opening = { mode: 'manual', amount: 0 }; book.accounts[0].balance = 0; book.accounts.splice(1);
   book.finance[0].limit = 0; book.finance[0].used = 0;
   total = calculate(book);
   assert.equal(total.openingKnown, true); assert.equal(total.closingKnown, true); assert.equal(total.closing, 0);
@@ -190,7 +190,10 @@ test('partly entered finance is unknown; over-limit and partially entered bank v
   book.finance[1].limit = 20;
   total = calculate(book); assert.equal(total.financeKnown, false); assert.equal(total.financeRemaining, null);
   book.accounts[1].balance = -5;
-  total = calculate(book); assert.equal(total.bankKnown, true); assert.equal(total.bankActual, -5); assert.equal(total.bankDifference, -5);
+  total = calculate(book); assert.equal(total.bankKnown, true); assert.equal(total.bankActual, -5); assert.equal(total.bankDifference, null); assert.equal(total.bankComplete, false);
+  assert.deepEqual([total.bankEntered,total.bankExpected],[1,3]);
+  book.accounts[0].balance = 0; book.accounts[2].balance = 0;
+  total = calculate(book); assert.equal(total.bankComplete,true); assert.equal(total.bankDifference,-5);
 });
 
 test('a long carry cannot silently exceed safe integer arithmetic', () => {

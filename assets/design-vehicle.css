@@ -121,3 +121,18 @@
 }
 @keyframes design-vehicle-panel-in{from{opacity:.35}to{opacity:1}}
 @media screen and (prefers-reduced-motion:reduce){#vehicle-overlay[data-design-workflow] .design-vehicle-panel{animation:none}}
+
+@media screen {
+ #vehicle-overlay[data-design-workflow]:not(.design-vehicle-more-open) #vehicle-header-actions>#vehicle-header-delete{display:none!important}
+ #vehicle-overlay[data-design-workflow] #vehicle-header-actions>.design-vehicle-more{min-width:52px}
+ #snote-inventory-presets:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+ #snote-inventory-presets button{min-height:36px;padding:5px 12px;border:1px solid #dce5eb;border-radius:8px;background:white;color:#41576b;font:inherit;font-size:12px;font-weight:600}
+ #snote-inventory-presets button[aria-pressed="true"]{border-color:#64b8d8;background:#eaf7fd;color:#0c5173}
+ #quote-confirmed-panel [aria-invalid="true"]{border-color:#d43854}
+ #quote-confirmed-error{color:#952135}
+}
+@media screen and (min-width:1024px){
+ #vehicle-overlay.open[data-design-workflow]{justify-content:flex-end;align-items:stretch;padding:0;background:rgba(20,40,57,.21)}
+ #vehicle-overlay.open[data-design-workflow] .vehicle-detail-frame{width:min(880px,72vw);margin:0}
+ #vehicle-overlay.open[data-design-workflow] .vehicle-modal{width:100%;border-radius:16px 0 0 16px}
+}

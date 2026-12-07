@@ -223,7 +223,9 @@ export function calculate(value, allBooks = [], options = {}) {
     const { base } = chain.pop();
     result = { ...base, opening: result.closing, openingKnown: result.closingKnown, openingSource: 'auto', closing: result.closingKnown ? sum([result.closing, base.cashNet]) : null, closingKnown: result.closingKnown };
   }
-  const enteredBalances = book.accounts.map(row => row.balance).filter(number => number !== null);
+  const accounts = book.accounts.filter(row => row.label.trim() || row.balance !== null);
+  const enteredBalances = accounts.map(row => row.balance).filter(number => number !== null);
+  const bankComplete = accounts.length > 0 && enteredBalances.length === accounts.length;
   const bankKnown = enteredBalances.length > 0, bankActual = bankKnown ? sum(enteredBalances) : null;
   const activeFinance = book.finance.filter(row => row.limit !== null || row.used !== null);
   const limits = book.finance.map(row => row.limit).filter(number => number !== null);
@@ -236,7 +238,7 @@ export function calculate(value, allBooks = [], options = {}) {
     financeLimit = financeKnown ? current.limit : null;
     financeUsed = financeKnown ? current.used : null;
   }
-  return { ...result, bankActual, bankKnown, bankDifference: bankKnown && result.closingKnown ? safe(bankActual - result.closing) : null,
+  return { ...result, bankActual, bankKnown, bankComplete, bankEntered: enteredBalances.length, bankExpected: accounts.length, bankDifference: bankComplete && result.closingKnown ? safe(bankActual - result.closing) : null,
     receivableTotal: sum(book.receivables.map(row => row.amount)), financeLimit, financeUsed,
     financeRemaining: financeKnown ? safe(financeLimit - financeUsed) : null, financeKnown };
 }
@@ -272,7 +274,7 @@ export function exportCSV(value, allBooks = [], options = {}) {
     ['매입 대수', total.buyCount], ['매도 대수', total.sellCount], ['매입비 상사수입', total.buyFee], ['매도비 상사수입', total.sellFee], ['마당비 수입', total.yardFee],
     ['수입 합계', total.income], ['지출 합계', total.expense], ['운영수익', total.operatingNet], ['현금조정', total.adjustment], ['월 현금증감', total.cashNet],
     ['기초잔액', total.opening], ['이월 방식', total.openingSource === 'manual' ? '수동' : total.openingSource === 'auto' ? '전월 자동' : '전월 미설정'],
-    ['마감잔액', total.closing], ['입력 계좌잔액 합계', total.bankActual], ['통장-결산 차액', total.bankDifference], ['미수/정산 보조 합계', total.receivableTotal],
+    ['마감잔액', total.closing], ['입력 계좌잔액 합계', total.bankActual], ['계좌 대사 입력', total.bankEntered + '/' + total.bankExpected], ['통장-결산 차액', total.bankDifference], ['미수/정산 보조 합계', total.receivableTotal],
     ['금융 약정한도', total.financeLimit], ['금융 사용액', total.financeUsed], ['금융 잔여한도', total.financeRemaining], [],
     ['딜러별 상사 수입'], ['성명', '매입 대수', '매도 대수', '매입비', '매도비', '마당비 입금', '총입금액']];
   for (const row of book.dealers) rows.push([row.name, row.buyCount, row.sellCount, row.buyFee, row.sellFee, row.yardFee, sum([row.buyFee, row.sellFee, row.yardFee])]);

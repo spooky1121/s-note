@@ -1,4 +1,4 @@
-import { normalizeBook, calculate, previousMonth } from './monthly-workbook-model.js?v=2.135';
+import { normalizeBook, calculate, previousMonth } from './monthly-workbook-model.js?v=2.307';
 
 const escaped = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const integer = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
@@ -78,7 +78,7 @@ export function renderPrint(value, allBooks = [], options = {}) {
   rows.push('</div><div class="print-support-block">');
   rows.push(table('계좌잔액·실제잔액 대사', ['계좌명', '입력한 잔액(원)'], book.accounts.map(row => '<tr>' + textCell(row.label) + numericCell(row.balance) + '</tr>'),
     '<tr><th scope="row">입력 계좌잔액 합계</th>' + numericCell(total.bankActual, '미입력') + '</tr>', 'accounts'));
-  rows.push(`<p>통장-결산 차액 = 입력 계좌잔액 합계 − 마감잔액: <strong>${escaped(money(total.bankDifference))}</strong>. 계좌잔액은 입력된 계좌만 합산하며, 미입력 계좌는 실제 0원과 다릅니다.</p>`);
+  rows.push(`<p>통장-결산 차액 = 입력 계좌잔액 합계 − 마감잔액: <strong>${escaped(money(total.bankDifference))}</strong>. 계좌 입력 ${total.bankEntered}/${total.bankExpected}개. 필요한 계좌를 모두 입력한 뒤 대사 차이를 표시합니다.</p>`);
 
   rows.push('</div><div class="print-support-block">');
   if (liveFinance) {

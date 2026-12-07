@@ -11,7 +11,7 @@ assert(start>=0&&end>start,'Actual quote calculation section must be available')
 const code=source.slice(start,end);
 const fees=['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee'];
 function fixture(price=10000000,values={},deductions=[]){
- const nodes=new Map([...fees,...['quote-car-price','quote-acquisition','quote-bond','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer']].map(id=>[id,{value:values[id]??'',textContent:''}]));
+ const nodes=new Map([...fees,...['quote-confirmed-acquisition','quote-confirmed-bond','quote-acquisition-basis','quote-bond-basis','quote-car-price','quote-acquisition','quote-bond','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer']].map(id=>[id,{value:values[id]??'',textContent:''}]));
  const context=vm.createContext({$:id=>nodes.get(id),SnoteQuoteCostEditor:{isDeduction:id=>deductions.includes(id)}});vm.runInContext(code+'\nfunction setQuotePrice(value){quoteVehiclePrice=value;}',context);context.setQuotePrice(price);
  return{get:id=>nodes.get(id),set:(id,value)=>{nodes.get(id).value=value;},update:()=>context.updateQuoteTotals(),read:id=>context.quoteReadInput(id),format:value=>context.quoteComma(value)};
 }
@@ -25,9 +25,9 @@ test('an adjustment greater than other costs remains a deduction rather than bei
  const f=fixture(0,{'quote-platefee':'-10000'});f.update();
  assert.equal(f.get('quote-transfer-subtotal').textContent,'-2,364');assert.equal(f.get('quote-grand-total').textContent,'-2,364');assert.equal(f.get('quote-bank-transfer').textContent,'-2,364');
 });
-test('negative zero is normalized in displayed totals without changing existing precision',()=>{
+test('rounding uses displayed whole-won rows before calculating each total',()=>{
  const f=fixture(12000004,{'quote-insurance':'123456','quote-sellingfee':'440000','quote-platefee':'-1542002'});f.update();
- assert.equal(f.get('quote-transfer-subtotal').textContent,'0');assert.equal(f.get('quote-bank-transfer').textContent,'0');assert.equal(f.get('quote-grand-total').textContent,'12,000,004');assert.equal(f.format(-0.22),'0');
+ assert.equal(f.get('quote-transfer-subtotal').textContent,'-1');assert.equal(f.get('quote-bank-transfer').textContent,'-1');assert.equal(f.get('quote-grand-total').textContent,'12,000,003');assert.equal(f.format(-0.22),'0');
 });
 test('the editable plate field retains lone minus and negative-zero prefixes',()=>{
  const f=fixture();f.set('quote-platefee','-');f.update();assert.equal(f.get('quote-platefee').value,'-');assert.equal(f.read('quote-platefee'),0);
@@ -50,4 +50,17 @@ test('the supported thirteen-digit plate adjustment and repeated recalculation s
  assert.equal(f.get('quote-platefee').value,'-1,234,567,890,123');assert.equal(f.read('quote-platefee'),-1234567890123);
  const before=[f.get('quote-transfer-subtotal').textContent,f.get('quote-grand-total').textContent,f.get('quote-bank-transfer').textContent];
  for(let i=0;i<10;i++)f.update();assert.deepEqual([f.get('quote-transfer-subtotal').textContent,f.get('quote-grand-total').textContent,f.get('quote-bank-transfer').textContent],before);assert.equal(f.get('quote-insurance').value,'123,456');
+});
+
+test('displayed rows sum exactly and actual zero is not replaced by the estimate',()=>{
+ const f=fixture(15000008);f.update();
+ assert.equal(f.get('quote-transfer-subtotal').textContent,'1,221,274');
+ f.set('quote-confirmed-acquisition','0');f.set('quote-confirmed-bond','12,345');f.update();
+ assert.equal(f.get('quote-acquisition').textContent,'0');
+ assert.equal(f.get('quote-acquisition-basis').textContent,'확인 금액 · 직접 입력');
+ assert.equal(f.get('quote-bond').textContent,'12,345');
+ assert.equal(f.get('quote-bank-transfer').textContent,'12,345');
+ assert.equal(f.get('quote-grand-total').textContent,'15,012,353');
+ f.set('quote-confirmed-acquisition','');f.set('quote-confirmed-bond','');f.update();
+ assert.equal(f.get('quote-transfer-subtotal').textContent,'1,221,274');
 });

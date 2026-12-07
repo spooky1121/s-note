@@ -12,7 +12,7 @@
  const captions=new Map([['vehicle-header-save','변경사항 저장'],['vehicle-encar-check','엔카'],['vehicle-header-share','공유'],['vehicle-header-received-leave','공유 취소']]);
  const documentNames={registration:'자동차등록증',inspection1:'성능지 1장',inspection2:'성능지 2장'},documentStates={present:'등록됨',missing:'미등록',unknown:'확인 필요'};
  let selected='basic',lastKey=null,wasOpen=false,frame=0;
- const panels=new Map();let actions,footer,primary,primaryCaption,nav,summary,documents;
+ const panels=new Map();let actions,footer,primary,primaryCaption,nav,summary,documents,more,deleteButton;
  function node(tag,className,id){const value=document.createElement(tag);if(className)value.className=className;if(id)value.id=id;return value;}
  function snapshot(){try{const value=window.snoteVehicleDetailPresentation?.();return value&&typeof value==='object'?value:null;}catch{return null;}}
  function available(button){return !!button&&!button.hidden&&!button.disabled&&button.getAttribute('aria-disabled')!=='true'&&!button.closest('[hidden]');}
@@ -34,10 +34,12 @@
   for(const [key,label]of tabs){const panel=panels.get(key);if(!panel.id)panel.id='design-vehicle-panel-'+key;panel.classList.add('design-vehicle-panel');panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','design-vehicle-tab-'+key);const button=node('button');button.type='button';button.id='design-vehicle-tab-'+key;button.dataset.vehicleTab=key;button.setAttribute('role','tab');button.setAttribute('aria-controls',panel.id);text(button,label);button.addEventListener('click',()=>select(key));nav.append(button);}
   nav.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||!event.target.matches('[data-vehicle-tab]'))return;const buttons=[...nav.querySelectorAll('button:not([hidden])')];if(!buttons.length)return;event.preventDefault();const at=buttons.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(at+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;select(buttons[next].dataset.vehicleTab);buttons[next].focus();});
   footer=node('footer','design-vehicle-footer','design-vehicle-footer');footer.setAttribute('aria-label','차량 작업');footer.append(actions);primary=node('button','design-vehicle-primary','design-vehicle-primary');primary.type='button';primaryCaption=node('span','design-vehicle-primary-label');primary.append(primaryCaption);primary.hidden=true;primary.addEventListener('click',()=>{const value=snapshot(),target=primaryTarget(value);if(!value||value.key!==lastKey||!root.classList.contains('open')||value.busy||!target||!available(target))return;target.click();});footer.append(primary);modal.append(footer);
+  deleteButton=byId('vehicle-header-delete');if(deleteButton){more=node('button','vehicle-header-action design-vehicle-more','design-vehicle-more');more.type='button';more.textContent='더보기';more.setAttribute('aria-controls',deleteButton.id);more.setAttribute('aria-expanded','false');deleteButton.before(more);more.addEventListener('click',()=>toggleMore(more.getAttribute('aria-expanded')!=='true'));if(!deleteButton.hidden&&!deleteButton.disabled)more.hidden=false;}
   for(const button of [byId('vehicle-header-save'),actions.querySelector('.contract-launch')])button?.classList.add('design-vehicle-proxy-source');
   new MutationObserver(schedule).observe(actions,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','disabled','aria-disabled']});
   root.dataset.designWorkflow='true';return true;
  }
+ function toggleMore(open){if(!more)return;more.setAttribute('aria-expanded',String(open));root.classList.toggle('design-vehicle-more-open',open);}
  function primaryTarget(value){
   if(!value||value.busy)return null;
   if(value.dirty&&value.canSave===true){const button=value.accountant?root.querySelector('#acct-readonly-panel .acct-edit-actions button'):byId('vehicle-header-save');return available(button)?button:null;}
@@ -50,13 +52,14 @@
  }
  function refresh(){
   frame=0;const value=snapshot(),open=root.classList.contains('open');if(!value){if(primary)primary.hidden=true;if(!open)wasOpen=false;return;}if(!mount())return;
-  if(!open||!value){primary.hidden=true;wasOpen=open;return;}
-  if(!wasOpen||value.key!==lastKey){selected='basic';const body=root.querySelector('.vehicle-body');if(body)body.scrollTop=0;}
+  if(!open||!value){primary.hidden=true;toggleMore(false);wasOpen=open;return;}
+  if(!wasOpen||value.key!==lastKey){toggleMore(false);selected='basic';const body=root.querySelector('.vehicle-body');if(body)body.scrollTop=0;}
   wasOpen=true;lastKey=value.key;root.dataset.designAccountant=String(value.accountant===true);root.dataset.designShared=String(value.shared===true);
   if(window.SnoteManufacturerIcons)window.SnoteManufacturerIcons.setLabel(byId('vehicle-title'),value.make,value.model||'차량 상세');else text(byId('vehicle-title'),value.model||'차량 상세');byId('vehicle-title')?.setAttribute('title',value.model||'차량 상세');text(byId('design-vehicle-plate'),value.plate||'차량번호 미입력');text(byId('design-vehicle-status'),value.status||'상태 미확인');byId('design-vehicle-status').dataset.status=value.status==='판매완료'?'sold':value.status==='계약중'?'contract':value.status==='판매중'?'stock':'unknown';text(byId('design-vehicle-price-label'),value.amountLabel||'금액');text(byId('design-vehicle-price'),value.amountText||'—');
   const contractDate=byId('design-vehicle-contract-date'),contractTime=byId('design-vehicle-contract-day'),contracting=value.status==='계약중',day=contracting?contractDay(value.contractAt):'';contractDate.hidden=!contracting;text(contractTime,contracting?day||'확인 필요':'');if(day)contractTime.setAttribute('datetime',day);else contractTime.removeAttribute('datetime');
   const meta=byId('vehicle-meta');if(meta&&value.plate)text(meta,meta.textContent.split(/\s*·\s*/).filter(part=>part.trim()!==value.plate.trim()).join(' · '));
   for(const button of documents.querySelectorAll('[data-document-kind]')){const kind=button.dataset.documentKind,status=Object.hasOwn(documentStates,(value.documents||value.docs)?.[kind])?(value.documents||value.docs)[kind]:'unknown';button.dataset.documentState=status;text(button.querySelector('.design-vehicle-document-state'),documentStates[status]);button.hidden=value.accountant===true&&kind!=='registration';button.setAttribute('aria-label',documentNames[kind]+' '+documentStates[status]);}
+  if(more){const hidden=!available(deleteButton);if(more.hidden!==hidden)more.hidden=hidden;if(hidden)toggleMore(false);}
   labelActions();applyTabs(value);
   const accountingSave=root.querySelector('#acct-readonly-panel .acct-edit-actions button');accountingSave?.classList.add('design-vehicle-proxy-source');
   const target=primaryTarget(value),pending=value.busy===true&&!primary.hidden;primary.hidden=!target&&!pending;primary.disabled=!!value.busy||!target;if(target){const sale=target===actions.querySelector('.contract-launch'),saleLabel=typeof value.saleLabel==='string'&&value.saleLabel.trim()?value.saleLabel.trim():value.status==='판매완료'?'계약·고객 보기':value.status==='계약중'?'계약 이어가기':'판매 진행';text(primaryCaption,sale?saleLabel:'변경사항 저장');primary.dataset.action=sale?'sale':'save';}

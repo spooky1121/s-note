@@ -13,7 +13,7 @@ test('print uses model totals and shows every financial block and its rows', () 
   const book = createBook('2026-01');
   Object.assign(book.dealers[0], { name: '가상 담당자', buyCount: 2, sellCount: 3, buyFee: 20, sellFee: 30, yardFee: 40 });
   book.expenses[0].amount = 50; book.adjustments[0] = { id: 'adjust-1', label: '현금 조정 확인', amount: -7 };
-  book.accounts[0].balance = 100; Object.assign(book.finance[0], { label: '가상 한도', limit: 900, used: 700, rate: 3.5 });
+  book.accounts[0].balance = 100; book.accounts.splice(1); Object.assign(book.finance[0], { label: '가상 한도', limit: 900, used: 700, rate: 3.5 });
   Object.assign(book.receivables[0], { label: '가상 정산', amount: 999, note: '미수 메모\n두 번째 줄' });
   book.note = '월 메모 마지막 내용';
   const html = renderPrint(book, [prior], { companyName: '가상 상사', saved: true, printedAt: printAt });
@@ -48,7 +48,7 @@ test('unknown balances stay unconfirmed while explicit zero and negative credit 
   assert.equal(card(html, 'opening'), '미확정'); assert.equal(card(html, 'closing'), '미확정');
   assert.equal(card(html, 'bankDifference'), '미확정'); assert(html.includes('직전 월 자료 없음'));
   assert(html.includes('서버 미저장 · 현재 입력 초안'), 'updatedAt alone must never claim an ACK');
-  book.opening = { mode: 'manual', amount: 0 }; book.accounts[0].balance = 0;
+  book.opening = { mode: 'manual', amount: 0 }; book.accounts[0].balance = 0; book.accounts.splice(1);
   book.finance[0].limit = 1; book.finance[0].used = 3;
   html = renderPrint(book, [], { saved: 'false', printedAt: printAt });
   assert.equal(card(html, 'opening'), '0원'); assert.equal(card(html, 'closing'), '0원'); assert.equal(card(html, 'bankDifference'), '0원');

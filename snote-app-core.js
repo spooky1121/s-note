@@ -861,10 +861,11 @@ function snote239DetailInterest(){
 function normalizeCosts(c){const interest=snote239Interest(c);return {...Object.fromEntries(COST_FIELDS.map(([key])=>[key,Number(c?.costs?.[key]||0)])),inventoryInterest:interest.ready?interest.amountWon:Number(c?.costs?.inventoryInterest||0),repair:normalizeRepairItems(c).reduce((s,x)=>s+Number(x.amount||0),0),customCosts:globalThis.SnoteCustomCosts.normalize(c?.customCosts),additionalIncomeWon:globalThis.SnoteSaleRegistrationModel?.incomeWon(c)||0}}
 function totals(buy,sell,costs){const direct=DIRECT_COST_KEYS.reduce((s,k)=>s+Number(costs[k]||0),0)+globalThis.SnoteCustomCosts.sum(costs.customCosts);const landed=Number(buy||0)+direct;return {direct,landed,margin:Number(sell||0)-landed+Number(costs.additionalIncomeWon||0)}}
 function inventoryLoanOf(c){const amount=Number(c?.inventoryLoan||0);return Number.isFinite(amount)&&amount>=0?amount:0}
-function inventoryInvestmentOf(c){const costs=normalizeCosts(c);const t=totals(c.buy,c.sell,costs);return t.landed-Number(costs.incomeTax||0)}
+function inventoryInvestment(buy,costs){return totals(buy,0,costs).landed-Number(costs.incomeTax||0)}
+function inventoryInvestmentOf(c){return inventoryInvestment(c.buy,normalizeCosts(c))}
 function inventoryFinanceTotals(){const unsold=cars.filter(c=>c.status!=='판매완료');const inventoryTotal=unsold.reduce((sum,c)=>sum+inventoryInvestmentOf(c),0);const loans=unsold.reduce((sum,c)=>sum+inventoryLoanOf(c),0);return {inventoryTotal,loans,cashInvestment:inventoryTotal-loans}}
 function cleanLoanInput(id){const el=$(id),value=el?.value||'';const n=readDetailMoney(value);if(value!==''&&(!Number.isSafeInteger(n)||n<0||n>1000000000000))throw Error('재고대출금은 0 이상 금액으로 입력해주세요.');return Math.round(n||0)}
-function summaryHTML(buy,sell,costs){let x=totals(buy,sell,costs);return `<div class="sum-cell"><small>부대비용 합계</small><strong>${num(x.direct)}원</strong></div><div class="sum-cell"><small>총 투입원가</small><strong>${num(x.landed)}원</strong></div><div class="sum-cell ${x.margin>=0?'net':'loss'}"><small>예상 수익</small><strong>${num(x.margin)}원</strong></div>`}
+function summaryHTML(buy,sell,costs,{shared=false}={}){let x=totals(buy,sell,costs);return `<div class="sum-cell"><small>부대비용 합계</small><strong>${num(x.direct)}원</strong></div><div class="sum-cell"><small>총 투입원가</small><strong>${num(x.landed)}원</strong></div><div class="sum-cell ${x.margin>=0?'net':'loss'}"><small>${shared?'예상 수익 · 추가수입 제외':'예상 수익'}</small><strong>${num(x.margin)}원</strong></div>`}
 function snoteNewCarFinancialDraft(){
  if(window.SnotePurchaseRegistration?.mode?.()==='sale'){
   const sale=window.SnotePurchaseRegistration.saleDraft();if(!sale)throw Error('판매등록 내용을 확인해 주세요.');
@@ -1002,7 +1003,7 @@ function readDetailYearPatch(car){
 function renderDetailIdentity(c){initDetailCatalog(c);const year=$('detail-year');if(year){year.value=String(c.year??'');year.readOnly=false;year.disabled=false;}$('detail-vin').value=c.vin||'';$('detail-km').value=c.km==null||String(c.km).trim()===''?'':formatKm(c.km);$('detail-purchase-date').value=c.purchaseAt||'';$('detail-extra').value=c.extra||'';$('detail-memo').value=typeof c.vehicleMemo==='string'?c.vehicleMemo:'';$('detail-memo').readOnly=false;setupColorSelect('detail',c.color||'');const sold=c.status==='판매완료';$('sold-info-section').style.display=sold?'block':'none';$('detail-sold-date').value=c.soldAt||'';$('detail-sold-price').value=sold&&c.soldPrice!=null&&c.soldPrice!==''?detailMoneyValue(c.soldPrice):'';}
 function renderDetailCosts(c){syncLenderPicker(c.inventoryLender);$('detail-buy').value=detailMoneyValue(c.buy);$('detail-sell').value=detailMoneyValue(c.sell);$('detail-inventory-loan').value=detailMoneyValue(inventoryLoanOf(c));const costs=normalizeCosts(c);$('detail-inventory-interest').value=detailMoneyValue(costs.inventoryInterest);delete $('detail-inventory-interest').dataset.snoteInterestAutomatic;$('detail-cost-fields').innerHTML=COST_FIELDS.map(([key,label])=>`<label>${label}<input class="detail-money-input" type="text" id="detail-${key}" value="${detailMoneyValue(costs[key])}" placeholder="-" autocomplete="off" spellcheck="false" inputmode="decimal" oninput="updateDetailSummary()" /></label>`).join('');renderRepairRows('detail',normalizeRepairItems(c));window.SnoteVehicleCostSettings?.renderCustomCostFields(c,{preserveDraft:false});void window.SnoteVehicleCostSettings?.refresh();updateDetailSummary()}
 for(const id of ['detail-inventory-loan','detail-inventory-lender','detail-purchase-date','detail-sold-date'])for(const type of ['input','change'])document.getElementById(id)?.addEventListener(type,()=>{if(activeCarId)updateDetailSummary();});
-function updateDetailSummary(){if(window.SnoteSharedVehicleDetail?.active())return window.SnoteSharedVehicleDetail.summary();try{snote239DetailInterest();const costs=costInputs('detail');costs.additionalIncomeWon=globalThis.SnoteSaleRegistrationModel?.incomeWon(cars.find(car=>car.id===activeCarId))||0;const buy=readDetailMoney($('detail-buy').value);$('detail-cost-summary').innerHTML=summaryHTML(buy,readDetailMoney($('sold-info-section').style.display==='block'&&$('detail-sold-price').value?$('detail-sold-price').value:$('detail-sell').value),costs);const invested=buy+totals(buy,0,costs).direct-Number(costs.incomeTax||0),loan=cleanLoanInput('detail-inventory-loan'),cash=invested-loan;const metric=$('vehicle-cash-investment');if(metric){metric.textContent=num(cash)+'원';metric.classList.toggle('equity-negative',cash<0);}}catch(e){$('detail-cost-summary').textContent=e.message;const metric=$('vehicle-cash-investment');if(metric)metric.textContent='입력 확인';}finally{snoteRefreshVehiclePresentation();}}
+function updateDetailSummary(){if(window.SnoteSharedVehicleDetail?.active())return window.SnoteSharedVehicleDetail.summary();try{snote239DetailInterest();const costs=costInputs('detail');costs.additionalIncomeWon=globalThis.SnoteSaleRegistrationModel?.incomeWon(cars.find(car=>car.id===activeCarId))||0;const buy=readDetailMoney($('detail-buy').value);$('detail-cost-summary').innerHTML=summaryHTML(buy,readDetailMoney($('sold-info-section').style.display==='block'&&$('detail-sold-price').value?$('detail-sold-price').value:$('detail-sell').value),costs);const invested=inventoryInvestment(buy,costs),loan=cleanLoanInput('detail-inventory-loan'),cash=invested-loan;const metric=$('vehicle-cash-investment');if(metric){metric.textContent=num(cash)+'원';metric.classList.toggle('equity-negative',cash<0);}}catch(e){$('detail-cost-summary').textContent=e.message;const metric=$('vehicle-cash-investment');if(metric)metric.textContent='입력 확인';}finally{snoteRefreshVehiclePresentation();}}
 let vehicleSaveSuccessTimer=null;
 function hideVehicleSaveSuccess(){
  if(vehicleSaveSuccessTimer!==null){clearTimeout(vehicleSaveSuccessTimer);vehicleSaveSuccessTimer=null;}
@@ -1171,10 +1172,10 @@ function snoteProfitHoldingDays(car){
  const day=value=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;const [year,month,date]=value.split('-').map(Number);if(year<1||month<1||month>12||date<1||date>31)return null;const instant=new Date(0);instant.setUTCFullYear(year,month-1,date);return instant.getUTCFullYear()===year&&instant.getUTCMonth()===month-1&&instant.getUTCDate()===date?instant.getTime():null;};
  const start=day(car?.purchaseAt),end=day(car?.soldAt);return start===null||end===null||end<start?null:(end-start)/86400000;
 }
-function monthlyDashboardData(){const today=new Date(),year=today.getFullYear(),month=today.getMonth(),owner=accountantFilter(),scopedRows=cars.filter(c=>owner==='all'||c.ownerId===owner);
+function monthlyDashboardData(){const nowKey=snote226CurrentSalesMonth(),[year,calendarMonth]=nowKey.split('-').map(Number),month=calendarMonth-1,owner=accountantFilter(),scopedRows=cars.filter(c=>owner==='all'||c.ownerId===owner);
  const monthly=[];for(let i=5;i>=0;i--){const d=new Date(year,month-i,1);const m=monthMarginStats(padMonth(d),scopedRows);monthly.push({...m,label:`${d.getMonth()+1}월`})}
- const nowKey=padMonth(today), previousDate=new Date(year,month-1,1),yearDate=new Date(year-1,month,1);
- const current=monthMarginStats(nowKey,scopedRows),previous=monthMarginStats(padMonth(previousDate),scopedRows),lastYear=monthMarginStats(padMonth(yearDate),scopedRows);
+ const previousDate=new Date(year,month-1,1),yearDate=new Date(year-1,month,1);
+ const current=monthly.at(-1),previous=monthly.at(-2),lastYear=monthMarginStats(padMonth(yearDate),scopedRows);
  const sold=scopedRows.filter(c=>c.status==='판매완료'&&String(c.soldAt||'').slice(0,7)===nowKey),durations=sold.map(snoteProfitHoldingDays).filter(days=>days!==null);
  const purchased=scopedRows.filter(c=>String(c.purchaseAt||'').slice(0,7)===nowKey);
  return {series:monthly,current,previous,lastYear,purchasedCount:purchased.length,soldCount:sold.length,averageSaleDays:durations.length?durations.reduce((sum,days)=>sum+days,0)/durations.length:null,averageSaleCount:durations.length,previousLabel:`${previousDate.getFullYear()}.${String(previousDate.getMonth()+1).padStart(2,'0')}`,yearLabel:`${yearDate.getFullYear()}.${String(yearDate.getMonth()+1).padStart(2,'0')}`,currentLabel:`${year}.${String(month+1).padStart(2,'0')}`,deltaMonth:marginComparison(current,previous,'전달'),deltaYear:marginComparison(current,lastYear,'작년 동월')};
@@ -1247,12 +1248,39 @@ function snote226RenderSalesMonth(count){
  $('snote-sales-month-prev').disabled=!snote226ShiftSalesMonth(selected,-1);$('snote-sales-month-next').disabled=!snote226ShiftSalesMonth(selected,1);
  $('snote-sales-current-month').setAttribute('aria-pressed',String(selected===current));$('snote-sales-month-count').textContent=count+'대';
 }
+let snoteInventoryPresetActor=null,snoteInventoryPreset='all';
+function snoteInventoryPresetCurrent(){
+ if(snoteInventoryPresetActor!==currentUser){snoteInventoryPresetActor=currentUser;snoteInventoryPreset='all';}
+ return route==='buy'&&!isAccountant()?snoteInventoryPreset:'all';
+}
+function snoteSetInventoryPreset(value){
+ if(!['all','mine','aging','documents'].includes(value)||route!=='buy'||isAccountant())return;
+ snoteInventoryPresetCurrent();snoteInventoryPreset=value;renderCars();
+}
+function snoteInventoryPresetMatches(car,preset,asOf){
+ if(preset==='mine')return car.ownerId===currentUser?.username&&window.SnoteReceivedVehicleList?.has?.(car)!==true;
+ if(preset==='aging'){
+  return snoteInventoryAgeDays(car.purchaseAt,asOf)>=30;
+ }
+ if(preset==='documents'){
+  const documents=window.snoteVehicleDocumentPresence?.(car);
+  return documents?.registration==='missing'||documents?.inspection1==='missing';
+ }
+ return true;
+}
+function snoteRenderInventoryPreset(){
+ const bar=$('snote-inventory-presets');if(!bar)return;
+ bar.hidden=route!=='buy'||isAccountant();
+ const value=snoteInventoryPresetCurrent();
+ for(const button of bar.querySelectorAll('[data-preset]'))button.setAttribute('aria-pressed',String(button.dataset.preset===value));
+}
 function getFiltered(prefix){if(isAccountant()&&window.snoteCompanyPurchaseIsReady?.()!==true)return [];const query=($(prefix+'-query')?.value||'').trim().toLowerCase(),filter=$(prefix+'-filter')?.value||'all',salesMonth=prefix==='list'&&route==='sell'?snote226ActiveSalesMonth():null;
+const preset=prefix==='list'?snoteInventoryPresetCurrent():'all',asOf=preset==='aging'?globalThis.SnoteInventoryInterest?.today?.():'';
 const candidates=prefix==='list'&&route==='buy'&&!isAccountant()?[...cars,...(window.SnoteReceivedVehicleList?.rows?.()||[])]:cars;
 return candidates.filter(c=>{
  const scoped=route!=='sell'?c.status!=='판매완료':c.status==='판매완료';
  const ownerScoped=isAccountant()?window.snoteCompanyPurchaseBridge?.carAllowed?.(c)===true:route==='buy'&&window.SnoteReceivedVehicleList?.has?.(c)===true||!isPurchaseListRoute()||snotePurchaseCarVisible(c),dealer=route==='buy'&&!isAccountant()?'all':accountantFilter();
- return ownerScoped&&scoped&&(prefix!=='list'||window.snoteWorkPriorityFilter?.matches?.(c,route)!==false)&&(salesMonth===null||snote226SalesMonthMatches(c,salesMonth))&&(dealer==='all'||c.ownerId===dealer)&&(c.model+' '+c.plate+' '+(window.SnoteReceivedVehicleList?.ownerLabel?.(c)||dealerLabel(c))).toLowerCase().includes(query)&&(filter==='all'||c.status===filter);
+ return ownerScoped&&scoped&&snoteInventoryPresetMatches(c,preset,asOf)&&(prefix!=='list'||window.snoteWorkPriorityFilter?.matches?.(c,route)!==false)&&(salesMonth===null||snote226SalesMonthMatches(c,salesMonth))&&(dealer==='all'||c.ownerId===dealer)&&(c.model+' '+c.plate+' '+(window.SnoteReceivedVehicleList?.ownerLabel?.(c)||dealerLabel(c))).toLowerCase().includes(query)&&(filter==='all'||c.status===filter);
 })
 }
 /* v1.39 reference image hierarchy: real car photo > user-provided licensed model photo > illustrative placeholder.
@@ -1531,16 +1559,13 @@ function snote145OpenEncarId(event,carId){
  event?.preventDefault();if(link?.matches('a.snote-list-encar')){link.removeAttribute('href');link.setAttribute('aria-disabled','true');link.tabIndex=-1;}
  if(event?.type!=='contextmenu')toast('현재 차량의 저장된 엔카 링크를 다시 확인해 주세요.');return false;
 }
+function snoteInventoryAgeDays(value,asOf=globalThis.SnoteInventoryInterest?.today?.()||todayLocal()){
+ const acquired=snotePurchaseDateSortKey(value);
+ return acquired?snoteProfitHoldingDays({purchaseAt:acquired,soldAt:asOf}):null;
+}
 function snote202InventoryAge(value){
- const raw=String(value||'').trim().replaceAll('.','-').replaceAll('/','-');
- const m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
- if(!m)return '-';
- const year=+m[1],month=+m[2],day=+m[3];
- const start=Date.UTC(year,month-1,day),date=new Date(start);
- if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return '-';
- const today=String(todayLocal()).split('-').map(Number);
- if(today.length!==3)return '-';
- return Math.max(0,Math.floor((Date.UTC(today[0],today[1]-1,today[2])-start)/86400000))+'일';
+ const age=snoteInventoryAgeDays(value);
+ return age===null?'-':age+'일';
 }
 /* Vehicle income settlement is kept in an isolated, printable document. */
 function snote135IncomeComplete(car){
@@ -1598,7 +1623,7 @@ function snoteVehicleListPositionContext(){
  if(!currentUser||!['buy','sell','companyBuy'].includes(route))return null;
  const scope=snotePurchaseContext(),root=$('list-screen');if(!scope?.ready||!root||scope.ownerAlias!==currentUser.username||scope.role!==currentUser.role)return null;
  if(typeof window.snoteCompanyPurchaseBridge?.current==='function'&&window.snoteCompanyPurchaseBridge.current(scope)!==true)return null;
- return {key:JSON.stringify([scope.key,currentUser.username,currentUser.role,snoteNavigationSession,route]),fingerprint:JSON.stringify([$('list-query')?.value||'',$('list-filter')?.value||'',accountantFilter(),snote226ActiveSalesMonth(),window.SnoteListSort?.revision?.('vehicles')||0,$('list-pagination')?.querySelector('[aria-current=page]')?.textContent||'1',root.dataset.vehicleView||'',root.dataset.purchaseHiddenColumns||'',window.snoteWorkPriorityFilter?.fingerprint?.()||'']),root};
+ return {key:JSON.stringify([scope.key,currentUser.username,currentUser.role,snoteNavigationSession,route]),fingerprint:JSON.stringify([$('list-query')?.value||'',$('list-filter')?.value||'',accountantFilter(),snote226ActiveSalesMonth(),snoteInventoryPresetCurrent(),window.SnoteListSort?.revision?.('vehicles')||0,$('list-pagination')?.querySelector('[aria-current=page]')?.textContent||'1',root.dataset.vehicleView||'',root.dataset.purchaseHiddenColumns||'',window.snoteWorkPriorityFilter?.fingerprint?.()||'']),root};
 }
 window.snoteCaptureVehicleListPosition=function(carId,trigger){const value=snoteVehicleListPositionContext();if(!value||$('vehicle-overlay')?.classList.contains('open')||typeof window.SnoteVehicleListWorkflow?.capture!=='function')return false;if(snoteListWorkflowCaptured?.key===value.key&&snoteListWorkflowCaptured.fingerprint===value.fingerprint&&snoteListWorkflowCaptured.carId===String(carId))return true;const accepted=window.SnoteVehicleListWorkflow.capture({...value,carId:String(carId),trigger:trigger?.closest?.('[data-registration-car-id]')||trigger||document.activeElement});if(accepted)snoteListWorkflowCaptured={key:value.key,fingerprint:value.fingerprint,carId:String(carId)};return accepted;};
 window.snoteRestoreVehicleListPosition=function(){const value=snoteVehicleListPositionContext(),captured=snoteListWorkflowCaptured;snoteListWorkflowCaptured=null;if(!value||!captured||captured.key!==value.key||captured.fingerprint!==value.fingerprint){window.SnoteVehicleListWorkflow?.reset?.();return Promise.resolve(false);}return window.SnoteVehicleListWorkflow?.restore({...value,current:()=>{const now=snoteVehicleListPositionContext();return !!now&&now.key===value.key&&now.fingerprint===value.fingerprint&&!$('vehicle-overlay')?.classList.contains('open')&&!window.SnoteSharedVehicleDetail?.active?.();}})||Promise.resolve(false);};
@@ -1668,10 +1693,11 @@ function renderCars(){
  if((route==='companyBuy'||isAccountant())&&window.snoteEnsureCompanyPurchase?.()!==true){const status=window.snoteCompanyPurchaseMessage?.()||'상사 매물을 불러오는 중…',copy=`<div class="empty"><p>${esc(status)}</p><button class="snote-list-action" type="button" aria-label="상사 매입 새로고침" data-tooltip="새로고침" onclick="window.snoteRefreshCompanyPurchase?.()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg></button></div>`;snoteRenderVehicleList($('list-table'),copy,route+':'+navigation);snoteRenderVehicleList($('list-mobile'),copy,route+':'+navigation);if($('list-pagination').childNodes.length)$('list-pagination').replaceChildren();$('list-pagination').hidden=true;if(count)count.textContent='0대';snote226RenderSalesMonth(0);return;}
  if(isAccountant()&&!['buy','sell'].includes(route))return;
  if(route==='companyBuy'||isAccountant())renderAccountantBar();
+ snoteRenderInventoryPreset();
  const all=getFiltered('list'),inventory=isPurchaseListRoute();
  if(route==='buy'||route==='sell'){$('list-title').textContent=route==='buy'?'매입 차량':'판매 차량';if(count)count.textContent=num(all.length)+'대';}
  if(inventory)all.sort((a,b)=>snotePurchaseDateSortKey(b.purchaseAt).localeCompare(snotePurchaseDateSortKey(a.purchaseAt))||snoteVehicleListTie(a,b));
- const l=snote236Paginate(all,'vehicles',JSON.stringify([currentUser?.username,route,isPurchaseListRoute()?scope?.key:'',$('list-query')?.value,$('list-filter')?.value,route==='buy'&&!isAccountant()?'all':accountantFilter(),snote226ActiveSalesMonth(),window.snoteWorkPriorityFilter?.fingerprint?.()||'']),'list-pagination',()=>renderCars());
+ const l=snote236Paginate(all,'vehicles',JSON.stringify([currentUser?.username,route,isPurchaseListRoute()?scope?.key:'',$('list-query')?.value,$('list-filter')?.value,route==='buy'&&!isAccountant()?'all':accountantFilter(),snote226ActiveSalesMonth(),snoteInventoryPresetCurrent(),window.snoteWorkPriorityFilter?.fingerprint?.()||'']),'list-pagination',()=>renderCars());
  if(route==='sell'&&!l.length){
   const period=snote226ActiveSalesMonth(),label=snote226SalesMonthLabel(period),empty=`<div class="empty snote-sales-empty"><strong>${esc(label)}에 조건에 맞는 판매 완료 차량이 없습니다.</strong><p>${period==='all'?'검색어나 담당자 조건을 확인해 주세요.':'다른 월을 선택하거나 전체 기간에서 확인해 주세요.'}</p>${period!=='all'?'<button type="button" onclick="snote226SetSalesMonth(\'all\')">전체 기간 보기</button>':''}</div>`;
   snoteRenderVehicleList($('list-table'),empty,route+':'+navigation);snoteRenderVehicleList($('list-mobile'),empty,route+':'+navigation);
@@ -3264,7 +3290,9 @@ function updateDB(records,removeIds=[]){return new Promise((resolve,reject)=>{if
 let quoteCarId=null;
 let quoteVehiclePrice=0; // KRW; sell and soldPrice in app stored as 원
 function quoteComma(n){return (Math.round(Number(n)||0)||0).toLocaleString('ko-KR')}
-function quoteReadInput(id){return Number(String($(id).value||'').replace(/[^0-9.-]/g,''))||0}
+function quoteReadInput(id){return Number(String($(id)?.value||'').replace(/[^0-9.-]/g,''))||0}
+function quoteConfirmedAmount(id){const input=$(id);if(!input)return null;const value=input.value.trim();const digits=value.replaceAll(',','');const valid=!value||/^[0-9]{1,13}$/.test(digits)&&/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(value);if(!valid){input.setAttribute?.('aria-invalid','true');return null;}input.removeAttribute?.('aria-invalid');return digits?Number(digits):null;}
+function resetQuoteConfirmedAmounts(){for(const id of ['quote-confirmed-acquisition','quote-confirmed-bond'])if($(id)){$(id).value='';$(id).removeAttribute?.('aria-invalid');}if($('quote-confirmed-panel'))$('quote-confirmed-panel').open=false;}
 function quoteFormatFields(){for(const id of ['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee']){
  const el=$(id);if(!el)continue;
  const typedNegative=/^[-−]/u.test(el.value.trimStart()),deduction=globalThis.SnoteQuoteCostEditor?.isDeduction?.(id)===true,digits=el.value.replace(/\D/g,'').slice(0,13);
@@ -3273,7 +3301,11 @@ function quoteFormatFields(){for(const id of ['quote-stamp','quote-insurance','q
 }}
 function updateQuoteTotals(){quoteFormatFields();const amount=quoteVehiclePrice;
  // 원본 엑셀: G9=B8*0.07, G10=(B8+700000)/1.1*12%*10%, G16=SUM(G9:G15)
- const acquisition=amount*0.07;const bond=(amount+700000)/1.1*0.12*0.10;
+ const actualAcquisition=quoteConfirmedAmount('quote-confirmed-acquisition'),actualBond=quoteConfirmedAmount('quote-confirmed-bond');
+ const acquisition=actualAcquisition??Math.round(amount*0.07),bond=actualBond??Math.round((amount+700000)/1.1*0.12*0.10);
+ if($('quote-acquisition-basis'))$('quote-acquisition-basis').textContent=actualAcquisition===null?'7% 기준 예상액 · 차량별 상이':'확인 금액 · 직접 입력';
+ if($('quote-confirmed-error'))$('quote-confirmed-error').hidden=!['quote-confirmed-acquisition','quote-confirmed-bond'].some(id=>$(id)?.getAttribute?.('aria-invalid')==='true');
+ if($('quote-bond-basis'))$('quote-bond-basis').textContent=actualBond===null?'원본 견적 방식의 참고 금액':'확인 금액 · 직접 입력';
  const fees=['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee'].reduce((total,id)=>total+quoteReadInput(id),0);
  const transfer=acquisition+bond+fees;
  $('quote-car-price').textContent=quoteComma(amount);
@@ -3440,7 +3472,7 @@ async function openQuotePreview(){
  const quoteDealerAccount=dealerAccounts.find(account=>account.username===c.ownerId);
  const quoteDealerMobile=String((c.ownerId===currentUser.username?currentUser.phone:'')||quoteDealerAccount?.phone||'').replace(/\D/g,'');
  $('quote-dealer-phone').textContent=/^01[016789]\d{7,8}$/.test(quoteDealerMobile)?quoteDealerMobile.replace(/^(01\d)(\d{3,4})(\d{4})$/,'$1-$2-$3'):'';
- $('quote-stamp').value='';$('quote-insurance').value=quoteComma(Number.isFinite(insurance)&&insurance>=0?insurance:0);$('quote-platefee').value='';$('quote-sellingfee').value='440,000';$('quote-fee').value='';
+ resetQuoteConfirmedAmounts();$('quote-stamp').value='';$('quote-insurance').value=quoteComma(Number.isFinite(insurance)&&insurance>=0?insurance:0);$('quote-platefee').value='';$('quote-sellingfee').value='440,000';$('quote-fee').value='';
  window.SnoteQuoteCostEditor?.reset?.();
  updateQuoteTotals();
  $('vehicle-overlay').classList.remove('open');$('vehicle-overlay').setAttribute('aria-hidden','true');
@@ -3459,7 +3491,7 @@ function closeQuotePreview(){
 function snoteResetQuoteSession(){
  const host=$('quote-overlay'),paper=$('quote-paper');
  if(host){host.classList.remove('open');host.setAttribute('aria-hidden','true');delete host.dataset.snoteHistoryDirty;}
- quoteCarId=null;quoteVehiclePrice=0;
+ quoteCarId=null;quoteVehiclePrice=0;resetQuoteConfirmedAmounts();
  window.SnoteQuoteCostEditor?.reset?.();
  for(const input of paper?.querySelectorAll('input,textarea')||[]){if(!input.closest('.snote-quote-cost-field'))input.value='';}
  for(const id of ['quote-car-price','quote-acquisition','quote-bond','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer']){const field=$(id);if(field)field.textContent='0';}
@@ -3469,6 +3501,7 @@ function snoteResetQuoteSession(){
 function resizeQuotePreview(){const paper=$('quote-paper');if(!$('quote-overlay').classList.contains('open')||!paper)return;const width=paper.closest('.snote-popup-card')?.clientWidth||window.innerWidth-68;paper.style.setProperty('--quote-scale',Math.max(.1,Math.min(1,width/794)));}
 window.addEventListener('resize',resizeQuotePreview);
 async function printQuote(){
+ if(['quote-confirmed-acquisition','quote-confirmed-bond'].some(id=>$(id)?.getAttribute('aria-invalid')==='true')){toast('확인 금액에는 0 이상의 원 단위 정수를 입력해 주세요.');return;}
  if(!$('quote-overlay').classList.contains('open'))return;
  window.SnoteQuoteCostEditor?.commitAll?.();
  const actor=currentUser,car=quoteCarId,scope=snote128DocumentScope();
