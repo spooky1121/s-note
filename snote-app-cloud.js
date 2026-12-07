@@ -44,8 +44,74 @@ function snote184CaptureFinanceSettings(rows){
 window.snotePrestockSettingsBridge=Object.freeze({
  meta(){if(!snote184FinanceSettingsCurrent())return {};const rows=snote184FinanceSettingsState.rows;return JSON.parse(JSON.stringify(rows.find(row=>row&&typeof row==='object'&&!Array.isArray(row)&&row[SNOTE203_META])?.[SNOTE203_META]||{}));},
  rows(){return snote184FinanceSettingsCurrent()?JSON.parse(JSON.stringify(snote184FinanceSettingsState.rows)):null;},
- canWrite:()=>snote184FinanceSettingsCurrent(true)
+ canWrite:()=>snote184FinanceSettingsCurrent(true),
+ canWriteTotal:()=>snote306PrestockTotalAllowed(),
+ updateTotal:total=>snote306PrestockTotalUpdate(total)
 });
+
+let snote306PrestockTotalPending=null;
+function snote306PrestockTotalAllowed(){
+ return snote184FinanceSettingsCurrent()&&['admin','accountant'].includes(snoteCompanyPurchaseContext()?.role)&&!S.conflict;
+}
+function snote306PrestockTotalPayload(rows,total){
+ if(!Array.isArray(rows))throw Error('PRESTOCK_TOTAL_INVALID_PAYLOAD');
+ const next=structuredClone(rows);let meta=null;
+ for(const row of next){
+  if(!row||typeof row!=='object')throw Error('PRESTOCK_TOTAL_INVALID_PAYLOAD');
+  if(!Array.isArray(row)&&Object.hasOwn(row,SNOTE203_META)){
+   if(meta||!row[SNOTE203_META]||typeof row[SNOTE203_META]!=='object'||Array.isArray(row[SNOTE203_META]))throw Error('PRESTOCK_TOTAL_INVALID_PAYLOAD');
+   meta=row[SNOTE203_META];
+  }
+ }
+ if(!meta){meta={};next.push({[SNOTE203_META]:meta});}
+ if(Object.hasOwn(meta,'prestock')&&(!meta.prestock||typeof meta.prestock!=='object'||Array.isArray(meta.prestock)))throw Error('PRESTOCK_TOTAL_INVALID_PAYLOAD');
+ meta.prestock={...meta.prestock,total};return next;
+}
+async function snote306PrestockTotalUpdate(total){
+ if(!Number.isSafeInteger(total)||total<0||total>9999999999999)throw Error('총액은 0 이상의 원 단위 정수로 입력해 주세요. (최대 13자리)');
+ if(!snote306PrestockTotalAllowed()||snote306PrestockTotalPending)throw Error('설정의 저장 상태를 확인한 뒤 다시 시도해 주세요.');
+ const context=snoteCompanyPurchaseContext(),client=S.client,user=S.user,actor=currentUser,epoch=snote220CatalogEpoch;
+ const entry={};snote306PrestockTotalPending=entry;
+ const current=()=>snote306PrestockTotalAllowed()&&snoteCompanyPurchaseCurrent(context)&&S.client===client&&S.user===user&&currentUser===actor&&snote220CatalogEpoch===epoch;
+ const check=()=>{if(!current())throw Error('로그인 또는 상사 연결이 변경되었습니다.');};
+ let timer;
+ try{
+  const flushed=await flush();check();if(flushed?.ok!==true)throw Error('대기 중인 변경사항을 저장한 뒤 다시 시도해 주세요.');
+  const key=cloudKey('finance_limits',NIL),state=snote184FinanceSettingsState,expected=Number(S.revisions.get(key)||0),payload=snote306PrestockTotalPayload(state.rows,total);
+  if(!Number.isSafeInteger(expected)||expected<0||expected>2147483647)throw Error('설정의 서버 버전을 확인하지 못했습니다.');
+  const revision=cloudSamePayload(payload,state.rows)?expected:expected+1;
+  const unchanged=()=>current()&&snote184FinanceSettingsState===state&&Number(S.revisions.get(key)||0)===expected&&!S.saving&&!S.queue.has(key)&&!cloudPendingWrites.has(key);
+  const valid=data=>data?.ok===true&&data.companyId===context.companyId&&Number.isSafeInteger(data.revision)&&data.revision===revision&&cloudSamePayload(data.payload,payload);
+  let result;
+  try{
+   result=await Promise.race([client.rpc('snote_prestock_total_update',{p_company:context.companyId,p_expected:expected,p_total:total}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('PRESTOCK_TOTAL_TIMEOUT')),15000);})]);
+  }catch(error){result={error};}finally{clearTimeout(timer);}
+  check();if(!unchanged())throw Error('저장 중 설정이 변경되었습니다. 서버 자료를 다시 확인해 주세요.');
+  if(result?.error?.code){
+   if(result.error.code==='40001'||String(result.error.message||'').includes('PRESTOCK_TOTAL_CONFLICT')){
+    S.conflict=true;showStatus('● 서버 자료를 다시 불러와 주세요','error');
+    throw Error('다른 곳에서 설정이 변경되었습니다. 화면의 서버 상태 버튼으로 자료를 다시 불러온 뒤 수정해 주세요.');
+   }
+   throw Error('서버가 설정 변경을 승인하지 않았습니다. 로그인과 입력값을 확인해 주세요.');
+  }
+  let data=result?.data;
+  if(result?.error||!valid(data)){
+   // An interrupted response may have committed. A read acknowledges only the
+   // exact total-only payload and revision sent by this request.
+   const remote=await Promise.race([client.from('zc_datasets').select('company_id,dataset,owner_id,payload,revision').eq('company_id',context.companyId).eq('dataset','finance_limits').eq('owner_id',NIL).maybeSingle(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('저장 확인 응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.')),15000);})]);clearTimeout(timer);
+   check();if(!unchanged())throw Error('저장 중 설정이 변경되었습니다. 서버 자료를 다시 확인해 주세요.');
+   const row=remote?.data;
+   data=!remote?.error&&row?.company_id===context.companyId&&row.dataset==='finance_limits'&&row.owner_id===NIL?{ok:true,companyId:row.company_id,revision:row.revision,payload:row.payload}:null;
+   if(!valid(data)){
+    throw Error('저장 결과를 확인하지 못했습니다. 입력한 금액은 유지됩니다. 다시 시도해 주세요.');
+   }
+  }
+  const raw=JSON.stringify(data.payload);originalSet.call(localStorage,LEGACY.finance_limits,raw);
+  S.revisions.set(key,data.revision);snote184CaptureFinanceSettings(data.payload);
+  if(typeof restoreFinanceCompanies==='function')restoreFinanceCompanies(data.payload);
+  return {saved:true,total};
+ }finally{clearTimeout(timer);if(snote306PrestockTotalPending===entry)snote306PrestockTotalPending=null;}
+}
 
 // Finance rows use the verified hydration body, not the shared cross-tab cache.
 let snote184FinanceLedgerState=null;
@@ -371,7 +437,7 @@ async function snote246OfficeRequest(context,value,isCurrent=()=>true){
   const bound=await Promise.race([snoteProfilePinned(profile),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(Error('OFFICE_NETWORK')),10000);})]);clearTimeout(authTimer);assert();
   const timer=setTimeout(()=>controller.abort(),30000);
   try{
-   const headers={Authorization:'Bearer '+bound.token,Accept:value.action==='read'?'image/jpeg,image/png,image/webp':'application/json'};let body;
+   const headers={Authorization:'Bearer '+bound.token,Accept:value.action==='read'?Object.keys(window.SnoteOfficeDocumentClient.TYPES).join(','):'application/json'};let body;
    if(value.action==='upload'){body=new FormData();body.append('action','upload');for(const key of ['kind','expectedRevision','requestId'])body.append(key,String(value[key]));body.append('companyId',saved.office.companyId);body.append('file',value.file);}
    else{headers['Content-Type']='application/json';body=JSON.stringify({...value,companyId:saved.office.companyId});}
    const response=await fetch('/api/office-documents',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers,body,signal:controller.signal});assert();
@@ -379,7 +445,7 @@ async function snote246OfficeRequest(context,value,isCurrent=()=>true){
    const chunks=[];let size=0;
    try{for(;;){const part=await reader.read();assert();if(part.done)break;size+=part.value.byteLength;if(size>limit)throw Error('OFFICE_INVALID_RESPONSE');chunks.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
    assert();const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength;}
-   if(value.action==='read'&&response.ok){const type=response.headers.get('Content-Type')?.split(';')[0].trim();if(!['image/jpeg','image/png','image/webp'].includes(type))throw Error('OFFICE_INVALID_RESPONSE');return new Blob([bytes],{type});}
+   if(value.action==='read'&&response.ok){const type=response.headers.get('Content-Type')?.split(';')[0].trim();if(!Object.hasOwn(window.SnoteOfficeDocumentClient.TYPES,type))throw Error('OFFICE_INVALID_RESPONSE');return new Blob([bytes],{type});}
    let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw Error('OFFICE_INVALID_RESPONSE');}
    if(!response.ok){
     const statuses={UNAUTHORIZED:401,FORBIDDEN:403,INVALID_REQUEST:400,CONFLICT:409,BUSY:429,PAYLOAD_TOO_LARGE:413,UNSUPPORTED_MEDIA_TYPE:415,SETUP_REQUIRED:503,NETWORK:502,METHOD_NOT_ALLOWED:405};

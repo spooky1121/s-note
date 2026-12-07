@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.305">
+<html lang="ko" data-snote-release="2.306">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.305-r1" />
+<meta name="snote-deployment" content="2.306" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -12,9 +12,9 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.277">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.306">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.271">
-<link rel="preload" as="script" href="snote-app-cloud.js?v=2.302">
+<link rel="preload" as="script" href="snote-app-cloud.js?v=2.306">
 
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
@@ -3145,7 +3145,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/korean-holidays.js?v=2.212" defer></script>
 <script src="assets/dealer-scheduler.js?v=2.262" defer></script>
 <script src="assets/home-priorities.js?v=2.262" defer></script>
-<script src="assets/home-dashboard.js?v=2.263" defer></script>
+<script src="assets/home-dashboard.js?v=2.306" defer></script>
 
 <link rel="stylesheet" href="assets/mobile-office-tasks.css?v=2.184">
 <script src="assets/mobile-office-tasks.js?v=2.184" defer></script>
@@ -3160,7 +3160,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.302"></script>
+<script src="assets/feature-loader.js?v=2.306"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -3179,7 +3179,7 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/vehicle-finance.css?v=2.84">
 <link rel="stylesheet" href="assets/vehicle-detail-layout.css?v=2.40">
 <link rel="stylesheet" href="assets/document-mms.css?v=2.84">
-<link rel="stylesheet" href="assets/workspace-polish.css?v=2.64">
+<link rel="stylesheet" href="assets/workspace-polish.css?v=2.306">
 <link rel="stylesheet" href="assets/reference-theme.css?v=2.59">
 <link rel="stylesheet" href="assets/document-actions.css?v=2.78">
 <link rel="stylesheet" href="assets/document-print.css?v=2.248">
@@ -3213,7 +3213,7 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/vehicle-list-view.css?v=2.195">
 <link rel="stylesheet" href="assets/purchase-columns.css?v=2.245">
 <link rel="stylesheet" href="assets/customer-list-view.css?v=2.102">
-<link rel="stylesheet" href="assets/dealer-forms.css?v=2.278">
+<link rel="stylesheet" href="assets/dealer-forms.css?v=2.306">
 <link rel="stylesheet" href="assets/vehicle-memo.css?v=2.92">
 <link rel="stylesheet" href="assets/sidebar-hover.css?v=2.92">
 <link rel="stylesheet" href="assets/accountant-workspace.css?v=2.130">
@@ -3222,7 +3222,7 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/accountant-business-pages.css?v=2.246">
 <link rel="stylesheet" href="assets/scanner.css?v=2.280">
 <link rel="stylesheet" href="assets/contract-office.css?v=2.246">
-<link rel="stylesheet" href="assets/workspace-ledgers.css?v=2.136">
+<link rel="stylesheet" href="assets/workspace-ledgers.css?v=2.306">
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/snote-favicon.png?v=2.226">
   <link rel="icon" type="image/svg+xml" href="/assets/snote-favicon.svg?v=2.226">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/snote-apple-touch-icon.png?v=2.226">
@@ -3471,6 +3471,7 @@ button, input, select, textarea { font-family: inherit; }
           <label class="whole identity-manual" id="detail-model-wrapper">차량명 직접 입력<input id="detail-model" type="text" maxlength="100" placeholder="제조사부터 트림까지 입력" /></label>
           <label>차량 색상<div class="color-picker" id="detail-color-picker"><button id="detail-color-trigger" class="color-trigger detail-color-trigger" type="button" aria-label="현재 색상: 미지정. 색상 선택" aria-haspopup="listbox" aria-controls="detail-color-menu" aria-expanded="false" onclick="toggleColorPicker('detail')"><span class="color-bar" id="detail-color-swatch" aria-hidden="true"></span><span id="detail-color-caption" class="color-caption">미지정</span></button><div id="detail-color-menu" class="color-menu detail-color-palette" role="listbox" aria-label="차량 색상 목록"></div><select id="detail-color" aria-hidden="true" tabindex="-1" hidden></select></div></label>
 
+           <label>연식<input id="detail-year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="예: 2024" autocomplete="off" /></label>
            <label>주행거리 (km)<input id="detail-km" type="text" inputmode="numeric" maxlength="9" pattern="[0-9,]*" placeholder="예: 43,200" oninput="formatMileageInput(this)" /></label>
            <label>매입 날짜<input id="detail-purchase-date" type="date" onclick="openDateInputCalendar(this)" /></label><label>차대번호 (VIN)<input id="detail-vin" type="text" maxlength="25" placeholder="차대번호 입력" autocapitalize="characters" spellcheck="false" /></label><label class="whole">기타 / 견적서 비고<input id="detail-extra" type="text" maxlength="90" placeholder="차량 특징, 기타 안내 사항 (견적서에 자동 반영)" /></label>
         </div>
@@ -3698,7 +3699,7 @@ button, input, select, textarea { font-family: inherit; }
 </div>
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
 <script src="assets/manufacturer-icons.js?v=2.272"></script>
-<script src="snote-app-core.js?v=2.277" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.306" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4638,7 +4639,7 @@ document.addEventListener('click',async event=>{
 <button type="button" id="zc-cloud-status" hidden aria-label="클라우드 동기화 상태" title="클릭하여 서버 데이터 다시 불러오기">● 클라우드 연결됨</button>
 
 <script src="assets/remember-login.js?v=2.301"></script>
-<script src="snote-app-cloud.js?v=2.302" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-cloud.js?v=2.306" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.284" defer></script>
 <script src="assets/optional-tools.js?v=2.255" defer></script>
@@ -4650,7 +4651,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.305" defer></script>
+<script src="assets/release-info.js?v=2.306" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.305">
 <script src="assets/encar-id.js?v=2.305" defer></script>
 
@@ -4660,7 +4661,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/payment-accounts.js?v=2.174" defer></script>
 <link rel="stylesheet" href="assets/quote-refinement.css?v=2.165">
 <script src="assets/document-mms.js?v=2.172" defer></script>
-<script src="assets/workspace-polish.js?v=2.184" defer></script>
+<script src="assets/workspace-polish.js?v=2.306" defer></script>
 <script src="assets/list-sort.js?v=2.245" defer></script>
 <script src="assets/vehicle-list-view.js?v=2.174" defer></script>
 <script src="assets/purchase-columns.js?v=2.245" defer></script>
@@ -4695,7 +4696,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/mobile-document-editor.css?v=2.184">
 <script src="assets/mobile-document-bootstrap.js?v=2.184" defer></script>
 <link rel="stylesheet" href="assets/shared-vehicle-detail.css?v=2.174">
-<script src="assets/shared-vehicle-detail.js?v=2.277" defer></script>
+<script src="assets/shared-vehicle-detail.js?v=2.306" defer></script>
 <script src="assets/shared-contract-work.js?v=2.188" defer></script>
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">

@@ -23,11 +23,11 @@ async function reload(f){f.answerConfirm(true,/서버에 저장된 데이터로 
    assert.equal(await p.evaluate(()=>snote203PrestockConfig().total),null);
    await p.evaluate(()=>{navigate('prestock');snoteOpenPrestockAccount();});
    assert((await p.locator('#snote-prestock-account [data-bank]').allTextContents()).every(value=>value==='미확인'));
-   assert.equal((await p.locator('#ps-bank-account').innerText()).trim(),'미확인');await p.locator('#snote-prestock-account button').click();
+   assert.equal((await p.locator('#ps-bank-account').innerText()).trim(),'미확인');await p.getByRole('button',{name:'연결 계좌 닫기',exact:true}).click();
    await reload(f);
    assert.deepEqual(await p.evaluate(()=>snote203PrestockConfig()),{total:null,bank:'',account:'',holder:''});
    const missing=await p.evaluate(()=>prestockSection());assert.match(missing,/id="ps-bank-account"[^>]*>미설정/);assert.match(missing,/id="ps-balance">미설정/);
-   await p.evaluate(()=>snoteOpenPrestockAccount());assert((await p.locator('#snote-prestock-account [data-bank]').allTextContents()).every(value=>value==='미설정'));await p.locator('#snote-prestock-account button').click();
+   await p.evaluate(()=>snoteOpenPrestockAccount());assert((await p.locator('#snote-prestock-account [data-bank]').allTextContents()).every(value=>value==='미설정'));await p.getByRole('button',{name:'연결 계좌 닫기',exact:true}).click();
    await p.evaluate(saved=>{const S=__encarFixtureState;__ps.rows=[{company_id:S.company.id,dataset:'finance_limits',owner_id:'00000000-0000-0000-0000-000000000000',payload:[['가상 금융사',10000000,3],{_snote203_meta:{prestock:saved,other:{preserve:true}}}],revision:4}];},saved);
    await reload(f);assert.deepEqual(await p.evaluate(()=>snote203PrestockConfig()),saved);
    await p.evaluate(()=>{closeDashboardGate();navigate('prestock');});await p.locator('#ps-bank-account').waitFor();assert.match(await p.locator('#ps-bank-account').innerText(),/8,500,000/);

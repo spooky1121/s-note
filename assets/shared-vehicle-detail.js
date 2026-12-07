@@ -3,7 +3,7 @@
  const byId=id=>document.getElementById(id),bridge=()=>window.snoteVehicleShareBridge,root=()=>byId('vehicle-overlay');
  const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const presets={read:{edit:false,delete:false,label:'읽기'},edit:{edit:true,delete:false,label:'수정'},delete:{edit:false,delete:true,label:'삭제'},all:{edit:true,delete:true,label:'모든 권한'}};
- const editable=new Set(['detail-make','detail-model','detail-vin','detail-km','detail-purchase-date','detail-color','detail-buy','detail-sell','detail-memo']);
+ const editable=new Set(['detail-make','detail-model','detail-year','detail-vin','detail-km','detail-purchase-date','detail-color','detail-buy','detail-sell','detail-memo']);
  let session=null,serial=0;
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const projection=item=>'snote-shared:'+item.companyId+':'+item.ownerId+':'+encodeURIComponent(item.carId).replaceAll("'",'%27');
@@ -80,7 +80,8 @@
   if(!Number.isInteger(mileage)||mileage<0||mileage>9999999||![buy,sell].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000000))throw Error('주행거리와 금액을 확인해 주세요.');
   const memo=String(byId('detail-memo').value||'').replace(/\r\n?/g,'\n');if(memo.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(memo))throw Error('메모는 제어문자 없이 2,000자 이내로 입력해 주세요.');
   const purchaseAt=string('detail-purchase-date');if(purchaseAt&&!/^\d{4}-\d{2}-\d{2}$/.test(purchaseAt))throw Error('매입 날짜를 확인해 주세요.');const make=byId('detail-make').value==='__manual__'?'':string('detail-make');
-  return{model,make,vin:string('detail-vin',25).toUpperCase(),mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
+  const yearChange=typeof readDetailYearPatch==='function'?readDetailYearPatch(s.car):{},yearPatch=Object.hasOwn(yearChange,'year')?{year:yearChange.year===null?'':String(yearChange.year)}:{};
+  return{model,make,...yearPatch,vin:string('detail-vin',25).toUpperCase(),mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
  }
  function save({closeAfterSave=true,notifySuccess=true}={}){const s=session;if(!current(s)||!s.cap.edit||s.deleting||s.leaving||s.leaveRequest)return Promise.resolve(false);if(s.saving)return s.saving;
   let body;try{body=patch(s);}catch(error){note(s,error.message,true);return Promise.resolve(false);}const submitted=values(),grant=s.cap.access,revision=s.revision;
