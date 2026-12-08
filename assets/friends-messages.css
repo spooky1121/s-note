@@ -1,6 +1,6 @@
 /* Friend and message dialogs follow S-NOTE's light surfaces and quiet blue controls. */
 @media screen{
- #snote-friends-messages{box-sizing:border-box;width:min(620px,calc(100vw - 28px));max-width:calc(100vw - 28px);max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #e3e9f0;border-radius:17px;background:#fff;color:#33485f;box-shadow:0 26px 90px #172e482b;font-family:inherit;overflow:hidden}
+ #snote-friends-messages{box-sizing:border-box;width:min(620px,calc(100vw - 28px));max-width:calc(100vw - 28px);max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #e3e9f0;border-radius:17px;background:#fff;color:#33485f;box-shadow:0 26px 90px #172e482b;font-family:inherit;overflow:hidden!important}
  #snote-friends-messages[open]{display:flex;flex-direction:column}#snote-friends-messages [hidden]{display:none!important}#snote-friends-messages *{box-sizing:border-box}
  #snote-friends-messages::backdrop{background:rgba(19,35,55,.3);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
  #snote-friends-messages>.snote-popup-close{position:absolute!important;inset:15px 15px auto auto!important;z-index:5}

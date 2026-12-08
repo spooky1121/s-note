@@ -29,14 +29,14 @@
   office:['transfer-document-layout.js?v=2.194','transfer-name-seal.js?v=2.192','transfer-company-seal.js?v=2.194','company-assets.js?v=2.192','contract-registration-store.js?v=2.244','contract-office.js?v=2.246']
  });
  const styles=Object.freeze({
-  calculator:['quick-calculator.css?v=2.85'],
+  calculator:['quick-calculator.css?v=2.318'],
   tutorial:['snote-tutorial.css?v=2.233'],
   taxonomyProbe:['vehicle-taxonomy-probe.css?v=2.80'],
   information:['accountant-information.css?v=2.246'],
   accountantBusiness:['accountant-business-pages.css?v=2.246'],
   customerList:['customer-list-view.css?v=2.102'],
   dealerLookup:['dealer-lookup.css?v=2.315'],
-  friendsMessages:['friends-messages.css?v=2.317'],
+  friendsMessages:['friends-messages.css?v=2.318'],
   dealerForms:['dealer-forms.css?v=2.316'],
   recycle:['recycle-bin.css?v=2.77'],
   scanner:['scanner.css?v=2.280'],

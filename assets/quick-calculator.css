@@ -1,13 +1,5 @@
 /* A small, local calculator shared by all workspace screens. */
-#snote-calculator-trigger {
-  display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;
-  border:1px solid #e5eaf1;border-radius:11px;background:#fff;color:#718095;
-  cursor:pointer;transition:background 160ms,border-color 160ms,color 160ms;
-}
-#snote-calculator-trigger svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-#snote-calculator-trigger:hover,#snote-calculator-trigger[aria-expanded="true"]{background:#f2f5fa;border-color:#d4dde9;color:#304a69}
-#snote-calculator-trigger:disabled{opacity:.45;cursor:default}
-#snote-calculator-trigger:focus-visible,#snote-calculator-panel button:focus-visible{outline:2px solid #799dce;outline-offset:3px}
+#snote-calculator-panel button:focus-visible{outline:2px solid #799dce;outline-offset:3px}
 #snote-calculator-panel {
   position:fixed;z-index:80;width:304px;max-width:calc(100vw - 24px);overflow:auto;
   padding:17px;border:1px solid rgba(214,221,232,.85);border-radius:23px;
@@ -47,6 +39,6 @@
 #snote-calculator-help{min-height:15px;margin:12px 2px 0;color:#99a2b1;font-size:9px;text-align:center;line-height:1.6}
 #snote-calculator-help[hidden]{display:none!important}
 #snote-calculator-help[data-error="true"]{color:#a2635c}
-@media(max-width:440px){#snote-calculator-trigger{width:36px;height:38px;border-radius:10px}.topbar .topright{gap:6px}#snote-calculator-panel{padding:15px;border-radius:21px}}
-@media(prefers-reduced-motion:reduce){#snote-calculator-panel,#snote-calculator-trigger,#snote-calculator-panel [data-calculator-key]{transition:none!important}}
-@media print{#snote-calculator-trigger,#snote-calculator-panel{display:none!important}}
+@media(max-width:440px){.topbar .topright{gap:6px}#snote-calculator-panel{padding:15px;border-radius:21px}}
+@media(prefers-reduced-motion:reduce){#snote-calculator-panel,#snote-calculator-panel [data-calculator-key]{transition:none!important}}
+@media print{#snote-calculator-panel{display:none!important}}

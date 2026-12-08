@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.317">
+<html lang="ko" data-snote-release="2.318">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.317" />
+<meta name="snote-deployment" content="2.318" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -3127,6 +3127,7 @@ button, input, select, textarea { font-family: inherit; }
 }
 </style>
 <link rel="stylesheet" href="assets/snote-customer-intake.css?v=2.160">
+<link rel="stylesheet" href="assets/calculator-trigger.css?v=2.318">
 <meta data-snote-feature-style="quick-calculator.css" />
 <link rel="stylesheet" href="assets/vehicle-taxonomy.css?v=2.20">
 <meta data-snote-feature-style="vehicle-taxonomy-probe.css" />
@@ -3161,7 +3162,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.317"></script>
+<script src="assets/feature-loader.js?v=2.318"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -3194,7 +3195,7 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/mobile-shell.css?v=2.59">
 <link rel="stylesheet" href="assets/mobile-workspace.css?v=2.67">
 <link rel="stylesheet" href="assets/screen-refinement.css?v=2.59">
-<link rel="stylesheet" href="assets/vehicle-sharing.css?v=2.317">
+<link rel="stylesheet" href="assets/vehicle-sharing.css?v=2.318">
 <link rel="stylesheet" href="assets/shared-vehicle-markers.css?v=2.195" data-snote-type-scale>
 <link rel="stylesheet" href="assets/encar-wordmark.css?v=2.74">
 <link rel="stylesheet" href="assets/settings-refinement.css?v=2.84">
@@ -3377,7 +3378,7 @@ button, input, select, textarea { font-family: inherit; }
 </aside>
   <div class="main">
     <header class="topbar"><div class="topbar-left"><button type="button" class="mobile-menu-trigger" id="mobile-menu-trigger" aria-label="메뉴 열기" aria-controls="mobile-drawer" aria-expanded="false" onclick="toggleMobileDrawer()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="crumb"><span id="breadcrumb" hidden>매입 관리</span><p class="eyebrow" id="eyebrow">OVERVIEW</p><h1 id="screen-title">차량 매입 관리</h1></div></div><form id="snote-global-search" class="search-field" role="search" data-snote-unified-search autocomplete="off"><input id="snote-global-query" type="search" aria-label="통합검색" aria-controls="snote-global-results" aria-expanded="false" placeholder="차량 · 고객 · 메뉴 통합검색" maxlength="120" autocomplete="off"><button class="snote-unified-submit" type="submit" aria-label="통합검색 실행" title="통합검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button><div id="snote-global-results" class="snote-unified-results" data-unified-results role="region" aria-label="통합검색 결과" aria-live="polite" hidden></div></form><div class="topright">
-      <button type="button" id="snote-calculator-trigger" aria-label="계산기 열기" title="계산기" aria-haspopup="dialog" aria-controls="snote-calculator-panel" aria-expanded="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2.75" width="14" height="18.5" rx="3"/><rect x="8" y="6" width="8" height="3" rx=".6"/><path d="M8.5 12.5h.01m3.49 0h.01m3.49 0h.01m-7.01 3h.01m3.49 0h.01m3.49 0h.01m-7.01 3h3.5m3.5-3v3"/></svg></button>
+      <button type="button" id="snote-calculator-trigger" aria-label="계산기 열기" title="계산기" aria-haspopup="dialog" aria-controls="snote-calculator-panel" aria-expanded="false" disabled><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><rect x="5" y="2.75" width="14" height="18.5" rx="3"/><rect x="8" y="6" width="8" height="3" rx=".6"/><path d="M8.5 12.5h.01m3.49 0h.01m3.49 0h.01m-7.01 3h.01m3.49 0h.01m3.49 0h.01m-7.01 3h3.5m3.5-3v3"/></svg></button>
       <div class="snote-profile-dropdown" id="snote-profile-dropdown">
         <button type="button" class="profile topbar-profile" id="snote-profile-trigger" aria-haspopup="menu" aria-controls="snote-profile-menu" aria-expanded="false" onclick="snoteToggleProfileMenu()"><span id="profile-avatar" aria-hidden="true"></span><span class="profile-detail"><span class="pname" id="profile-name">내 프로필</span><span id="profile-role"></span></span><svg class="snote-profile-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
         <div class="snote-profile-menu" id="snote-profile-menu" role="menu" aria-labelledby="snote-profile-trigger" hidden>
@@ -4655,7 +4656,7 @@ document.addEventListener('click',async event=>{
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.284" defer></script>
 <script src="assets/optional-tools.js?v=2.313" defer></script>
-<script src="assets/vehicle-sharing.js?v=2.317" defer></script>
+<script src="assets/vehicle-sharing.js?v=2.318" defer></script>
 <script src="assets/shared-vehicle-markers.js?v=2.315" defer></script>
 <link rel="stylesheet" href="assets/received-share-list.css?v=2.234">
 <script src="assets/received-share-list.js?v=2.316" defer></script>
@@ -4663,7 +4664,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.317" defer></script>
+<script src="assets/release-info.js?v=2.318" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
