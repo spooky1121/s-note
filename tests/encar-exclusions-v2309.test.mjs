@@ -70,6 +70,13 @@ test('paired Senat records of a rejected advertisement never become original lin
  const docs=['passport','certificate'].map(type=>({url:'https://senatcars.ru/korean/documentation/'+type+'/synthetic-'+A,content:PLATE,raw_content:'# Synthetic\n\nНомер регистрации: '+PLATE}));
  const f=fixture({initial:{'senatcars.ru':docs}}),r=await f.run({excludeIds:[A]});assert.notEqual(r.code,'FOUND');assert.equal(f.foreignExtracts.length,0);assert.deepEqual(r.sourceLinks||[],[]);absent(r,[A]);
 });
+test('arbitrary and encoded Senat originals of a rejected canonical alias are removed before the original-link budget',async()=>{
+ const car={...primary(B),url:'https://senatcars.ru/korean/car/synthetic-'+B},alias={url:'https://senatcars.ru/vehicles/synthetic?item='+B,content:PLATE},encoded={url:'https://senatcars.ru/vehicles/other?opaque=%FF&item='+[...B].map(digit=>'%'+digit.charCodeAt(0).toString(16)).join(''),content:PLATE},next='https://senatcars.ru/vehicles/fresh?item='+D;
+ const f=fixture({initial:{'senatcars.ru':[car,alias,encoded]},fallback:[gallery(D),{url:next,content:PLATE}],officials:{[B]:official(A),[D]:official(D)}}),r=await f.run({excludeIds:[A]});
+ assert.equal(r.code,'FOUND');assert.equal(r.id,D);assert.deepEqual(r.sourceLinks,[{source:'senat',url:next}]);absent(r,[A,B]);
+ const rejected=['https://senatcars.ru/vehicles/one?item='+A,'https://senatcars.ru/vehicles/two?item='+A,'https://senatcars.ru/vehicles/three?item='+A];
+ const before=fixture({initial:{'senatcars.ru':rejected.map(url=>({url,content:PLATE}))},fallback:[gallery(D),{url:next,content:PLATE}],officials:{[D]:official(D)}}),clean=await before.run({excludeIds:[A]});assert.equal(clean.id,D);assert.deepEqual(clean.sourceLinks,[{source:'senat',url:next}]);
+});
 test('empty exclusions preserve existing fast proofs and caller arrays cannot mutate captured exclusions',async()=>{
  const list=[A],f=fixture({initial:{'encar.spb.ru':[primary(A)]},fallback:[gallery(B)],officials:{[B]:official(B)}}),task=f.run({excludeIds:list});list.length=0;
  const r=await task;assert.equal(r.id,B);absent(r,[A]);

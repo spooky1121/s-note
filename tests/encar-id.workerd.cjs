@@ -158,6 +158,7 @@ function recordsForHost(host){
  if(mode==='excluded_strong_next')return host===HOSTS[0]?[entry(TRUST)]:host===HOSTS[3]?[entry(ALOKAR,PLATE,SECOND_ID)]:[];
  if(mode.startsWith('official_')){
   if(['official_partial','official_vin'].includes(mode))return [];
+  if(mode==='official_alias_chain_excluded'&&host==='senatcars.ru')return ['https://senatcars.ru/vehicles/synthetic?item='+SECOND_ID,'https://senatcars.ru/vehicles/synthetic?item='+SECOND_ID.split('').map(digit=>'%'+digit.charCodeAt(0).toString(16)).join('')+'&opaque=%FF'].map(url=>({url,title:'Synthetic discovery'}));
   if(mode==='official_excluded_budget')return (host==='tlv-auto-korea.kg'?[ID,'43222222','43333333']:host==='vostokdrive.by'?[SECOND_ID]:[]).map(id=>({url:host==='tlv-auto-korea.kg'?'https://tlv-auto-korea.kg/catalog/'+id:'https://vostokdrive.by/car/'+id,title:'Synthetic discovery',raw_content:'# Synthetic discovery\\n\\nLicense plate: '+PLATE,images:[photo(id,1),photo(id,3)]}));
   if(host!=='tlv-auto-korea.kg')return [];
   const ids=mode==='official_triple_alias'?['61000001','61000002','61000003']:[mode.startsWith('official_alias')?SECOND_ID:ID];
@@ -393,10 +394,11 @@ async function loadScript(filename){let script=fs.readFileSync(filename,'utf8');
    const text=JSON.stringify(body);for(const id of item.hidden??item.excludeIds)assert(!new RegExp('(?:^|[^0-9])'+id+'(?:[^0-9]|$)').test(text),'Rejected or canonical-rejected aliases cannot remain selectable');
    if(diagnostic||!item.found){assert(body.report,'An exclusion report remains valid after API sanitization');assert.notEqual(body.report.code,'REPORT_UNAVAILABLE');assert.equal(body.report.code==='FOUND',!!item.found);assert((body.report.candidates??[]).every(row=>!item.excludeIds.includes(row.id)));assert(body.report.checks.every(row=>!item.excludeIds.includes(row.id)));if(item.found)assert.equal(body.report.id,item.found);}
    else assert.equal(body.id,item.found);
+   if(item.mode==='official_alias_chain_excluded'&&body.report)assert.deepEqual(body.report.sourceLinks??[],[],'Both literal and percent-encoded original links to a rejected canonical alias must disappear');
    assert(s.events.filter(event=>event.service==='encar').every(event=>event.adId===(item.found&&!diagnostic?item.found:null)));reports.push({mode:(diagnostic?'diagnostic-':'')+'exclude-'+item.mode,status:response.status,excluded:item.excludeIds.length,native:actual,searches:s.searches.length});
   }
   for(const excludeIds of[null,'43123456',[43123456],[' 43123456'],['43123456','43123456'],['12345'],['1234567890123'],Array.from({length:101},(_,n)=>String(999999999999-n))])for(const diagnostic of[false,true]){
-   await reset('found');const response=await call(PLATE,{excludeIds,...(diagnostic?{diagnostic:'simple'}:{})}),body=await response.json();safe(response,body);assert.equal(response.status,400);assert.equal(body.code,'INVALID_REQUEST');assert(!body.report);s=await settled(1);assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0);reports.push({mode:'invalid-exclusions-before-auth',status:400,diagnostic});
+   await reset('found');const response=await call(PLATE,{excludeIds,...(diagnostic?{diagnostic:'simple'}:{})}),body=await response.json();safe(response,body);assert.equal(response.status,400);assert.equal(body.code,'INVALID_REQUEST');assert(!body.report);s=await state();assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0);reports.push({mode:'invalid-exclusions-before-auth',status:400,diagnostic});
   }
   // Handler/provider/request-state unit suites cover abort/deadline behavior;
   // dispatchFetch cannot prove HTTP disconnect semantics across fixture workers.

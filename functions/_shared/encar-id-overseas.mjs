@@ -297,12 +297,11 @@ function senatDocument(sourceUrl) {
   const match = /^\/korean\/documentation\/(passport|certificate)\/([A-Za-z0-9][A-Za-z0-9._-]*)-([1-9][0-9]{5,11})$/u.exec(url.pathname);
   return match ? { type: match[1], leaf: match[2] + '-' + match[3], id: match[3] } : null;
 }
-function senatPublishedId(value) {
-  try {
-    const url = new URL(value);
-    if (url.hostname.replace(/^www\./u, '') !== 'senatcars.ru') return '';
-    return /^\/korean\/(?:car|documentation\/(?:passport|certificate))\/(?:[A-Za-z0-9._-]*-)?([1-9][0-9]{5,11})\/?$/u.exec(url.pathname)?.[1] || '';
-  } catch { return ''; }
+function referencesExcludedId(value, excluded) {
+  // Original Senat pages may use arbitrary paths or opaque query bytes. Match
+  // whole digit runs after one byte decode, including aliases learned later.
+  const decoded = value.replace(/%([0-9a-f]{2})/giu, (_, byte) => String.fromCharCode(Number.parseInt(byte, 16)));
+  return [...decoded.matchAll(/[0-9]+/gu)].some(match => excluded.has(match[0]));
 }
 function autopotokPublisherId(sourceUrl, plain, plates, rawMatch, content, plate) {
   const url = new URL(sourceUrl); if (url.hostname !== 'autopotok.kg') return '';
@@ -503,6 +502,9 @@ async function resolveOverseas({ plate: input, vin, excludeIds = [], env = {}, s
   const observations = [];
   const searches = [];
   const sourceLinks = [], sourceLinkUrls = new Set();
+  const addSourceLink = url => {
+    if (url && !referencesExcludedId(url, excluded) && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); }
+  };
   const nativeChecks = new Map(), nativeMatches = new Map(), nativeAliases = new Map(), attemptedNativeIds = new Set(), attemptedCanonicalIds = new Set();
   const onlyExcluded = page => {
     const known = page.knownIds?.size ? page.knownIds : page.routeIds;
@@ -516,6 +518,7 @@ async function resolveOverseas({ plate: input, vin, excludeIds = [], env = {}, s
       changed = false;
       for (const [from, to] of nativeAliases) if (excluded.has(to) && !excluded.has(from)) { excluded.add(from); changed = true; }
     } while (changed);
+    for (let index = sourceLinks.length - 1; index >= 0; index--) if (referencesExcludedId(sourceLinks[index].url, excluded)) { sourceLinkUrls.delete(sourceLinks[index].url); sourceLinks.splice(index, 1); }
     for (const page of pages.values()) {
       for (const proof of page.proofs) {
         for (const field of ['strong', 'photos', 'multiView']) proof[field] = proof[field].filter(permitted);
@@ -541,7 +544,7 @@ async function resolveOverseas({ plate: input, vin, excludeIds = [], env = {}, s
     };
   });
   let stage = 'configuration', checks = [], candidates = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), ...(sourceLinks.length ? { sourceLinks: sourceLinks.filter(value => !excluded.has(senatPublishedId(value.url))).map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => { const clean = { ...row }; if (excluded.has(clean.urlId)) { delete clean.urlId; clean.publisherIdHint = false; } return { ...clean, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) }; }), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), ...(sourceLinks.length ? { sourceLinks: sourceLinks.filter(value => !referencesExcludedId(value.url, excluded)).map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => { const clean = { ...row }; if (excluded.has(clean.urlId)) { delete clean.urlId; clean.publisherIdHint = false; } return { ...clean, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) }; }), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
@@ -707,10 +710,10 @@ async function resolveOverseas({ plate: input, vin, excludeIds = [], env = {}, s
       counts.searchResults += response.data.results.length; upstreamStatus = response.status;
       for (const result of response.data.results) {
         const senatLink = hosts.includes('senatcars.ru') && (!source || source === 'senat') ? validatedSenatSearchUrl(result?.url) : '';
-        if (senatLink && sourceLinks.length < 3 && !sourceLinkUrls.has(senatLink)) { sourceLinkUrls.add(senatLink); sourceLinks.push({ source: 'senat', url: senatLink }); }
+        addSourceLink(senatLink);
         const observed = parsedURL(result?.url), host = observed?.hostname.replace(/^www\./u, '');
         if (!host || !hosts.includes(host)) continue;
-        if (host === 'senatcars.ru') { const url = validatedSenatSearchUrl(result.url); if (url && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); } }
+        if (host === 'senatcars.ru') addSourceLink(validatedSenatSearchUrl(result.url));
         const url = validatedOverseasSourceUrl(result.url); if (!url) continue;
         let page = pages.get(url); if (!page) { if (pages.size >= OVERSEAS_LOOKUP_LIMITS.pages) continue; page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
         if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
