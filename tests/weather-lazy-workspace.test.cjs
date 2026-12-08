@@ -54,19 +54,19 @@ test('hidden tabs, offline and pagehide pause an opened weather view and never a
 test('observation validation, non-regression and twelve-second deadline keep existing weather safety',async()=>{
  const f=fixture();f.open();await f.respond(0,{source:'different provider'});assert.equal(f.weather.dataset.state,'unavailable');await f.advance(30000);assert.equal(f.calls.length,2);await f.respond(1);await f.advance(751);f.click();await f.respond(2,{observedAt:new Date(Date.parse('2027-03-14T23:59:00Z')).toISOString(),temperature:49});assert.notEqual(f.temp.textContent,'49°');assert.equal(f.weather.dataset.state,'stale');f.close();f.open();assert.equal(f.calls.length,4);await f.advance(12000);assert.equal(f.calls[3].options.signal.aborted,true);assert.equal(f.attrs.has('aria-busy'),false);
 });
-test('dealer standalone weather waits for its explicit visible-card event and keeps one current request',async()=>{
- const f=fixture({card:true});assert.equal(f.panel.open,false);f.event('snote:home-dashboard-rendered');f.event('pageshow');f.click();await f.advance(600000);assert.equal(f.calls.length,0);
+for(const role of ['dealer','accountant'])test(role+' standalone weather waits for its explicit visible-card event and keeps one current request',async()=>{
+ const f=fixture({role,card:true});assert.equal(f.panel.open,false);f.event('snote:home-dashboard-rendered');f.event('pageshow');f.click();await f.advance(600000);assert.equal(f.calls.length,0);
  f.event('snote:home-auxiliary-open',{kind:'weather',key:'synthetic-key'});assert.equal(f.calls.length,1);assert.equal(f.panel.open,false);f.event('snote:home-auxiliary-open',{kind:'weather',key:'synthetic-key'});f.event('snote:home-dashboard-rendered');assert.equal(f.calls.length,1);
  await f.respond(0,{summary:'구름 조금'});assert.equal(f.weather.dataset.summary,'구름 조금');assert.equal(f.weather.dataset.region,'합성 지역');assert.equal(f.weather.nextElementSibling,f.status);assert.equal(f.weather.dataset.state,'ready');
  f.event('snote:home-dashboard-rendered');f.event('snote:home-auxiliary-open',{kind:'weather',key:'synthetic-key'});assert.equal(f.calls.length,1);await f.advance(300000);assert.equal(f.calls.length,2);assert.equal(f.calls[1].url,'/api/weather');
 });
-test('standalone weather fails closed outside the connected current dealer dashboard',()=>{
- const cases=[f=>f.sandbox.currentUser.role='admin',f=>f.sandbox.currentUser.role='accountant',f=>f.sandbox.currentUser=null,f=>f.host.isConnected=false,f=>f.host.hidden=true,f=>f.home.isConnected=false,f=>f.home.hidden=true,f=>f.setContained(false),f=>f.setWorkspace(false),f=>f.sandbox.route='buy'];
- for(const invalidate of cases){const f=fixture({card:true});invalidate(f);f.open();assert.equal(f.calls.length,0);assert.equal(f.timers.size,0);}
+test('standalone weather fails closed outside a connected current dealer or accountant dashboard',()=>{
+ const cases=[f=>f.sandbox.currentUser.role='admin',f=>f.sandbox.currentUser.role='customer',f=>f.sandbox.currentUser=null,f=>f.host.isConnected=false,f=>f.host.hidden=true,f=>f.home.isConnected=false,f=>f.home.hidden=true,f=>f.setContained(false),f=>f.setWorkspace(false),f=>f.sandbox.route='buy'];
+ for(const role of ['dealer','accountant'])for(const invalidate of cases){const f=fixture({role,card:true});invalidate(f);f.open();assert.equal(f.calls.length,0);assert.equal(f.timers.size,0);}
  const f=fixture({card:true});f.event('snote:home-auxiliary-open',{kind:'weather',key:'foreign-key'});assert.equal(f.calls.length,0);
 });
-test('admin and accountant keep the original explicit auxiliary weather path',async()=>{
- for(const role of ['admin','accountant']){const f=fixture({role,card:true});f.open();assert.equal(f.calls.length,0);delete f.host.dataset.weatherPresentation;f.open();assert.equal(f.calls.length,1);await f.respond();assert.equal(f.weather.dataset.state,'ready');f.close();assert.equal(f.timers.size,0);}
+test('admin keeps the original explicit auxiliary weather path',async()=>{
+ for(const role of ['admin']){const f=fixture({role,card:true});f.open();assert.equal(f.calls.length,0);delete f.host.dataset.weatherPresentation;f.open();assert.equal(f.calls.length,1);await f.respond();assert.equal(f.weather.dataset.state,'ready');f.close();assert.equal(f.timers.size,0);}
 });
 test('standalone offscreen notification aborts a held response and reopening discards its late display',async()=>{
  const f=fixture({card:true});f.open();f.close();assert.equal(f.calls[0].options.signal.aborted,true);await f.respond(0,{temperature:42,summary:'늦은 날씨'});assert.equal(f.temp.textContent,'—°');assert.equal(f.weather.dataset.summary,undefined);assert.equal(f.timers.size,0);
