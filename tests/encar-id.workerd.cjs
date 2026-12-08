@@ -381,7 +381,7 @@ async function loadScript(filename){let script=fs.readFileSync(filename,'utf8');
    {mode:'candidate_bound',excludeIds:[0,1,2].map(n=>String(Number(ID)+n)),native:[3,4,5].map(n=>String(Number(ID)+n))},
    {mode:'excluded_strong_next',excludeIds:[ID],native:[SECOND_ID],found:SECOND_ID},
    {mode:'official_excluded_fallback',excludeIds:[ID],native:[SECOND_ID],found:SECOND_ID,searches:9},
-   {mode:'official_excluded_budget',excludeIds:[ID,'43222222','43333333'],native:[SECOND_ID],found:SECOND_ID},
+   {mode:'official_excluded_budget',excludeIds:[ID,'43222222','43333333'],native:[SECOND_ID],found:SECOND_ID,searches:9},
    {mode:'official_direct',excludeIds:Array.from({length:100},(_,n)=>String(999999999999-n)),native:[ID],found:ID}
   ];
   for(const item of excludedCases)for(const diagnostic of[false,true]){

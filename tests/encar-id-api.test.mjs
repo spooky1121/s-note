@@ -77,7 +77,7 @@ test('up to one hundred rejected IDs normalize once and pass only to authorized 
  const excludeIds=Array.from({length:MAX_EXCLUDED_IDS},(_,i)=>String(999999999999-i));
  assert(Buffer.byteLength(JSON.stringify({plate:PLATE,excludeIds}))>1024);
  for(const diagnostic of[false,true]){
-  const s=fixture(t,{excludeIds}),r=await run(createEncarIdHandler({lookup:s.lookup,probe:s.probe}),request({plate:PLATE,excludeIds,...(diagnostic?{diagnostic:'simple'}:{})}));
+  const s=fixture(t,{excludeIds}),body={plate:PLATE,excludeIds,...(diagnostic?{diagnostic:'simple'}:{})},r=await run(createEncarIdHandler({lookup:s.lookup,probe:s.probe}),request(body,{headers:{'Content-Length':String(Buffer.byteLength(JSON.stringify(body)))}}));
   assert.equal(r.status,200);assert.equal(s.calls.length,2);for(const id of excludeIds)assert(!JSON.stringify(r.body).includes(id));
  }
  for(const diagnostic of[false,true]){const s=fixture(t),r=await run(createEncarIdHandler({lookup:s.lookup,probe:s.probe}),request({plate:PLATE,excludeIds:[],...(diagnostic?{diagnostic:'simple'}:{})}));assert.equal(r.status,200);}
