@@ -19,7 +19,8 @@
   const seen=new Set(),rows=result.profiles.map(item=>{
    if(!object(item)||!UUID.test(item.ownerId)||!UUID.test(item.companyId)||!Number.isSafeInteger(item.revision)||item.revision<0||item.sharedOnly!==undefined&&typeof item.sharedOnly!=='boolean')throw Error('이율 조회 응답을 확인하지 못했습니다.');
    const key=item.companyId+':'+item.ownerId;if(seen.has(key))throw Error('이율 조회 응답이 중복되었습니다.');seen.add(key);
-   return {ownerId:item.ownerId,companyId:item.companyId,rates:rates(item.rates),fallbackRates:rates(item.fallbackRates),lenderNames:names(item.lenderNames),revision:item.revision,sharedOnly:item.sharedOnly===true};
+   const catalog=names(item.lenderNames);if(item.sharedOnly!==true&&!catalog.includes('상사재고'))catalog.push('상사재고');
+   return {ownerId:item.ownerId,companyId:item.companyId,rates:rates(item.rates),fallbackRates:rates(item.fallbackRates),lenderNames:catalog,revision:item.revision,sharedOnly:item.sharedOnly===true};
   });
   if(rows.filter(row=>row.ownerId===ctx.userId&&row.companyId===ctx.companyId).length!==1)throw Error('본인 계정의 이율을 확인하지 못했습니다.');return rows;
  }

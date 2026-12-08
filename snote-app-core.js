@@ -1730,9 +1730,9 @@ function renderCars(){
 }
 const snoteMobileListWorkflowQuery=window.matchMedia?.('(max-width:760px)');
 snoteMobileListWorkflowQuery?.addEventListener('change',()=>{if(currentUser&&['buy','sell'].includes(route))renderCars();});
-/* Finance debt survives a sale; only a zero remaining principal settles it. */
-let INVENTORY_LENDERS=['KB캐피탈','JB우리금융','메리츠','현대캐피탈'];
-function financeCarRows({allDealers=false}={}){if(!snote135FinanceCompanyReady())return [];return cars.filter(c=>window.snoteCompanyPurchaseBridge?.carAllowed?.(c)===true&&(allDealers||accountantFilter()==='all'||c.ownerId===accountantFilter()));}
+/* Sold vehicles release active inventory-finance capacity; their stored history stays intact. */
+let INVENTORY_LENDERS=['KB캐피탈','JB우리금융','메리츠','현대캐피탈','상사재고'];
+function financeCarRows({allDealers=false}={}){if(!snote135FinanceCompanyReady())return [];return cars.filter(c=>c.status!=='판매완료'&&window.snoteCompanyPurchaseBridge?.carAllowed?.(c)===true&&(allDealers||accountantFilter()==='all'||c.ownerId===accountantFilter()));}
 /* One verified company aggregate; list filters never change these totals. */
 let snote135FinanceCompanyState=null;
 function snote135FinanceContext(){
@@ -1745,7 +1745,24 @@ function snote135FinanceCompanyReady(){
  if(context.role==='accountant')return window.snoteCompanyPurchaseIsReady?.()===true;
  return snote135FinanceCompanyState?.key===context.key&&snote135FinanceCompanyState.client===context.authority.client&&snote135FinanceCompanyState.ready===true;
 }
-function snote135NotifyFinance(){const data=window.snoteInventoryFinanceAggregate?.();if(data)window.dispatchEvent(new CustomEvent('snote:inventory-finance-ready',{detail:{key:data.key,companyId:data.companyId,ready:data.ready}}));}
+let snote2320FinanceView=null;
+function snote2320FinanceSignature(data){
+ const rows=financeCarRows({allDealers:true}).filter(car=>inventoryLoanOf(car)>0).map(car=>[car.ownerId,car.id,car.model,car.make,car.brand,car.manufacturer,car.plate,vehicleYearLabel(car),detailYearLabel(car),car.km,car.buy,inventoryLoanOf(car),car.inventoryLender,car.purchaseAt,car.color,dealerLabel(car)]);
+ const ledger=zc182ActiveStandalone({allDealers:true}).filter(entry=>entry.loan>0).map(entry=>[entry.id,entry.dealerId,entry.model,entry.make,entry.brand,entry.manufacturer,entry.plate,entry.loan,entry.lender,entry.purchaseAt,snote222LedgerColor(entry),dealerLabel({ownerId:entry.dealerId})]);
+ return JSON.stringify([data,rows,ledger]);
+}
+function snote2320RefreshFinanceView(data){
+ if(route!=='inventoryFinance'||typeof document==='undefined'||!document.getElementById('inventory-finance-tbody')||data?.ready!==true)return;
+ const context=snote135FinanceContext();if(!context?.ready)return;const signature=snote2320FinanceSignature(data);
+ if(snote2320FinanceView?.key===context.key&&snote2320FinanceView.client===context.authority.client&&snote2320FinanceView.signature===signature)return;
+ if(document.getElementById('zc182-finance-overlay')?.hidden===false)return;
+ const focused=document.activeElement,id=['inventory-finance-search','inventory-lender-filter'].includes(focused?.id)?focused.id:null,selection=id==='inventory-finance-search'?[focused.selectionStart,focused.selectionEnd,focused.selectionDirection]:null;
+ const scrollers='#snote-app .main,#snote-app main.content,#alt-content .tablewrap',left=window.scrollX,top=window.scrollY,scrolls=[...document.querySelectorAll(scrollers)].map(element=>[element.scrollLeft,element.scrollTop]);
+ buildInventoryFinance({preserveControls:true});
+ const target=id&&document.getElementById(id);if(target&&document.activeElement!==target){target.focus({preventScroll:true});if(selection&&typeof selection[0]==='number')target.setSelectionRange(...selection);}
+ [...document.querySelectorAll(scrollers)].forEach((element,index)=>{if(scrolls[index])[element.scrollLeft,element.scrollTop]=scrolls[index];});window.scrollTo({left,top,behavior:'instant'});
+}
+function snote135NotifyFinance(){const data=window.snoteInventoryFinanceAggregate?.();if(data){snote2320RefreshFinanceView(data);window.dispatchEvent(new CustomEvent('snote:inventory-finance-ready',{detail:{key:data.key,companyId:data.companyId,ready:data.ready}}));}}
 function snote135EnsureFinanceCompany(){
  const context=snote135FinanceContext();if(!context?.ready){if(!context||snote135FinanceCompanyState?.key!==context.key)snote135FinanceCompanyState=null;return false;}
  if(context.role==='accountant')return window.snoteEnsureCompanyPurchase?.()===true;
@@ -1781,6 +1798,7 @@ window.snoteInventoryFinanceAggregate=()=>{
 };
 window.addEventListener('snote:company-cars-ready',snote135NotifyFinance);
 window.addEventListener('snote-vehicle-changed',snote135NotifyFinance);
+window.addEventListener('snote:auth-reset',()=>{snote2320FinanceView=null;});
 function snote135RetryFinance(){snote135FinanceCompanyState=null;window.snoteRefreshCompanyPurchase?.();buildInventoryFinance();}
 
 
@@ -1827,20 +1845,20 @@ function restoreFinanceCompanies(verifiedRows){
   if(!Array.isArray(saved))return;
   const clean=[];const used=new Set();
   for(const item of saved){if(!Array.isArray(item))continue;const name=String(item[0]||'').trim(),limit=Number(SnoteMoney.toWon(item[1]));if(name&&name.length<=45&&!used.has(name)&&Number.isFinite(limit)&&limit>=0&&limit<=1000000000000){clean.push([name,limit,item[2]!=null&&String(item[2]).trim()!==''&&Number.isFinite(Number(item[2]))&&Number(item[2])>=0&&Number(item[2])<=100?Number(item[2]):null]);used.add(name)}}
-  ACC44_LENDER_LIMITS=clean;const catalog=globalThis.snoteDealerRatesBridge?.companyLenderNames?.();INVENTORY_LENDERS=Array.isArray(catalog)?catalog:clean.map(x=>x[0]);
+  ACC44_LENDER_LIMITS=clean;INVENTORY_LENDERS=snote169CompanyLenderNames();
  }catch(e){console.warn('금융사 설정 불러오기 실패',e)}
 }
 function persistFinanceCompanies(next){
  if(!Array.isArray(window.snotePrestockSettingsBridge?.rows?.())){toast('소속 상사의 금융사 설정을 먼저 확인해 주세요.');return false;}
  if(!isFinanceManager()||!Array.isArray(next)||next.some(x=>!Array.isArray(x)||!Number.isSafeInteger(x[1])||x[1]<0||x[1]>1000000000000))return false;
- try{const extra=snote203Meta();const prepared=next.map(x=>[x[0],x[1],x[2]!=null&&String(x[2]).trim()!==''&&Number.isFinite(Number(x[2]))?Number(x[2]):(ACC44_LENDER_LIMITS.find(y=>y[0]===x[0])?.[2]??null)]);localStorage.setItem(ZC157_FINANCE_KEY,JSON.stringify([...prepared.map(x=>[x[0],SnoteMoney.legacy(x[1]),x[2]]),{[SNOTE203_META]:extra}]));ACC44_LENDER_LIMITS=prepared;INVENTORY_LENDERS=prepared.map(x=>x[0]);return true}
+ try{const extra=snote203Meta();const prepared=next.map(x=>[x[0],x[1],x[2]!=null&&String(x[2]).trim()!==''&&Number.isFinite(Number(x[2]))?Number(x[2]):(ACC44_LENDER_LIMITS.find(y=>y[0]===x[0])?.[2]??null)]);localStorage.setItem(ZC157_FINANCE_KEY,JSON.stringify([...prepared.map(x=>[x[0],SnoteMoney.legacy(x[1]),x[2]]),{[SNOTE203_META]:extra}]));ACC44_LENDER_LIMITS=prepared;INVENTORY_LENDERS=snote169CompanyLenderNames();return true}
  catch(e){toast('금융사 설정 저장에 실패했습니다.');return false}
 }
-// Company settings supply picker names. Personal rate overrides never expand this catalog.
+// Company settings supply picker names; the built-in choice has no invented limit/rate.
 function snote169CompanyLenderNames(){
  const catalog=globalThis.snoteDealerRatesBridge?.companyLenderNames?.();
  const rows=Array.isArray(catalog)?catalog.map(name=>[name]):Array.isArray(ACC44_LENDER_LIMITS)?ACC44_LENDER_LIMITS:[];
- return [...new Set(rows.filter(Array.isArray).map(row=>typeof row[0]==='string'?row[0].trim():'').filter(name=>name&&Array.from(name).length<=45&&!/[\u0000-\u001f\u007f]/.test(name)))];
+ return [...new Set([...rows.filter(Array.isArray).map(row=>typeof row[0]==='string'?row[0].trim():'').filter(name=>name&&Array.from(name).length<=45&&!/[\u0000-\u001f\u007f]/.test(name)),'상사재고'])];
 }
 function snote169LenderOptions(selected='',placeholder='미지정',saved=''){
  const names=snote169CompanyLenderNames();for(const value of [saved,selected])if(typeof value==='string'&&value&&!names.includes(value))names.push(value);
@@ -1868,7 +1886,7 @@ function buildAccountantSettings(){
  </div><p class="zc157-privacy">주민등록번호는 수집 근거·보관 정책·암호화가 준비되지 않은 체험판에서 읽거나 저장하지 않습니다. 입력하더라도 계정에는 반영되지 않습니다. 테스트에는 실명·실제 주민등록번호를 사용하지 마세요.</p>
  <div class="zc157-submit"><span id="zc157-dealer-message" role="status"></span><button type="submit" class="btn-primary" id="zc157-dealer-submit">＋ 계정 추가</button></div></form>
  <div class="zc157-dealer-list"><h4>등록된 딜러 <span>${dealers.length}명</span></h4>${dealers.map(a=>`<div><strong>${esc(a.name||a.username)}</strong><span>${esc(a.username)}</span><small>${esc(a.company||'S-NOTE')}</small></div>`).join('')}</div></section>
- <section class="zc157-panel"><div class="zc157-title"><div><h3>재고금융사 및 한도 관리</h3><p>총 재고한도는 원 단위로 입력합니다. 변경 후 경리 현황에 즉시 반영됩니다.</p></div><span>${INVENTORY_LENDERS.length}개 금융사</span></div>
+ <section class="zc157-panel"><div class="zc157-title"><div><h3>재고금융사 및 한도 관리</h3><p>총 재고한도는 원 단위로 입력합니다. 변경 후 경리 현황에 즉시 반영됩니다.</p></div><span>${ACC44_LENDER_LIMITS.length}개 금융사</span></div>
  <div class="zc157-finance-list">${ACC44_LENDER_LIMITS.map(([name,limit])=>`<div class="zc157-finance-row"><div class="zc157-finance-name">${esc(name)}</div><label>총한도 (원)<input class="zc157-limit" type="text" inputmode="numeric" value="${num(limit)}" data-finance="${esc(name)}" oninput="zc157FormatLimit(this)" /></label><button type="button" class="btn-ghost" onclick="zc157SaveLimit(this)">수정</button><button type="button" class="btn-ghost zc157-remove" onclick="zc157RemoveLender(this)">삭제</button></div>`).join('')}</div>
  <form class="zc157-add-finance" onsubmit="zc157AddLender(event)"><label>신규 금융사<input id="zc157-new-lender" maxlength="45" required placeholder="금융사명" /></label><label>총한도 (원)<input id="zc157-new-limit" type="text" required inputmode="numeric" oninput="zc157FormatLimit(this)" placeholder="예: 1,000,000,000" /></label><button type="submit" class="btn-primary">＋ 금융사 추가</button></form>
  <p class="zc157-privacy">사용 중인 재고금융사는 데이터 보호를 위해 삭제할 수 없습니다. 해당 차량의 금융사를 변경한 뒤 삭제해 주세요. 금융사 설정은 이 브라우저에서만 공유됩니다.</p></section></div>`;
@@ -1907,8 +1925,8 @@ function zc157AddLender(event){
  event.preventDefault();if(!isFinanceManager())return;
  const name=$('zc157-new-lender').value.trim(),limit=zc157ParseLimit($('zc157-new-limit').value);
  if(!name||name.length>45||!Number.isFinite(limit)){toast('금융사명과 한도금액을 확인해주세요.');return}
- if(INVENTORY_LENDERS.includes(name)){toast('이미 등록된 금융사입니다.');return}
- if(INVENTORY_LENDERS.length>=30){toast('금융사는 최대 30곳까지 등록할 수 있습니다.');return}
+ if(ACC44_LENDER_LIMITS.some(row=>row[0]===name)){toast('이미 등록된 금융사입니다.');return}
+ if(ACC44_LENDER_LIMITS.length>=30){toast('금융사는 최대 30곳까지 등록할 수 있습니다.');return}
  if(persistFinanceCompanies([...ACC44_LENDER_LIMITS,[name,limit,0]])){buildAccountantSettings();toast('금융사를 추가했습니다.')}
 }
 async function zc157RemoveLender(button){
@@ -1916,8 +1934,8 @@ async function zc157RemoveLender(button){
  const name=button.closest('.zc157-finance-row')?.querySelector('input[data-finance]')?.dataset.finance;
  if(!name)return;
  if(cars.some(c=>c.inventoryLender===name)){toast('연결된 차량이 있어 삭제할 수 없습니다. 먼저 차량 상세에서 금융사를 변경하세요.');return}
- if(INVENTORY_LENDERS.length<=1){toast('금융사는 최소 한 곳 이상 등록해야 합니다.');return}
- const current=snote253MessageCurrent(()=>isFinanceManager()&&button.isConnected&&INVENTORY_LENDERS.includes(name)&&INVENTORY_LENDERS.length>1&&!cars.some(c=>c.inventoryLender===name));
+ if(ACC44_LENDER_LIMITS.length<=1){toast('금융사는 최소 한 곳 이상 등록해야 합니다.');return}
+ const current=snote253MessageCurrent(()=>isFinanceManager()&&button.isConnected&&ACC44_LENDER_LIMITS.some(row=>row[0]===name)&&ACC44_LENDER_LIMITS.length>1&&!cars.some(c=>c.inventoryLender===name));
  if(!await window.snoteConfirm(`${name} 금융사를 삭제하시겠습니까?`,{isCurrent:current})||!current())return;
  if(persistFinanceCompanies(ACC44_LENDER_LIMITS.filter(x=>x[0]!==name))){buildAccountantSettings();toast('금융사를 삭제했습니다.')}
 }
@@ -2403,7 +2421,7 @@ function zc182OpenFinance(){
  window.snoteDrawerMotion?.cancel(overlay);overlay.dataset.financeView=String(Number(overlay.dataset.financeView||0)+1);overlay.hidden=false;document.body.classList.add('zc182-finance-open');zc182CheckMatch();$('zc182-model').focus();
 }
 document.addEventListener('keydown',function(event){if(window.SnoteMessages?.active())return;if(event.key==='Escape'&&!$('zc182-finance-overlay')?.hidden){event.preventDefault();event.stopImmediatePropagation();zc182CloseFinance()}} ,true);
-function zc182CloseFinance(){const el=$('zc182-finance-overlay');if(!el||el.hidden)return;const view=el.dataset.financeView;const finish=()=>{el.hidden=true;document.body.classList.remove('zc182-finance-open');};return window.snoteDrawerMotion?.close(el,finish,()=>!el.hidden&&el.dataset.financeView===view)||finish();}
+function zc182CloseFinance(){const el=$('zc182-finance-overlay');if(!el||el.hidden)return;const view=el.dataset.financeView;const finish=()=>{el.hidden=true;document.body.classList.remove('zc182-finance-open');snote2320RefreshFinanceView(window.snoteInventoryFinanceAggregate?.());};return window.snoteDrawerMotion?.close(el,finish,()=>!el.hidden&&el.dataset.financeView===view)||finish();}
 function zc182CheckMatch(){
  const message=$('zc182-match');if(!message||$('zc182-finance-overlay')?.hidden)return;
  const plate=zc182Plate($('zc182-plate')?.value),dealerId=$('zc182-dealer')?.value;
@@ -2464,7 +2482,7 @@ function zc182OverlayFinance(){
   if(entry){c.inventoryLoan=entry.loan;c.inventoryLender=entry.lender||'';}
  }
 }
-function buildInventoryFinance(){
+function buildInventoryFinance({preserveControls=false}={}){
  if(!snote135EnsureFinanceCompany()||!snote135FinanceCompanyReady()){
   $('alt-title').style.display='none';$('alt-copy').style.display='none';$('alt-content').replaceChildren();const box=document.createElement('div');box.className='empty';
   const message=document.createElement('p');message.textContent=!snote135FinanceContext()?'소속 상사의 재고금융 조회 권한을 확인해 주세요.':snote135FinanceCompanyState?.error?'재고금융 자료를 불러오지 못했습니다. 다시 확인해 주세요.':window.snoteCompanyPurchaseMessage?.()||'상사 차량을 불러오는 중…';
@@ -2486,7 +2504,16 @@ function buildInventoryFinance(){
  <div class="fin-filters"><label class="search snote-finance-search"><span class="search-icon">${ico('search')}</span><input id="inventory-finance-search" aria-label="재고금융 차량 검색" type="search" placeholder="차량명 또는 차량번호 검색" value="${esc(keyword)}" oninput="renderInventoryFinanceRows()"/></label><select class="filter" id="inventory-lender-filter" aria-label="재고금융사 필터" onchange="renderInventoryFinanceRows()"><option value="all">전체 금융사</option>${'<option value="none"'+(lenderFilter==='none'?' selected':'')+'>미지정·기타 금융사</option>'}${INVENTORY_LENDERS.map(l=>`<option value="${esc(l)}" ${lenderFilter===l?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
  <div class="tablewrap fin-table"><table><thead><tr><th>매입일자</th><th>차명</th><th class="snote222-color-column">색상</th><th>차량번호</th><th>차량연식</th><th>주행거리</th><th class="snote-money-column">매입가격</th><th class="snote-money-column">재고대출금액</th><th class="snote-finance-column">재고금융사</th><th>담당 딜러</th><th>관리</th></tr></thead><tbody id="inventory-finance-tbody"></tbody></table></div><div id="inventory-finance-mobile" class="fin-mobile-list"></div><nav id="finance-pagination" class="snote-pagination" aria-label="재고금융 차량 목록 페이지"></nav>
  `;
- $('alt-title').style.display='none';$('alt-copy').style.display='none';$('alt-content').innerHTML=view;renderInventoryFinanceRows();
+ $('alt-title').style.display='none';$('alt-copy').style.display='none';
+ const host=$('alt-content');
+ if(preserveControls&&host.querySelector('#inventory-finance-tbody')){
+  const template=document.createElement('template');template.innerHTML=view;
+  for(const selector of ['.fin-top .fin-total','.fin-lender-grid']){const previous=host.querySelector(selector),next=template.content.querySelector(selector);if(previous&&next)previous.replaceWith(next);}
+  const filter=$('inventory-lender-filter'),nextFilter=template.content.querySelector('#inventory-lender-filter');
+  if(filter&&nextFilter&&([...filter.options].length!==nextFilter.options.length||[...filter.options].some((option,index)=>option.value!==nextFilter.options[index]?.value||option.textContent!==nextFilter.options[index]?.textContent))){filter.replaceChildren(...nextFilter.options);filter.value=[...filter.options].some(option=>option.value===lenderFilter)?lenderFilter:'all';}
+ }else host.innerHTML=view;
+ renderInventoryFinanceRows();
+ const context=snote135FinanceContext();snote2320FinanceView={key:context.key,client:context.authority.client,signature:snote2320FinanceSignature(aggregate)};
 }
 function snote135FinanceDate(value){const date=String(value||'').trim();return isValidPrestockDate(date)?date:'';}
 function snote135FinanceSortValue(row,label){

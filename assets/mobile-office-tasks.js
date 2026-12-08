@@ -22,7 +22,7 @@
   if(value.key!==paintedKey){host.replaceChildren();signature='';paintedKey=value.key;}
   const next=JSON.stringify(value);if(signature===next){host.hidden=false;return;}signature=next;
   const panel=node('section',null,'snote-office-today-card');panel.append(node('h2','오늘 처리할 일'));
-  const tasks=node('div',null,'snote-office-today-list');tasks.append(task('documents','재고 서류 확인',value.documents,'자동차등록증·성능기록부 등록 기준',value.key),task('finance','미상환 재고금융',value.finance,'판매 여부와 별도로 남은 원금 기준',value.key));panel.append(tasks);host.replaceChildren(panel);host.dataset.state=value.settled?'ready':'pending';host.setAttribute('aria-busy',String(!value.settled));host.hidden=false;
+  const tasks=node('div',null,'snote-office-today-list');tasks.append(task('documents','재고 서류 확인',value.documents,'자동차등록증·성능기록부 등록 기준',value.key),task('finance','미상환 재고금융',value.finance,'판매 완료 제외 · 현재 재고 원금 기준',value.key));panel.append(tasks);host.replaceChildren(panel);host.dataset.state=value.settled?'ready':'pending';host.setAttribute('aria-busy',String(!value.settled));host.hidden=false;
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(refresh);}}
  for(const event of ['snote:route-changed','snote:company-cars-ready','snote:inventory-finance-ready','snote:sales-data-changed','snote:vehicle-documents-ready'])addEventListener(event,schedule);

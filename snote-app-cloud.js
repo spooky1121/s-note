@@ -1898,7 +1898,7 @@ function snoteAdoptDealerLenderCatalog(){
  }
 }
 async function snoteLoadDealerRates({force=false}={}){
- if(!window.SnoteDealerFinanceRates){if(!snoteDealerRatesModule)snoteDealerRatesModule=import('./assets/dealer-finance-rates.js?v=2.172').catch(error=>{snoteDealerRatesModule=null;throw error;});await snoteDealerRatesModule;}
+ if(!window.SnoteDealerFinanceRates){if(!snoteDealerRatesModule)snoteDealerRatesModule=import('./assets/dealer-finance-rates.js?v=2.320').catch(error=>{snoteDealerRatesModule=null;throw error;});await snoteDealerRatesModule;}
  const loaded=await window.SnoteDealerFinanceRates.refresh({force});if(loaded)snoteAdoptDealerLenderCatalog();return loaded;
 }
 document.addEventListener('snote:dealer-finance-rates-changed',event=>{
