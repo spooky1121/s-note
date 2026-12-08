@@ -9,7 +9,7 @@ const INIT=()=>{
  const state=window.__shares={scope:1,ready:true,calls:[],opens:[],renders:0,fail:false,hold:false,waiting:0,releases:[],blockNavigate:false,asyncNavigate:false,items:[]};
  const company='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',owner='33333333-3333-4333-8333-333333333333';
  for(let n=0;n<2;n++)state.items.push({companyId:company,ownerId:owner,carId:'synthetic-'+n,ownerName:'가상 공유 딜러 '+n,state:'accepted',invitationId:'55555555-5555-4555-8555-55555555555'+n,version:1,permission:'read'});
- state.raw=Object.fromEntries(state.items.map((item,n)=>[item.carId,{id:item.carId,status:'판매중',model:'가상 검색 차량 '+n,plate:'00가000'+n,vin:'SYNTHETICVIN'+n,make:'가상 제조사',year:2026,color:'흰색',vehicleMemo:'합성 메모',buy:12345600,sell:23456700,inventoryLoan:3000000,costs:{repair:1000},contractData:{private:'excluded'},moneyUnit:'KRW'}]));
+ state.raw=Object.fromEntries(state.items.map((item,n)=>[item.carId,{id:item.carId,status:'판매중',model:'가상 검색 차량 '+n,plate:'00가000'+n,vin:'SYNTHETICVIN'+n,make:'가상 제조사',year:2026,yearMonth:n===0?'2026-05':'2026-13',color:'흰색',vehicleMemo:'합성 메모',buy:12345600,sell:23456700,inventoryLoan:3000000,costs:{repair:1000},contractData:{private:'excluded'},moneyUnit:'KRW'}]));
  const metadata=item=>({apiVersion:2,permission:item.permission,canRead:true,canEdit:false,canDelete:false,nativeAccess:false,invitationId:item.invitationId,version:item.version});
  const context=()=>state.ready&&['dealer','admin'].includes(currentUser?.role)?{key:'synthetic-scope-'+state.scope,companyId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',userId:'11111111-1111-4111-8111-111111111111'}:null;
  window.snoteVehicleShareBridge={context,current:c=>!!c&&context()?.key===c.key,async rpc(c,args){
@@ -49,8 +49,8 @@ async function exercise(browser,width){const f=await setup(browser,width),p=f.pa
  assert.equal(await p.evaluate(()=>SnoteReceivedVehicleList.rows().length),0,'Existing list API remains route-bound');
  const fresh=await p.evaluate(async()=>{const before=__shares.calls.length,rows=await SnoteReceivedVehicleList.searchRows();return{rows,calls:__shares.calls.slice(before)};});
  assert.equal(fresh.rows.length,2);assert.equal(fresh.calls.filter(c=>c.p_action==='incoming').length,1,'An explicit search verifies fresh grants despite the ordinary 15-second cache');
- assert.deepEqual(Object.keys(fresh.rows[0]).sort(),['id','model','plate','vin','brand','year','color','memo','ownerLabel','status','shared'].sort());
- assert.equal(fresh.rows[0].brand,'가상 제조사');assert.equal(fresh.rows[0].shared,true);assert(fresh.rows.every(row=>!Object.hasOwn(row,'buy')&&!Object.hasOwn(row,'inventoryLoan')&&!Object.hasOwn(row,'contractData')));
+ assert.deepEqual(Object.keys(fresh.rows[0]).sort(),['id','model','plate','vin','brand','year','yearMonth','color','memo','ownerLabel','status','shared'].sort());
+ assert.equal(fresh.rows[0].year,2026);assert.equal(fresh.rows[0].yearMonth,'2026-05');assert.equal(Object.hasOwn(fresh.rows[1],'yearMonth'),false,'Invalid month metadata is omitted without changing the canonical year');assert.equal(fresh.rows[0].brand,'가상 제조사');assert.equal(fresh.rows[0].shared,true);assert(fresh.rows.every(row=>!Object.hasOwn(row,'buy')&&!Object.hasOwn(row,'inventoryLoan')&&!Object.hasOwn(row,'contractData')));
  assert.equal(await p.evaluate(()=>SnoteReceivedVehicleList.rows().length),0,'Global search never widens rows()/has() outside buy');results.push('outside-buy fresh grants and nonfinancial allowlist');
  const coalesced=await p.evaluate(()=>{__shares.hold=true;const before=__shares.calls.length,a=SnoteReceivedVehicleList.searchRows(),b=SnoteReceivedVehicleList.searchRows();window.__pendingSearch=a;return{same:a===b,incoming:__shares.calls.slice(before).filter(c=>c.p_action==='incoming').length};});assert.deepEqual(coalesced,{same:true,incoming:1});
  await p.evaluate(()=>__release());assert.equal((await p.evaluate(()=>__pendingSearch)).length,2);results.push('concurrent searches share one verification');

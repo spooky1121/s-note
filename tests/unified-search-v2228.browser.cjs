@@ -19,7 +19,7 @@ async function setup(browser,width=1440,role='dealer',reducedMotion=false){
  assert.equal(await f.page.evaluate(()=>currentUser.role),role,'Role comes from the verified membership fixture');
  await f.page.evaluate(()=>{
   const owner=currentUser.username,base=cars[0]||{id:'synthetic-car'};
-  cars.splice(0,cars.length,{...base,id:'synthetic-car',ownerId:owner,model:'BMW iX3',plate:'12가3456',vin:'SYNTHETICVIN101',brand:'BMW',year:2023,color:'파랑',vehicleMemo:'강남보관 신속탁송',buy:91827364,sell:81726354,inventoryLoan:71625344,profit:61524334,refund:51423324,rrnCipher:'SECRET_RRN_CIPHER',status:'판매중'},
+  cars.splice(0,cars.length,{...base,id:'synthetic-car',ownerId:owner,model:'BMW iX3',plate:'12가3456',vin:'SYNTHETICVIN101',brand:'BMW',year:2023,yearMonth:'2023-05',color:'파랑',vehicleMemo:'강남보관 신속탁송',buy:91827364,sell:81726354,inventoryLoan:71625344,profit:61524334,refund:51423324,rrnCipher:'SECRET_RRN_CIPHER',status:'판매중'},
    {...base,id:'synthetic-sold',ownerId:owner,model:'현대 그랜저',plate:'34나5678',vin:'SYNTHETICVIN202',year:2024,vehicleMemo:'분당보관',status:'판매완료',soldAt:'2026-11-15',soldPrice:41322314},
    {...base,id:'synthetic-other',ownerId:'other-unverified-owner',model:'타인비공유차량',plate:'99허9999',status:'판매중'});
   const c=window.__searchQA={owner,customerCalls:[],sharedCalls:[],opens:[],hold:false,releases:[],failCustomer:false,failShared:false};
@@ -80,9 +80,10 @@ async function layoutCase(browser,width,reducedMotion=false){const f=await setup
 async function functionality(browser){const f=await setup(browser),p=f.page;try{
  const sources=await p.evaluate(async()=>snoteUnifiedSearchBridge.sources(snoteUnifiedSearchBridge.context()));
  assert.equal(sources.vehicles.length,3);assert.equal(sources.customers.length,2);assert(!JSON.stringify(sources).includes('타인비공유'));
- const safeKeys=['id','ownerId','model','plate','vin','brand','make','year','color','memo','status','ownerLabel','shared'];
+ const safeKeys=['id','ownerId','model','plate','vin','brand','make','year','yearMonth','color','memo','status','ownerLabel','shared'];
  for(const row of sources.vehicles.filter(r=>!r.shared))assert(Object.keys(row).every(k=>safeKeys.includes(k)));
  for(const secret of ['91827364','81726354','71625344','61524334','51423324','41322314','31221304','SECRET_RRN_CIPHER','SECRET_CUSTOMER_CIPHER','SECRET_IDENTITY_NUMBER','SECRET_REFUND_ACCOUNT'])assert(!JSON.stringify(sources).includes(secret),'Sensitive money/identity/refund source excluded: '+secret);
+ const ownYear=sources.vehicles.find(row=>row.id==='synthetic-car');assert.equal(ownYear.year,'2023');assert.equal(ownYear.yearMonth,'2023-05');const yearDetail=await search(p,'BMW 2023');assert.match(yearDetail,/23년5월/);assert(!yearDetail.includes('2023년'));assert.deepEqual(await p.evaluate(()=>{const car=cars.find(row=>row.id==='synthetic-car');return{year:car.year,yearMonth:car.yearMonth};}),{year:2023,yearMonth:'2023-05'});record('full-year searches render short year/month without changing canonical values');
  record('bridge sources use authorized nonfinancial projections only');
  const cases=[['SYNTHETICVIN101','BMW iX3'],['12가 3456','BMW iX3'],['BMW 파랑','BMW iX3'],['강남보관 신속탁송','BMW iX3'],['김고객','가상 김고객'],['01022223333','가상 김고객'],['강남구 테스트로','가상 김고객'],['이고객 그랜저','가상 이고객'],['공유메모','공유 아이오닉'],['고객 관리','고객 관리']];
  for(const[q,want]of cases)assert((await search(p,q,{enter:true})).includes(want),`Matching ${q} => ${want}`);

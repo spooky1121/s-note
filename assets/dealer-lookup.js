@@ -19,7 +19,7 @@
    copy.append(node('span','S-NOTE 등록정보','snote-lookup-source'),node('h3',text(row.model)||text(row.plate)||'차량'));
    heading.append(copy,node('span',row.shared===true?'공유 차량':text(row.status)||'등록 차량','snote-lookup-kind'));card.append(heading);
    const fields=node('dl');
-   for(const [label,value]of [['차량번호',row.plate],['제조사',row.make||row.brand],['연식',row.year?text(row.year)+'년':''],['차대번호',row.vin]]){
+   for(const [label,value]of [['차량번호',row.plate],['제조사',row.make||row.brand],['연식',window.SnoteVehicleYear?.label?.(row,{empty:'',yearSuffix:'년'})??(row.year?text(row.year)+'년':'')],['차대번호',row.vin]]){
     const group=node('div');group.append(node('dt',label),node('dd',text(value)||'미등록'));fields.append(group);
    }
    const open=node('button','차량 상세 보기','snote-lookup-detail');open.type='button';open.addEventListener('click',async()=>{

@@ -130,7 +130,7 @@
         if (!terms.every(term => searchable.includes(term))) continue;
         if (count++ >= 25) break;
         const title = kind === 'vehicle' ? row.model || row.plate || '차량' : kind === 'customer' ? row.name || '고객' : row.title;
-        const detail = (kind === 'vehicle' ? [row.plate, row.year && row.year + '년', row.ownerLabel] : kind === 'customer' ? [row.phone, row.carModel, row.plate] : [row.description]).filter(Boolean).join(' · ');
+        const detail = (kind === 'vehicle' ? [row.plate, globalThis.SnoteVehicleYear?.label?.(row,{empty:'',yearSuffix:'년'}) ?? (row.year && row.year + '년'), row.ownerLabel] : kind === 'customer' ? [row.phone, row.carModel, row.plate] : [row.description]).filter(Boolean).join(' · ');
         found.push({ kind, id: row.id, ownerId: row.ownerId, shared: row.shared === true, title, detail, ...(kind === 'vehicle' ? { make: String(row.make || row.brand || row.manufacturer || '').slice(0,100) } : {}), badge: kind === 'vehicle' ? row.shared ? '공유' : row.status : '', query: kind === 'customer' ? row.phone || row.name || row.plate : '' });
       }
     }

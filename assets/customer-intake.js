@@ -237,7 +237,7 @@
       document.querySelectorAll('[data-company-name]').forEach(element => { element.textContent = displayValue(result.companyName, '담당 상사'); });
       const car = result.car;
       $('car-model').textContent = displayValue(car.model, '차량 정보'); $('car-plate').textContent = displayValue(car.plate, '차량번호 미입력');
-      $('car-year').textContent = car.year ? displayValue(car.year) + '년' : '미입력';
+      $('car-year').textContent = window.SnoteVehicleYear?.label?.(car, {empty: '미입력', yearSuffix: '년'}) ?? (car.year ? displayValue(car.year) + '년' : '미입력');
       const km = numberValue(car.km); $('car-km').textContent = km === null ? displayValue(car.km) : km.toLocaleString('ko-KR') + ' km';
       $('car-color').textContent = displayValue(car.color);
       const price = numberValue(car.sellWon ?? (car.sell === '' || car.sell == null ? null : Math.round(Number(car.sell) * 10000))); $('car-price').textContent = price === null ? '담당자에게 확인' : price.toLocaleString('ko-KR') + '원';

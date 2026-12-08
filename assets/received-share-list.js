@@ -123,7 +123,7 @@
    if(!searchCurrent(c,who,role)||!run?.verified||run.blocked||run.epoch!==epoch)return [];
    return Object.freeze([...entries].filter(([id,entry])=>visible.has(id)&&sameGrant(entry.item,run.accepted?.get(id))).map(([id,entry])=>Object.freeze({
     id,model:searchText(entry.car.model,200),plate:searchText(entry.car.plate,30),vin:searchText(entry.car.vin,50),brand:searchText(entry.car.brand||entry.car.make,100),
-    year:typeof entry.car.year==='number'&&Number.isSafeInteger(entry.car.year)?entry.car.year:searchText(entry.car.year,10),color:searchText(entry.car.color,80),memo:searchText(entry.car.vehicleMemo,2000),
+    year:typeof entry.car.year==='number'&&Number.isSafeInteger(entry.car.year)?entry.car.year:searchText(entry.car.year,10),...(typeof entry.car.yearMonth==='string'&&/^[0-9]{4}-(?:0[1-9]|1[0-2])$/.test(entry.car.yearMonth)?{yearMonth:entry.car.yearMonth}:{}),color:searchText(entry.car.color,80),memo:searchText(entry.car.vehicleMemo,2000),
     ownerLabel:searchText(entry.item.ownerName,120)||'공유 딜러',status:searchText(entry.car.status,30),shared:true
    })));
   }catch{return [];}finally{if(searchJob===pending)searchJob=null;}})();

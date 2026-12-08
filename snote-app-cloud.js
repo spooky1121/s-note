@@ -875,6 +875,7 @@ async function ensureConnection(conf){
    const previous=snoteIdleVerifiedSessions.get(client),sid=snoteIdleSessionId(session);
    if(event==='SIGNED_OUT'||session?.user?.id!==S.user?.id||(previous?.sessionId&&sid&&previous.sessionId!==sid)){
     snote205SchedulerAuthInvalid=true;window.snoteResetDealerScheduler?.();
+    snote316SocialAuthInvalid=event==='SIGNED_OUT'||session?.user?.id!==S.user?.id;snote316SocialReset({clearDenied:true,reason:'auth'});
    }
   }
   if(event!=='INITIAL_SESSION'&&S.client===client&&!(snoteRegistrationInstalling&&session?.access_token===snoteRegistrationInstalling.token&&session?.user?.id===snoteRegistrationInstalling.userId&&['SIGNED_IN','TOKEN_REFRESHED'].includes(event))){snoteRegistrationAuthEpoch++;window.SnoteRegistration?.authChanged?.();}
@@ -1198,7 +1199,7 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  snote315StopLiveSync();
  window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();
  snote221ResetIncome();snote220InvalidateCatalog();snote216ResetMonthly();
- S.ready=false;snoteMediaStartupDeferred=true;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();
+ S.ready=false;snote316SocialAuthInvalid=false;snote316SocialReset({clearDenied:true,reason:'hydrate'});snoteMediaStartupDeferred=true;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();
  if(!await readCompany()){
   check();let completed;
   try{completed=await snoteCompleteRegistration();}catch(e){if(!registrationCurrent)snoteShowOnboarding();throw e;}
@@ -1227,7 +1228,7 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  byId('zc86-rrn-mode').textContent='고객 식별번호 서버 암호화 저장 · 목록과 문서에 전체 표시';
  showStatus(S.idleRecoveryNotice||'● 서버 연결 및 저장 준비 완료');if(['contractOffice','contractArchive'].includes(route))buildAlt();
  snote216InitMonthly();void snoteProfileRefreshAvatar();
- snote315StartLiveSync();
+ snote315StartLiveSync();window.dispatchEvent(new CustomEvent('snote:social-context-changed',{detail:{reason:'ready'}}));
  void refreshMedia();
 }
 async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecoveryRedirecting)return;window.SnoteAccountRecovery?.close?.({restoreFocus:false});S.busy=true;const button=byId('zc-cloud-submit');button.disabled=true;
@@ -1798,7 +1799,7 @@ function snote220CatalogContext(){
  return member?{key:S.company.id+':'+S.user.id+':'+snote220CatalogEpoch,company_id:S.company.id,user_id:S.user.id,canWrite:member.role!=='accountant'}:null;
 }
 function snote220CheckCatalog(context){if(!context||snote220CatalogContext()?.key!==context.key)throw snote220CatalogError('CONTEXT_CHANGED','로그인 또는 상사가 변경되었습니다.');}
-function snote220InvalidateCatalog(){snote220CatalogEpoch++;S.companyOwners.clear();window.snoteResetPurchaseScope?.();window.snoteResetVehicleTaxonomy?.();if(byId('overlay')?.classList.contains('open'))closeAdd();}
+function snote220InvalidateCatalog(){snote316SocialReset({reason:'catalog'});snote220CatalogEpoch++;S.companyOwners.clear();window.snoteResetPurchaseScope?.();window.snoteResetVehicleTaxonomy?.();if(byId('overlay')?.classList.contains('open'))closeAdd();}
 function snote220MapCatalogError(error){
  const code=error?.code;
  if(['PGRST202','PGRST205','42P01','42883'].includes(code))return snote220CatalogError('SETUP_REQUIRED','상사 공용 차종 DB 설정이 필요합니다.');
@@ -2055,6 +2056,103 @@ document.addEventListener('snote:finance-lock-changed',()=>{
  if(!currentUser)return;buildMenus();
  if(['finance','dashboard'].includes(route)&&!isAccountant()&&snoteFinanceLockEnabled()&&snoteWorkspaceVisible())navigate(snoteDefaultPage(),{history:'replace',landing:true});
 });
+
+// Personal friendship/chat authority is session-bound and independent of vehicle
+// ownership. No private friend directory or message body is prefetched at login.
+let snote316SocialEpoch=0,snote316SocialIdentity=null,snote316SocialDenied=null,snote316SocialAuthInvalid=false;
+const snote316SocialContexts=new WeakMap(),snote316SocialRequests=new Set(),snote316SocialWrites=new Map();
+const snote316SocialUuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&value!==NIL;
+function snote316SocialCursor(value,{zero=false}={}){if(typeof value!=='string'||!(zero?/^(0|[1-9][0-9]{0,18})$/:/^[1-9][0-9]{0,18}$/).test(value))return false;try{return BigInt(value)<=9223372036854775807n;}catch{return false;}}
+function snote316SocialError(code,{uncertain=false}={}){
+ const messages={CONTEXT_CHANGED:'로그인 또는 상사가 변경되었습니다. 다시 열어 주세요.',FORBIDDEN:'친구와 메세지 이용 권한을 확인하지 못했습니다. 다시 로그인해 주세요.',NOT_FRIEND:'현재 친구 상태를 확인해 주세요. 친구를 수락한 뒤 대화할 수 있습니다.',CONFLICT:'친구 요청 상태가 변경되었습니다. 목록을 다시 확인해 주세요.',INVALID_LOGIN_ID:'친구의 가입 이메일을 정확히 입력해 주세요.',SELF_REQUEST:'본인에게 친구 요청을 보낼 수 없습니다.',USER_NOT_FOUND:'가입된 계정을 찾을 수 없습니다.',INVALID_MESSAGE:'메세지를 1자 이상 4,000자 이내로 입력해 주세요.',CLIENT_ID_REUSED:'전송 내용을 확인한 뒤 새 메세지로 다시 보내 주세요.',INVALID_CURSOR:'대화 목록을 다시 불러와 주세요.',INVALID_REQUEST:'친구 요청 정보를 다시 확인해 주세요.',LIMIT:'요청이 많거나 친구 한도에 도달했습니다. 잠시 후 다시 확인해 주세요.',SETUP_REQUIRED:'친구와 메세지 기능의 서버 연결을 준비하고 있습니다.',INVALID_RESPONSE:'친구와 메세지의 서버 응답을 확인하지 못했습니다.',NETWORK:'처리 결과를 확인하지 못했습니다. 입력한 내용을 유지하고 다시 시도해 주세요.'};
+ return Object.assign(Error(messages[code]||messages.NETWORK),{code,uncertain});
+}
+function snote316SocialReset({clearDenied=false,reason='reset'}={}){
+ snote316SocialEpoch++;snote316SocialIdentity=null;if(clearDenied)snote316SocialDenied=null;
+ for(const controller of snote316SocialRequests)controller.abort();snote316SocialRequests.clear();snote316SocialWrites.clear();
+ window.SnoteFriendsRealtime?.reset?.(reason);window.SnoteFriendsMessages?.reset?.();
+ window.dispatchEvent(new CustomEvent('snote:social-context-changed',{detail:{reason}}));
+}
+function snote316SocialUnavailable(){if(snote316SocialIdentity||snote316SocialRequests.size){snote316SocialEpoch++;snote316SocialIdentity=null;for(const controller of snote316SocialRequests)controller.abort();snote316SocialRequests.clear();snote316SocialWrites.clear();}return null;}
+function snote316SocialContext(){
+ if(snote316SocialAuthInvalid||!S.ready||S.loading||!S.client||!S.user?.id||!S.company?.id||!currentUser||gate.hidden!==true||!snoteWorkspaceVisible())return snote316SocialUnavailable();
+ const member=snoteCompanyActor(),session=snoteIdleVerifiedSessions.get(S.client),sessionId=session?.userId===S.user.id?session.sessionId:null;
+ if(!member||!['dealer','admin','accountant'].includes(member.role)||currentUser.role!==member.role||currentUser.username!==ownerAlias(S.user.id)||typeof sessionId!=='string'||!sessionId)return snote316SocialUnavailable();
+ const denied=snote316SocialDenied;if(denied&&denied.client===S.client&&denied.userId===S.user.id&&denied.companyId===S.company.id&&denied.role===member.role&&denied.sessionId===sessionId)return null;
+ const old=snote316SocialIdentity;
+ if(!old||old.client!==S.client||old.user!==S.user||old.actor!==currentUser||old.company!==S.company||old.role!==member.role||old.sessionId!==sessionId||old.catalog!==snote220CatalogEpoch||old.navigation!==snoteNavigationSession){
+  for(const controller of snote316SocialRequests)controller.abort();snote316SocialRequests.clear();snote316SocialWrites.clear();
+  snote316SocialIdentity={client:S.client,user:S.user,actor:currentUser,company:S.company,role:member.role,sessionId,catalog:snote220CatalogEpoch,navigation:snoteNavigationSession};snote316SocialEpoch++;
+ }
+ const context=Object.freeze({ready:true,key:JSON.stringify([S.company.id,S.user.id,member.role,sessionId,snote316SocialEpoch]),actorId:S.user.id,userId:S.user.id,companyId:S.company.id,role:member.role});
+ snote316SocialContexts.set(context,{identity:snote316SocialIdentity,epoch:snote316SocialEpoch,sessionId});return context;
+}
+function snote316SocialCurrent(context){const saved=context&&snote316SocialContexts.get(context);if(!saved)return false;const now=snote316SocialContext();return !!now&&saved.identity===snote316SocialIdentity&&saved.epoch===snote316SocialEpoch&&context.key===now.key;}
+function snote316SocialAssert(context){if(!snote316SocialCurrent(context))throw snote316SocialError('CONTEXT_CHANGED');}
+function snote316SocialRevoke(context){const saved=snote316SocialContexts.get(context);if(!saved||saved.identity!==snote316SocialIdentity)return;snote316SocialDenied={client:saved.identity.client,userId:context.actorId,companyId:context.companyId,role:context.role,sessionId:saved.sessionId};snote316SocialReset({reason:'forbidden'});}
+function snote316SocialValidate(context,action,data,args){
+ const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value),stamp=value=>typeof value==='string'&&Number.isFinite(Date.parse(value)),count=value=>Number.isSafeInteger(value)&&value>=0,version=value=>Number.isSafeInteger(value)&&value>=1&&value<=2147483647;
+ const peer=value=>object(value)&&snote316SocialUuid(value.id)&&typeof value.name==='string'&&value.name.length<=200&&typeof value.loginId==='string'&&value.loginId.length<=320;
+ const message=(value,peerId)=>object(value)&&snote316SocialUuid(value.id)&&snote316SocialCursor(value.seq)&&[context.actorId,peerId].includes(value.senderId)&&typeof value.body==='string'&&value.body.trim().length>0&&value.body.length<=4000&&stamp(value.createdAt);
+ const invalid=()=>{throw snote316SocialError('INVALID_RESPONSE',{uncertain:!['summary','snapshot','history'].includes(action)});};
+ if(!object(data)||data.actorId!==context.actorId||data.companyId!==context.companyId)invalid();
+ if(action==='summary'){if(!count(data.incomingCount)||!count(data.unreadCount))invalid();return data;}
+ if(action==='snapshot'){
+  if(!peer(data.self)||data.self.id!==context.actorId||![data.friends,data.incoming,data.outgoing,data.conversations].every(rows=>Array.isArray(rows)&&rows.length<=200))invalid();
+  const friends=new Map();for(const row of data.friends){if(!peer(row)||row.id===context.actorId||!snote316SocialUuid(row.pairId)||!version(row.version)||!stamp(row.createdAt)||friends.has(row.id))invalid();friends.set(row.id,row);}
+  const pairs=new Set();for(const row of [...data.incoming,...data.outgoing]){if(!object(row)||!snote316SocialUuid(row.id)||!peer(row.peer)||row.peer.id===context.actorId||!version(row.version)||!stamp(row.createdAt)||pairs.has(row.id))invalid();pairs.add(row.id);}
+  const conversations=new Set();for(const row of data.conversations){if(!object(row)||!friends.has(row.friendId)||row.pairId!==friends.get(row.friendId).pairId||!count(row.unreadCount)||!snote316SocialCursor(row.lastReadSeq,{zero:true})||row.lastMessage!==null&&!message(row.lastMessage,row.friendId)||conversations.has(row.friendId))invalid();conversations.add(row.friendId);}
+  return data;
+ }
+ if(!snote316SocialUuid(data.pairId))invalid();
+ if(['history','send','read'].includes(action)&&data.peerId!==args.p_peer)invalid();
+ if(action==='history'){
+  if(!Array.isArray(data.items)||data.items.length>50||typeof data.hasMore!=='boolean'||data.nextBefore!==null&&!snote316SocialCursor(data.nextBefore)||!snote316SocialCursor(data.lastReadSeq,{zero:true}))invalid();
+  let previous=0n;const ids=new Set();for(const row of data.items){if(!message(row,data.peerId)||BigInt(row.seq)<=previous||ids.has(row.id)||args.p_before!==null&&BigInt(row.seq)>=BigInt(args.p_before))invalid();previous=BigInt(row.seq);ids.add(row.id);}
+  if(data.nextBefore!==null&&(!data.items.length||data.nextBefore!==data.items[0].seq)||data.hasMore&&data.nextBefore===null)invalid();return data;
+ }
+ if(action==='send'){if(!message(data.message,data.peerId)||data.message.senderId!==context.actorId||data.message.body!==args.p_body||typeof data.alreadyProcessed!=='boolean')invalid();return data;}
+ if(action==='read'){if(!snote316SocialCursor(data.lastReadSeq,{zero:true})||BigInt(data.lastReadSeq)<BigInt(args.p_read_to))invalid();return data;}
+ if(data.ok!==true||!version(data.version)||!['pending','accepted','removed'].includes(data.state)||typeof data.alreadyProcessed!=='boolean'||args.p_pair!==null&&data.pairId!==args.p_pair)invalid();return data;
+}
+async function snote316SocialRpc(context,action,values={}){
+ snote316SocialAssert(context);const saved=snote316SocialContexts.get(context),mutation=!['summary','snapshot','history'].includes(action),args={p_action:action,p_peer:null,p_pair:null,p_version:null,p_login_id:null,p_client_id:null,p_body:null,p_before:null,p_read_to:null,...values};
+ const signature=mutation?JSON.stringify([context.key,args]):null,existing=signature&&snote316SocialWrites.get(signature);if(existing)return existing;
+ const run=(async()=>{const controller=new AbortController();snote316SocialRequests.add(controller);let timer,sent=false,reader;
+  try{
+   const profile=snoteProfileContext();if(!profile||profile.userId!==context.actorId||profile.companyId!==context.companyId)throw snote316SocialError('CONTEXT_CHANGED');
+   const bound=await Promise.race([snoteProfilePinned(profile),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(snote316SocialError('NETWORK'));},10000);})]);clearTimeout(timer);snote316SocialAssert(context);
+   if(bound.user?.id!==context.actorId||snoteIdleSessionId(bound.session)!==saved.sessionId)throw snote316SocialError('CONTEXT_CHANGED');
+   const origin=new URL(bound.url);if(origin.protocol!=='https:'||!origin.hostname.endsWith('.supabase.co')||origin.username||origin.password||origin.port)throw snote316SocialError('FORBIDDEN');
+   timer=setTimeout(()=>controller.abort(),15000);sent=true;
+   const response=await fetch(origin.origin+'/rest/v1/rpc/snote_social_v1',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:bound.key,Authorization:'Bearer '+bound.token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(args),signal:controller.signal});snote316SocialAssert(context);
+   reader=response.body?.getReader();if(!reader)throw snote316SocialError('INVALID_RESPONSE',{uncertain:mutation});const chunks=[];let size=0;
+   for(;;){const part=await reader.read();snote316SocialAssert(context);if(part.done)break;size+=part.value.byteLength;if(size>8388608)throw snote316SocialError('INVALID_RESPONSE',{uncertain:mutation});chunks.push(part.value);}
+   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}let data;
+   try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw snote316SocialError('INVALID_RESPONSE',{uncertain:mutation});}snote316SocialAssert(context);
+   if(!response.ok){const name=String(data?.message||''),raw=data?.code;let code=name.includes('NOT_FRIEND')?'NOT_FRIEND':raw==='42501'||[401,403].includes(response.status)?'FORBIDDEN':raw==='40001'?'CONFLICT':raw==='P0001'?'LIMIT':['PGRST202','42883','42P01'].includes(raw)?'SETUP_REQUIRED':raw==='22023'?['INVALID_LOGIN_ID','SELF_REQUEST','USER_NOT_FOUND','INVALID_MESSAGE','CLIENT_ID_REUSED','INVALID_CURSOR','INVALID_REQUEST'].find(value=>name.includes(value))||'INVALID_REQUEST':'NETWORK';
+    if(code==='FORBIDDEN')snote316SocialRevoke(context);else if(['NOT_FRIEND','CONFLICT'].includes(code))window.SnoteFriendsRealtime?.invalidate?.(context,'mutation');throw snote316SocialError(code,{uncertain:mutation&&code==='NETWORK'});
+   }
+   const result=snote316SocialValidate(context,action,data,args);snote316SocialAssert(context);if(mutation)window.SnoteFriendsRealtime?.invalidate?.(context,'mutation');return result;
+  }catch(error){if(error?.code==='FORBIDDEN')throw error;if(!snote316SocialCurrent(context))throw snote316SocialError('CONTEXT_CHANGED');if(error?.code==='42501'||error?.status===401||['401','bad_jwt','invalid_jwt','session_not_found'].includes(error?.code)){snote316SocialRevoke(context);throw snote316SocialError('FORBIDDEN');}if(['CONTEXT_CHANGED','NOT_FRIEND','CONFLICT','INVALID_LOGIN_ID','SELF_REQUEST','USER_NOT_FOUND','INVALID_MESSAGE','CLIENT_ID_REUSED','INVALID_CURSOR','INVALID_REQUEST','LIMIT','SETUP_REQUIRED','INVALID_RESPONSE','NETWORK'].includes(error?.code))throw error;throw snote316SocialError('NETWORK',{uncertain:sent&&mutation});}
+  finally{clearTimeout(timer);controller.abort();snote316SocialRequests.delete(controller);if(reader)try{void reader.cancel().catch(()=>{});}catch{}}
+ })();
+ if(!mutation)return run;snote316SocialWrites.set(signature,run);try{return await run;}finally{if(snote316SocialWrites.get(signature)===run)snote316SocialWrites.delete(signature);}
+}
+function snote316SocialPeer(peerId){if(!snote316SocialUuid(peerId))throw snote316SocialError('INVALID_REQUEST');return peerId;}
+window.snoteFriendsMessagesBridge=Object.freeze({context:snote316SocialContext,current:snote316SocialCurrent,
+ summary:context=>snote316SocialRpc(context,'summary'),snapshot:context=>snote316SocialRpc(context,'snapshot'),
+ request(context,{loginId}={}){if(typeof loginId!=='string'||loginId.trim().length>320||!/^\S+@\S+\.\S+$/.test(loginId.trim()))throw snote316SocialError('INVALID_LOGIN_ID');return snote316SocialRpc(context,'request',{p_login_id:loginId.trim().toLowerCase()});},
+ respond(context,{action,pairId,version}={}){if(!['accept','decline','cancel'].includes(action)||!snote316SocialUuid(pairId)||!Number.isSafeInteger(version)||version<1||version>2147483647)throw snote316SocialError('INVALID_REQUEST');return snote316SocialRpc(context,action,{p_pair:pairId,p_version:version});},
+ remove(context,{peerId,pairId,version}={}){snote316SocialPeer(peerId);if(!snote316SocialUuid(pairId)||!Number.isSafeInteger(version)||version<1||version>2147483647)throw snote316SocialError('INVALID_REQUEST');return snote316SocialRpc(context,'remove',{p_peer:peerId,p_pair:pairId,p_version:version});},
+ history(context,{peerId,before=null}={}){snote316SocialPeer(peerId);if(before!==null&&!snote316SocialCursor(before))throw snote316SocialError('INVALID_CURSOR');return snote316SocialRpc(context,'history',{p_peer:peerId,p_before:before});},
+ send(context,{peerId,clientId,body}={}){snote316SocialPeer(peerId);const text=typeof body==='string'?body.replace(/\r\n?/g,'\n'):null;if(!snote316SocialUuid(clientId)||text===null||!text.trim()||text.length>4000)throw snote316SocialError('INVALID_MESSAGE');return snote316SocialRpc(context,'send',{p_peer:peerId,p_client_id:clientId,p_body:text});},
+ read(context,{peerId,readTo}={}){snote316SocialPeer(peerId);if(!snote316SocialCursor(readTo,{zero:true}))throw snote316SocialError('INVALID_CURSOR');return snote316SocialRpc(context,'read',{p_peer:peerId,p_read_to:readTo});},
+ subscribe(context,callback){snote316SocialAssert(context);if(typeof callback!=='function')throw snote316SocialError('INVALID_REQUEST');return window.SnoteFriendsRealtime?.subscribe(context,callback)||(()=>{});},
+ watch(context,onWake,onStatus){snote316SocialAssert(context);const saved=snote316SocialContexts.get(context);let active=true;const channel=saved.identity.client.channel('snote-social:'+context.actorId+':'+saved.epoch).on('postgres_changes',{event:'*',schema:'public',table:'snote_social_wake',filter:'user_id=eq.'+context.actorId},()=>{if(active&&snote316SocialCurrent(context))onWake?.();}).subscribe(status=>{if(active&&snote316SocialCurrent(context))onStatus?.(status);});return()=>{if(!active)return;active=false;try{void saved.identity.client.removeChannel(channel);}catch{}};}
+});
+window.snoteFriendsBridge=window.snoteFriendsMessagesBridge;
+window.addEventListener('snote:auth-reset',()=>snote316SocialReset({clearDenied:true,reason:'auth'}));
 
 function snoteSupportChatContext(){const context=snoteFinanceLockContext();return S.ready&&!S.loading&&context?context:null;}
 function snoteSupportChatCurrent(context){return !!context&&S.ready&&!S.loading&&snoteFinanceLockCurrent(context);}

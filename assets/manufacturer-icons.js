@@ -114,11 +114,13 @@
       const box = geometry(slug);
       select.style.setProperty('--snote-manufacturer-size', px(box.width) + ' ' + px(box.height));
       select.style.setProperty('--snote-manufacturer-position', px(8 + box.left) + ' calc(50% + ' + px(box.top + box.height / 2 - 7) + ')');
+      for (const [key, value] of Object.entries(box)) select.style.setProperty('--snote-manufacturer-control-' + key, px(value));
     } else {
       for (const key of ['image', 'position', 'size', 'repeat']) select.style.removeProperty('--snote-manufacturer-original-' + key);
       select.style.removeProperty('--snote-manufacturer-image');
       select.style.removeProperty('--snote-manufacturer-size');
       select.style.removeProperty('--snote-manufacturer-position');
+      for (const key of ['width', 'height', 'left', 'top']) select.style.removeProperty('--snote-manufacturer-control-' + key);
     }
     select.classList.toggle(native ? 'snote-manufacturer-select' : 'snote-manufacturer-input', !!slug);
   }
