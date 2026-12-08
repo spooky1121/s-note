@@ -193,7 +193,7 @@
  function build(bridge,context,mode,friendId){
   const dialog=node('dialog',null,'snote-popup-native sm-dialog');dialog.id='snote-friends-messages';dialog.dataset.mode=mode;dialog.setAttribute('aria-labelledby','snote-social-title');
   const closeButton=button('×','snote-popup-close');closeButton.setAttribute('aria-label','친구와 메세지 닫기');
-  const header=node('header',null,'sm-header'),eyebrow=node('span','S-NOTE CONNECT','sm-eyebrow'),title=node('h2','친구'),subtitle=node('p','');title.id='snote-social-title';header.append(eyebrow,title,subtitle);
+  const header=node('header',null,'sm-header'),title=node('h2','친구'),subtitle=node('p','');title.id='snote-social-title';header.append(title,subtitle);
   const statusLine=node('p','', 'sm-status');statusLine.setAttribute('role','status');statusLine.setAttribute('aria-live','polite');statusLine.hidden=true;
   const friendsPanel=node('section',null,'sm-friends-panel'),addPanel=node('div',null,'sm-add-panel'),form=node('form',null,'sm-add-form'),label=node('label','아이디(이메일)'),login=node('input'),add=node('button','친구 요청','sm-button sm-button-primary');
   login.id='snote-social-login-'+(++serial);login.type='text';login.inputMode='email';login.autocomplete='off';login.maxLength=254;login.spellcheck=false;login.placeholder='친구의 로그인 아이디를 입력하세요';label.htmlFor=login.id;add.type='submit';form.append(label,login,add);const self=node('p','내 아이디 확인 중','sm-self');addPanel.append(form,self);friendsPanel.append(addPanel);
