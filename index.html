@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.313">
+<html lang="ko" data-snote-release="2.314">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.313" />
+<meta name="snote-deployment" content="2.314" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -12,7 +12,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.308">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.314">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.271">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.312">
 
@@ -3700,7 +3700,7 @@ button, input, select, textarea { font-family: inherit; }
 </div>
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
 <script src="assets/manufacturer-icons.js?v=2.272"></script>
-<script src="snote-app-core.js?v=2.308" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.314" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4654,7 +4654,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.313" defer></script>
+<script src="assets/release-info.js?v=2.314" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
@@ -4733,5 +4733,6 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <script src="assets/unified-search.js?v=2.269" defer></script>
 <link rel="stylesheet" href="assets/mobile-navigation.css?v=2.313" data-snote-type-scale>
 <script src="assets/mobile-navigation.js?v=2.313" defer></script>
+<script src="assets/native-photo-picker.js?v=2.314" defer></script>
 </body>
 </html>

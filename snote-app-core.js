@@ -4325,7 +4325,7 @@ function closeVehicle({discard=false,animate=!discard}={}){
  job.promise=(async()=>{try{if(!saving){const accepted=await window.snoteConfirm('변경사항을 저장하시겠습니까?\n확인: 저장 후 닫기 · 취소: 저장하지 않고 닫기',{isCurrent:()=>snoteVehicleCurrent(context)});if(typeof accepted!=='boolean'||!snoteVehicleCurrent(context))return false;if(accepted===false)return snoteVehicleDiscardPending()?snote248VehicleClose(animate):false;}const saved=await(saving?saving.promise:saveVehicleCosts({closeAfterSave:false}));if(saved&&snoteVehicleCurrent(context)&&!snoteVehicleHasChanges())return snote248VehicleClose(animate);return false;}finally{if(snoteVehicleCloseTask===job)snoteVehicleCloseTask=null;}})();
  return job.promise;
 }
-function triggerMediaInput(type){if(window.SnoteSharedVehicleDetail?.active())return;if(!fileDB){toast('이미지 저장 기능을 사용할 수 없는 브라우저입니다.');return}const id=type==='photos'?'photo-input':type+'-input';$(id).click()}
+function triggerMediaInput(type){if(window.SnoteSharedVehicleDetail?.active())return;if(!fileDB){toast('이미지 저장 기능을 사용할 수 없는 브라우저입니다.');return}const id=type==='photos'?'photo-input':type+'-input',input=$(id);if(window.SnotePhotoPicker?.open)window.SnotePhotoPicker.open(input);else input?.click()}
 let activeDocTab='registration';
 function showDocTab(which){if(window.SnoteSharedVehicleDetail?.active())return window.SnoteSharedVehicleDetail.showDocTab(which);if(!['registration','inspection'].includes(which))return;activeDocTab=which;renderDocTab()}
 function snoteVehicleMediaClick(action,id){return esc(action+'('+JSON.stringify(String(id))+(action==='openZoom'?',this':'')+')')}
