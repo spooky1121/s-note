@@ -23,6 +23,15 @@
  html body #snote-global-search.snote-search-active:popover-open input {width:100%!important;grid-column:1;grid-row:1}
  html body #snote-global-search.snote-search-active:popover-open .snote-unified-submit {grid-column:2;grid-row:1}
  html body #snote-global-search .snote-search-dismiss {grid-column:3;grid-row:1}
+ /* Same red popup drawing, with search-owned semantics and a smaller image. */
+ html body #snote-app #snote-global-search .snote-unified-dismiss {order:2;display:inline-grid!important;place-items:center;flex:0 0 28px!important;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;cursor:pointer;transform:none!important}
+ html body #snote-app #snote-global-search .snote-unified-dismiss[hidden] {display:none!important}
+ html body #snote-app #snote-global-search .snote-unified-dismiss:focus-visible {outline:2px solid #cf2e40!important;outline-offset:2px!important}
+ html body #snote-app #snote-global-search .snote-unified-close-image {display:block!important;width:18px!important;height:18px!important;min-width:18px;max-width:none!important;margin:0;padding:0;border:0;border-radius:50%;object-fit:contain;pointer-events:none;transform:none!important;transition:filter .15s ease}
+ html body #snote-app #snote-global-search .snote-unified-dismiss:is(:hover,:focus-visible) .snote-unified-close-image {filter:brightness(.92)}
+ html body #snote-app #snote-global-search .snote-unified-close-fallback {position:relative;background:#f6374a}
+ html body #snote-app #snote-global-search .snote-unified-close-fallback::before,html body #snote-app #snote-global-search .snote-unified-close-fallback::after {content:'';position:absolute;top:50%;left:50%;width:10px;height:1.7px;border-radius:2px;background:#fff;transform:translate(-50%,-50%) rotate(45deg)}
+ html body #snote-app #snote-global-search .snote-unified-close-fallback::after {transform:translate(-50%,-50%) rotate(-45deg)}
  #snote-global-search .snote-unified-results {grid-column:1/-1;grid-row:2;min-width:0;max-height:min(52dvh,460px,calc(var(--snote-unified-available-height,100dvh) - 76px));overflow:auto;overscroll-behavior:contain;border-top:1px solid #e9ecef;margin-top:4px;padding-top:8px;text-align:left}
  #snote-global-search .snote-unified-results[hidden] {display:none!important}
  #snote-global-search .snote-unified-group {margin:0;padding:4px 0 9px}

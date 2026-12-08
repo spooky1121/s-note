@@ -6,6 +6,7 @@ function extract(start,end){const a=src.indexOf(start),b=src.indexOf(end,a);asse
 const code=[
  "let ACC44_LENDER_LIMITS=[];let INVENTORY_LENDERS=[];const ZC157_FINANCE_KEY='finance-limits';const ZC182_FINANCE_KEY='finance-ledger';",
  extract('function restoreFinanceCompanies(','function persistFinanceCompanies(next){'),
+ extract('function snote169CompanyLenderNames(){','function snote169LenderOptions('),
  extract('let snote184FinanceSettingsState=null;','function snoteCompanyActor(){'),
  extract('function snote184FinanceEntryAllowed(','function zc182MatchVehicle('),
  extract('function financeCarRows({','/* One verified company aggregate;'),
@@ -69,13 +70,13 @@ function fixture(){
 
 test('switching from a registered company to an empty or metadata-only company clears every prior limit',async()=>{
  const f=fixture();await f.use();assert.equal(f.aggregate().limit,100000000);
- f.company=B;f.limits=[];f.restore();await f.use();assert.deepEqual(f.aggregate(),{key:B+':admin:'+B+':admin:authority',ready:true,companyId:B,limit:0,used:0,remaining:0});
+ f.company=B;f.limits=[];f.restore();await f.use();assert.deepEqual(f.aggregate(),{key:B+':admin:'+B+':admin:authority',ready:true,companyId:B,limit:0,used:0,remaining:0,lenders:[]});
  f.limits=[{_snote203_meta:{prestock:{total:999}}}];f.restore();assert.equal(f.aggregate().limit,0);
  f.limits=[['현재 B금융',123,7]];f.restore();assert.equal(f.aggregate().limit,1230000);
  f.limits=[{_snote203_meta:{}}];f.restore();assert.equal(f.aggregate().limit,0);
 });
 
-test('company totals ignore UI dealer filters, retain sold outstanding principal and reject foreign/unauthorized vehicle snapshots and duplicate debt',async()=>{
+test('company totals ignore UI dealer filters, release sold inventory capacity and reject foreign/unauthorized snapshots and duplicate debt',async()=>{
  const f=fixture();f.world.cars=[
   {companyId:A,ownerId:'dealer-A',status:'판매중',plate:'12가3456',inventoryLoan:30000000},
   {companyId:A,ownerId:'dealer-B',status:'판매중',plate:'34나5678',inventoryLoan:20000000},
@@ -83,8 +84,8 @@ test('company totals ignore UI dealer filters, retain sold outstanding principal
   {companyId:B,ownerId:'dealer-A',status:'판매중',plate:'66라0000',inventoryLoan:80000000},
   {companyId:A,ownerId:'outsider',status:'판매중',plate:'77마0000',inventoryLoan:70000000}
  ];
- f.ledger=[{companyId:A,dealerId:'dealer-A',plate:'12가3456',loan:30000000},{companyId:A,dealerId:'dealer-B',plate:'99사0000',loan:10000000},{companyId:B,dealerId:'dealer-A',plate:'11아0000',loan:60000000},{companyId:A,dealerId:'outsider',plate:'22자0000',loan:50000000}];
- await f.use();assert.equal(f.aggregate().used,200000000);f.filter='dealer-A';assert.equal(f.aggregate().used,200000000);f.filter='dealer-B';assert.equal(f.aggregate().used,200000000);assert.equal(f.aggregate().remaining,-100000000);
+ f.ledger=[{companyId:A,dealerId:'dealer-A',plate:'12가3456',loan:30000000},{companyId:A,dealerId:'dealer-A',plate:'55다0000',loan:90000000},{companyId:A,dealerId:'dealer-B',plate:'99사0000',loan:10000000},{companyId:B,dealerId:'dealer-A',plate:'11아0000',loan:60000000},{companyId:A,dealerId:'outsider',plate:'22자0000',loan:50000000}];
+ await f.use();assert.equal(f.aggregate().used,110000000);f.filter='dealer-A';assert.equal(f.aggregate().used,110000000);f.filter='dealer-B';assert.equal(f.aggregate().used,110000000);assert.equal(f.aggregate().remaining,-10000000);
 });
 
 test('canonical company finance retains departed-dealer loans without a matching vehicle or active member',async()=>{

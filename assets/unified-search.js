@@ -8,19 +8,21 @@
   if (!form || root.SnoteUnifiedSearch) return;
   const input = form.querySelector('input'), results = form.querySelector('[data-unified-results]'), submit = form.querySelector('[type="submit"]');
   const bridge = () => root.snoteUnifiedSearchBridge;
-  let sequence = 0, context = null, items = [], shown = false, pending = null, composing = false;
+  let sequence = 0, context = null, items = [], shown = false, pending = null, composing = false, discardComposition = false;
   const node = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const cancelPending = () => { clearTimeout(pending); pending = null; };
+  function syncDismiss() { const button = form.querySelector('[data-unified-dismiss]'); if (button) button.hidden = !input.value && results.hidden && !form.hasAttribute('aria-busy'); }
   function clear({ query = false } = {}) {
     cancelPending();
     sequence++; context = null; items = []; shown = false;
     results.replaceChildren(); results.hidden = true; results.removeAttribute('aria-busy');
     submit.disabled = false; form.removeAttribute('aria-busy'); input.setAttribute('aria-expanded', 'false');
-    if (query) { input.value = ''; composing = false; }
+    if (query) { discardComposition = discardComposition || composing; input.value = ''; composing = false; }
+    syncDismiss();
   }
   function message(text, busy = false) {
     results.replaceChildren(node('p', text, 'snote-unified-message')); results.hidden = false;
-    results.setAttribute('aria-busy', String(busy)); input.setAttribute('aria-expanded', 'true');
+    results.setAttribute('aria-busy', String(busy)); input.setAttribute('aria-expanded', 'true'); syncDismiss();
   }
   function paint(found, partial) {
     results.replaceChildren(); results.hidden = false; input.setAttribute('aria-expanded', 'true');
@@ -44,7 +46,7 @@
       results.append(section);
     }
     if (partial) results.append(node('p', '일부 자료를 불러오지 못했습니다. 돋보기를 눌러 다시 검색해 주세요.', 'snote-unified-message'));
-    results.setAttribute('aria-busy', 'false');
+    results.setAttribute('aria-busy', 'false'); syncDismiss();
   }
   async function search(event, { focus = true } = {}) {
     event?.preventDefault();
@@ -80,12 +82,16 @@
     }, 220);
   }
   form.addEventListener('submit', search);
-  input.addEventListener('input', schedule);
+  input.addEventListener('input', event => {
+    if (discardComposition) { input.value = ''; clear({ query: true }); if (!event.isComposing) discardComposition = false; return; }
+    schedule();
+  });
   input.addEventListener('focus', () => { queueMicrotask(() => { if (document.activeElement === input && results.hidden && model.normalize(input.value)) schedule(); }); });
-  input.addEventListener('pointerdown', () => { if (results.hidden && model.normalize(input.value)) schedule(); });
-  input.addEventListener('compositionstart', () => { composing = true; clear(); });
-  input.addEventListener('compositionend', () => { composing = false; schedule(); });
+  input.addEventListener('pointerdown', () => { discardComposition = false; if (results.hidden && model.normalize(input.value)) schedule(); });
+  input.addEventListener('compositionstart', () => { discardComposition = false; composing = true; clear(); });
+  input.addEventListener('compositionend', () => { composing = false; if (discardComposition) { clear({ query: true }); return; } schedule(); });
   form.addEventListener('keydown', event => {
+    if (event.target === input && event.isTrusted && !event.isComposing && (event.key.length === 1 || ['Backspace', 'Delete'].includes(event.key))) discardComposition = false;
     if (event.isComposing || composing || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     const buttons = [...results.querySelectorAll('[data-unified-result]')].filter(button => !button.disabled);
     if (results.hidden || !buttons.length) return;

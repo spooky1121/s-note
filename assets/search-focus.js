@@ -11,6 +11,13 @@
     const path = document.createElementNS(node.namespaceURI, 'path');
     path.setAttribute('d', kind === 'close' ? 'm6 6 12 12M18 6 6 18' : 'M17 17l4 4M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0'); node.append(path); return node;
   };
+  function unifiedCloseImage() {
+    // Reuse the popup close drawing without assigning popup positioning/classes.
+    const image = document.createElement('img'); image.className = 'snote-unified-close-image'; image.alt = ''; image.setAttribute('aria-hidden', 'true'); image.draggable = false; image.width = 18; image.height = 18;
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="16" fill="#F6374A"/><path d="m10.75 10.75 10.5 10.5m0-10.5-10.5 10.5" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>');
+    image.addEventListener('error', () => { if (!image.isConnected) return; const fallback = document.createElement('span'); fallback.className = 'snote-unified-close-image snote-unified-close-fallback'; fallback.setAttribute('aria-hidden', 'true'); image.replaceWith(fallback); }, { once: true });
+    return image;
+  }
   function frameFor(input) {
     const frame = input.closest('label.search, label.recycle-search, form.search-field');
     if (frame) return frame;
@@ -58,9 +65,17 @@
     Object.assign(placeholder.style, { display: style.display === 'inline' ? 'inline-block' : style.display, width: rect.width + 'px', height: rect.height + 'px', flex: style.flex, order: style.order, alignSelf: style.alignSelf, justifySelf: style.justifySelf, gridColumn: style.gridColumn, gridRow: style.gridRow, minWidth: style.minWidth, maxWidth: style.maxWidth, margin: style.margin, boxSizing: 'border-box' });
     frame.before(placeholder);
     const attrs = Object.fromEntries(['popover', 'role', 'aria-label'].map(name => [name, frame.getAttribute(name)]));
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'snote-search-dismiss'; button.setAttribute('aria-label', '검색 닫기'); button.append(svg('close'));
+    const unified = frame.hasAttribute('data-snote-unified-search');
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'snote-search-dismiss' + (unified ? ' snote-unified-dismiss' : ''); button.setAttribute('aria-label', unified ? '검색어 지우고 닫기' : '검색 닫기'); button.append(unified ? unifiedCloseImage() : svg('close'));
+    if (unified) { button.dataset.unifiedDismiss = ''; button.hidden = !input.value && frame.querySelector('[data-unified-results]')?.hidden !== false; }
     button.addEventListener('pointerdown', event => event.preventDefault());
-    button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); close({ focus: true }); });
+    button.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      if (unified) { input.value = ''; window.SnoteUnifiedSearch?.clear({ query: true }); }
+      close({ focus: unified ? !matchMedia('(max-width:760px)').matches : true });
+      // Blur may commit an IME composition before the native close completes.
+      if (unified && input.value) { input.value = ''; window.SnoteUnifiedSearch?.clear({ query: true }); }
+    });
     frame.append(button);
     let icon = null;
     if (frame.classList.contains('snote-search-frame')) { icon = svg('search'); icon.classList.add('snote-search-magnifier'); frame.prepend(icon); }
