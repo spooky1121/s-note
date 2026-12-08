@@ -1,0 +1,5 @@
+# Authentication is checked in the runtime per route: live S-NOTE Auth/session,
+# one-time OAuth state + browser cookie, watch identity, or worker secret.
+[functions.google-calendar-sync]
+verify_jwt = false
+entrypoint = "./functions/google-calendar-sync/index.ts"

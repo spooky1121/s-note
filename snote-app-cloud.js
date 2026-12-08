@@ -2679,6 +2679,7 @@ function snote205SchedulerAssert(expected){if(!snote205SchedulerCurrent(expected
 window.snoteResetDealerScheduler=()=>{
  snote205SchedulerEpoch++;snote205SchedulerIdentity=null;snote206VehicleCalendarLoadedScope=null;snote279VehicleCalendarCache=null;
  window.SnoteDealerSchedulerUI?.reset?.();
+ window.SnoteGoogleCalendarSettings?.reset?.();
 };
 async function snote205SchedulerRpc(expected,name,args){
  snote205SchedulerAssert(expected);
@@ -2689,6 +2690,7 @@ async function snote205SchedulerRpc(expected,name,args){
  finally{clearTimeout(authTimer);}
  snote205SchedulerAssert(expected);snoteProfileAssert(profile);
  if(bound.user?.id!==expected.actorId)throw snote205SchedulerError('FORBIDDEN');
+ if(snote205SchedulerIdentity?.session&&snoteIdleSessionId(bound.session)!==snote205SchedulerIdentity.session)throw snote205SchedulerError('CONTEXT_CHANGED');
  const origin=new URL(bound.url);if(origin.protocol!=='https:'||!origin.hostname.endsWith('.supabase.co')||origin.username||origin.password||origin.port)throw snote205SchedulerError('FORBIDDEN');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  let reader;
@@ -2705,17 +2707,67 @@ async function snote205SchedulerRpc(expected,name,args){
   let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch(_){throw snote205SchedulerError('INVALID_RESPONSE');}
   if(!response.ok||data?.ok===false){
    const raw=data?.code,known={SCHEDULE_EVENT_UNAVAILABLE:'EVENT_UNAVAILABLE',SCHEDULE_CONTEXT_CHANGED:'FORBIDDEN',SCHEDULE_CONFLICT:'CONFLICT',SCHEDULE_INVALID_EVENT:'INVALID_DATA',SCHEDULE_INVALID_MONTH:'INVALID_DATA',SCHEDULE_INVALID_REVISION:'INVALID_DATA',SCHEDULE_CLIENT_UPDATE_REQUIRED:'INVALID_DATA'};
-   throw snote205SchedulerError(Object.hasOwn(known,data?.message)?known[data.message]:raw==='40001'?'CONFLICT':raw==='42501'||[401,403].includes(response.status)?'FORBIDDEN':raw==='22023'?'INVALID_DATA':['PGRST202','42883','42P01'].includes(raw)?'SETUP_REQUIRED':'NETWORK');
+   const error=snote205SchedulerError(data?.message==='SCHEDULE_CLIENT_UPDATE_REQUIRED'?'SCHEDULE_CLIENT_UPDATE_REQUIRED':Object.hasOwn(known,data?.message)?known[data.message]:raw==='40001'?'CONFLICT':raw==='42501'||[401,403].includes(response.status)?'FORBIDDEN':raw==='22023'?'INVALID_DATA':['PGRST202','42883','42P01'].includes(raw)?'SETUP_REQUIRED':'NETWORK');
+   if(raw==='PGRST202'){error.rpcCode=raw;error.rpcName=name;}throw error;
   }
   return data;
- }catch(error){snote205SchedulerAssert(expected);if(['CONTEXT_CHANGED','FORBIDDEN','SCHEDULE_EVENT_UNAVAILABLE','CONFLICT','INVALID_DATA','INVALID_RESPONSE','SETUP_REQUIRED','NETWORK'].includes(error?.code))throw error;throw snote205SchedulerError('NETWORK');}
+ }catch(error){snote205SchedulerAssert(expected);if(['CONTEXT_CHANGED','FORBIDDEN','SCHEDULE_EVENT_UNAVAILABLE','SCHEDULE_CLIENT_UPDATE_REQUIRED','CONFLICT','INVALID_DATA','INVALID_RESPONSE','SETUP_REQUIRED','NETWORK'].includes(error?.code))throw error;throw snote205SchedulerError('NETWORK');}
  finally{clearTimeout(timer);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
 }
 window.snoteDealerSchedulerBridge=Object.freeze({
- context:snote205SchedulerContext,current:snote205SchedulerCurrent,
- listMonth(expected,month){return snote205SchedulerRpc(expected,'snote_schedule_list_v2',{p_expected_company_id:expected.companyId,p_month:month});},
- save(expected,event,revision){return snote205SchedulerRpc(expected,'snote_schedule_save',{p_expected_company_id:expected.companyId,p_event:event,p_expected_revision:revision});},
- remove(expected,id,revision){return snote205SchedulerRpc(expected,'snote_schedule_delete',{p_expected_company_id:expected.companyId,p_event_id:id,p_expected_revision:revision});}
+ schemaVersion:3,context:snote205SchedulerContext,current:snote205SchedulerCurrent,
+ async listMonth(expected,month){const args={p_expected_company_id:expected.companyId,p_month:month};try{return await snote205SchedulerRpc(expected,'snote_schedule_list_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_list_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_list_v2',args);}},
+ async save(expected,event,revision){const args={p_expected_company_id:expected.companyId,p_event:event,p_expected_revision:revision};try{return await snote205SchedulerRpc(expected,'snote_schedule_save_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_save_v3')throw error;snote205SchedulerAssert(expected);if(event?.extended)throw snote205SchedulerError('SCHEDULE_CLIENT_UPDATE_REQUIRED');return snote205SchedulerRpc(expected,'snote_schedule_save',args);}},
+ exception(expected,id,occurrenceId,event,revision,cancelled=false){return snote205SchedulerRpc(expected,'snote_schedule_exception_v3',{p_expected_company_id:expected.companyId,p_event_id:id,p_occurrence_id:occurrenceId,p_event:event,p_expected_revision:revision,p_cancelled:cancelled});},
+ async remove(expected,id,revision){const args={p_expected_company_id:expected.companyId,p_event_id:id,p_expected_revision:revision};try{return await snote205SchedulerRpc(expected,'snote_schedule_delete_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_delete_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_delete',args);}}
+});
+
+// A separate Google account is attached only to this exact S-NOTE owner/session.
+// Google credentials stay on the server; this gateway carries only the existing S-NOTE JWT.
+function snote321CalendarContext(){
+ const context=snote205SchedulerContext(),verified=snoteIdleVerifiedSessions.get(S.client);
+ return context&&verified?.userId===context.actorId&&verified.sessionId?context:null;
+}
+function snote321CalendarCurrent(expected){const now=snote321CalendarContext();return !!expected&&!!now&&['key','actorId','companyId','role','ready'].every(key=>expected[key]===now[key]);}
+function snote321CalendarError(code='GOOGLE_CALENDAR_UNAVAILABLE'){return Object.assign(Error('Google 캘린더 연결 상태를 확인해 주세요.'),{code});}
+function snote321CalendarAssert(expected){if(!snote321CalendarCurrent(expected))throw snote321CalendarError('CONTEXT_CHANGED');}
+async function snote321CalendarRequest(expected,action,payload={}){
+ snote321CalendarAssert(expected);
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))throw snote321CalendarError('INVALID_REQUEST');
+ const profile=snoteProfileContext(),verified=snoteIdleVerifiedSessions.get(S.client),sessionId=verified?.sessionId;
+ if(!profile||profile.userId!==expected.actorId||profile.companyId!==expected.companyId||!sessionId)throw snote321CalendarError('CONTEXT_CHANGED');
+ let bound,authTimer;
+ try{bound=await Promise.race([snoteProfilePinned(profile),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(snote321CalendarError()),12000);})]);}
+ catch(error){snote321CalendarAssert(expected);throw snote321CalendarError(error?.code==='42501'?'FORBIDDEN':error?.code==='SNOTE_PROFILE_CONTEXT'?'CONTEXT_CHANGED':'GOOGLE_CALENDAR_UNAVAILABLE');}
+ finally{clearTimeout(authTimer);}
+ const current=()=>{snote321CalendarAssert(expected);snoteProfileAssert(profile);if(bound.user?.id!==expected.actorId||snoteIdleSessionId(bound.session)!==sessionId||snoteIdleVerifiedSessions.get(profile.client)?.sessionId!==sessionId)throw snote321CalendarError('CONTEXT_CHANGED');};current();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),22000);let reader;
+ try{
+  const endpoint=new URL('/api/google-calendar',window.location.href);if(endpoint.origin!==window.location.origin||endpoint.username||endpoint.password||!['https:','http:'].includes(endpoint.protocol))throw snote321CalendarError('FORBIDDEN');
+  const response=await fetch(endpoint.href,{method:'POST',credentials:action==='connect'?'same-origin':'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Authorization:'Bearer '+bound.token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({companyId:expected.companyId,action,payload}),signal:controller.signal});current();
+  if(!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw snote321CalendarError('INVALID_RESPONSE');
+  reader=response.body?.getReader();if(!reader)throw snote321CalendarError('INVALID_RESPONSE');const chunks=[];let size=0;
+  for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>196608)throw snote321CalendarError('INVALID_RESPONSE');chunks.push(part.value);}current();
+  const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}
+  let result;try{result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch(_){throw snote321CalendarError('INVALID_RESPONSE');}
+  if(!response.ok||result?.ok===false){const code=typeof result?.code==='string'&&/^[A-Z][A-Z0-9_]{0,99}$/.test(result.code)?result.code:[401,403].includes(response.status)?'FORBIDDEN':'GOOGLE_CALENDAR_UNAVAILABLE';throw snote321CalendarError(code);}
+  if(!result||typeof result!=='object'||Array.isArray(result))throw snote321CalendarError('INVALID_RESPONSE');
+  if(action==='connect'){const url=new URL(result.authorizationUrl||'');if(url.protocol!=='https:'||url.hostname!=='accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password)throw snote321CalendarError('INVALID_RESPONSE');}
+  else if(result.companyId!==expected.companyId||(result.userId??result.ownerId)!==expected.actorId)throw snote321CalendarError('INVALID_RESPONSE');
+  return result;
+ }catch(error){current();if(typeof error?.code==='string'&&/^[A-Z][A-Z0-9_]{0,99}$/.test(error.code))throw error;throw snote321CalendarError();}
+ finally{clearTimeout(timer);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
+}
+window.snoteGoogleCalendarBridge=Object.freeze({
+ context:snote321CalendarContext,current:snote321CalendarCurrent,
+ status:expected=>snote321CalendarRequest(expected,'status'),
+ configure:(expected,payload)=>snote321CalendarRequest(expected,'configure',payload),
+ connect:(expected,payload)=>snote321CalendarRequest(expected,'connect',payload),
+ sync:(expected,payload)=>snote321CalendarRequest(expected,'sync',payload),
+ disconnect:(expected,payload)=>snote321CalendarRequest(expected,'disconnect',payload),
+ conflicts:expected=>snote321CalendarRequest(expected,'conflicts'),
+ resolveConflict:(expected,payload)=>snote321CalendarRequest(expected,'resolveConflict',payload),
+ recoverCalendar:(expected,payload)=>snote321CalendarRequest(expected,'recoverCalendar',payload)
 });
 
 // Personal calendars never consume company-wide dealer vehicle schedules.
@@ -3172,7 +3224,7 @@ async function snoteSaveCompanyProfile(event){
 function snoteRenderAdminSettings(){
  if(!isSnoteAdmin()||!S.ready)return;
  const host=byId('alt-content');const invitePane=byId('zc86-invite-area');const inviteHome=byId('zc86-admin-tools');if(invitePane&&inviteHome&&invitePane.parentElement!==inviteHome)inviteHome.appendChild(invitePane);byId('alt-title').style.display='none';byId('alt-copy').style.display='none';
- host.innerHTML=`<div class="snote90-settings">${snoteProfileSettingsMarkup()}${snotePaymentSettingsMarkup()}${window.SnoteFinanceLock?.markup()||''}${window.SnoteDashboardDisplay?.markup()||''}${window.SnoteIdleSession?.markup()||''}${window.SnoteDealerFinanceRates?.markup()||''}<section class="snote90-panel">
+ host.innerHTML=`<div class="snote90-settings">${snoteProfileSettingsMarkup()}${snotePaymentSettingsMarkup()}${window.SnoteFinanceLock?.markup()||''}${window.SnoteDashboardDisplay?.markup()||''}${window.SnoteIdleSession?.markup()||''}${window.SnoteDealerFinanceRates?.markup()||''}<section id="snote-google-calendar-settings" class="snote-gcal-panel" aria-label="Google 캘린더 연동"></section><section class="snote90-panel">
  <h3>상사 정보</h3><p>상사 정보와 관리자 연락처를 입력한 뒤 저장하세요. 도장·로고 이미지는 등록 시 별도로 저장됩니다.</p>
  <form id="snote90-company-form">
  <div class="snote-company-fields">
@@ -3222,6 +3274,7 @@ function snoteRenderAdminSettings(){
   snote90LenderDraft.push([name,limit,0]);snote90RenderLenders();byId('snote90-lender-name').value='';byId('snote90-lender-limit').value='';
  });
  snote90RenderLenders();snote203FillBank();snote203LoadAssets().catch(e=>console.warn('상사 이미지 미리보기',e));snote90RefreshMembers().catch(e=>snote253Feedback(byId('snote90-members'),'직원 조회 실패: '+errMsg(e)));
+ window.snoteMountGoogleCalendarSettings?.();
 }
 let snote90LenderDraft=[];
 function snote90CaptureLenders(){for(const row of byId('snote90-lenders')?.querySelectorAll('.snote203-lender')||[]){const entry=snote90LenderDraft.find(x=>x[0]===row.dataset.name);if(entry){entry[1]=row.querySelector('[data-limit]').value;entry[2]=row.querySelector('[data-rate]').value;}}}

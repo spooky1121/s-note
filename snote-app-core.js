@@ -597,7 +597,7 @@ function snote253MessageCurrent(check=()=>true){
 }
 function snotePrepareRouteChange(isCurrent=()=>true){
  const actor=currentUser,page=route,current=()=>currentUser===actor&&route===page&&isCurrent();
- const guards=[()=>window.SnoteDealerForms?.beforeLeave?.()??true,()=>window.SnoteScanner?.beforeLeave?.()??true,()=>window.SnoteAccountantInformation?.beforeLeave?.()??true,()=>window.SnoteAccountantBusinessPages?.beforeLeave?.()??true,()=>window.SnoteDealerSchedulerUI?.beforeLeave?.()??true,()=>window.SnoteMobilePopupHistory?.prepareRouteChange()??true,()=>typeof window.SnoteContractOffice?.beforeLeave==='function'?window.SnoteContractOffice.beforeLeave():true,()=>typeof window.SnotePaymentAccounts?.prepareRouteChange==='function'?window.SnotePaymentAccounts.prepareRouteChange():true,()=>typeof window.snoteProfileEditor?.prepareRouteChange==='function'?window.snoteProfileEditor.prepareRouteChange():true,()=>typeof window.snoteIncomePrepareRouteChange==='function'?window.snoteIncomePrepareRouteChange():true];
+ const guards=[()=>window.SnoteDealerForms?.beforeLeave?.()??true,()=>window.SnoteScanner?.beforeLeave?.()??true,()=>window.SnoteAccountantInformation?.beforeLeave?.()??true,()=>window.SnoteAccountantBusinessPages?.beforeLeave?.()??true,()=>window.SnoteDealerSchedulerUI?.beforeLeave?.()??true,()=>window.SnoteGoogleCalendarSettings?.beforeLeave?.()??true,()=>window.SnoteMobilePopupHistory?.prepareRouteChange()??true,()=>typeof window.SnoteContractOffice?.beforeLeave==='function'?window.SnoteContractOffice.beforeLeave():true,()=>typeof window.SnotePaymentAccounts?.prepareRouteChange==='function'?window.SnotePaymentAccounts.prepareRouteChange():true,()=>typeof window.snoteProfileEditor?.prepareRouteChange==='function'?window.snoteProfileEditor.prepareRouteChange():true,()=>typeof window.snoteIncomePrepareRouteChange==='function'?window.snoteIncomePrepareRouteChange():true];
  function prepare(index=0){
   if(!current())return false;
   for(let i=index;i<guards.length;i++){
@@ -672,6 +672,32 @@ async function snoteOpenFriendsMessages(mode='friends',friendId=null){
  }catch{if(current())window.snoteNotify?.('친구와 메세지를 불러오지 못했습니다. 다시 눌러 주세요.',{tone:'error',isCurrent:current});return false;}
 }
 for(const event of ['snote:auth-reset','pagehide'])window.addEventListener(event,()=>{++snote316SocialOpenIntent;});
+let snote321GoogleOpenIntent=0,snote321GoogleBadgeTimer=null;
+async function snoteOpenGoogleCalendarSettings(options={}){
+ const bridge=window.snoteGoogleCalendarBridge,context=bridge?.context?.(),actor=currentUser,page=route,intent=++snote321GoogleOpenIntent;
+ const current=()=>intent===snote321GoogleOpenIntent&&currentUser===actor&&route===page&&bridge?.current?.(context)===true;
+ snoteCloseProfileMenu(true);if(document.body.classList.contains('mobile-drawer-visible'))closeMobileDrawer();
+ if(!context){window.snoteNotify?.('Google 캘린더는 서버 로그인 후 연결할 수 있습니다.',{tone:'error'});return false;}
+ try{await window.SnoteMobilePopupHistory?.prepareRouteChange?.();if(!current())return false;await window.SnoteFeatures.load('googleCalendar');if(!current())return false;return await window.SnoteGoogleCalendarSettings.open({returnFocus:options.returnFocus||$('snote-profile-trigger')});}
+ catch{if(current())window.snoteNotify?.('Google 캘린더 설정을 불러오지 못했습니다. 다시 눌러 주세요.',{tone:'error',isCurrent:current});return false;}
+}
+window.snoteOpenGoogleCalendarSettings=snoteOpenGoogleCalendarSettings;
+function snoteGoogleCalendarSettingsMarkup(){return '<section id="snote-google-calendar-settings" class="snote-gcal-panel" aria-label="Google 캘린더 연동"><p class="note">Google 캘린더 연동을 준비하고 있습니다.</p></section>';}
+function snoteMountGoogleCalendarSettings(){
+ const host=$('snote-google-calendar-settings'),bridge=window.snoteGoogleCalendarBridge,context=bridge?.context?.(),actor=currentUser;
+ if(!host||!context)return;
+ const current=()=>currentUser===actor&&route==='settings'&&host.isConnected&&$('snote-google-calendar-settings')===host&&bridge?.current?.(context)===true;
+ void window.SnoteFeatures.load('googleCalendar').then(()=>{if(current())window.SnoteGoogleCalendarSettings.mount(host);}).catch(()=>{if(!current())return;host.replaceChildren();const note=document.createElement('p'),retry=document.createElement('button');note.className='note';note.textContent='Google 캘린더 설정을 불러오지 못했습니다.';retry.type='button';retry.className='btn-ghost';retry.textContent='다시 불러오기';retry.onclick=snoteMountGoogleCalendarSettings;host.append(note,retry);});
+}
+window.snoteMountGoogleCalendarSettings=snoteMountGoogleCalendarSettings;
+window.snoteRefreshGoogleCalendarBadge=target=>{
+ if(window.SnoteGoogleCalendarSettings){window.SnoteGoogleCalendarSettings.decorateCalendar(target);return;}
+ if(snote321GoogleBadgeTimer)return;const bridge=window.snoteGoogleCalendarBridge,context=bridge?.context?.(),actor=currentUser;
+ if(!context)return;
+ snote321GoogleBadgeTimer=setTimeout(()=>{snote321GoogleBadgeTimer=null;const current=()=>currentUser===actor&&bridge?.current?.(context)===true&&!!document.querySelector('[data-google-calendar-status]');if(!current())return;void window.SnoteFeatures.load('googleCalendar').then(()=>{if(current())for(const button of document.querySelectorAll('[data-google-calendar-status]'))window.SnoteGoogleCalendarSettings.decorateCalendar(button);}).catch(()=>{});},900);
+};
+for(const event of ['snote:auth-reset','pagehide'])window.addEventListener(event,()=>{++snote321GoogleOpenIntent;clearTimeout(snote321GoogleBadgeTimer);snote321GoogleBadgeTimer=null;window.SnoteGoogleCalendarSettings?.reset?.();});
+function snoteGoogleCalendarProfileEntry(){const menu=$('snote-profile-menu');if(!menu||$('snote-profile-google-calendar'))return;const item=document.createElement('button');item.type='button';item.id='snote-profile-google-calendar';item.setAttribute('role','menuitem');item.tabIndex=-1;item.setAttribute('aria-haspopup','dialog');item.setAttribute('aria-controls','snote-google-calendar-dialog');item.textContent='Google 캘린더 연동';item.onclick=()=>void snoteOpenGoogleCalendarSettings();const logout=menu.querySelector('.snote-profile-logout');menu.insertBefore(item,logout);}
 document.addEventListener('click',event=>{if(!event.target.closest('#snote-profile-dropdown'))snoteCloseProfileMenu();});
 document.addEventListener('focusin',event=>{if(!event.target.closest('#snote-profile-dropdown'))snoteCloseProfileMenu();});
 document.addEventListener('keydown',event=>{if(window.SnoteMessages?.active())return;
@@ -1169,11 +1195,13 @@ function snotePaymentSettingsMarkup(){return '<section id="snote-settings-paymen
 function snoteRenderDealerSettings(){
  if(!currentUser||isAccountant()||isSnoteAdmin())return;
  $('alt-title').style.display='none';$('alt-copy').style.display='none';
- $('alt-content').innerHTML=`<section class="snote-settings-home" aria-label="내 설정">${snoteProfileSettingsMarkup()}${snotePaymentSettingsMarkup()}${window.SnoteFinanceLock?.markup()||''}${window.SnoteDashboardDisplay?.markup()||''}${window.SnoteIdleSession?.markup()||''}${window.SnoteDealerFinanceRates?.markup()||''}<button type="button" class="snote-settings-recycle-link" aria-label="휴지통 열기" onclick="navigate('recycle')"><span class="snote-settings-recycle-symbol" aria-hidden="true">${ico('recycle')}</span><span><strong>휴지통</strong><small>삭제한 차량·고객정보·사진·서류를 확인하고 복원합니다.</small></span><span class="snote-settings-link-arrow" aria-hidden="true">›</span></button></section>`;
+ $('alt-content').innerHTML=`<section class="snote-settings-home" aria-label="내 설정">${snoteProfileSettingsMarkup()}${snotePaymentSettingsMarkup()}${snoteGoogleCalendarSettingsMarkup()}${window.SnoteFinanceLock?.markup()||''}${window.SnoteDashboardDisplay?.markup()||''}${window.SnoteIdleSession?.markup()||''}${window.SnoteDealerFinanceRates?.markup()||''}<button type="button" class="snote-settings-recycle-link" aria-label="휴지통 열기" onclick="navigate('recycle')"><span class="snote-settings-recycle-symbol" aria-hidden="true">${ico('recycle')}</span><span><strong>휴지통</strong><small>삭제한 차량·고객정보·사진·서류를 확인하고 복원합니다.</small></span><span class="snote-settings-link-arrow" aria-hidden="true">›</span></button></section>`;
+ snoteMountGoogleCalendarSettings();
 }
 window.addEventListener('snote:contract-office-ready',()=>{if(['contractOffice','contractArchive'].includes(route)&&isAccountant())buildAlt();});
 window.addEventListener('snote:company-cars-ready',()=>{if(['contractOffice','contractArchive'].includes(route)&&isAccountant()&&!$('snote-contract-office'))buildAlt();});
 function buildMenus(){
+ snoteGoogleCalendarProfileEntry();
  const adm=isSnoteAdmin(),acct=isAccountant();
  const allowed=adm?['dashboard','buy','sell','finance','users','dealerForms','companyBuy','prestock','inventoryFinance','monthly','settings']:
  acct?['dashboard','contractOffice','contractArchive','dealerForms','buy','sell','prestock','inventoryFinance','monthly']:
