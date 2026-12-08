@@ -28,7 +28,7 @@ async function fixture(width=1440,reducedMotion=false){
   blocked.push(url.pathname);return route.abort();
  });
  await page.goto(ORIGIN,{waitUntil:'networkidle'});await page.waitForFunction(()=>!!window.__quickCalculatorFixtureAuth);await page.evaluate(()=>window.__quickCalculatorFixtureAuth);
- async function account(name='accounting'){await page.evaluate(async name=>{const sample=await getAccount(name);if(!sample)throw Error('Expected existing local sample account');await enterWorkspace(sample);document.getElementById('zc-cloud-gate').hidden=true;},name);await page.locator('#snote-calculator-trigger:not([disabled])').waitFor();}
+ async function account(name='accounting'){await page.evaluate(async name=>{const sample=await getAccount(name);if(!sample)throw Error('Expected existing local sample account');await enterWorkspace(sample);document.getElementById('zc-cloud-gate').hidden=true;},name);await page.locator('#snote-calculator-trigger:not([disabled])').waitFor({state:'attached'});}
  await account();
  return {context,page,external,errors,blocked,account};
 }
@@ -74,9 +74,10 @@ async function finish(f){assert.deepEqual(f.external,[]);assert.deepEqual(f.erro
    console.log('PASS desktop actual index: profile-left placement, slide transitions, real-time arithmetic/keyboard/edit/error recovery, Escape/focus/native Enter close-toggle, outside/profile/navigation/account reset/real iframe close, search typing isolation and reload hidden');
   }
   for(const width of [390,320]){
-   const f=await fixture(width,true),p=f.page;await open(p);await noOverflow(p);const card=await panel(p).boundingBox(),icon=await trigger(p).boundingBox(),profile=await p.locator('#snote-profile-trigger').boundingBox(),weather=await p.locator('#snote-weather').boundingBox();assert(card.x>=11&&card.x+card.width<=width-11,width+'px panel must retain viewport margins');assert(card.y>=icon.y+icon.height-2,'Panel must open below the icon');assert(weather.x>=0&&weather.x+weather.width<=icon.x+1,'Weather refresh button remains before calculator without overlap');assert(icon.x+icon.width<=profile.x+1,'Mobile icon remains before profile');assert(profile.x+profile.width<=width,'Profile remains inside viewport');assert((await panel(p).evaluate(el=>getComputedStyle(el).transitionDuration)).split(',').every(v=>parseFloat(v)===0));
-   await key(p,'AC');await p.keyboard.type('1250.5+250');assert.equal((await p.locator('#snote-calculator-preview').textContent()).trim(),'= 1,500.5');await p.keyboard.press('Enter');assert.equal(await display(p),'1500.5');await p.screenshot({path:path.join(ARTIFACTS,'quick-calculator-'+width+'.png'),fullPage:true});await p.keyboard.press('Escape');assert.equal(await panel(p).isHidden(),true);await open(p);await p.locator('#snote-calculator-close').click();assert.equal(await panel(p).isHidden(),true);await noOverflow(p);await finish(f);
-   console.log('PASS '+width+'px actual index: weather/calculator/profile placement, viewport-clamped card, zero body overflow, numeric preview, reduced-motion open/close and explicit close focus');
+   const f=await fixture(width,true),p=f.page;await noOverflow(p);assert.equal(await trigger(p).isVisible(),false);assert.equal(await p.locator('#mobile-drawer #snote-profile-dropdown').count(),1);await trigger(p).evaluate(el=>el.click());await p.waitForTimeout(50);assert.equal(await p.evaluate(()=>SnoteFeatures.loaded('calculator')),false,'Mobile activation must not import the calculator');
+   await p.setViewportSize({width:1440,height:900});await trigger(p).waitFor({state:'visible'});await open(p);await key(p,'AC');await p.keyboard.type('1250.5+250');await p.keyboard.press('Enter');assert.equal(await display(p),'1500.5');
+   await p.setViewportSize({width,height:900});await panel(p).waitFor({state:'hidden'});await p.evaluate(()=>SnoteQuickCalculator.toggle());assert.equal(await panel(p).isVisible(),false);assert.equal(await trigger(p).getAttribute('aria-expanded'),'false');await noOverflow(p);await p.screenshot({path:path.join(ARTIFACTS,'quick-calculator-hidden-'+width+'.png'),fullPage:true});await finish(f);
+   console.log('PASS '+width+'px actual index: calculator hidden, no mobile import, desktop arithmetic retained, resize closes and API toggle stays blocked');
   }
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
