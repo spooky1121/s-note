@@ -172,3 +172,10 @@
 #snote-dashboard-home .snote-home-weather-region,#snote-dashboard-home .snote-home-weather-summary{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #snote-dashboard-home .snote-home-weather-region{color:#586a7b}
 @container snote-home-work (max-width:320px){#snote-dashboard-home .snote-home-dealer-summary{grid-template-columns:minmax(0,1fr)}}
+
+@media screen and (max-width:760px){
+ #snote-dashboard-home .snote-scheduler-agenda,
+ #snote-dashboard-home #snote-home-weather,
+ #snote-dashboard-home #snote-home-auxiliary{display:none!important}
+ #snote-dashboard-home .snote-home-dealer-summary{grid-template-columns:minmax(0,1fr)}
+}

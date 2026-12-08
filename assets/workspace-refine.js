@@ -1,5 +1,6 @@
 (()=>{'use strict';if(window.snote247Refine)return;window.snote247Refine=true;
 const weather=document.getElementById('snote-weather');if(!weather)return;
+const mobileWeather=typeof matchMedia==='function'?matchMedia('(max-width:760px)'):null;
 const maximumAge=10800000,refreshInterval=300000,retryDelays=[30000,60000,120000,240000,300000];
 let latest=null,checkedAt=null,request=null,timer=null,away=false,lastStartedAt=-Infinity,resumePending=false,failed=false,retryCount=0,nextAt=Date.now(),hasRequested=false,scope=null,auxiliaryOpen=false;
 const shapes={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',cloud:'<path d="M6.5 18a4.5 4.5 0 1 1 .8-8.9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 18.2 18Z"/>',rain:'<path d="M6.5 14.5a4 4 0 1 1 .8-7.9 5.4 5.4 0 0 1 10.3 1.3 3.4 3.4 0 0 1 .6 6.6M8 18l-1 3m6-3-1 3m6-3-1 3"/>',snow:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3.6 10.5l4.1-1.1-1.1-4.1m10.8 13.4-1.1-4.1 4.1-1.1M3.6 13.5l4.1 1.1-1.1 4.1M17.4 5.3l-1.1 4.1 4.1 1.1"/>',fog:'<path d="M4 8h16M2 12h20M4 16h16M7 20h10"/>',storm:'<path d="M6.5 14.5a4 4 0 1 1 .8-7.9 5.4 5.4 0 0 1 10.3 1.3 3.4 3.4 0 0 1 .6 6.6M13 12l-4 6h4l-2 5 6-8h-4l2-3"/>',unknown:'<circle cx="12" cy="12" r="8" stroke-dasharray="2 4"/>'};
@@ -17,7 +18,7 @@ function unavailable(){delete weather.dataset.region;delete weather.dataset.summ
 // Hidden pages and BFCache entries do not keep polling in the background.
 function current(value){try{return !!value&&typeof currentUser!=='undefined'&&currentUser===value.actor&&currentUser?.role===value.role&&typeof route==='string'&&route==='dashboard'&&window.snoteWorkspaceVisible?.()===true&&window.snoteHomeDashboardBridge===value.bridge&&value.bridge.current(value.key)===true;}catch{return false;}}
 function openHost(){const host=document.getElementById('snote-home-weather');if(!host?.isConnected||host.hidden||!host.contains(weather))return false;if(host.dataset?.weatherPresentation==='card'){const home=document.getElementById('snote-dashboard-home');return typeof currentUser!=='undefined'&&['dealer','accountant'].includes(currentUser?.role)&&!!home?.isConnected&&!home.hidden&&home.contains(host);}const panel=document.getElementById('snote-home-auxiliary');return !!panel?.isConnected&&panel.open===true&&panel.contains(host);}
-function visible(){return !away&&document.visibilityState!=='hidden'&&auxiliaryOpen&&current(scope)&&openHost();}
+function visible(){return !mobileWeather?.matches&&!away&&document.visibilityState!=='hidden'&&auxiliaryOpen&&current(scope)&&openHost();}
 function connected(){return navigator.onLine!==false;}
 function clearTimer(){if(timer!==null){clearTimeout(timer);timer=null;}}
 function expire(){
@@ -88,6 +89,7 @@ addEventListener('snote:home-auxiliary-open',event=>{
 });
 addEventListener('snote:home-auxiliary-close',event=>{if(event.detail?.kind==='weather'&&scope?.key===event.detail.key){auxiliaryOpen=false;suspend();}});
 addEventListener('snote:route-changed',validate);addEventListener('snote:home-dashboard-rendered',validate);
+if(mobileWeather?.addEventListener)mobileWeather.addEventListener('change',validate);else mobileWeather?.addListener?.(validate);
 addEventListener('snote:auth-reset',reset);
 weather.addEventListener('click',event=>{event.preventDefault();refresh(true);});
 if(weather.tagName==='A')weather.addEventListener('keydown',event=>{if(event.key===' '||event.key==='Enter'){event.preventDefault();refresh(true);}});

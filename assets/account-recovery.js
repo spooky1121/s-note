@@ -210,6 +210,7 @@
    const pending = request(s, { action: 'reset-password', challengeId, resetToken: token, password, requestId: s.resetAttempt.id }, valid);
    fields.password.value = fields.confirm.value = '';
    await pending; if (!valid()) return;
+   await window.snoteForgetLoginAutofill?.(s.email); if (!valid()) return;
    clearSecrets(s); s.stage = 'complete'; s.busy = false; status(s, '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.', 'success'); controls(s);
    const shown = await acknowledgement(s, '비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.');
    if (shown && current(s)) finish(s);
