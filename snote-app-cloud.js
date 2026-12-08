@@ -13,6 +13,7 @@ const BUCKET='zc-vehicle-private';
 const byId=id=>document.getElementById(id);
 const gate=byId('zc-cloud-gate'),setup=byId('zc-cloud-setup'),login=byId('zc-cloud-login'),info=byId('zc-cloud-message'),status=byId('zc-cloud-status');
 const keyConfig='zc86-supabase-public-config';
+let snote312LoginAutofill=null;
 const snote95RememberKey='snote95-remember-login';
 const snote95Remember=()=>{try{return localStorage.getItem(snote95RememberKey)==='1';}catch{return false;}};
 function snote95RememberRestore(project){try{return window.SnoteRememberLogin?.create({project:new URL(project).origin,storage:localStorage})||null;}catch{return null;}}
@@ -1229,6 +1230,7 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
 }
 async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecoveryRedirecting)return;window.SnoteAccountRecovery?.close?.({restoreFocus:false});S.busy=true;const button=byId('zc-cloud-submit');button.disabled=true;
  const email=byId('zc-cloud-email').value.trim(),pass=byId('zc-cloud-password').value,remember=byId('snote95-remember').checked;
+ const autofillAttempt=snote312LoginAutofill?.begin();
  let restore=null,restoreAttempt=null;
   try{
   localStorage.setItem(snote95RememberKey,remember?'1':'0');
@@ -1237,11 +1239,12 @@ async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecovery
   if(restoreAttempt&&snote95RememberRestore(S.rpcConfig?.url)?.key!==restore.key){restore.cancel(restoreAttempt);restore=null;restoreAttempt=null;}
   const {data,error}=await client.auth.signInWithPassword({email,password:pass});if(error)throw error;if(!data?.user)throw Error('로그인 정보를 확인하지 못했습니다');
  restore?.commit(restoreAttempt,data.session,remember);
+ await snote312LoginAutofill?.verified(autofillAttempt,{email,password:pass,remember});
  S.user=data.user;S.authPassword=pass;
  await hydrateWorkspace(pass);
  msg(S.company?'':'회사 정보가 없으면 상사 생성 또는 초대 코드를 입력하세요.');
  }catch(e){if(['invalid_credentials','invalid_grant'].includes(e?.code)||/invalid login credentials/i.test(e?.message||''))msg('계정 ID 또는 비밀번호를 확인해주세요.','error');else if(['COMPANY_EXISTS','CONTACT_EXISTS'].includes(e?.code))msg(errMsg(e),'error');else fail(e,'로그인');}
- finally{restore?.cancel(restoreAttempt);S.busy=false;button.disabled=false;byId('zc-cloud-password').value='';snoteSetPasswordVisibility(false);}
+ finally{restore?.cancel(restoreAttempt);snote312LoginAutofill?.cancel(autofillAttempt);S.busy=false;button.disabled=false;byId('zc-cloud-password').value='';snoteSetPasswordVisibility(false);if(S.user&&!S.ready&&typeof currentUser!=='undefined'&&!currentUser)void snote312LoginAutofill?.restore();}
 }
 async function afterOnboard(kind){
  if(S.busy)return;
@@ -3256,6 +3259,7 @@ function snoteShowAuth(mode,writeURL=true,replaceURL=false){
  else if(current==='complete')snoteWriteAuthHistory(current,'replace');
  const focusId=['admin','dealer'].includes(current)?'snote-registration-company':current==='staff'?'snote-staff-code':current==='complete'?'snote-signup-login':config?'zc-cloud-email':'zc-cloud-url';
  byId(focusId).focus({preventScroll:true});
+ if(current==='login')void snote312LoginAutofill?.restore();
 }
 byId('zc86-register').addEventListener('click',()=>snoteShowAuth('admin'));
 byId('snote-dealer-register').addEventListener('click',()=>snoteShowAuth('dealer'));
@@ -3304,6 +3308,9 @@ const config=publicDefault||validConfig(parsePayload(localStorage.getItem(keyCon
 if(config){setup.hidden=true;login.hidden=false;byId('zc-cloud-url').value=config.url;byId('zc-cloud-key').value=config.key;}
 snoteShowAuth(snoteAuthModeFromLocation(),false);
 byId('snote95-remember').checked=snote95Remember();
+try{snote312LoginAutofill=window.SnoteLoginAutofillForm?.mount({form:login,email:byId('zc-cloud-email'),password:byId('zc-cloud-password'),checkbox:byId('snote95-remember'),note:byId('zc-login-remember-note'),context:()=>({project:S.rpcConfig?.url||config?.url,canFill:!!config&&!gate.hidden&&gate.dataset.authMode==='login'&&!login.hidden&&!S.ready&&!S.busy&&!currentUser&&!window.SnoteRecoveryRedirecting&&!byId('snote-account-recovery')?.open})})||null;}catch(_){}
+window.snoteForgetLoginAutofill=email=>snote312LoginAutofill?.forget(email);
+byId('snote95-remember').addEventListener('change',()=>{if(!byId('snote95-remember').checked)try{localStorage.setItem(snote95RememberKey,'0');const marker=snote95RememberRestore(S.rpcConfig?.url||config?.url);if(marker)localStorage.removeItem(marker.key);}catch(_){}});
 if(publicDefault){byId('zc-cloud-config-change').hidden=true;}
 const legacyOffline=byId('zc-cloud-offline');if(legacyOffline)legacyOffline.remove();
 // Never bypass online auth on file:// or at any unknown origin.
@@ -3551,6 +3558,7 @@ window.snoteProfileBridge=Object.freeze({
    const {data,error}=await bound.client.auth.updateUser({password:newPassword,current_password:currentPassword});snoteProfileAssert(context);if(error)throw error;
    if(data?.user?.id!==context.userId)throw Error('비밀번호 변경 결과를 확인하지 못했습니다.');
    Object.assign(S.user,data.user);
+   await snote312LoginAutofill?.passwordChanged(user.email,newPassword);
   }finally{try{await transient.auth.signOut({scope:'local'});}catch(_){}currentPassword=null;newPassword=null;}
  }
 });
@@ -3833,6 +3841,6 @@ window.zc86Cloud={getAccessToken:async()=>{const client=S.client,user=S.user,com
   if(kind==='accounts'){accountDB=null;snote201AccountCacheTask=null;snote201LocalAuthTask=null;zc80SensitiveLock();}
   if(currentUser)toast('다른 창에서 저장소 연결이 변경되었습니다. 새로고침한 뒤 다시 이용해 주세요.');
  });
- setTimeout(async()=>{await snote95AutoRestore();await snote201RestoreLocalSession();},0);
+ setTimeout(async()=>{await snote95AutoRestore();await snote201RestoreLocalSession();void snote312LoginAutofill?.restore();},0);
 })();
 

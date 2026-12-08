@@ -22,7 +22,10 @@ async function settled(page,state){await until(page,()=>!document.querySelector(
 async function advance(page,ms){await page.clock.fastForward(ms);await delay(15);}
 const xml=(temperature,description)=>{const d=new Date(Date.now()+32400000);return `<?xml version="1.0" encoding="UTF-8"?><weather year="${d.getUTCFullYear()}" month="${d.getUTCMonth()+1}" day="${d.getUTCDate()}" hour="${d.getUTCHours()}"><local stn_id="108" desc="${description}" ta="${temperature}">서울</local></weather>`;};
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
-try{for(const width of[1440,390,320]){
+// Weather cards are intentionally absent on mobile. The mobile MQL regression
+// and full dashboard Chromium checks cover request suppression at 390/320px;
+// this desktop fixture exercises the existing weather request lifecycle.
+try{for(const width of[1440]){
  const context=await browser.newContext({viewport:{width,height:760}}),page=await context.newPage(),errors=[],external=[],urls=[];
  let hits=0,mode='hold',invalid=null,releaseInitial=null,temperature=0,description='맑음';
  page.on('pageerror',error=>errors.push(error.message));

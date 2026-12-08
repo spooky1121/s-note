@@ -28,8 +28,8 @@ function loginHarness(f,{remember=true,helper=true,authError=null,authSession=se
  const S={busy:false,rpcConfig:{url:PROJECT},company:{id:'fixture-company'}},calls=[],messages=[];
  const elements={'zc-cloud-email':{value:'fixture@example.test'},'zc-cloud-password':{value:'synthetic-password'},'snote95-remember':{checked:remember},'zc-cloud-submit':{disabled:false}};
  const client={auth:{async signInWithPassword(){calls.push('signin');return{data:{user:authSession.user,session:authSession},error:authError};}}};
- const run=new Function('S','window','byId','localStorage','snote95RememberKey','snote95RememberRestore','requireAuthClient','hydrateWorkspace','msg','fail','errMsg','snoteSetPasswordVisibility',loginSource+';return doSignIn;')(
-  S,{},id=>elements[id],f.storage,'snote95-remember-login',()=>helper?f.api:null,async()=>{if(clientGate)await clientGate;return client;},async()=>{calls.push('hydrate');},value=>messages.push(value),()=>calls.push('failure'),()=>'',()=>{}
+ const run=new Function('S','window','byId','localStorage','snote95RememberKey','snote95RememberRestore','requireAuthClient','hydrateWorkspace','msg','fail','errMsg','snoteSetPasswordVisibility','snote312LoginAutofill',loginSource+';return doSignIn;')(
+  S,{},id=>elements[id],f.storage,'snote95-remember-login',()=>helper?f.api:null,async()=>{if(clientGate)await clientGate;return client;},async()=>{calls.push('hydrate');},value=>messages.push(value),()=>calls.push('failure'),()=>'',()=>{},null
  );
  return{run,S,calls,messages,elements};
 }

@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.311">
+<html lang="ko" data-snote-release="2.312">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.311" />
+<meta name="snote-deployment" content="2.312" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -14,7 +14,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
 <link rel="preload" as="script" href="snote-app-core.js?v=2.308">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.271">
-<link rel="preload" as="script" href="snote-app-cloud.js?v=2.309">
+<link rel="preload" as="script" href="snote-app-cloud.js?v=2.312">
 
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
@@ -24,7 +24,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
   <script src="assets/service-location.js?v=2.200"></script>
   <script src="assets/account-recovery-entry.js?v=2.203"></script>
   <link rel="stylesheet" href="assets/account-recovery.css?v=2.203">
-  <script src="assets/account-recovery.js?v=2.203" defer></script>
+  <script src="assets/account-recovery.js?v=2.312" defer></script>
   <script src="assets/snote-storage-compat.js?v=2.201"></script>
   <script src="assets/snote-idb-compat.js?v=2.201"></script>
 <link rel="stylesheet" href="assets/message-popup.css?v=2.268">
@@ -1793,6 +1793,7 @@ body:has(#monthly-screen[style*="block"]) #accountant-bar{display:none!important
 #zc-cloud-gate .snote-login-options{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin:3px 0 30px}
 #zc-cloud-gate .snote95-remember{display:flex;align-items:center;gap:9px;margin:0;font-size:12px;font-weight:500;color:#525d6f;cursor:pointer}
 #zc-cloud-gate .snote95-remember input{appearance:auto;flex:none;width:16px;height:16px;min-height:16px;margin:0;padding:0;accent-color:#5436f5}
+#zc-cloud-gate .snote-login-remember-note{flex-basis:100%;color:#748198;font-size:10.5px;line-height:1.5}
 #zc-cloud-gate .snote-login-shared-hint{color:#657184;font-size:10.5px}
 #zc-cloud-gate .zc-btn{display:block;width:100%;height:51px;padding:0 15px;border:0;border-radius:7px;background:#5436f5;color:#fff;font-size:14px;font-weight:650;transition:background .15s,box-shadow .15s}
 #zc-cloud-gate .zc-btn:hover:not(:disabled){background:#4324dc;box-shadow:0 4px 15px #5436f524}
@@ -3139,7 +3140,7 @@ button, input, select, textarea { font-family: inherit; }
 
 <link rel="stylesheet" href="assets/route-transition.css?v=2.213">
 <script src="assets/route-transition.js?v=2.213" defer></script>
-<link rel="stylesheet" href="assets/home-dashboard.css?v=2.263" data-snote-type-scale>
+<link rel="stylesheet" href="assets/home-dashboard.css?v=2.312" data-snote-type-scale>
 <link rel="stylesheet" href="assets/dealer-scheduler.css?v=2.307" data-snote-type-scale>
 <script src="assets/dealer-scheduler-store.js?v=2.244" defer></script>
 <script src="assets/korean-holidays.js?v=2.212" defer></script>
@@ -4547,10 +4548,10 @@ document.addEventListener('click',async event=>{
      <button type="button" class="zc-btn" id="zc-cloud-connect">연결 설정 저장</button>
      <div class="zc-subinfo">설정은 브라우저에 저장됩니다. <b>service_role / secret 키는 절대로 입력하지 마세요.</b></div>
     </div>
-    <form id="zc-cloud-login" hidden>
-     <label class="zc-field">이메일<input type="email" id="zc-cloud-email" required autocomplete="username" placeholder="이메일 주소를 입력해 주세요" autocapitalize="none" spellcheck="false"></label>
-     <div class="zc-field"><label for="zc-cloud-password">비밀번호</label><div class="snote-login-password"><input type="password" id="zc-cloud-password" required autocomplete="current-password" minlength="8" placeholder="비밀번호를 입력해 주세요"><button type="button" id="snote-login-password-toggle" aria-label="비밀번호 표시" aria-controls="zc-cloud-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="snote-login-eye-slash" d="m3 3 18 18"/></svg></button></div></div>
-     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인 유지 (1시간)</span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span></div>
+    <form id="zc-cloud-login" autocomplete="on" hidden>
+     <label class="zc-field">이메일<input type="email" id="zc-cloud-email" name="username" required autocomplete="username" placeholder="이메일 주소를 입력해 주세요" autocapitalize="none" spellcheck="false"></label>
+     <div class="zc-field"><label for="zc-cloud-password">비밀번호</label><div class="snote-login-password"><input type="password" id="zc-cloud-password" name="password" required autocomplete="current-password" minlength="8" placeholder="비밀번호를 입력해 주세요"><button type="button" id="snote-login-password-toggle" aria-label="비밀번호 표시" aria-controls="zc-cloud-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="snote-login-eye-slash" d="m3 3 18 18"/></svg></button></div></div>
+     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인 · 입력 정보 기억</span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span><small id="zc-login-remember-note" class="snote-login-remember-note" role="status" aria-live="polite">자동 로그인 1시간 · 입력 정보는 체크 해제 전까지 기억</small></div>
      <button type="submit" class="zc-btn" id="zc-cloud-submit">로그인</button>
      <div class="snote-login-recovery"><button type="button" data-account-recovery="id">아이디 찾기</button><span aria-hidden="true">·</span><button type="button" data-account-recovery="password">비밀번호 찾기</button></div>
      <div class="snote-registration-choices"><button type="button" class="zc-btn snote-auth-secondary" id="zc86-register">상사대표 가입</button><button type="button" class="zc-btn snote-auth-secondary" id="snote-dealer-register">일반딜러 가입</button></div>
@@ -4639,7 +4640,9 @@ document.addEventListener('click',async event=>{
 <button type="button" id="zc-cloud-status" hidden aria-label="클라우드 동기화 상태" title="클릭하여 서버 데이터 다시 불러오기">● 클라우드 연결됨</button>
 
 <script src="assets/remember-login.js?v=2.301"></script>
-<script src="snote-app-cloud.js?v=2.309" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="assets/login-autofill.js?v=2.312"></script>
+<script src="assets/login-autofill-form.js?v=2.312"></script>
+<script src="snote-app-cloud.js?v=2.312" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.284" defer></script>
 <script src="assets/optional-tools.js?v=2.255" defer></script>
@@ -4651,7 +4654,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.311" defer></script>
+<script src="assets/release-info.js?v=2.312" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
@@ -4667,7 +4670,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/purchase-columns.js?v=2.245" defer></script>
 <link rel="stylesheet" href="assets/dealer-finance-rates.css?v=2.122">
 <script src="assets/dealer-finance-rates.js?v=2.172" defer></script>
-<script src="assets/workspace-refine.js?v=2.311" defer></script>
+<script src="assets/workspace-refine.js?v=2.312" defer></script>
 <script src="assets/snote-chatbot.js?v=2.233" defer></script>
 <script src="assets/vehicle-cost-settings.js?v=2.199" defer></script>
 <link rel="stylesheet" href="assets/inventory-start-date.css?v=2.174">

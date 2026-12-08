@@ -5,8 +5,9 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const SOURCE=fs.readFileSync(path.join(__dirname,'../assets/workspace-refine.js'),'utf8');
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 function target(base={}){const listeners=new Map();return Object.assign(base,{addEventListener(name,fn){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name).add(fn);},dispatchEvent(event){for(const fn of listeners.get(event.type)||[])fn(event);}});}
-function fixture({role='dealer',card=false}={}){
- let now=Date.parse('2027-03-15T00:00:00Z'),serial=0,online=true,visible=true,workspace=true,contained=true;const timers=new Map(),calls=[],pending=[];
+function fixture({role='dealer',card=false,mobile=null}={}){
+ let now=Date.parse('2027-03-15T00:00:00Z'),serial=0,online=true,visible=true,workspace=true,contained=true,mobileMatches=mobile===true;const timers=new Map(),calls=[],pending=[];
+ const media=target({get matches(){return mobileMatches;}});
  const actor={username:'synthetic-'+role,role},icon={innerHTML:''},temp={textContent:'—°'},attrs=new Map(),status=target({className:'snote-weather-live',textContent:'',setAttribute(){},classList:{contains:name=>name==='snote-weather-live'}});
  const weather=target({tagName:'BUTTON',dataset:{},nextElementSibling:status,querySelector(selector){return selector==='[data-weather-icon]'?icon:temp;},setAttribute(k,v){attrs.set(k,v);},removeAttribute(k){attrs.delete(k);},hasAttribute:k=>attrs.has(k),insertAdjacentElement(){throw Error('Existing live-region should be reused');}});
  const host={isConnected:true,hidden:false,dataset:card?{weatherPresentation:'card'}:{},contains:node=>node===weather||node===status},panel={isConnected:true,open:false,contains:node=>node===host},home={isConnected:true,hidden:false,contains:node=>node===host&&contained};
@@ -15,14 +16,22 @@ function fixture({role='dealer',card=false}={}){
  const window=target({document:doc,snoteWorkspaceVisible:()=>workspace});
  window.snoteHomeDashboardBridge={current:key=>key==='synthetic-key'&&workspace};
  const sandbox={window,document:doc,navigator:{get onLine(){return online;}},currentUser:actor,route:'dashboard',Date:ClockDate,AbortController,console,setTimeout(fn,delay){const id=++serial;timers.set(id,{at:now+delay,fn});return id;},clearTimeout:id=>timers.delete(id),addEventListener:window.addEventListener.bind(window),fetch(url,options){calls.push({url,options});return new Promise((resolve,reject)=>pending.push({resolve,reject}));}};
+ if(mobile!==null)sandbox.matchMedia=query=>{assert.equal(query,'(max-width:760px)');return media;};
  vm.runInNewContext(SOURCE,sandbox,{filename:'assets/workspace-refine.js'});
  const event=(type,detail)=>window.dispatchEvent({type,detail});
  const open=()=>{panel.open=true;event('snote:home-auxiliary-open',{kind:'weather',key:'synthetic-key'});};
  const close=()=>{panel.open=false;event('snote:home-auxiliary-close',{kind:'weather',key:'synthetic-key'});};
  const respond=async(index=0,patch={},ok=true)=>{pending[index].resolve({ok,json:async()=>({ok:true,source:'기상청',region:'합성 지역',temperature:10,code:0,observedAt:new Date(now).toISOString(),...patch})});await flush();};
  async function advance(ms){const end=now+ms;let count=0;for(;;){const next=[...timers].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;assert(++count<200,'Timer loop');timers.delete(next[0]);now=next[1].at;next[1].fn();await flush();}now=end;await flush();}
- return{window,document:doc,sandbox,actor,weather,host,panel,home,temp,status,attrs,calls,pending,event,open,close,respond,advance,timers,setContained(value){contained=value;},setOnline(value){online=value;event(value?'online':'offline');},setVisible(value){visible=value;doc.dispatchEvent({type:'visibilitychange'});},setWorkspace(value){workspace=value;},click(){weather.dispatchEvent({type:'click',preventDefault(){}});}};
+ return{window,document:doc,sandbox,actor,weather,host,panel,home,temp,status,attrs,calls,pending,event,open,close,respond,advance,timers,setMobile(value){assert.notEqual(mobile,null);mobileMatches=value;media.dispatchEvent({type:'change',matches:value});},setContained(value){contained=value;},setOnline(value){online=value;event(value?'online':'offline');},setVisible(value){visible=value;doc.dispatchEvent({type:'visibilitychange'});},setWorkspace(value){workspace=value;},click(){weather.dispatchEvent({type:'click',preventDefault(){}});}};
 }
+for(const role of ['dealer','accountant','admin'])test(role+' mobile weather stays dormant and a viewport change cancels late data until desktop return',async()=>{
+ const f=fixture({role,card:role!=='admin',mobile:true});f.open();f.click();f.event('pageshow');await f.advance(300001);assert.equal(f.calls.length,0);assert.equal(f.timers.size,0,'A mobile weather view cannot schedule polling');
+ f.setMobile(false);await flush();assert.equal(f.calls.length,1);assert.equal(f.calls[0].options.signal.aborted,false);
+ f.setMobile(true);assert.equal(f.calls[0].options.signal.aborted,true);await f.respond(0,{temperature:49,summary:'거부할 지연 응답'});assert.equal(f.temp.textContent,'—°');assert.equal(f.weather.dataset.summary,undefined);assert.equal(f.timers.size,0);
+ f.event('snote:home-dashboard-rendered');f.event('pageshow');f.setOnline(true);f.click();await f.advance(300001);assert.equal(f.calls.length,1);assert.equal(f.timers.size,0,'Neither retries nor refresh timers restart the hidden mobile weather');
+ f.setMobile(false);await flush();assert.equal(f.calls.length,2,'An existing desktop card or explicitly open auxiliary resumes after the viewport returns');await f.respond(1);assert.equal(f.weather.dataset.state,'ready');assert.equal(f.temp.textContent,'10°');
+});
 test('initial page, authentication, pageshow, route events and manual hidden clicks never activate weather',async()=>{
  const f=fixture();assert.equal(f.weather.dataset.state,'idle');assert.equal(f.calls.length,0);f.event('pageshow');f.event('snote:home-dashboard-rendered');f.event('snote:route-changed');f.event('snote:scheduler-context-changed');f.click();await f.advance(60*60000);assert.equal(f.calls.length,0);assert.equal(f.timers.size,0);
 });
