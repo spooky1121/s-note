@@ -658,8 +658,8 @@ function snoteOpenProfileSettings(){
  window.snoteProfileEditor?.open();
 }
 let snote316SocialOpenIntent=0;
-async function snoteOpenFriendsMessages(mode='friends'){
- if(!['friends','messages'].includes(mode)||!currentUser)return false;
+async function snoteOpenFriendsMessages(mode='friends',friendId=null){
+ if(!['friends','messages'].includes(mode)||!currentUser||friendId!==null&&(typeof friendId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(friendId)))return false;
  const bridge=window.snoteFriendsBridge,context=bridge?.context?.(),page=route,intent=++snote316SocialOpenIntent;
  snoteCloseProfileMenu(true);if(document.body.classList.contains('mobile-drawer-visible'))closeMobileDrawer();
  const current=()=>intent===snote316SocialOpenIntent&&route===page&&bridge?.current?.(context)===true;
@@ -668,7 +668,7 @@ async function snoteOpenFriendsMessages(mode='friends'){
  try{
   await window.SnoteMobilePopupHistory?.prepareRouteChange?.();if(!current())return false;
   await window.SnoteFeatures.load('friendsMessages');if(!current())return false;
-  return await window.SnoteFriendsMessages.open(mode,{bridge,returnFocus});
+  return await window.SnoteFriendsMessages.open(mode,{bridge,returnFocus,friendId});
  }catch{if(current())window.snoteNotify?.('친구와 메세지를 불러오지 못했습니다. 다시 눌러 주세요.',{tone:'error',isCurrent:current});return false;}
 }
 for(const event of ['snote:auth-reset','pagehide'])window.addEventListener(event,()=>{++snote316SocialOpenIntent;});

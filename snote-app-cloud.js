@@ -2093,15 +2093,20 @@ function snote316SocialRevoke(context){const saved=snote316SocialContexts.get(co
 function snote316SocialValidate(context,action,data,args){
  const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value),stamp=value=>typeof value==='string'&&Number.isFinite(Date.parse(value)),count=value=>Number.isSafeInteger(value)&&value>=0,version=value=>Number.isSafeInteger(value)&&value>=1&&value<=2147483647;
  const peer=value=>object(value)&&snote316SocialUuid(value.id)&&typeof value.name==='string'&&value.name.length<=200&&typeof value.loginId==='string'&&value.loginId.length<=320;
- const message=(value,peerId)=>object(value)&&snote316SocialUuid(value.id)&&snote316SocialCursor(value.seq)&&[context.actorId,peerId].includes(value.senderId)&&typeof value.body==='string'&&value.body.trim().length>0&&value.body.length<=4000&&stamp(value.createdAt);
- const invalid=()=>{throw snote316SocialError('INVALID_RESPONSE',{uncertain:!['summary','snapshot','history'].includes(action)});};
+ const message=(value,peerId,preview=false)=>object(value)&&snote316SocialUuid(value.id)&&snote316SocialCursor(value.seq)&&[context.actorId,peerId].includes(value.senderId)&&typeof value.body==='string'&&(preview?value.isPreview===true&&value.body.length>0&&Array.from(value.body).length<=120:value.body.trim().length>0&&value.body.length<=4000)&&stamp(value.createdAt);
+ const invalid=()=>{throw snote316SocialError('INVALID_RESPONSE',{uncertain:!['summary','snapshot','history','notices'].includes(action)});};
  if(!object(data)||data.actorId!==context.actorId||data.companyId!==context.companyId)invalid();
+ if(action==='notices'){
+  if(!Array.isArray(data.items)||data.items.length>50||typeof data.hasMore!=='boolean'||data.cursor!==null&&!snote316SocialUuid(data.cursor))invalid();
+  if(args.p_baseline&&(data.items.length!==0||data.hasMore)||data.hasMore&&data.cursor===args.p_cursor||data.items.length&&data.cursor===null)invalid();
+  const ids=new Set(),fields=new Set(['id','messageId','senderId','senderName','seq','createdAt']);for(const item of data.items){if(!object(item)||Object.keys(item).some(key=>!fields.has(key))||!snote316SocialUuid(item.id)||!snote316SocialUuid(item.messageId)||!snote316SocialUuid(item.senderId)||item.senderId===context.actorId||typeof item.senderName!=='string'||Array.from(item.senderName).length>100||!snote316SocialCursor(item.seq)||!stamp(item.createdAt)||ids.has(item.id))invalid();ids.add(item.id);}return data;
+ }
  if(action==='summary'){if(!count(data.incomingCount)||!count(data.unreadCount))invalid();return data;}
  if(action==='snapshot'){
-  if(!peer(data.self)||data.self.id!==context.actorId||![data.friends,data.incoming,data.outgoing,data.conversations].every(rows=>Array.isArray(rows)&&rows.length<=200))invalid();
-  const friends=new Map();for(const row of data.friends){if(!peer(row)||row.id===context.actorId||!snote316SocialUuid(row.pairId)||!version(row.version)||!stamp(row.createdAt)||friends.has(row.id))invalid();friends.set(row.id,row);}
+  if(!peer(data.self)||data.self.id!==context.actorId||![data.friends,data.conversations].every(rows=>Array.isArray(rows)&&rows.length<=1200)||![data.incoming,data.outgoing].every(rows=>Array.isArray(rows)&&rows.length<=200))invalid();
+  const friends=new Map();for(const row of data.friends){if(!peer(row)||row.id===context.actorId||typeof row.isCompanyFriend!=='boolean'||typeof row.canRemove!=='boolean'||row.canRemove===row.isCompanyFriend||typeof row.canReceiveVehicleShare!=='boolean'||!(row.isCompanyFriend&&row.pairId===null&&row.version===null||snote316SocialUuid(row.pairId)&&version(row.version))||!stamp(row.createdAt)||friends.has(row.id))invalid();friends.set(row.id,row);}
   const pairs=new Set();for(const row of [...data.incoming,...data.outgoing]){if(!object(row)||!snote316SocialUuid(row.id)||!peer(row.peer)||row.peer.id===context.actorId||!version(row.version)||!stamp(row.createdAt)||pairs.has(row.id))invalid();pairs.add(row.id);}
-  const conversations=new Set();for(const row of data.conversations){if(!object(row)||!friends.has(row.friendId)||row.pairId!==friends.get(row.friendId).pairId||!count(row.unreadCount)||!snote316SocialCursor(row.lastReadSeq,{zero:true})||row.lastMessage!==null&&!message(row.lastMessage,row.friendId)||conversations.has(row.friendId))invalid();conversations.add(row.friendId);}
+  const conversations=new Set();for(const row of data.conversations){if(!object(row)||!friends.has(row.friendId)||row.pairId!==friends.get(row.friendId).pairId||!count(row.unreadCount)||!snote316SocialCursor(row.lastReadSeq,{zero:true})||row.lastMessage!==null&&!message(row.lastMessage,row.friendId,true)||row.pairId===null&&(row.lastMessage!==null||row.unreadCount!==0||row.lastReadSeq!=='0')||conversations.has(row.friendId))invalid();conversations.add(row.friendId);}
   return data;
  }
  if(!snote316SocialUuid(data.pairId))invalid();
@@ -2116,7 +2121,7 @@ function snote316SocialValidate(context,action,data,args){
  if(data.ok!==true||!version(data.version)||!['pending','accepted','removed'].includes(data.state)||typeof data.alreadyProcessed!=='boolean'||args.p_pair!==null&&data.pairId!==args.p_pair)invalid();return data;
 }
 async function snote316SocialRpc(context,action,values={}){
- snote316SocialAssert(context);const saved=snote316SocialContexts.get(context),mutation=!['summary','snapshot','history'].includes(action),args={p_action:action,p_peer:null,p_pair:null,p_version:null,p_login_id:null,p_client_id:null,p_body:null,p_before:null,p_read_to:null,...values};
+ snote316SocialAssert(context);const saved=snote316SocialContexts.get(context),mutation=!['summary','snapshot','history','notices'].includes(action),args=action==='notices'?{p_cursor:values.p_cursor??null,p_baseline:values.p_baseline===true}:{p_action:action,p_peer:null,p_pair:null,p_version:null,p_login_id:null,p_client_id:null,p_body:null,p_before:null,p_read_to:null,...values};
  const signature=mutation?JSON.stringify([context.key,args]):null,existing=signature&&snote316SocialWrites.get(signature);if(existing)return existing;
  const run=(async()=>{const controller=new AbortController();snote316SocialRequests.add(controller);let timer,sent=false,reader;
   try{
@@ -2125,7 +2130,7 @@ async function snote316SocialRpc(context,action,values={}){
    if(bound.user?.id!==context.actorId||snoteIdleSessionId(bound.session)!==saved.sessionId)throw snote316SocialError('CONTEXT_CHANGED');
    const origin=new URL(bound.url);if(origin.protocol!=='https:'||!origin.hostname.endsWith('.supabase.co')||origin.username||origin.password||origin.port)throw snote316SocialError('FORBIDDEN');
    timer=setTimeout(()=>controller.abort(),15000);sent=true;
-   const response=await fetch(origin.origin+'/rest/v1/rpc/snote_social_v1',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:bound.key,Authorization:'Bearer '+bound.token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(args),signal:controller.signal});snote316SocialAssert(context);
+   const response=await fetch(origin.origin+'/rest/v1/rpc/'+(action==='notices'?'snote_social_notices_v1':'snote_social_v2'),{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:bound.key,Authorization:'Bearer '+bound.token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(args),signal:controller.signal});snote316SocialAssert(context);
    reader=response.body?.getReader();if(!reader)throw snote316SocialError('INVALID_RESPONSE',{uncertain:mutation});const chunks=[];let size=0;
    for(;;){const part=await reader.read();snote316SocialAssert(context);if(part.done)break;size+=part.value.byteLength;if(size>8388608)throw snote316SocialError('INVALID_RESPONSE',{uncertain:mutation});chunks.push(part.value);}
    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}let data;
@@ -2142,6 +2147,7 @@ async function snote316SocialRpc(context,action,values={}){
 function snote316SocialPeer(peerId){if(!snote316SocialUuid(peerId))throw snote316SocialError('INVALID_REQUEST');return peerId;}
 window.snoteFriendsMessagesBridge=Object.freeze({context:snote316SocialContext,current:snote316SocialCurrent,
  summary:context=>snote316SocialRpc(context,'summary'),snapshot:context=>snote316SocialRpc(context,'snapshot'),
+ notices(context,{cursor=null,baseline=false}={}){if(cursor!==null&&!snote316SocialUuid(cursor)||typeof baseline!=='boolean')throw snote316SocialError('INVALID_CURSOR');return snote316SocialRpc(context,'notices',{p_cursor:cursor,p_baseline:baseline});},
  request(context,{loginId}={}){if(typeof loginId!=='string'||loginId.trim().length>320||!/^\S+@\S+\.\S+$/.test(loginId.trim()))throw snote316SocialError('INVALID_LOGIN_ID');return snote316SocialRpc(context,'request',{p_login_id:loginId.trim().toLowerCase()});},
  respond(context,{action,pairId,version}={}){if(!['accept','decline','cancel'].includes(action)||!snote316SocialUuid(pairId)||!Number.isSafeInteger(version)||version<1||version>2147483647)throw snote316SocialError('INVALID_REQUEST');return snote316SocialRpc(context,action,{p_pair:pairId,p_version:version});},
  remove(context,{peerId,pairId,version}={}){snote316SocialPeer(peerId);if(!snote316SocialUuid(pairId)||!Number.isSafeInteger(version)||version<1||version>2147483647)throw snote316SocialError('INVALID_REQUEST');return snote316SocialRpc(context,'remove',{p_peer:peerId,p_pair:pairId,p_version:version});},
