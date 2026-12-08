@@ -65,8 +65,8 @@ function dealerRow(f){
  return {card,row,chart};
 }
 
-test('dealer keeps only long inventory beside weather beneath agenda, with the chart below',async t=>{
- const f=fixture(t);await flush();assert.equal(f.host.dataset.state,'ready');
+for(const role of ['dealer','admin'])test(role+' keeps only long inventory beside weather beneath agenda, with the chart below',async t=>{
+ const f=fixture(t,{role});await flush();assert.equal(f.host.dataset.state,'ready');
  assert(![...f.host.children].some(element=>element.classList.contains('snote-home-priorities')));assert(!f.qa('h2').some(heading=>heading.textContent.trim()==='업무 현황'));
  assert.equal(f.q('[data-work-kind="customer-input"]'),null);assert.equal(f.q('[data-work-kind="contract-progress"]'),null);
  const {card}=dealerRow(f);assert.equal(card.querySelector('strong').textContent,'1');assert.equal(card.querySelector('.snote-home-priority-title').textContent,'장기 재고');
@@ -95,8 +95,8 @@ test('same weather node and listeners survive dealer rerenders and a role change
  const f=fixture(t);await flush();let clicks=0;f.weatherButton.addEventListener('click',()=>clicks++);
  f.weatherButton.focus();assert.equal(f.doc.activeElement,f.weatherButton);
  await f.repaint({rows:[{...f.snapshot.rows[0],margin:300000}]});dealerRow(f);assert.equal(f.doc.activeElement,f.weatherButton,'Repainting the visible weather card preserves its button focus');assert.equal(f.doc.querySelectorAll('#snote-home-weather').length,1);assert.equal(f.doc.getElementById('snote-weather'),f.weatherButton);f.weatherButton.click();assert.equal(clicks,1);
- await f.changeRole('accountant');assert.equal(f.doc.getElementById('snote-home-weather'),f.weather);assert.equal(f.weather.hidden,true);assert.equal(f.weather.dataset.weatherPresentation,undefined);assert.equal(f.doc.querySelectorAll('#snote-weather').length,1);
- const aux=f.q('#snote-home-auxiliary');assert(aux&&!aux.open);await f.toggle(aux,true);f.weatherButton.click();assert.equal(clicks,2);assert.equal(f.mounts,1);noNews(f);
+ await f.changeRole('accountant');assert.equal(f.doc.getElementById('snote-home-weather'),f.weather);assert.equal(f.weather.hidden,false);assert.equal(f.weather.dataset.weatherPresentation,'card');assert.equal(f.doc.querySelectorAll('#snote-weather').length,1);
+ assert.equal(f.q('#snote-home-auxiliary'),null);f.weatherButton.click();assert.equal(clicks,2);assert.equal(f.mounts,1);noNews(f);
 });
 
 test('dealer weather activation is current-scoped, closes on route leave and reopens only for the new scope',async t=>{
@@ -107,21 +107,19 @@ test('dealer weather activation is current-scoped, closes on route leave and reo
  await f.route('dashboard');assert.equal(f.weather.hidden,false);assert(weatherEvents().some(event=>event.type==='snote:home-auxiliary-open'&&event.detail.key==='scope-dealer-new-login'));assert.equal(f.doc.getElementById('snote-home-weather'),f.weather);noNews(f);
 });
 
-for(const role of ['admin','accountant'])test(role+' retains three top priorities and a collapsed weather-only auxiliary',async t=>{
- const f=fixture(t,{role});await flush();assert.equal(f.host.dataset.state,'ready');
- assert(f.host.firstElementChild.classList.contains('snote-home-priorities'));
- assert.deepEqual(f.qa('.snote-home-priority-card').map(card=>card.dataset.workKind),role==='accountant'?['transfer-registration','missing-documents','settlement-review']:['customer-input','contract-progress','long-inventory']);
- const aux=f.q('#snote-home-auxiliary');assert(aux&&!aux.open);assert.equal(f.weather.hidden,true);assert.equal(f.weather.dataset.weatherPresentation,undefined);assert(aux.contains(f.weather));noNews(f);
- await f.toggle(aux,true);assert.equal(f.weather.hidden,false);assert.equal(f.events.filter(event=>event.type==='snote:home-auxiliary-open').at(-1).detail.key,f.snapshot.key);noNews(f);
- await f.repaint(role==='accountant'?{workSummary:{...f.snapshot.workSummary,inventoryBuyAmount:2345600}}:{rows:[{...f.snapshot.rows[0],margin:300000}]});
- const latest=f.q('#snote-home-auxiliary');assert(latest.open,'The current scope retains its explicit weather disclosure');assert.equal(f.doc.getElementById('snote-home-weather'),f.weather);
- await f.toggle(latest,false);assert.equal(f.weather.hidden,true);assert.equal(f.events.filter(event=>event.type==='snote:home-auxiliary-close').at(-1).detail.key,f.snapshot.key);noNews(f);
+test('accountant retains company overview, finance and the weather card without the removed priorities',async t=>{
+ const f=fixture(t,{role:'accountant'});await flush();assert.equal(f.host.dataset.state,'ready');
+ assert(f.host.firstElementChild.classList.contains('snote-accountant-overview'));
+ assert.equal(f.qa('.snote-home-priority-card').length,0);assert.equal(f.qa('.snote-accountant-count').length,5);
+ assert.equal(f.q('#snote-home-auxiliary'),null);assert.equal(f.weather.hidden,false);assert.equal(f.weather.dataset.weatherPresentation,'card');assert(f.workSlot.contains(f.weather));noNews(f);
+ await f.repaint({workSummary:{...f.snapshot.workSummary,inventoryBuyAmount:2345600}});
+ assert.equal(f.doc.getElementById('snote-home-weather'),f.weather);assert.equal(f.weather.hidden,false);assert.equal(f.q('.snote-home-dealer-summary'),null);noNews(f);
 });
 
 test('detached auxiliary toggles cannot activate an old role or company scope',async t=>{
- const f=fixture(t,{role:'admin'});await flush();const old=f.q('#snote-home-auxiliary');await f.toggle(old,true);
- await f.changeRole('accountant','scope-accountant-other-company');const latest=f.q('#snote-home-auxiliary');assert(latest&&!latest.open);const before=f.events.length;
- await f.toggle(old,true);assert.equal(f.events.length,before);assert.equal(f.weather.hidden,true);assert(latest.contains(f.weather));noNews(f);
+ const f=fixture(t,{role:'admin'});await flush();await f.repaint({locked:true,rows:[]});const old=f.q('#snote-home-auxiliary');await f.toggle(old,true);
+ await f.changeRole('accountant','scope-accountant-other-company');assert.equal(f.q('#snote-home-auxiliary'),null);const before=f.events.length;
+ await f.toggle(old,true);assert.equal(f.events.length,before);assert.equal(f.weather.hidden,false);assert(f.workSlot.contains(f.weather));noNews(f);
 });
 
 test('locked financial data remains protected while removed news never returns',async t=>{

@@ -184,7 +184,7 @@
   }
   if(snapshot.locked){state('금액 요약과 수익 정보를 보려면 잠금을 해제해 주세요.',{locked:true,key:snapshot.key});return;}
   let data;try{data=model.summarize(snapshot.rows,snapshot.month);}catch{state('대시보드 금액을 확인할 수 없습니다.');return;}
-  const hideMargin=snapshot.hideMargin!==false,dealer=snapshot.workflow?.role==='dealer',next=JSON.stringify([snapshot.key,hideMargin,mobile.matches,data,tasks,dealer]);if(signature===next)return;signature=next;render(data,snapshot.key,hideMargin,tasks,dealer);
+  const hideMargin=snapshot.hideMargin!==false,dealer=['dealer','admin'].includes(snapshot.workflow?.role),next=JSON.stringify([snapshot.key,hideMargin,mobile.matches,data,tasks,dealer]);if(signature===next)return;signature=next;render(data,snapshot.key,hideMargin,tasks,dealer);
  }
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(refresh);}}
  root.addEventListener('snote:route-changed',event=>{active=event.detail?.page==='dashboard';refresh();});
