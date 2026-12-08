@@ -155,8 +155,11 @@ function records(group){
 }
 function recordsForHost(host){
  const number=HOSTS.indexOf(host);
+ if(mode==='excluded_strong_next')return host===HOSTS[0]?[entry(TRUST)]:host===HOSTS[3]?[entry(ALOKAR,PLATE,SECOND_ID)]:[];
  if(mode.startsWith('official_')){
   if(['official_partial','official_vin'].includes(mode))return [];
+  if(mode==='official_alias_chain_excluded'&&host==='senatcars.ru')return ['https://senatcars.ru/vehicles/synthetic?item='+SECOND_ID,'https://senatcars.ru/vehicles/synthetic?item='+SECOND_ID.split('').map(digit=>'%'+digit.charCodeAt(0).toString(16)).join('')+'&opaque=%FF'].map(url=>({url,title:'Synthetic discovery'}));
+  if(mode==='official_excluded_budget')return (host==='tlv-auto-korea.kg'?[ID,'43222222','43333333']:host==='vostokdrive.by'?[SECOND_ID]:[]).map(id=>({url:host==='tlv-auto-korea.kg'?'https://tlv-auto-korea.kg/catalog/'+id:'https://vostokdrive.by/car/'+id,title:'Synthetic discovery',raw_content:'# Synthetic discovery\\n\\nLicense plate: '+PLATE,images:[photo(id,1),photo(id,3)]}));
   if(host!=='tlv-auto-korea.kg')return [];
   const ids=mode==='official_triple_alias'?['61000001','61000002','61000003']:[mode.startsWith('official_alias')?SECOND_ID:ID];
   return ids.map(id=>({url:'https://tlv-auto-korea.kg/catalog/'+id,title:'Synthetic discovery',raw_content:'# Synthetic discovery\\n\\nLicense plate: '+PLATE,images:[photo(id,1),photo(id,3)]}));
@@ -212,16 +215,16 @@ export default{async fetch(request){
    if(mode==='partial_conflict_http'&&group===3)await new Promise(resolve=>setTimeout(resolve,30));
    if(mode==='concurrent')await new Promise(resolve=>setTimeout(resolve,100));
    if(mode==='parallel_search'){for(let attempt=0;attempt<20&&stats.searches.length<7;attempt++)await new Promise(resolve=>setTimeout(resolve,10));if(stats.searches.length!==7)throw Error('All seven publisher searches must start before any finishes');}
-   const fallback=global&&mode==='official_partial'&&body.query==='"'+PLATE+'" Encar'||global&&mode==='official_vin'&&body.query==='"'+VIN+'" Encar';
-   return Response.json({results:global?(fallback?[{url:'https://umex.uz/korean-vehicles/'+ID,title:'Synthetic public discovery'}]:[]):recordsForHost(HOSTS[group]),...(mode==='global_images_only'?{images:[1,2,3].map(view=>photo(ID,view))}:{})});
+   const fallback=global&&['official_partial','official_excluded_fallback','official_alias_chain_excluded'].includes(mode)&&body.query==='"'+PLATE+'" Encar'||global&&mode==='official_vin'&&body.query==='"'+VIN+'" Encar',fallbackId=mode==='official_alias_chain_excluded'?'43999999':mode==='official_excluded_fallback'?SECOND_ID:ID;
+   return Response.json({results:global?(fallback?[{url:'https://umex.uz/korean-vehicles/'+fallbackId,title:'Synthetic public discovery'}]:[]):recordsForHost(HOSTS[group]),...(mode==='global_images_only'?{images:[1,2,3].map(view=>photo(ID,view))}:{})});
   }
   if(url.pathname==='/extract'){
    const urls=body.urls;stats.extracts.push(body);if(!Array.isArray(urls)||!urls.length||new Set(urls).size!==urls.length||body.extract_depth!=='advanced'||body.format!=='markdown'||!Number.isInteger(body.timeout)||body.timeout<1)throw Error('Only bounded advanced extraction batches');
    const official=urls.every(value=>new RegExp('^https://fem[.]encar[.]com/cars/detail/[1-9][0-9]{5,11}$').test(value));
-   if(official){if(urls.length>3||body.include_images!==false||body.timeout>7||stats.extracts.filter(value=>!value.include_images).length>2)throw Error('Only three observed official candidates and one canonical alias batch');return Response.json({results:mode.startsWith('official_')?urls.map(url=>{const requested=url.split('/').pop(),id=mode==='official_triple_alias'&&['61000001','61000002','61000003'].includes(requested)?String(Number(requested)+100):mode.startsWith('official_alias')&&requested===SECOND_ID?ID:requested,actualPlate=mode==='official_alias_wrong'&&requested===ID?'34나5678':PLATE;return{url,raw_content:'# Synthetic official listing\\n\\n* 등록번호 '+id+'\\n\\n**차량번호**: '+actualPlate+'\\nPRIVATE_OFFICIAL_BODY'};}):[],failed_results:[]});}
+   if(official){if(urls.length>3||body.include_images!==false||body.timeout>7||stats.extracts.filter(value=>!value.include_images).length>(mode==='official_alias_chain_excluded'?3:2))throw Error('Only bounded observed official candidates and canonical alias checks');return Response.json({results:mode.startsWith('official_')||mode==='excluded_strong_next'?urls.map(url=>{const requested=url.split('/').pop(),id=mode==='official_triple_alias'&&['61000001','61000002','61000003'].includes(requested)?String(Number(requested)+100):mode==='official_alias_chain_excluded'&&requested===SECOND_ID?'43222222':mode==='official_alias_chain_excluded'&&requested==='43222222'?ID:mode.startsWith('official_alias')&&requested===SECOND_ID?ID:requested,actualPlate=mode==='official_alias_wrong'&&requested===ID?'34나5678':PLATE;return{url,raw_content:'# Synthetic official listing\\n\\n* 등록번호 '+id+'\\n\\n**차량번호**: '+actualPlate+'\\nPRIVATE_OFFICIAL_BODY'};}):[],failed_results:[]});}
    if(urls.length>5||body.include_images!==true||body.timeout>8||stats.extracts.filter(value=>value.include_images).length>1)throw Error('Only one observed foreign-page extraction batch within its reserved budget');
-   if(mode==='official_partial'||mode==='official_vin'){
-    if(urls.length!==1||urls[0]!=='https://umex.uz/korean-vehicles/'+ID)throw Error('Foreign extraction only reads the observed discovery URL');
+   if(['official_partial','official_vin','official_excluded_fallback','official_alias_chain_excluded'].includes(mode)){
+    if(urls.length!==1||urls[0]!=='https://umex.uz/korean-vehicles/'+(mode==='official_alias_chain_excluded'?'43999999':mode==='official_excluded_fallback'?SECOND_ID:ID))throw Error('Foreign extraction only reads the observed discovery URL');
     return mode==='official_partial'?Response.json({error:'PRIVATE_FOREIGN_UNAVAILABLE'},{status:503}):Response.json({results:[],failed_results:[]});
    }
    const observed=new Set(allRecords().map(value=>mode==='senat_report_budget'?value.url.split('?')[0]:value.url));if(urls.some(value=>!observed.has(value)||!HOSTS.includes(new URL(value).hostname)))throw Error('Extract only observed selected-source URLs');
@@ -284,10 +287,10 @@ async function loadScript(filename){let script=fs.readFileSync(filename,'utf8');
     for(const row of report.observations){assert.deepEqual(Object.keys(row).sort(),[...fixed,...(row.urlId!==undefined?['urlId']:[])].sort());assert(publisherIds.includes(row.source));assert(Number.isInteger(row.pageIndex)&&row.pageIndex>=0&&row.pageIndex<27);assert(['search','extract'].includes(row.phase));assert(['missing','target','other','multiple'].includes(row.rawPlate));assert(['missing','target','other','multiple'].includes(row.indexedPlate));assert(['encar','other','missing','conflicting'].includes(row.origin));assert(reasons.includes(row.reason));for(const name of bools)assert.equal(typeof row[name],'boolean');if(row.urlId!==undefined){assert(publisherIds.includes(row.source));assert(/^[1-9][0-9]{5,11}$/.test(row.urlId));}}
    }
   };
-  const safe=(response,body)=>{assert.match(response.headers.get('Content-Type')||'',/^application\/json/);assert.match(response.headers.get('Cache-Control')||'',/no-store/);assert.equal(response.headers.get('X-Snote-Release'),'2.308');const text=JSON.stringify(body);for(const value of['PRIVATE',SEARCH_KEY,SERVICE_KEY,JWT,USER,COMPANY,'sourceUrl','priceWon'])assert(!text.includes(value),'Response leaked '+value);if(body.report)reportSafety(body.report);if(body.status==='error'||body.status==='diagnostic')assert(Buffer.byteLength(text)<=16384,'An error or diagnostic including its optional report remains bounded');};
-  await reset('found');for(const [worker,configured]of [[null,true],[noKey,false],[legacyBrowser,true]]){const response=worker?await worker.fetch(ORIGIN+'/api/encar-id'):await runtime.dispatchFetch(ORIGIN+'/api/encar-id');assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,configured,provider:'overseas',release:'2.308'});}let s=await settled(3);assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0);reports.push({mode:'configuration-only',providerCalls:0,telemetry:s.events.length});
+  const safe=(response,body)=>{assert.match(response.headers.get('Content-Type')||'',/^application\/json/);assert.match(response.headers.get('Cache-Control')||'',/no-store/);assert.equal(response.headers.get('X-Snote-Release'),'2.309');const text=JSON.stringify(body);for(const value of['PRIVATE',SEARCH_KEY,SERVICE_KEY,JWT,USER,COMPANY,'sourceUrl','priceWon'])assert(!text.includes(value),'Response leaked '+value);if(body.report)reportSafety(body.report);if(body.status==='error'||body.status==='diagnostic')assert(Buffer.byteLength(text)<=16384,'An error or diagnostic including its optional report remains bounded');};
+  await reset('found');for(const [worker,configured]of [[null,true],[noKey,false],[legacyBrowser,true]]){const response=worker?await worker.fetch(ORIGIN+'/api/encar-id'):await runtime.dispatchFetch(ORIGIN+'/api/encar-id');assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,configured,provider:'overseas',release:'2.309'});}let s=await settled(3);assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0);reports.push({mode:'configuration-only',providerCalls:0,telemetry:s.events.length});
   for(const [kind,status]of [['foreign-origin',403],['extra-url',400],['missing-auth',401],['invalid-plate',400],['bad-json',400],['wrong-media',415],['oversize-body',413],['unsupported-method',405]]){
-   await reset('found');const init=requestOptions();if(kind==='foreign-origin')init.headers.Origin='https://foreign.invalid';if(kind==='extra-url')init.body=JSON.stringify({plate:PLATE,url:'https://foreign.invalid'});if(kind==='missing-auth')delete init.headers.Authorization;if(kind==='invalid-plate')init.body=JSON.stringify({plate:'invalid'});if(kind==='bad-json')init.body='{broken';if(kind==='wrong-media')init.headers['Content-Type']='text/plain';if(kind==='oversize-body')init.body=JSON.stringify({plate:'가'.repeat(400)});if(kind==='unsupported-method')init.method='PUT';
+   await reset('found');const init=requestOptions();if(kind==='foreign-origin')init.headers.Origin='https://foreign.invalid';if(kind==='extra-url')init.body=JSON.stringify({plate:PLATE,url:'https://foreign.invalid'});if(kind==='missing-auth')delete init.headers.Authorization;if(kind==='invalid-plate')init.body=JSON.stringify({plate:'invalid'});if(kind==='bad-json')init.body='{broken';if(kind==='wrong-media')init.headers['Content-Type']='text/plain';if(kind==='oversize-body')init.body=JSON.stringify({plate:'가'.repeat(700)});if(kind==='unsupported-method')init.method='PUT';
    const response=await runtime.dispatchFetch(ORIGIN+'/api/encar-id',init);assert.equal(response.status,status,kind);assert(!('report'in await response.json()),'Unauthorized or invalid requests cannot expose provider reports');s=await settled(1);assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0,kind);reports.push({mode:kind,status});
   }
   for(const mode of ['found','partial_found_http','partial_found_invalid','partial_found_auth','parallel_search','second_plate','trust_lot','alokar_label','makina_link','senat_link','auto_link','photo_agree','single_source_gallery','auto_indexed','senat_doc_pair','senat_doc_second_plate','auto_publisher_bare','auto_publisher_label','auto_publisher_emphasis','auto_publisher_own_line','auto_publisher_raw_plate','auto_publisher_second_plate','auto_publisher_mix_agree','extract_blank_content','extract_whitespace_content','extract_found','extract_images_agree','extract_gallery_mixed','extract_crop_duplicates','foreign_sold','telemetry_offline','proxy_multi','proxy_standard','proxy_indexed','proxy_direct_mixed','proxy_recommend_mixed']){
@@ -365,6 +368,37 @@ async function loadScript(filename){let script=fs.readFileSync(filename,'utf8');
   }
   for(const extra of[{vin:'invalid'},{vin:'KMHXX00XXPU00000I'},{vin:VIN,vehicleVin:VIN}]){
    await reset('found');const response=await call(PLATE,extra),body=await response.json();safe(response,body);assert.equal(response.status,400);assert.equal(body.code,'INVALID_REQUEST');s=await settled(1);assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0);reports.push({mode:'invalid-vin-before-auth',status:400});
+  }
+  // Feedback exclusions cross the compiled route and real provider, including
+  // canonical aliases. Search results may still contain a rejected ID; it may
+  // not re-enter selectable reports, extraction targets or verified success.
+  const excludedCases=[
+   {mode:'official_direct',excludeIds:[ID],native:[]},
+   {mode:'official_alias',excludeIds:[SECOND_ID],native:[]},
+   {mode:'official_alias',excludeIds:[ID],native:[SECOND_ID],hidden:[ID,SECOND_ID]},
+   {mode:'official_alias_chain_excluded',excludeIds:[ID],native:[SECOND_ID,'43222222','43999999'],hidden:[ID,SECOND_ID,'43222222'],found:'43999999',searches:9,extracts:4},
+   {mode:'observation_no_identity',excludeIds:[ID],native:[]},
+   {mode:'senat_doc_pair',excludeIds:[ID],native:[]},
+   {mode:'candidate_bound',excludeIds:[0,1,2].map(n=>String(Number(ID)+n)),native:[3,4,5].map(n=>String(Number(ID)+n))},
+   {mode:'excluded_strong_next',excludeIds:[ID],native:[SECOND_ID],found:SECOND_ID},
+   {mode:'official_excluded_fallback',excludeIds:[ID],native:[SECOND_ID],found:SECOND_ID,searches:9},
+   {mode:'official_excluded_budget',excludeIds:[ID,'43222222','43333333'],native:[SECOND_ID],found:SECOND_ID,searches:9},
+   {mode:'official_direct',excludeIds:Array.from({length:100},(_,n)=>String(999999999999-n)),native:[ID],found:ID}
+  ];
+  for(const item of excludedCases)for(const diagnostic of[false,true]){
+   await reset(item.mode);const response=await call(PLATE,{excludeIds:item.excludeIds,...(diagnostic?{diagnostic:'simple'}:{})}),body=await response.json();safe(response,body);s=await settled();
+   assert.equal(s.auth,1);assert.equal(s.members,1);assert.equal(response.status,diagnostic||item.found?200:422,JSON.stringify({item,diagnostic,body}));
+   assert.equal(s.searches.length,item.searches??(item.found?7:9),JSON.stringify({mode:item.mode,diagnostic}));assert(s.searches.length<=9);assert(s.extracts.length<=(item.extracts??3));
+   const actual=s.extracts.filter(batch=>batch.include_images===false).flatMap(batch=>batch.urls.map(url=>url.split('/').pop()));assert.deepEqual(actual,item.native,item.mode+' exclusion must precede native candidate limits and canonical rechecks');
+   for(const id of item.excludeIds){assert(!actual.includes(id));assert(s.extracts.filter(batch=>batch.include_images).every(batch=>batch.urls.every(url=>!new RegExp('(?:^|[^0-9])'+id+'(?:[^0-9]|$)').test(url))),'Rejected source pages cannot be re-extracted');}
+   const text=JSON.stringify(body);for(const id of item.hidden??item.excludeIds)assert(!new RegExp('(?:^|[^0-9])'+id+'(?:[^0-9]|$)').test(text),'Rejected or canonical-rejected aliases cannot remain selectable');
+   if(diagnostic||!item.found){assert(body.report,'An exclusion report remains valid after API sanitization');assert.notEqual(body.report.code,'REPORT_UNAVAILABLE');assert.equal(body.report.code==='FOUND',!!item.found);assert((body.report.candidates??[]).every(row=>!item.excludeIds.includes(row.id)));assert(body.report.checks.every(row=>!item.excludeIds.includes(row.id)));if(item.found)assert.equal(body.report.id,item.found);}
+   else assert.equal(body.id,item.found);
+   if(item.mode==='official_alias_chain_excluded'&&body.report)assert.deepEqual(body.report.sourceLinks??[],[],'Both literal and percent-encoded original links to a rejected canonical alias must disappear');
+   assert(s.events.filter(event=>event.service==='encar').every(event=>event.adId===(item.found&&!diagnostic?item.found:null)));reports.push({mode:(diagnostic?'diagnostic-':'')+'exclude-'+item.mode,status:response.status,excluded:item.excludeIds.length,native:actual,searches:s.searches.length});
+  }
+  for(const excludeIds of[null,'43123456',[43123456],[' 43123456'],['43123456','43123456'],['12345'],['1234567890123'],Array.from({length:101},(_,n)=>String(999999999999-n))])for(const diagnostic of[false,true]){
+   await reset('found');const response=await call(PLATE,{excludeIds,...(diagnostic?{diagnostic:'simple'}:{})}),body=await response.json();safe(response,body);assert.equal(response.status,400);assert.equal(body.code,'INVALID_REQUEST');assert(!body.report);s=await state();assert.equal(s.auth+s.members+s.searches.length+s.extracts.length,0);reports.push({mode:'invalid-exclusions-before-auth',status:400,diagnostic});
   }
   // Handler/provider/request-state unit suites cover abort/deadline behavior;
   // dispatchFetch cannot prove HTTP disconnect semantics across fixture workers.

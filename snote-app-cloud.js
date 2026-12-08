@@ -1999,7 +1999,7 @@ function snote145EncarContext(carId,entry){
   const owner=snoteCompanyOwnerRows().find(member=>member.company_id===S.company.id&&ownerAlias(member.user_id)===car.ownerId);
   if(!owner||(actor.role==='dealer'&&owner.user_id!==S.user.id))return null;
  }else if(entry!=='list'||!isPurchaseListRoute()||!snotePurchaseCarVisible(car)||snoteEncarLinksOverlay?.classList.contains('open'))return null;
- return {key:JSON.stringify([S.company.id,S.user.id,car.ownerId,carId,plate,vin,route,entry,entry==='detail'?snote224VehicleOpen:null,snoteEncarLinksEpoch]),carId,plate,vin,entry,actor:currentUser,user:S.user,company:S.company,client:S.client,car};
+ return {key:JSON.stringify([S.company.id,S.user.id,actor.role,car.ownerId,carId,plate,vin,route,entry,entry==='detail'?snote224VehicleOpen:null,snoteEncarLinksEpoch]),carId,plate,vin,entry,actor:currentUser,user:S.user,company:S.company,client:S.client,car};
 }
 function snote145EncarCurrent(base){const now=base&&snote145EncarContext(base.carId,base.entry);return !!now&&now.key===base.key&&now.actor===base.actor&&now.user===base.user&&now.company===base.company&&now.client===base.client&&now.car===base.car;}
 window.snoteEncarIdBridge=Object.freeze({context:snote145EncarContext,current:snote145EncarCurrent,
@@ -2034,6 +2034,12 @@ function snote159EncarRecord(car,value=car?.encarLinks){
  return {version:2,plate,id:value.id,url:snote159EncarUrl(value.id),verifiedAt:value.verifiedAt,priceWon:value.priceWon,priceCheckedAt:value.priceCheckedAt,priceSource:value.priceSource};
 }
 function snote159EncarSame(left,right){return JSON.stringify(left)===JSON.stringify(right);}
+function snote309EncarFeedback(car,value=car?.encarLookupFeedback){
+ const plate=snoteEncarLinksPlate(car?.plate);
+ if(!plate||!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==3||!['version','plate','excludedIds'].every(key=>Object.hasOwn(value,key))||value.version!==1||value.plate!==plate||!Array.isArray(value.excludedIds)||value.excludedIds.length>100)return null;
+ const ids=value.excludedIds;if(ids.some(id=>typeof id!=='string'||!snote159EncarId.test(id))||new Set(ids).size!==ids.length)return null;
+ return {version:1,plate,excludedIds:[...ids]};
+}
 function snote159EncarScope(base,write=false){
  if(!snote145EncarCurrent(base))throw snote159EncarError('CONTEXT_CHANGED','현재 차량과 로그인 상태를 다시 확인해 주세요.');
  const member=S.members.find(item=>item.user_id===S.user.id&&item.company_id===S.company.id&&item.active===true&&item.role===currentUser.role);
@@ -2053,10 +2059,18 @@ function snote159EncarPublish(pending){
  if(!S.ready||pending.companyId!==S.company?.id||S.saving||S.queue.has(pending.datasetKey)||S.conflict)return false;
  try{
   const stored=snote159EncarRows(pending),record=snote159EncarRecord(stored.row);
-  if(stored.revision<=pending.revision||!snote159EncarSame(record,pending.record))return false;
+  if(stored.revision<=pending.revision||!snote159EncarSame(record,pending.record)||pending.clearLink&&Object.hasOwn(stored.row,'encarLinks'))return false;
+  if(Object.hasOwn(pending,'feedback')&&(!snote159EncarSame(snote309EncarFeedback(stored.row),pending.feedback)||pending.feedback===null&&Object.hasOwn(stored.row,'encarLookupFeedback')))return false;
   if(snote159EncarPending.get(pending.pendingKey)===pending)snote159EncarPending.delete(pending.pendingKey);
   return true;
  }catch(_){return false;}
+}
+function snote309EncarPendingFor(scope,stored){
+ const pending=snote159EncarPending.get(scope.pendingKey);
+ // A later confirmed replacement of the plate supersedes an earlier attempt;
+ // an unacknowledged local edit must keep the normal recovery guard in place.
+ if(pending&&pending.plate!==scope.plate&&stored.revision>pending.revision&&!S.saving&&!S.conflict&&!S.queue.has(scope.datasetKey)){snote159EncarPending.delete(scope.pendingKey);return null;}
+ return pending;
 }
 function snote159EncarSavedCar(car){
  if(!S.ready||S.loading||!S.client||!S.user||!S.company||!currentUser||currentUser.username!==ownerAlias(S.user.id))return null;
@@ -2065,23 +2079,33 @@ function snote159EncarSavedCar(car){
  const owner=getOwnUuid(car?.ownerId),plate=snoteEncarLinksPlate(car?.plate);if(!owner||!plate)return null;
  const scope={carId:String(car.id),plate,ownerAlias:car.ownerId,storage:storageKey('cars',car.ownerId),datasetKey:cloudKey('cars',owner),pendingKey:JSON.stringify([S.company.id,owner,String(car.id)])};
  try{
-  const stored=snote159EncarRows(scope),record=snote159EncarRecord(car),wire=snote159EncarRecord(stored.row),pending=snote159EncarPending.get(scope.pendingKey);
+  const stored=snote159EncarRows(scope),record=snote159EncarRecord(car),wire=snote159EncarRecord(stored.row),pending=snote309EncarPendingFor(scope,stored);
   if(pending&&!snote159EncarPublish(pending)){
    // A lost ACK is not a failed transaction. Keep only the previously confirmed
    // public link visible until the normal flush reconciliation establishes it.
-   if(snote159EncarSame(wire,pending.record))return pending.previousRecord?structuredClone(pending.previousRecord):null;
+   if(snote159EncarSame(wire,pending.record))return pending.previousFeedback?.excludedIds.includes(pending.previousRecord?.id)?null:snote159EncarRecord(car,pending.previousRecord);
    if(!snote159EncarSame(record,pending.record))snote159EncarPending.delete(scope.pendingKey);
-   else return pending.previousRecord?structuredClone(pending.previousRecord):null;
+   else return pending.previousFeedback?.excludedIds.includes(pending.previousRecord?.id)?null:snote159EncarRecord(car,pending.previousRecord);
   }
+  const feedback=snote309EncarFeedback(car),wireFeedback=snote309EncarFeedback(stored.row);
+  if(record&&snote159EncarSame(feedback,wireFeedback)&&feedback?.excludedIds.includes(record.id))return null;
   return stored.revision>=1&&record&&snote159EncarSame(record,wire)?structuredClone(record):null;
  }catch(_){return null;}
 }
 window.snoteEncarSavedAdvertisement=snote159EncarSavedCar;
+function snote309EncarRejected(base){
+ try{
+  const scope=snote159EncarScope(base),stored=snote159EncarRows(scope),pending=snote309EncarPendingFor(scope,stored);
+  if(pending&&Object.hasOwn(pending,'feedback')&&!snote159EncarPublish(pending))return [...(snote309EncarFeedback(scope.car,pending.previousFeedback)?.excludedIds||[])];
+  const value=snote309EncarFeedback(scope.car),wire=snote309EncarFeedback(stored.row);
+  return stored.revision>=1&&snote159EncarSame(value,wire)?[...(value?.excludedIds||[])]:[];
+ }catch(_){return [];}
+}
 function snote159EncarChanged(scope){
  if(isPurchaseListRoute()&&typeof renderCars==='function')renderCars();
  window.dispatchEvent(new CustomEvent('snote:encar-advertisement-changed',{detail:{carId:scope.carId}}));
 }
-async function snote159EncarSaveMetadata(base,createRecord){
+async function snote159EncarSaveMetadata(base,createRecord,createFeedback=null){
  let scope=snote159EncarScope(base,true);
  if(S.saving||S.conflict||snoteVehicleSaveTask||snoteVehicleCloseTask||snoteVehicleUnconfirmedWrite)throw snote159EncarError('PENDING','진행 중인 차량 저장을 먼저 확인해 주세요.');
  const view=base.entry==='detail'?snoteVehicleContext():null,job=view?{context:view,promise:null}:null;
@@ -2092,21 +2116,25 @@ async function snote159EncarSaveMetadata(base,createRecord){
   snote159EncarSavedCar(scope.car);
   const oldPending=snote159EncarPending.get(scope.pendingKey);
   if(oldPending&&!snote159EncarPublish(oldPending))throw snote159EncarError('NETWORK','이전 엔카 광고의 서버 저장을 먼저 확인해 주세요.');
-  const stored=snote159EncarRows(scope),previousRecord=snote159EncarRecord(stored.row),record=createRecord(previousRecord);
-  if(!snote159EncarRecord(scope.car,record))throw snote159EncarError('INVALID_DATA','저장할 엔카 광고 정보를 확인해 주세요.');
-  if(stored.revision>=1&&snote159EncarSame(previousRecord,record)&&snote159EncarSame(snote159EncarRecord(scope.car),record))return {saved:true,record:structuredClone(record)};
-  const had=Object.hasOwn(scope.car,'encarLinks'),old=scope.car.encarLinks;
-  const pending={...scope,companyId:S.company.id,record,previousRecord,revision:stored.revision};
-  snote159EncarPending.set(scope.pendingKey,pending);scope.car.encarLinks=record;
-  const rows=stored.rows.slice();rows[stored.index]={...stored.row,encarLinks:record};
+  const stored=snote159EncarRows(scope),previousRecord=snote159EncarRecord(stored.row),previousFeedback=snote309EncarFeedback(stored.row),record=createRecord(previousRecord,previousFeedback),feedback=createFeedback?createFeedback(previousFeedback):previousFeedback;
+  if(record===null?!createFeedback:!snote159EncarRecord(scope.car,record))throw snote159EncarError('INVALID_DATA','저장할 엔카 광고 정보를 확인해 주세요.');
+  if(createFeedback&&feedback!==null&&!snote309EncarFeedback(scope.car,feedback))throw snote159EncarError('INVALID_DATA','제외할 엔카 광고 정보를 확인해 주세요.');
+  const linkChanged=!snote159EncarSame(previousRecord,record)||!snote159EncarSame(snote159EncarRecord(scope.car),record),feedbackChanged=!!createFeedback&&(!snote159EncarSame(previousFeedback,feedback)||!snote159EncarSame(snote309EncarFeedback(scope.car),feedback)||feedback===null&&(Object.hasOwn(stored.row,'encarLookupFeedback')||Object.hasOwn(scope.car,'encarLookupFeedback')));
+  if(stored.revision>=1&&!linkChanged&&!feedbackChanged)return {saved:true,record:structuredClone(record),excludedIds:[...(feedback?.excludedIds||[])]};
+  const had=Object.hasOwn(scope.car,'encarLinks'),old=scope.car.encarLinks,hadFeedback=Object.hasOwn(scope.car,'encarLookupFeedback'),oldFeedback=scope.car.encarLookupFeedback;
+  const pending={...scope,companyId:S.company.id,record,previousRecord,revision:stored.revision,clearLink:linkChanged&&record===null,...(createFeedback?{feedback,previousFeedback}:{})};
+  snote159EncarPending.set(scope.pendingKey,pending);
+  const rows=stored.rows.slice(),next={...stored.row};rows[stored.index]=next;
+  if(linkChanged){if(record===null){delete scope.car.encarLinks;delete next.encarLinks;}else{scope.car.encarLinks=record;next.encarLinks=record;}}
+  if(feedbackChanged){if(feedback===null){delete scope.car.encarLookupFeedback;delete next.encarLookupFeedback;}else{scope.car.encarLookupFeedback=feedback;next.encarLookupFeedback=feedback;}}
   try{localStorage.setItem(scope.storage,JSON.stringify(rows));}
-  catch(_){if(had)scope.car.encarLinks=old;else delete scope.car.encarLinks;snote159EncarPending.delete(scope.pendingKey);throw snote159EncarError('NETWORK','엔카 광고 정보를 저장하지 못했습니다.');}
+  catch(_){if(linkChanged){if(had)scope.car.encarLinks=old;else delete scope.car.encarLinks;}if(feedbackChanged){if(hadFeedback)scope.car.encarLookupFeedback=oldFeedback;else delete scope.car.encarLookupFeedback;}snote159EncarPending.delete(scope.pendingKey);throw snote159EncarError('NETWORK','엔카 광고 정보를 저장하지 못했습니다.');}
   const saved=await flush(),published=snote159EncarPublish(pending);
   if(saved?.ok!==true||!published)throw snote159EncarError('NETWORK','엔카 광고의 서버 저장을 확인하지 못했습니다. 저장 상태를 다시 확인해 주세요.');
   // The authorized write may finish after the view closes, but never launch a
   // second operation or update that old view after its context has changed.
   scope=snote159EncarScope(base,true);snote159EncarChanged(scope);
-  return {saved:true,record:structuredClone(record)};
+  return {saved:true,record:structuredClone(record),excludedIds:[...(feedback?.excludedIds||[])]};
  });
  if(job)job.promise=task.then(()=>true,()=>false);snote159EncarTail=task.catch(()=>{});
  try{return await task;}finally{if(job&&snoteVehicleSaveTask===job){snoteVehicleSaveTask=null;if(snoteVehicleCurrent(view))snoteVehicleSaveBusy(false);}}
@@ -2178,10 +2206,23 @@ async function snote159EncarChangePrice(base,expectedSellWon){
 }
 window.snoteEncarIdBridge=Object.freeze({...window.snoteEncarIdBridge,
  saved(base){try{const scope=snote159EncarScope(base);return snote159EncarSavedCar(scope.car);}catch(_){return null;}},
+ rejectedIds:snote309EncarRejected,
+ canWriteFeedback(base){try{snote159EncarScope(base,true);return true;}catch(_){return false;}},
  plannedPrice:snote159EncarPlanned,
  async saveLink(base,value){
-  if(!value||Object.keys(value).some(key=>!['id','plate','provider'].includes(key))||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!['overseas','encar','gloar'].includes(value.provider))throw snote159EncarError('INVALID_DATA','조회된 엔카 광고와 차량번호를 다시 확인해 주세요.');
-  return snote159EncarSaveMetadata(base,previous=>previous?.id===value.id?previous:{version:2,plate:base.plate,id:value.id,url:snote159EncarUrl(value.id),verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null});
+  if(!value||Object.keys(value).some(key=>!['id','plate','provider','confirmed'].includes(key))||Object.hasOwn(value,'confirmed')&&value.confirmed!==true||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!['overseas','encar','gloar'].includes(value.provider))throw snote159EncarError('INVALID_DATA','조회된 엔카 광고와 차량번호를 다시 확인해 주세요.');
+  const id=value.id,confirmed=value.confirmed===true;
+  return snote159EncarSaveMetadata(base,(previous,feedback)=>{if(feedback?.excludedIds.includes(id)&&!confirmed)throw snote159EncarError('INVALID_DATA','제외한 광고는 직접 확인한 뒤 저장해 주세요.');return previous?.id===id?previous:{version:2,plate:base.plate,id,url:snote159EncarUrl(id),verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null};},confirmed?previous=>{if(!previous)return null;return {...previous,excludedIds:previous.excludedIds.filter(value=>value!==id)};}:null);
+ },
+ async rejectLink(base,value){
+  if(!value||Object.keys(value).length!==2||!['id','plate'].every(key=>Object.hasOwn(value,key))||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate)throw snote159EncarError('INVALID_DATA','제외할 엔카 광고와 차량번호를 다시 확인해 주세요.');
+  const id=value.id;
+  const result=await snote159EncarSaveMetadata(base,previous=>previous?.id===id?null:previous,previous=>{
+   const ids=previous?.excludedIds||[];if(ids.includes(id))return previous;
+   if(ids.length>=100)throw snote159EncarError('LIMIT','제외한 광고가 100개에 도달했습니다. 차량 정보를 확인해 주세요.');
+   return {version:1,plate:base.plate,excludedIds:[...ids,id]};
+  });
+  return {saved:result.saved,excludedIds:result.excludedIds};
  },
  async savePrice(base,value){
   if(!value||Object.keys(value).some(key=>!['id','plate','priceWon','checkedAt','source'].includes(key))||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!Number.isSafeInteger(value.priceWon)||value.priceWon<=0||value.priceWon>snote159EncarMax||value.source!=='encar'||!snote159EncarDate(value.checkedAt)||Date.parse(value.checkedAt)<Date.now()-15*60*1000)throw snote159EncarError('INVALID_DATA','확인된 엔카 광고가격을 다시 조회해 주세요.');

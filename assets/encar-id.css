@@ -17,7 +17,19 @@
  .snote-encar-price-message:empty{display:none}
  .snote-encar-id-dialog{box-sizing:border-box;width:min(340px,calc(100vw - 32px));max-width:calc(100vw - 32px);border:1px solid #e5e9ef;border-radius:18px;padding:25px 24px 20px;background:#fff;color:#334155;box-shadow:0 20px 65px #14213c30;text-align:center}
  .snote-encar-id-dialog::backdrop{background:#15223744;backdrop-filter:blur(4px)}
- .snote-encar-id-dialog h2{margin:0 0 18px;font-size:14px;font-weight:550;color:#8792a1}
+ .snote-encar-id-dialog h2{margin:0 0 18px;padding-inline:18px;font-size:14px;font-weight:550;color:#8792a1}
+ #snote-encar-id-dialog .snote-encar-id-close{position:absolute!important;inset:10px 10px auto auto!important;display:inline-flex;align-items:center;justify-content:center;width:30px;min-width:30px;height:30px;min-height:30px;margin:0!important;padding:0;border:0;border-radius:8px;background:transparent;color:#748397;font-family:inherit;font-size:24px;font-weight:400;line-height:1;cursor:pointer}
+ #snote-encar-id-dialog .snote-encar-id-close:hover{background:#edf4fc;color:#2868bf}
+ #snote-encar-id-dialog .snote-encar-id-close:focus-visible{outline:2px solid #91b1e4;outline-offset:2px}
+ .snote-encar-link-instruction{margin:0 0 10px;color:#64748b;font-size:12px;line-height:1.6}
+ .snote-encar-feedback-actions{display:flex;align-items:center;gap:8px;margin:11px 0 4px}
+ .snote-encar-feedback-actions[hidden],.snote-encar-link-instruction[hidden]{display:none!important}
+ .snote-encar-feedback-actions button{flex:1;min-width:0;min-height:38px;margin:0;padding:8px 10px;border:1px solid #dce6f0;border-radius:8px;background:#fff;color:#52667c;font:inherit;font-size:12px;line-height:20px;cursor:pointer}
+ .snote-encar-feedback-actions .snote-encar-feedback-accept{border-color:#2587df;background:#2587df;color:#fff}
+ .snote-encar-feedback-actions .snote-encar-feedback-accept:hover:enabled{border-color:#176dbd;background:#176dbd}
+ .snote-encar-feedback-actions .snote-encar-feedback-reject:hover:enabled{border-color:#b8cbe0;background:#edf4fc;color:#2868bf}
+ .snote-encar-feedback-actions button:focus-visible{outline:2px solid #91b1e4;outline-offset:2px}
+ .snote-encar-feedback-actions button:disabled{opacity:.45;cursor:default}
  .snote-encar-id-loading{margin:0 auto 15px;width:100px}
  .snote-encar-id-loading[hidden]{display:none}
  .snote-encar-id-scan{position:relative;width:100px;height:65px;overflow:hidden}
@@ -59,8 +71,6 @@
  .snote-encar-error-details [data-encar-error-source]{color:#334155;font-weight:600}
  .snote-encar-error-details [data-encar-error-note]{color:#8591a1;font-size:10px}
  .snote-encar-error-details :is([data-encar-report-candidate-link],[data-encar-report-source-link]){color:#2868bf;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
- .snote-encar-id-confirm{box-sizing:border-box;width:100%;min-height:38px;border:0;border-radius:9px;background:#edf4ff;color:#2868bf;font:inherit;font-size:13px;cursor:pointer}
- .snote-encar-id-confirm:hover{background:#e3edfc}.snote-encar-id-confirm:focus-visible{outline:2px solid #91b1e4;outline-offset:3px}
 }
 @media screen and (prefers-reduced-motion:reduce){
  .snote-encar-id-dialog[aria-busy="true"] .snote-encar-id-scan-lens,.snote-encar-id-dialog[aria-busy="true"] .snote-encar-id-scan-beam,.snote-encar-id-dialog[aria-busy="true"] .snote-encar-id-loading-dots span{animation:none}

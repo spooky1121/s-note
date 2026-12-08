@@ -1,6 +1,6 @@
 import { createEncarRequestDiagnostics, createEncarPendingLookup, encarLookupScopeKey } from '../_shared/encar-request-state.mjs';
 import { inspectAPIRequest, hardenAPIResponse, readBoundedBytes } from '../_shared/api-security.js';
-import { findOverseasEncarAdvertisement, probeOverseasEncarLookup, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl, OVERSEAS_PUBLISHERS, OVERSEAS_LOOKUP_LIMITS } from '../_shared/encar-id-overseas.mjs';
+import { findOverseasEncarAdvertisement, probeOverseasEncarLookup, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl, OVERSEAS_PUBLISHERS, OVERSEAS_LOOKUP_LIMITS, MAX_EXCLUDED_IDS } from '../_shared/encar-id-overseas.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 
 // Search fixed overseas listing sources and verify their primary full-plate
@@ -46,9 +46,10 @@ const OBSERVATION_ORIGINS=new Set(['encar','other','missing','conflicting']);
 const OBSERVATION_REASONS=new Set(['no_body','raw_plate_conflict','indexed_plate_missing','indexed_field_unmatched','origin_missing','origin_conflict','gallery_missing','id_missing','matched','page_conflict']);
 const SEARCH_OUTCOMES=new Set(['complete','timeout','network_error','http_error','invalid_response','aborted']);
 const ERROR_REPORT_CODES=new Set(['SEARCH_NO_CANDIDATE','ENCAR_ID_UNVERIFIED','ENCAR_AMBIGUOUS','SEARCH_UNAVAILABLE','SEARCH_AUTH_FAILED','SEARCH_RATE_LIMITED']);
-function simpleReport(value){
+function simpleReport(value,excludeIds=[]){
  const unavailable=()=>({code:'REPORT_UNAVAILABLE',stage:'verification',counts:{searchRequests:0,searchResults:0,candidateIds:0,nativeRequests:0,verifiedIds:0}});
  try{
+  const excluded=new Set(excludeIds);
   if(!value||typeof value!=='object'||Array.isArray(value))return unavailable();
   const {code,stage,counts:inputCounts,upstreamStatus,id,checks:inputChecks,sources:inputSources,observations:inputObservations,searches:inputSearches,candidates:inputCandidates,sourceLinks:inputSourceLinks}=value;
   if(!REPORT_CODES.has(code)||!REPORT_STAGES.has(stage)||!inputCounts||typeof inputCounts!=='object'||Array.isArray(inputCounts))return unavailable();
@@ -56,14 +57,14 @@ function simpleReport(value){
   if(counts.verifiedIds>counts.nativeRequests||counts.nativeRequests>counts.candidateIds)return unavailable();
   const report={code,stage,counts};
   if(Number.isInteger(upstreamStatus)&&upstreamStatus>=100&&upstreamStatus<=599)report.upstreamStatus=upstreamStatus;
-  if(report.code==='FOUND'){if(report.stage!=='complete'||counts.verifiedIds!==1||counts.nativeRequests<1||typeof id!=='string'||!/^[1-9][0-9]{5,11}$/.test(id))return unavailable();report.id=id;}
+  if(report.code==='FOUND'){if(report.stage!=='complete'||counts.verifiedIds!==1||counts.nativeRequests<1||typeof id!=='string'||!/^[1-9][0-9]{5,11}$/.test(id))return unavailable();if(excluded.has(id))return unavailable();report.id=id;}
   if(inputChecks!==undefined){
    if(!Array.isArray(inputChecks)||inputChecks.length>6||inputChecks.length>counts.nativeRequests)return unavailable();
    const checks=[],ids=new Set();
    for(const input of inputChecks){
     if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
     const {id:checkId,code:checkCode,upstreamStatus:checkStatus,stateShape,preloadedMarker,nextDataMarker}=input;
-    if(typeof checkId!=='string'||!/^[1-9][0-9]{5,11}$/.test(checkId)||ids.has(checkId)||!CHECK_CODES.has(checkCode)||!CHECK_SHAPES.has(stateShape)||typeof preloadedMarker!=='boolean'||typeof nextDataMarker!=='boolean')return unavailable();
+    if(typeof checkId!=='string'||!/^[1-9][0-9]{5,11}$/.test(checkId)||ids.has(checkId)||excluded.has(checkId)||!CHECK_CODES.has(checkCode)||!CHECK_SHAPES.has(stateShape)||typeof preloadedMarker!=='boolean'||typeof nextDataMarker!=='boolean')return unavailable();
     if(checkStatus!==undefined&&(!Number.isInteger(checkStatus)||checkStatus<100||checkStatus>599))return unavailable();
     if(stateShape==='preloaded'&&!preloadedMarker||stateShape==='next_data'&&!nextDataMarker||['official_json','official_page','overseas_page'].includes(stateShape)&&(preloadedMarker||nextDataMarker)||checkCode==='FOUND'&&!['official_json','official_page','overseas_page'].includes(stateShape))return unavailable();
     const check={id:checkId,code:checkCode,...(checkStatus!==undefined?{upstreamStatus:checkStatus}:{}),stateShape,preloadedMarker,nextDataMarker};checks.push(check);ids.add(checkId);
@@ -93,7 +94,7 @@ function simpleReport(value){
     if(!REPORT_SOURCES.has(source)||!Number.isSafeInteger(pageIndex)||pageIndex<0||pageIndex>=OVERSEAS_LOOKUP_LIMITS.pages||!['search','extract'].includes(phase)||!OBSERVATION_PLATES.has(rawPlate)||!OBSERVATION_PLATES.has(indexedPlate)||!OBSERVATION_ORIGINS.has(origin)||!OBSERVATION_REASONS.has(reason))return unavailable();
     if([indexedFieldMatched,indexedStandaloneMatched,rawContentPresent,indexedContentPresent,publisherIdHint,imageArrayPresent,ciImagesPresent,multiViewPresent].some(value=>typeof value!=='boolean'))return unavailable();
     if(urlId!==undefined&&(typeof urlId!=='string'||!/^[1-9][0-9]{5,11}$/.test(urlId)||!REPORT_SOURCES.has(source)))return unavailable();
-    observations.push({source,pageIndex,phase,rawPlate,indexedPlate,indexedFieldMatched,indexedStandaloneMatched,rawContentPresent,indexedContentPresent,origin,publisherIdHint,imageArrayPresent,ciImagesPresent,multiViewPresent,reason,...(urlId!==undefined?{urlId}:{})});
+    observations.push({source,pageIndex,phase,rawPlate,indexedPlate,indexedFieldMatched,indexedStandaloneMatched,rawContentPresent,indexedContentPresent,origin,publisherIdHint,imageArrayPresent,ciImagesPresent,multiViewPresent,reason,...(urlId!==undefined&&!excluded.has(urlId)?{urlId}:{})});
    }
    report.observations=observations;
   }
@@ -115,7 +116,7 @@ function simpleReport(value){
    for(const input of inputCandidates){
     if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
     const {id:candidateId,source}=input;
-    if(typeof candidateId!=='string'||!/^[1-9][0-9]{5,11}$/.test(candidateId)||ids.has(candidateId)||!REPORT_SOURCES.has(source))return unavailable();
+    if(typeof candidateId!=='string'||!/^[1-9][0-9]{5,11}$/.test(candidateId)||ids.has(candidateId)||excluded.has(candidateId)||!REPORT_SOURCES.has(source))return unavailable();
     candidates.push({id:candidateId,source});ids.add(candidateId);
    }
    report.candidates=candidates;
@@ -127,6 +128,9 @@ function simpleReport(value){
     if(!input||typeof input!=='object'||Array.isArray(input))return unavailable();
     const {source,url:inputUrl}=input,url=validatedSenatSearchUrl(inputUrl);
     if(source!=='senat'||!url||urls.has(url))return unavailable();
+    // Decode once, including escaped digits beside opaque non-UTF8 URL data.
+    const decoded=url.replace(/%([0-9a-f]{2})/gi,(_,byte)=>String.fromCharCode(Number.parseInt(byte,16)));
+    if([...decoded.matchAll(/[0-9]+/g)].some(match=>excluded.has(match[0])))continue;
     sourceLinks.push({source:'senat',url});urls.add(url);
    }
    report.sourceLinks=sourceLinks;
@@ -139,12 +143,12 @@ function simpleReport(value){
   return report;
  }catch{return unavailable();}
 }
-function failureReport(value,code){
+function failureReport(value,code,excludeIds=[]){
  if(!ERROR_REPORT_CODES.has(code))return undefined;
- try{const report=simpleReport(value?.report);return report.code===code?report:undefined;}catch{return undefined;}
+ try{const report=simpleReport(value?.report,excludeIds);return report.code===code?report:undefined;}catch{return undefined;}
 }
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
-function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.308'}}));}
+function json(value,status=200){return hardenAPIResponse(new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','X-Snote-Release':'2.309'}}));}
 function error(code,status=502,retryAfter,report){const body={ok:false,status:code==='NOT_FOUND'?'not_found':'error',code,error:MESSAGES[code]||MESSAGES.PROVIDERS_UNAVAILABLE,...(report?{report}:{})};if(report&&new TextEncoder().encode(JSON.stringify(body)).byteLength>16384)delete body.report;const response=json(body,status);if(code==='UPSTREAM_RATE_LIMITED'||code==='BROWSER_DAILY_LIMIT'||code==='BROWSER_BUSY'||code==='SEARCH_RATE_LIMITED'||code==='ENCAR_RATE_LIMITED')response.headers.set('Retry-After',String(Number.isInteger(retryAfter)?Math.max(1,Math.min(code==='BROWSER_DAILY_LIMIT'?86400:3600,retryAfter)):20));return response;}
 function abortScope(parent,milliseconds){const controller=new AbortController(),deadlineAt=Date.now()+milliseconds,abort=()=>controller.abort(parent?.reason);parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(()=>controller.abort(fail('REQUEST_TIMEOUT',504)),milliseconds);return{signal:controller.signal,deadlineAt,dispose(){clearTimeout(timer);parent?.removeEventListener('abort',abort);}};}
 async function boundedJson(url,headers,signal){
@@ -164,8 +168,8 @@ async function authorize(request,env,signal,diagnostic){
  const rows=await boundedJson(url.href,headers,signal),member=Array.isArray(rows)&&rows.find(row=>row.user_id===user.id&&UUID.test(row.company_id||'')&&row.active===true&&['admin','dealer','accountant'].includes(row.role));if(!member)throw fail('STAFF_REQUIRED',403);
  return {userId:user.id,companyId:member.company_id,role:member.role};
 }
-function verifiedResult(result,plate){
- if(result?.status!=='found'||result.plate!==plate||result.provider!=='overseas'||typeof result.id!=='string'||!/^[1-9][0-9]{5,11}$/.test(result.id)||typeof result.sourceUrl!=='string')return false;
+function verifiedResult(result,plate,excludeIds=[]){
+ if(result?.status!=='found'||result.plate!==plate||result.provider!=='overseas'||excludeIds.includes(result.id)||typeof result.id!=='string'||!/^[1-9][0-9]{5,11}$/.test(result.id)||typeof result.sourceUrl!=='string')return false;
  const source=validatedOverseasSourceUrl(result.sourceUrl);return !!source&&source===result.sourceUrl;
 }
 export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,probe=probeOverseasEncarLookup,logger,now}={}){
@@ -176,25 +180,26 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
   const finish=(response,details)=>telemetry.finish(diagnostic.finish(response),details);
   const checked=inspectAPIRequest(request);if(checked.response)return finish(checked.response);
   // Presence only: no secret values, Auth traffic, browser launch or vehicle data.
-  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.308'});
-  const scope=abortScope(request.signal,45000);
+  if(request.method==='GET')return json({ok:true,configured:overseasLookupConfigured(env),provider:'overseas',release:'2.309'});
+  const scope=abortScope(request.signal,45000);let excludeIds=Object.freeze([]);
   try{
-   const bytes=await readBoundedBytes(request,1024,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}
+   const bytes=await readBoundedBytes(request,2048,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}
    if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.plate!=='string'||body.plate.length>40)throw fail('INVALID_REQUEST',400);
    const fields=Object.keys(body),diagnosticOnly=body.diagnostic==='simple';
-   if(!fields.every(key=>['plate','vin','diagnostic'].includes(key))||Object.hasOwn(body,'diagnostic')&&!diagnosticOnly)throw fail('INVALID_REQUEST',400);
+   if(!fields.every(key=>['plate','vin','diagnostic','excludeIds'].includes(key))||Object.hasOwn(body,'diagnostic')&&!diagnosticOnly)throw fail('INVALID_REQUEST',400);
    const plate=body.plate.normalize('NFKC').replace(/[\s-]+/g,'');if(!PLATE.test(plate))throw fail('INVALID_REQUEST',400);
    const vin=Object.hasOwn(body,'vin')&&typeof body.vin==='string'?body.vin.normalize('NFKC').trim().toUpperCase():'';
    if(Object.hasOwn(body,'vin')&&!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin))throw fail('INVALID_REQUEST',400);
+   if(Object.hasOwn(body,'excludeIds')){if(!Array.isArray(body.excludeIds)||body.excludeIds.length>MAX_EXCLUDED_IDS||body.excludeIds.some(id=>typeof id!=='string'||!/^[1-9][0-9]{5,11}$/.test(id))||new Set(body.excludeIds).size!==body.excludeIds.length)throw fail('INVALID_REQUEST',400);excludeIds=Object.freeze([...body.excludeIds].sort());}
    diagnostic.stage('auth');const actor=await authorize(request,env,scope.signal,diagnostic);telemetry.authorized(actor);
-   diagnostic.stage('lookup');const identity={plate,...(vin?{vin}:{})},key=await encarLookupScopeKey({actor,env,parameters:diagnosticOnly?{...identity,diagnostic:'simple'}:identity}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
+   diagnostic.stage('lookup');const identity={plate,...(vin?{vin}:{}),...(excludeIds.length?{excludeIds}:{})},key=await encarLookupScopeKey({actor,env,parameters:diagnosticOnly?{...identity,diagnostic:'simple'}:identity}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
    const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>diagnosticOnly?simple({...identity,env,signal,deadlineAt:scope.deadlineAt}):lookup({...identity,env,signal,waitUntil,deadlineAt:scope.deadlineAt})});
    diagnostic.stage('verification');
    if(scope.signal.aborted)throw fail('REQUEST_ABORTED',408);
-   if(diagnosticOnly){const report=simpleReport(result);if(report.code==='REQUEST_ABORTED'||report.code==='REQUEST_TIMEOUT')throw fail(report.code,STATUS[report.code]);return finish(json({ok:true,status:'diagnostic',report}),{ok:report.code==='FOUND',adId:null,stage:'provider'});}
-   if(verifiedResult(result,plate)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:'overseas'}),{ok:true,adId:result.id});}
+   if(diagnosticOnly){const report=simpleReport(result,excludeIds);if(report.code==='REQUEST_ABORTED'||report.code==='REQUEST_TIMEOUT')throw fail(report.code,STATUS[report.code]);return finish(json({ok:true,status:'diagnostic',report}),{ok:report.code==='FOUND',adId:null,stage:'provider'});}
+   if(verifiedResult(result,plate,excludeIds)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:'overseas'}),{ok:true,adId:result.id});}
    return finish(error('ENCAR_ID_UNVERIFIED',STATUS.ENCAR_ID_UNVERIFIED));
-  }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter,failureReport(e,code)),code==='GLOAR_ACCESS_BLOCKED'?{stage:'blocked'}:undefined);}finally{scope.dispose();}
+  }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter,failureReport(e,code,excludeIds)),code==='GLOAR_ACCESS_BLOCKED'?{stage:'blocked'}:undefined);}finally{scope.dispose();}
  };
 }
 export const onRequest=createEncarIdHandler();

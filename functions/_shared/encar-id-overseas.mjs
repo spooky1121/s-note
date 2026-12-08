@@ -10,6 +10,11 @@ export const OVERSEAS_PUBLISHERS = Object.freeze([
   ['umex', 'umex.uz', 'UMEX'], ['dkauto', 'dkauto.kr', 'DKAuto']
 ].map(([id, host, label]) => Object.freeze({ id, host, label })));
 export const OVERSEAS_LOOKUP_LIMITS = Object.freeze({ searchRequests: 9, searchResults: 27, pages: 27, observations: 32, sourceResults: 9, foreignExtracts: 5, nativeCandidates: 3 });
+export const MAX_EXCLUDED_IDS = 100;
+function normalizedExclusions(value) {
+  if (!Array.isArray(value) || value.length > MAX_EXCLUDED_IDS || value.some(id => typeof id !== 'string' || !/^[1-9][0-9]{5,11}$/u.test(id)) || new Set(value).size !== value.length) throw failure('INVALID_REQUEST');
+  return [...value].sort();
+}
 const SOURCES = OVERSEAS_PUBLISHERS.map(({ id, host }) => [id, host]);
 const INITIAL_SOURCES = SOURCES.slice(0, 7);
 const TRUST_ALIASES = ['rnd.trust-encar.ru', 'sochi.trust-encar.ru', 'lipetsk.trust-encar.ru', 'kazan.trust-encar.ru', 'encar.cbg.ru'];
@@ -292,6 +297,12 @@ function senatDocument(sourceUrl) {
   const match = /^\/korean\/documentation\/(passport|certificate)\/([A-Za-z0-9][A-Za-z0-9._-]*)-([1-9][0-9]{5,11})$/u.exec(url.pathname);
   return match ? { type: match[1], leaf: match[2] + '-' + match[3], id: match[3] } : null;
 }
+function referencesExcludedId(value, excluded) {
+  // Original Senat pages may use arbitrary paths or opaque query bytes. Match
+  // whole digit runs after one byte decode, including aliases learned later.
+  const decoded = value.replace(/%([0-9a-f]{2})/giu, (_, byte) => String.fromCharCode(Number.parseInt(byte, 16)));
+  return [...decoded.matchAll(/[0-9]+/gu)].some(match => excluded.has(match[0]));
+}
 function autopotokPublisherId(sourceUrl, plain, plates, rawMatch, content, plate) {
   const url = new URL(sourceUrl); if (url.hostname !== 'autopotok.kg') return '';
   const id = /^\/catalog\/korea\/([1-9][0-9]{5,11})$/u.exec(url.pathname)?.[1]; if (!id) return '';
@@ -480,7 +491,9 @@ export function readOfficialEncarIdentity(result, requestedId, plate) {
   return { code: 'FOUND', id: ids[0] };
 }
 
-async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt, fetchImpl = fetch } = {}) {
+async function resolveOverseas({ plate: input, vin, excludeIds = [], env = {}, signal, deadlineAt, fetchImpl = fetch } = {}) {
+  const excluded = new Set(normalizedExclusions(excludeIds)), exclusionsActive = excluded.size > 0;
+  const permitted = id => typeof id === 'string' && ID.test(id) && !excluded.has(id);
   const ownDeadline = Date.now() + 45000;
   const deadline = Number.isSafeInteger(deadlineAt) ? Math.min(ownDeadline, deadlineAt) : ownDeadline;
   const remaining = () => Math.max(0, deadline - Date.now());
@@ -489,7 +502,35 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
   const observations = [];
   const searches = [];
   const sourceLinks = [], sourceLinkUrls = new Set();
-  const nativeChecks = new Map(), nativeMatches = new Map();
+  const addSourceLink = url => {
+    if (url && !referencesExcludedId(url, excluded) && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); }
+  };
+  const nativeChecks = new Map(), nativeMatches = new Map(), nativeAliases = new Map(), attemptedNativeIds = new Set(), attemptedCanonicalIds = new Set();
+  const onlyExcluded = page => {
+    const known = page.knownIds?.size ? page.knownIds : page.routeIds;
+    return !!known?.size && [...known].every(id => excluded.has(id));
+  };
+  const prune = () => {
+    // Propagate rejected canonical IDs through every alias observed in this
+    // bounded lookup, including an alias discovered during canonical recheck.
+    let changed;
+    do {
+      changed = false;
+      for (const [from, to] of nativeAliases) if (excluded.has(to) && !excluded.has(from)) { excluded.add(from); changed = true; }
+    } while (changed);
+    for (let index = sourceLinks.length - 1; index >= 0; index--) if (referencesExcludedId(sourceLinks[index].url, excluded)) { sourceLinkUrls.delete(sourceLinks[index].url); sourceLinks.splice(index, 1); }
+    for (const page of pages.values()) {
+      for (const proof of page.proofs) {
+        for (const field of ['strong', 'photos', 'multiView']) proof[field] = proof[field].filter(permitted);
+        if (proof.document && !permitted(proof.document.id)) proof.document = null;
+        if (proof.publisherId && !permitted(proof.publisherId)) proof.publisherId = '';
+      }
+      for (const field of ['previewIds', 'nativeHints']) for (const id of page[field] || []) if (!permitted(id)) page[field].delete(id);
+      if (page.nativeHint && !permitted(page.nativeHint)) delete page.nativeHint;
+    }
+    for (const id of nativeChecks.keys()) if (!permitted(id)) nativeChecks.delete(id);
+    for (const id of nativeMatches.keys()) if (!permitted(id)) nativeMatches.delete(id);
+  };
   const sourceCounters = () => SOURCES.map(([source, host]) => {
     const selected = [...pages.values()].filter(page => publisherFor(new URL(page.url).hostname) === source);
     return {
@@ -503,7 +544,7 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
     };
   });
   let stage = 'configuration', checks = [], candidates = [], upstreamStatus, selectedSource = '';
-  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), ...(sourceLinks.length ? { sourceLinks: sourceLinks.map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => ({ ...row, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) })), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
+  const report = (code, id) => ({ code, stage: code === 'FOUND' ? 'complete' : stage, counts: { ...counts }, checks: checks.map(value => ({ ...value })), ...(candidates.length ? { candidates: candidates.map(value => ({ ...value })) } : {}), ...(sourceLinks.length ? { sourceLinks: sourceLinks.filter(value => !referencesExcludedId(value.url, excluded)).map(value => ({ ...value })) } : {}), sources: sourceCounters(), searches: searches.filter(Boolean).map(value => ({ ...value })), observations: observations.map(({ row, proof, page }) => { const clean = { ...row }; if (excluded.has(clean.urlId)) { delete clean.urlId; clean.publisherIdHint = false; } return { ...clean, ...(page.proofs.some(value => value.rawPlateConflict) && (proof.indexed || proof.document || proof.publisherId) ? { reason: 'page_conflict' } : {}) }; }), ...(Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? { upstreamStatus } : {}), ...(code === 'FOUND' ? { id } : {}) });
   const output = (code, id) => ({ report: report(code, id), sourceUrl: code === 'FOUND' ? selectedSource : '' });
   const plate = normalizePlate(input); if (!PLATE.test(plate)) return output('INVALID_PLATE');
   if (signal?.aborted) return output('REQUEST_ABORTED');
@@ -514,6 +555,9 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
     if (nativeOnly(new URL(page.url).hostname)) { proof.matching = false; proof.strong = []; proof.photos = []; proof.multiView = []; proof.document = null; proof.publisherId = ''; }
     page.proofs.push(proof);
     const row = observation(result, page.url, plate, proof, phase, page.index, facts);
+    page.knownIds ||= new Set(); page.routeIds ||= new Set();
+    for (const id of [...facts.strong, ...facts.multiView, ...(proof.matching ? facts.photos : []), ...facts.discovery, ...(proof.document ? [proof.document.id] : []), ...(proof.publisherId ? [proof.publisherId] : [])]) page.knownIds.add(id);
+    if (row.urlId) page.routeIds.add(row.urlId);
     page.priority = Math.max(page.priority || 0, (row.rawPlate === 'target' ? 100 : row.indexedPlate === 'target' ? 50 : 0) + (facts.strong.length ? 20 : facts.multiView.length ? 10 : 0));
     // Preview links remain unverified, including source-bound metadata galleries
     // when no usable body exists. Known contrary identities block the whole page.
@@ -525,10 +569,12 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
         || (new URL(page.url).hostname === 'familymotors.ru' ? /-([1-9][0-9]{5,11})\/?$/u.exec(path) : null);
       if (page.previewIds.size) delete page.nativeHint;
       else if (match) page.nativeHint = match[1];
+      if (match) page.routeIds.add(match[1]);
       page.nativeHints ||= new Set(); for (const id of facts.discovery) page.nativeHints.add(id);
     }
     if (proof.document && proof.matching) page.nativeHint = proof.document.id;
     observations.push({ row, proof, page });
+    prune();
   };
   const controller = new AbortController(); let aborted = '';
   const abort = () => { if (!aborted) aborted = remaining() <= 0 ? 'REQUEST_TIMEOUT' : 'REQUEST_ABORTED'; controller.abort(); };
@@ -567,13 +613,20 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
     } finally { clearTimeout(timer); controller.signal.removeEventListener('abort', stop); if (reader) try { reader.releaseLock(); } catch {} local.abort(); }
   }
   const update = () => {
+    prune();
     const summary = summarize(pages), strictIds = [...summary.ids.keys()].slice(0, 6), preview = new Map();
+    // Once the user has rejected an advertisement, an unexcluded URL may still
+    // be its alias. Confirm the official canonical identity before auto-return.
+    if (exclusionsActive) { summary.accepted = null; summary.ambiguous = false; summary.sourceUrl = ''; }
     for (const page of pages.values()) if (!page.previewBlocked) for (const id of page.previewIds || []) {
       if (!preview.has(id) && preview.size < 6) preview.set(id, publisherFor(new URL(page.url).hostname));
     }
     const reviewed = [...new Set([...nativeChecks.keys(), ...strictIds])].slice(0, 6);
     const union = new Set([...new Set([...reviewed, ...preview.keys()])].slice(0, 6));
-    counts.candidateIds = union.size; counts.nativeRequests = reviewed.length; counts.verifiedIds = summary.accepted || nativeMatches.size === 1 ? 1 : 0;
+    // A checked alias may resolve to a rejected canonical ID. Hide that alias
+    // from selectable evidence but retain its actual work in aggregate counts.
+    const attempted = new Set([...attemptedNativeIds, ...attemptedCanonicalIds]);
+    counts.nativeRequests = Math.max(reviewed.length, attempted.size); counts.candidateIds = Math.max(union.size, counts.nativeRequests); counts.verifiedIds = summary.accepted || nativeMatches.size === 1 ? 1 : 0;
     checks = reviewed.map(id => {
       const native = nativeChecks.get(id), found = summary.accepted?.id === id || nativeMatches.size === 1 && nativeMatches.has(id);
       return { id, code: found ? 'FOUND' : native?.code === 'FOUND' ? 'ENCAR_STATE_MISSING' : native?.code || 'ENCAR_STATE_MISSING', stateShape: native ? 'official_page' : 'overseas_page', preloadedMarker: false, nextDataMarker: false };
@@ -583,14 +636,17 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
   };
   async function confirmObservedIds() {
     const observed = new Map();
-    const ranked = [...pages.values()].filter(page => !page.previewBlocked).sort((a, b) => {
+    const ranked = [...pages.values()].filter(page => !page.previewBlocked && !onlyExcluded(page)).sort((a, b) => {
       const score = page => page.priority || 0;
       return score(b) - score(a);
     });
-    for (const page of ranked) for (const id of [...page.previewIds || [], ...page.nativeHints || [], ...(page.nativeHint ? [page.nativeHint] : [])]) if (!observed.has(id) && observed.size < OVERSEAS_LOOKUP_LIMITS.nativeCandidates) observed.set(id, page.url);
+    for (const page of ranked) for (const id of [...page.previewIds || [], ...page.nativeHints || [], ...(page.nativeHint ? [page.nativeHint] : [])]) if (permitted(id) && !attemptedNativeIds.has(id) && !observed.has(id) && attemptedNativeIds.size + observed.size < OVERSEAS_LOOKUP_LIMITS.nativeCandidates) observed.set(id, page.url);
     if (!observed.size || remaining() < 1500) return null;
     const read = async (entries, canonical = false) => {
-      const ids = [...entries.keys()];
+      const attempted = canonical ? attemptedCanonicalIds : attemptedNativeIds;
+      const ids = [...entries.keys()].filter(id => permitted(id) && !attempted.has(id)).slice(0, OVERSEAS_LOOKUP_LIMITS.nativeCandidates - attempted.size);
+      if (!ids.length) return [];
+      for (const id of ids) attempted.add(id);
       for (const id of ids) nativeChecks.set(id, { code: 'ENCAR_STATE_MISSING' });
       let response;
       try {
@@ -608,6 +664,7 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
         if (!id || !entries.has(id)) continue;
         if (seen.has(id)) { duplicates.add(id); nativeChecks.set(id, { code: 'ENCAR_STATE_MISSING' }); continue; }
         seen.add(id);
+        if (!ids.includes(id)) continue;
         const fact = readOfficialEncarIdentity(result, id, plate); nativeChecks.set(id, { code: fact.code });
         facts.push({ requestedId: id, ...fact, sourceUrl: entries.get(id) });
       }
@@ -616,12 +673,18 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
     const aliases = new Map();
     for (const fact of await read(observed)) {
       if (fact.code !== 'FOUND') continue;
+      if (fact.id !== fact.requestedId) nativeAliases.set(fact.requestedId, fact.id);
+      if (!permitted(fact.id)) { excluded.add(fact.requestedId); continue; }
       if (fact.id === fact.requestedId) nativeMatches.set(fact.id, fact.sourceUrl);
       else { nativeChecks.set(fact.requestedId, { code: 'ENCAR_ID_MISMATCH' }); aliases.set(fact.id, fact.sourceUrl); }
     }
     // Some public detail URLs are aliases. Recheck the explicitly displayed
     // registration ID before returning it; the foreign route is never an ID.
-    if (aliases.size && remaining() >= 1500) for (const fact of await read(aliases, true)) if (fact.code === 'FOUND' && fact.id === fact.requestedId) nativeMatches.set(fact.id, fact.sourceUrl);
+    if (aliases.size && remaining() >= 1500) for (const fact of await read(aliases, true)) {
+      if (fact.code === 'FOUND' && fact.id !== fact.requestedId) nativeAliases.set(fact.requestedId, fact.id);
+      if (fact.code === 'FOUND' && !permitted(fact.id)) excluded.add(fact.requestedId);
+      else if (fact.code === 'FOUND' && fact.id === fact.requestedId) nativeMatches.set(fact.id, fact.sourceUrl);
+    }
     update(); check();
     if (nativeMatches.size > 1) return output('ENCAR_AMBIGUOUS');
     if (nativeMatches.size === 1) { const [id, sourceUrl] = nativeMatches.entries().next().value; selectedSource = sourceUrl; return output('FOUND', id); }
@@ -647,10 +710,10 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
       counts.searchResults += response.data.results.length; upstreamStatus = response.status;
       for (const result of response.data.results) {
         const senatLink = hosts.includes('senatcars.ru') && (!source || source === 'senat') ? validatedSenatSearchUrl(result?.url) : '';
-        if (senatLink && sourceLinks.length < 3 && !sourceLinkUrls.has(senatLink)) { sourceLinkUrls.add(senatLink); sourceLinks.push({ source: 'senat', url: senatLink }); }
+        addSourceLink(senatLink);
         const observed = parsedURL(result?.url), host = observed?.hostname.replace(/^www\./u, '');
         if (!host || !hosts.includes(host)) continue;
-        if (host === 'senatcars.ru') { const url = validatedSenatSearchUrl(result.url); if (url && sourceLinks.length < 3 && !sourceLinkUrls.has(url)) { sourceLinkUrls.add(url); sourceLinks.push({ source: 'senat', url }); } }
+        if (host === 'senatcars.ru') addSourceLink(validatedSenatSearchUrl(result.url));
         const url = validatedOverseasSourceUrl(result.url); if (!url) continue;
         let page = pages.get(url); if (!page) { if (pages.size >= OVERSEAS_LOOKUP_LIMITS.pages) continue; page = { url, index: pages.size, proofs: [], extracted: false, failedExtract: false, content: undefined }; pages.set(url, page); }
         if (page.content === undefined && typeof result?.content === 'string' && result.content.trim()) page.content = result.content;
@@ -673,30 +736,44 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
     return output('FOUND', summary.accepted.id);
   }
   const unverifiedOutput = () => preferredFailure() ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
-  const exactIdentitySeen = () => [...pages.values()].some(page => !page.previewBlocked && (page.proofs.some(proof => proof.matching) || observations.some(({ page: seen, row }) => seen === page && [row.rawPlate, row.indexedPlate].includes('target'))));
+  const exactIdentitySeen = () => [...pages.values()].some(page => !page.previewBlocked && !onlyExcluded(page) && (page.proofs.some(proof => proof.matching) || observations.some(({ page: seen, row }) => seen === page && [row.rawPlate, row.indexedPlate].includes('target'))));
+  let fallbackStarted = false;
+  async function discoverFallback() {
+    if (fallbackStarted || remaining() < 15000) return false;
+    fallbackStarted = true; stage = 'search';
+    const validVin = typeof vin === 'string' && /^[A-HJ-NPR-Z0-9]{17}$/u.test(vin.toUpperCase()) ? vin.toUpperCase() : '';
+    const spaced = plate.replace(/([0-9])([가-힣])([0-9])/u, '$1 $2 $3');
+    await Promise.all(['"' + plate + '" Encar', '"' + (validVin || spaced) + '" Encar'].map(query => search(query, [...HOSTS])));
+    check(); stage = 'verification'; return true;
+  }
+  const noEligiblePages = () => pages.size > 0 && [...pages.values()].every(onlyExcluded);
+  const noCandidateOutput = () => { stage = 'search'; return preferredFailure() ? failedOutput() : output('SEARCH_NO_CANDIDATE'); };
   try {
     check(); stage = 'search';
     await Promise.all(INITIAL_SOURCES.map(([source, host]) => search('"' + plate + '" site:' + host, [host], source)));
     check(); stage = 'verification'; let summary = update();
     if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
     if (summary.accepted) return await acceptedOutput(summary);
-    if (candidates.length && (exactIdentitySeen() || searchErrors.some(error => ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code)))) return await confirmObservedIds() || unverifiedOutput();
+    if (candidates.length && (exactIdentitySeen() || searchErrors.some(error => ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(error?.code)))) {
+      const confirmed = await confirmObservedIds(); if (confirmed) return confirmed;
+      if (!exclusionsActive || candidates.length) return unverifiedOutput();
+    }
     const fatal = preferredFailure();
     if (fatal && ['SEARCH_AUTH_FAILED', 'SEARCH_RATE_LIMITED'].includes(fatal.code)) { stage = 'search'; return failedOutput(); }
     const relevant = exactIdentitySeen();
     if (!relevant && remaining() >= 15000) {
-      stage = 'search';
-      const validVin = typeof vin === 'string' && /^[A-HJ-NPR-Z0-9]{17}$/u.test(vin.toUpperCase()) ? vin.toUpperCase() : '';
-      const spaced = plate.replace(/([0-9])([가-힣])([0-9])/u, '$1 $2 $3');
-      await Promise.all(['"' + plate + '" Encar', '"' + (validVin || spaced) + '" Encar'].map(query => search(query, [...HOSTS])));
-      check(); stage = 'verification'; summary = update();
+      await discoverFallback(); summary = update();
       if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
       if (summary.accepted) return await acceptedOutput(summary);
-      if (candidates.length) return await confirmObservedIds() || unverifiedOutput();
+      if (candidates.length) {
+        const confirmed = await confirmObservedIds(); if (confirmed) return confirmed;
+        if (!exclusionsActive || candidates.length) return unverifiedOutput();
+      }
     }
     if (!pages.size) { stage = 'search'; return preferredFailure() ? failedOutput() : output('SEARCH_NO_CANDIDATE'); }
     const rank = page => page.proofs.some(proof => proof.matching) ? 3 : observations.some(({ page: seen, row }) => seen === page && row.rawPlate === 'target') ? 2 : observations.some(({ page: seen, row }) => seen === page && row.indexedPlate === 'target') ? 1 : page.previewBlocked ? -1 : 0;
-    const ordered = [...pages.values()].sort((a, b) => rank(b) - rank(a)), urls = [], domains = new Set();
+    const ordered = [...pages.values()].filter(page => !onlyExcluded(page)).sort((a, b) => rank(b) - rank(a)), urls = [], domains = new Set();
+    if (!ordered.length) return noCandidateOutput();
     for (const page of ordered) if (rank(page) > 0 && urls.length < 5) { urls.push(page.url); domains.add(new URL(page.url).hostname); }
     for (const page of ordered) { const host = new URL(page.url).hostname; if (urls.length < 5 && !domains.has(host)) { domains.add(host); urls.push(page.url); } }
     for (const page of ordered) if (urls.length < 5 && !urls.includes(page.url)) urls.push(page.url);
@@ -716,7 +793,21 @@ async function resolveOverseas({ plate: input, vin, env = {}, signal, deadlineAt
     summary = update(); check();
     if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
     if (summary.accepted) return await acceptedOutput(summary);
-    if (candidates.length || [...pages.values()].some(page => (page.nativeHint || page.nativeHints?.size) && !page.previewBlocked)) return await confirmObservedIds() || unverifiedOutput();
+    if (candidates.length || [...pages.values()].some(page => (page.nativeHint || page.nativeHints?.size) && !page.previewBlocked)) {
+      const confirmed = await confirmObservedIds(); if (confirmed) return confirmed;
+      if (!exclusionsActive || candidates.length) return unverifiedOutput();
+    }
+    // A previously unknown primary ID may only appear in Extract. If it is one
+    // the user rejected, spend the remaining bounded discovery phase elsewhere.
+    if (exclusionsActive && !candidates.length && await discoverFallback()) {
+      summary = update(); check();
+      if (summary.ambiguous) return output('ENCAR_AMBIGUOUS');
+      if (summary.accepted) return await acceptedOutput(summary);
+      if (candidates.length || [...pages.values()].some(page => !page.previewBlocked && !onlyExcluded(page) && (page.nativeHint || page.nativeHints?.size))) {
+        const confirmed = await confirmObservedIds(); if (confirmed) return confirmed;
+      }
+    }
+    if (exclusionsActive && noEligiblePages()) return noCandidateOutput();
     return preferredFailure() ? failedOutput() : output('ENCAR_ID_UNVERIFIED');
   } catch (error) {
     if (Number.isInteger(error?.upstreamStatus)) upstreamStatus = error.upstreamStatus;
