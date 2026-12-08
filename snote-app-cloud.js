@@ -1195,6 +1195,7 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  window.snoteResetDealerScheduler?.();snote205SchedulerAuthInvalid=false;
  window.SnoteIdleSession?.reset();
  window.SnoteAccessTracker?.stop();
+ snote315StopLiveSync();
  window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();
  snote221ResetIncome();snote220InvalidateCatalog();snote216ResetMonthly();
  S.ready=false;snoteMediaStartupDeferred=true;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();
@@ -1226,6 +1227,7 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  byId('zc86-rrn-mode').textContent='고객 식별번호 서버 암호화 저장 · 목록과 문서에 전체 표시';
  showStatus(S.idleRecoveryNotice||'● 서버 연결 및 저장 준비 완료');if(['contractOffice','contractArchive'].includes(route))buildAlt();
  snote216InitMonthly();void snoteProfileRefreshAvatar();
+ snote315StartLiveSync();
  void refreshMedia();
 }
 async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecoveryRedirecting)return;window.SnoteAccountRecovery?.close?.({restoreFocus:false});S.busy=true;const button=byId('zc-cloud-submit');button.disabled=true;
@@ -1344,7 +1346,7 @@ function snoteMediaTargetCurrent(target){
 }
 function snoteMediaBindingCurrent(row,binding=snoteMediaBindings.get(row)){
  if(!binding||!snoteMediaCurrent(binding.base)||snoteMediaBindings.get(row)!==binding)return false;
- return binding.kind==='model'?binding.request===snoteServerModelEpoch&&modelPhotos.includes(row):binding.request===snoteServerMediaEpoch&&(mediaByCar[row.carId]||[]).includes(row);
+ return binding.kind==='model'?binding.request===snoteServerModelEpoch&&modelPhotos.includes(row):(mediaByCar[row.carId]||[]).includes(row);
 }
 function snoteMediaCancelPending(){
  for(const [row,entry]of snoteMediaPending)if(!snoteMediaBindingCurrent(row,entry.binding)){entry.cancelled=true;if(!snoteMediaActive.has(entry))clearTimeout(entry.timer);entry.resolve(null);snoteMediaPending.delete(row);}
@@ -1389,33 +1391,159 @@ const snoteMediaVisibilityObserver=new MutationObserver(snoteMediaObserveVisible
 for(const root of [document.querySelector('main.content'),byId('vehicle-overlay')])if(root)snoteMediaVisibilityObserver.observe(root,{attributes:true,attributeFilter:['data-route-transition','class','style','hidden','aria-hidden']});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)snoteMediaObserveVisible();});
 function snoteResetLoginMedia(){
+ snote315StopLiveSync();
  ++snoteServerMediaEpoch;++snoteServerModelEpoch;
  snoteMediaCancelPending();
  if(zoomRecordId)void closeZoom({restoreFocus:false});
  snote238RegistrationReset();
  snote174VehicleDocumentSnapshot=null;
  for(const url of [...mediaObjectUrls,...modelPhotoUrls])try{URL.revokeObjectURL(url)}catch{}
- mediaObjectUrls=[];modelPhotoUrls=[];mediaByCar={};modelPhotos=[];
+ mediaObjectUrls=[];modelPhotoUrls=[];mediaByCar={};modelPhotos=[];snoteMediaCancelPending();
 }
 function snoteMediaScope(){return {client:S.client,user:S.user,actor:currentUser,role:currentUser?.role,companyId:S.company?.id,epoch:snote220CatalogEpoch};}
 function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor&&base.actor.username===ownerAlias(base.user.id)&&!!base.companyId&&S.client===base.client&&S.user===base.user&&currentUser===base.actor&&currentUser.role===base.role&&['dealer','admin','accountant'].includes(base.role)&&S.members.some(member=>member.user_id===base.user.id&&member.company_id===base.companyId&&member.active===true&&member.role===base.role)&&S.company?.id===base.companyId&&snote220CatalogEpoch===base.epoch;}
 function snoteMediaScopeError(){const error=new Error('로그인 또는 상사가 변경되었습니다.');error.code='CONTEXT_CHANGED';return error;}
-async function serverMediaRefresh(){
- const base=snoteMediaScope(),request=++snoteServerMediaEpoch,next=Object.create(null),previous=Object.values(mediaByCar).flat(),cached=new Map(previous.filter(row=>snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{})).map(row=>[snoteMediaFingerprint(row),row]));
+async function snote315BoundedRead(query){
+ const controller=new AbortController();let timer;
+ const source=typeof query?.abortSignal==='function'?query.abortSignal(controller.signal):query;
+ try{return await Promise.race([source,new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Object.assign(Error('서버 응답이 지연되고 있습니다. 잠시 후 다시 확인합니다.'),{code:'LIVE_READ_TIMEOUT'}));},12000);})]);}finally{clearTimeout(timer);}
+}
+let snote315MediaReadPending=null;
+function serverMediaRefresh({afterPending=false}={}){
+ const base=snoteMediaScope(),previous=snote315MediaReadPending;
+ if(previous&&snoteMediaCurrent(previous.base))return afterPending?previous.task.then(()=>snoteMediaCurrent(base)?serverMediaRefresh():null):previous.task;
+ const pending={base,task:null};snote315MediaReadPending=pending;
+ pending.task=snote315ReadMedia(base).finally(()=>{if(snote315MediaReadPending===pending)snote315MediaReadPending=null;});return pending.task;
+}
+async function snote315ReadMedia(base){
+ const request=++snoteServerMediaEpoch,next=Object.create(null),previous=Object.values(mediaByCar).flat(),cached=new Map(previous.filter(row=>snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{})).map(row=>[snoteMediaFingerprint(row),row]));
  const current=()=>snoteMediaCurrent(base)&&request===snoteServerMediaEpoch;
  try{
   if(!current())throw snoteMediaScopeError();
   const countDocuments=true;
-  const r=await base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).limit(3000);if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
+  const r=await snote315BoundedRead(base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).limit(3000));if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
   const all=(r.data||[]).filter(m=>m.company_id===base.companyId&&!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
-  for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
-  if(!current())throw snoteMediaScopeError();mediaByCar=next;for(const row of previous)if(!(next[row.carId]||[]).includes(row))snoteMediaRevoke(row);snoteMediaCancelPending();
-  snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),documentRows:all.filter(row=>typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)).map(row=>({carId:row.car_id,group:row.group_name})),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId)renderVehicle();snoteMediaObserve(document,true);
- }catch(error){if(current())for(const row of previous)if((mediaByCar[row.carId]||[]).includes(row)&&snoteMediaCurrent(snoteMediaBindings.get(row)?.base||{}))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});throw error;}
- finally{snoteMediaCancelPending();}
+  for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;if(!cached.has(snoteMediaFingerprint(metadata)))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
+  if(!current())throw snoteMediaScopeError();const nextRows=Object.values(next).flat(),changed=previous.length!==nextRows.length||nextRows.some(row=>!previous.includes(row)),activeBefore=previous.filter(row=>row.carId===activeCarId),activeAfter=next[activeCarId]||[],activeChanged=activeBefore.length!==activeAfter.length||activeAfter.some(row=>!activeBefore.includes(row));mediaByCar=next;for(const row of previous)if(!(next[row.carId]||[]).includes(row))snoteMediaRevoke(row);snoteMediaCancelPending();
+  const previousSnapshot=snote174VehicleDocumentSnapshot;
+  snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),documentRows:all.filter(row=>typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)).map(row=>({carId:row.car_id,group:row.group_name})),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};if(changed||!previousSnapshot||previousSnapshot.complete!==snote174VehicleDocumentSnapshot.complete){snote315PaintLiveChange(()=>{renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId&&activeChanged)snote315RefreshVehicleMedia();});}snoteMediaObserve(document,true);
+ }finally{snoteMediaCancelPending();}
 }
-refreshMedia=async function(){if(!S.ready&&!S.user)return prevRefresh();try{await serverMediaRefresh()}catch(e){if(e?.code!=='CONTEXT_CHANGED')fail(e,'사진 조회')}};
+// Realtime messages invalidate scoped server reads; their payloads never become
+// vehicle authority. A tab returning to the foreground keeps its current DOM.
+let snote315Live=null;
+function snote315RefreshVehicleMedia(){
+ // Document/photo changes must not rebuild vehicle information or finance
+ // inputs, including a dirty accountant draft and a shared read-only detail.
+ if(window.SnoteSharedVehicleDetail?.active())return;
+ const car=cars.find(row=>row.id===activeCarId);if(!car||!byId('vehicle-overlay')?.classList.contains('open')||!canManageCar(car))return;
+ if(isAccountant()){void loadAccountingRegistrationPreview(car);return;}
+ renderVehiclePhotos(car);renderDocTab();snoteRefreshVehiclePresentation();
+}
+function snote315PaintLiveChange(paint){
+ const focused=document.activeElement,focusId=focused?.id,selection=typeof focused?.selectionStart==='number'?[focused.selectionStart,focused.selectionEnd,focused.selectionDirection]:null;
+ const scrolling=[document.scrollingElement,...document.querySelectorAll('main.content,#vehicle-overlay,#vehicle-overlay .vehicle-modal,#vehicle-overlay .vehicle-detail-frame')].filter(Boolean).map(node=>({node,top:node.scrollTop,left:node.scrollLeft}));
+ paint();
+ for(const item of scrolling)if(item.node.isConnected){item.node.scrollTop=item.top;item.node.scrollLeft=item.left;}
+ if(focusId&&focused!==document.activeElement){const next=byId(focusId);if(next?.isConnected&&!next.disabled&&!next.hidden){next.focus({preventScroll:true});if(selection&&typeof next.setSelectionRange==='function')try{next.setSelectionRange(...selection);}catch{}}}
+}
+function snote315LiveCurrent(state){return !!state&&snote315Live===state&&S.ready&&!S.loading&&snoteMediaCurrent(state.base);}
+function snote315StopLiveSync(){
+ const state=snote315Live;if(!state)return;snote315Live=null;clearTimeout(state.timer);clearInterval(state.poll);
+ if(state.channel)try{void state.base.client.removeChannel(state.channel);}catch{}
+}
+function snote315QueueLive(state,{datasets=false,media=false}={}){
+ if(!snote315LiveCurrent(state)){if(snote315Live===state)snote315StopLiveSync();return;}
+ state.datasets=state.datasets||datasets;state.media=state.media||media;
+ if(document.hidden||navigator.onLine===false||state.task||state.timer)return;
+ state.timer=setTimeout(()=>{state.timer=null;void snote315ReadLive(state);},120);
+}
+async function snote315ReadLive(state){
+ if(!snote315LiveCurrent(state)||document.hidden||navigator.onLine===false||state.task)return;
+ const datasets=state.datasets,media=state.media;state.datasets=false;state.media=false;
+ state.task=Promise.allSettled([...(datasets?[snote315ReadVehicleDatasets(state)]:[]),...(media?[serverMediaRefresh()]:[])]);
+ try{await state.task;}finally{state.task=null;if(snote315LiveCurrent(state)&&(state.datasets||state.media))snote315QueueLive(state);}
+}
+async function snote315ReadVehicleDatasets(state){
+ if(!snote315LiveCurrent(state))return;
+ const base=state.base,role=base.role,before=new Map(),cacheBefore=new Map(),revisionBefore=new Map(S.revisions),known=new Set(snoteCompanyOwnerRows().map(row=>row.user_id));
+ for(let index=0;index<localStorage.length;index++){const key=localStorage.key(index);if(key?.startsWith('s-note-office-v12-cars-')||key?.startsWith('s-note-office-v12-covers-'))cacheBefore.set(key,localStorage.getItem(key));}
+ for(const owner of known)for(const dataset of ['cars','covers']){const key=cloudKey(dataset,owner);before.set(key,{raw:localStorage.getItem(storageKey(dataset,ownerAlias(owner))),revision:S.revisions.get(key)});}
+ let rows,owners=[];
+ if(['admin','accountant'].includes(role)){
+  const result=await snote315BoundedRead(base.client.rpc('snote_company_purchase_rows',{p_company:base.companyId}));
+  if(!snote315LiveCurrent(state))return;if(result.error)throw result.error;
+  const data=result.data;if(data?.companyId!==base.companyId||!Array.isArray(data.datasets)||!Array.isArray(data.owners))throw Error('INVALID_LIVE_RESPONSE');
+  rows=data.datasets.map(row=>({...row,company_id:base.companyId,owner_id:row.ownerId}));owners=data.owners;
+ }else{
+  const result=await snote315BoundedRead(base.client.from('zc_datasets').select('company_id,dataset,owner_id,payload,revision').eq('company_id',base.companyId).eq('owner_id',base.user.id).in('dataset',['cars','covers']).limit(2000));
+  if(!snote315LiveCurrent(state))return;if(result.error)throw result.error;rows=result.data;
+ }
+ if(!Array.isArray(rows)||rows.length>2000)throw Error('INVALID_LIVE_RESPONSE');
+ const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&value!==NIL,keys=new Set();
+ for(const row of rows){const key=cloudKey(row?.dataset,row?.owner_id);if(row?.company_id!==base.companyId||!['cars','covers'].includes(row.dataset)||!uuid(row.owner_id)||role==='dealer'&&row.owner_id!==base.user.id||!Number.isSafeInteger(row.revision)||row.revision<0||keys.has(key)||(row.dataset==='cars'?!Array.isArray(row.payload):!row.payload||typeof row.payload!=='object'||Array.isArray(row.payload)))throw Error('INVALID_LIVE_RESPONSE');keys.add(key);}
+ // These are complete owner-scoped reads (a dealer has at most two dataset
+ // rows; the company RPC returns the complete authorized inventory). Omitted
+ // old rows are deletions, subject to exactly the same draft/write fences.
+ for(const [key,snapshot]of before){const split=key.indexOf(':'),dataset=key.slice(0,split),owner=key.slice(split+1);if(!keys.has(key)&&(role!=='dealer'||owner===base.user.id)&&(snapshot.revision!==undefined||snapshot.raw!==null&&snapshot.raw!==defaultBody(dataset)))rows.push({company_id:base.companyId,dataset,owner_id:owner,payload:parsePayload(defaultBody(dataset)),revision:null,missing:true});}
+ const ids=new Set(rows.filter(row=>!row.missing).map(row=>row.owner_id)),ownerRows=new Map();
+ for(const owner of owners){if(!uuid(owner?.id)||!ids.has(owner.id)||ownerRows.has(owner.id))throw Error('INVALID_LIVE_RESPONSE');ownerRows.set(owner.id,{user_id:owner.id,company_id:base.companyId,display_name:String(owner.name||'').slice(0,120),active:owner.active===true,former:owner.memberExists===false});}
+ if(!snote315LiveCurrent(state))return;
+ let changed=false,ownersChanged=false;state.deferred=false;
+ const active=cars.find(car=>car.id===activeCarId),dirtyOwner=typeof snoteVehicleHasChanges==='function'&&snoteVehicleHasChanges()?getOwnUuid(active?.ownerId):null;
+ const currentCars=new Map(cars.map(car=>[String(car.ownerId)+'\u0000'+String(car.id),car]));
+ for(const row of rows){
+  const key=cloudKey(row.dataset,row.owner_id),storage=storageKey(row.dataset,ownerAlias(row.owner_id)),snapshot=before.get(key)||{raw:cacheBefore.get(storage)??null,revision:revisionBefore.get(key)},latestRevision=S.revisions.get(key);
+  // An in-flight save, a dirty vehicle, or a changed cache retains its original
+  // revision. Advancing it would let a later local write overwrite remote edits.
+  if(S.queue.has(key)||cloudPendingWrites.has(key)||S.saving||S.conflict||dirtyOwner===row.owner_id||snoteVehicleSaveTask||snoteVehicleCloseTask||snoteVehicleUnconfirmedWrite||latestRevision!==snapshot.revision||localStorage.getItem(storage)!==snapshot.raw){state.deferred=true;continue;}
+  if(row.missing){if(snapshot.raw!==defaultBody(row.dataset)){originalSet.call(localStorage,storage,defaultBody(row.dataset));changed=true;}if(S.revisions.has(key)){S.revisions.delete(key);changed=true;}continue;}
+  if(Number.isSafeInteger(latestRevision)&&row.revision<latestRevision)continue;
+  const payload=scrub(row.payload),prior=parsePayload(snapshot.raw),different=!cloudSamePayload(prior,payload);
+  if(Number.isSafeInteger(latestRevision)&&row.revision===latestRevision&&different){state.deferred=true;continue;}
+  if(different){originalSet.call(localStorage,storage,JSON.stringify(payload));changed=true;}
+  // Another tab may already have replaced the shared browser cache while this
+  // tab still holds the previous in-memory vehicles. A new revision reloads it.
+  if(row.revision!==latestRevision)changed=true;
+  S.revisions.set(key,row.revision);
+  if(!known.has(row.owner_id)&&['admin','accountant'].includes(role)){S.companyOwners.set(row.owner_id,ownerRows.get(row.owner_id)||{user_id:row.owner_id,company_id:base.companyId,display_name:'',active:false,former:true});known.add(row.owner_id);ownersChanged=true;}
+ }
+ for(const[owner,member]of ownerRows)if(known.has(owner)&&!S.members.some(row=>row.user_id===owner&&row.company_id===base.companyId)&&!cloudSamePayload(S.companyOwners.get(owner),member)){S.companyOwners.set(owner,member);ownersChanged=true;}
+ if(!changed&&!ownersChanged)return;
+ snote315PaintLiveChange(()=>{
+  loadCarsForUser();loadCovers();
+  // Preserve unchanged object identities so an open detail draft and pending
+  // document operations remain tied to the exact vehicle they started with.
+  cars=cars.map(car=>{const previous=currentCars.get(String(car.ownerId)+'\u0000'+String(car.id));if(previous&&cloudSamePayload(previous,car)){const scope=S.carScopes.get(car);if(scope)S.carScopes.set(previous,scope);return previous;}return car;});
+  buildStats();renderCars();
+  const current=cars.find(car=>car.id===activeCarId);
+  if(active&&current!==active){if(current){renderVehicle();snoteVehicleRememberDraft();}else if(typeof snoteVehicleCloseNow==='function')snoteVehicleCloseNow();}
+  window.dispatchEvent(new CustomEvent('snote:company-cars-ready',{detail:{key:snoteCompanyPurchaseContext()?.key}}));
+ });
+}
+function snote315StartLiveSync(){
+ snote315StopLiveSync();const base=snoteMediaScope();if(!S.ready||!snoteMediaCurrent(base))return;
+ const state={base,channel:null,timer:null,poll:null,task:null,datasets:false,media:false,connected:false,subscribed:false,deferred:false};snote315Live=state;
+ if(typeof base.client.channel==='function')try{
+  state.channel=base.client.channel('snote-vehicles:'+base.companyId+':'+base.user.id)
+   .on('postgres_changes',{event:'*',schema:'public',table:'zc_datasets',filter:'company_id=eq.'+base.companyId},()=>snote315QueueLive(state,{datasets:true}))
+   .on('postgres_changes',{event:'*',schema:'public',table:'zc_media',filter:'company_id=eq.'+base.companyId},()=>snote315QueueLive(state,{media:true}))
+   .subscribe(status=>{if(!snote315LiveCurrent(state))return;if(status==='SUBSCRIBED'){const reconnect=state.subscribed;state.subscribed=true;state.connected=true;if(reconnect)snote315QueueLive(state,{datasets:true,media:true});}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status))state.connected=false;});
+ }catch{state.connected=false;}
+ // A bounded visible-page check also recovers missed websocket messages and
+ // installations whose Realtime publication has not yet been configured.
+ state.poll=setInterval(()=>{if(!snote315LiveCurrent(state)){if(snote315Live===state)snote315StopLiveSync();return;}if(!document.hidden)snote315QueueLive(state,{datasets:true,media:true});},20000);
+}
+function snote315RetryDeferred(){const state=snote315Live;if(state?.deferred&&!snoteVehicleHasChanges()&&!S.saving&&!S.conflict&&!S.queue.size)snote315QueueLive(state,{datasets:true});}
+const snote315DetailObserver=new MutationObserver(snote315RetryDeferred);if(byId('vehicle-overlay'))snote315DetailObserver.observe(byId('vehicle-overlay'),{attributes:true,attributeFilter:['class','data-snote-history-dirty']});
+window.addEventListener('snote:sales-data-changed',snote315RetryDeferred);
+window.addEventListener('snote:auth-reset',snote315StopLiveSync);
+window.addEventListener('pagehide',snote315StopLiveSync);
+window.addEventListener('pageshow',event=>{if(event.persisted&&S.ready){snote315StartLiveSync();snote315QueueLive(snote315Live,{datasets:true,media:true});}});
+window.addEventListener('online',()=>{if(snote315Live)snote315QueueLive(snote315Live,{datasets:true,media:true});});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&snote315Live)snote315QueueLive(snote315Live,{datasets:true,media:true});});
+refreshMedia=async function(){if(!S.ready&&!S.user)return prevRefresh();try{await serverMediaRefresh({afterPending:true})}catch(e){if(e?.code!=='CONTEXT_CHANGED')fail(e,'사진 조회')}};
 updateDB=async function(records,removeIds=[]){
  if(!S.ready){if(removeIds.length||S.user||String(currentUser?.username||'').startsWith('cld_'))throw snoteRecycleError('RECYCLE_ONLINE_REQUIRED','사진·서류 삭제와 교체는 온라인 로그인 후 이용해 주세요.');return prevUpdate(records,removeIds);}
  if(!records.length&&!removeIds.length)return;
@@ -1861,7 +1989,7 @@ async function snoteIdleExpire(context,{sessionId,reason,preserveNewSession=fals
   if(!still())return;
   const conf=S.rpcConfig,latest=snoteIdleVerifiedSessions.get(context.client);
   const changed=preserveNewSession||latest?.sessionId!==sessionId||adapter.hasDifferentSession?.({userId:context.userId,sessionId});
-  S.ready=false;cloudWriteEpoch++;snoteFinanceLockEpoch++;clearTimeout(S.timer);S.authPassword=null;
+  S.ready=false;snote315StopLiveSync();cloudWriteEpoch++;snoteFinanceLockEpoch++;clearTimeout(S.timer);S.authPassword=null;
   try{context.client.auth.stopAutoRefresh?.();}catch(_){}
   adapter?.revoke({userId:context.userId,sessionId},{preserve:changed});
   if(!changed){try{localStorage.removeItem(snote95RememberKey);}catch(_){}const remember=byId('snote95-remember');if(remember)remember.checked=false;}
@@ -2248,7 +2376,7 @@ window.snoteDocumentMmsBridge={context:snoteDocumentContext,current:snoteDocumen
  async token(base){if(!snoteDocumentCurrent(base))return null;const {data,error}=await S.client.auth.getSession();return !error&&snoteDocumentCurrent(base)?data?.session?.access_token||null:null;},
  async flush(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const result=await flush();if(!snoteDocumentCurrent(base)||result?.ok!==true||S.conflict)throw Error('기존 서버 저장을 먼저 확인해 주세요.');},
  files(base){if(!snoteDocumentCurrent(base))return [];return carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&row.blob&&['registration','inspection1','inspection2'].includes(row.group)).map(row=>({id:row.id,group:row.group,blob:row.blob}));},
- async refresh(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');await serverMediaRefresh();if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const files=carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&['registration','inspection1','inspection2'].includes(row.group));const loaded=await Promise.all(files.map(row=>snoteMediaEnsure(row)));if(!snoteDocumentCurrent(base)||loaded.some(row=>!row?.blob))throw Error('차량 서류를 불러오지 못했습니다. 다시 시도해 주세요.');}
+ async refresh(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');await serverMediaRefresh({afterPending:true});if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const files=carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&['registration','inspection1','inspection2'].includes(row.group));const loaded=await Promise.all(files.map(row=>snoteMediaEnsure(row)));if(!snoteDocumentCurrent(base)||loaded.some(row=>!row?.blob))throw Error('차량 서류를 불러오지 못했습니다. 다시 시도해 주세요.');}
 };
 // A view-scoped acknowledgement check prevents discarding an edit that a later
 // successful autosave already confirmed. No payload or credentials are exposed.
@@ -2770,7 +2898,7 @@ async function reload(){if(!S.ready)return;
  const before={client:S.client,user:S.user,company:S.company?.id,epoch:cloudWriteEpoch,queue:[...S.queue],conflict:S.conflict};
  const current=()=>S.client===before.client&&S.user===before.user&&S.company?.id===before.company;
  snote216ResetMonthly();snoteEncarLinksReset();S.ready=false;snoteRefreshSalesOverview();clearTimeout(S.timer);S.queue.clear();
- try{if(cloudFlushTask)await cloudFlushTask;S.queue.clear();S.conflict=false;await Promise.all([restoreDatasets({discardIdleRecovery:true}),snoteLoadDealerRates({force:true})]);loadCarsForUser();loadCovers();await refreshMedia();await Promise.all([window.SnoteFinanceLock?.load(currentUser),window.SnoteDashboardDisplay?.load(currentUser)]);buildStats();navigate(route);S.ready=true;if(route==='prestock'&&byId('prestock-card')){snote136PrestockScope=snote136PrestockContext()?.key||'';refreshPrestockDisplay();}snoteRefreshSalesOverview();snoteStartAccessTracking();showStatus('● 서버 자료 다시 불러옴');snote216InitMonthly();}
+ try{if(cloudFlushTask)await cloudFlushTask;S.queue.clear();S.conflict=false;await Promise.all([restoreDatasets({discardIdleRecovery:true}),snoteLoadDealerRates({force:true})]);loadCarsForUser();loadCovers();await refreshMedia();await Promise.all([window.SnoteFinanceLock?.load(currentUser),window.SnoteDashboardDisplay?.load(currentUser)]);buildStats();navigate(route);S.ready=true;if(route==='prestock'&&byId('prestock-card')){snote136PrestockScope=snote136PrestockContext()?.key||'';refreshPrestockDisplay();}snoteRefreshSalesOverview();snoteStartAccessTracking();snote315StartLiveSync();showStatus('● 서버 자료 다시 불러옴');snote216InitMonthly();}
  catch(e){if(current()){
   // A failed read did not replace the local data. Keep both queued edits and
   // uncertain requests recoverable instead of reporting an empty save queue.
@@ -3321,7 +3449,7 @@ if(location.protocol!=='https:'&&location.hostname!=='localhost'){
 }
 async function snote90RemoveCarMedia(carId){
  const base=snoteRecycleContext();if(!base||base.role!=='admin')throw snoteRecycleError('RECYCLE_FORBIDDEN','관리자만 차량의 전체 첨부파일을 휴지통으로 이동할 수 있습니다.');
- await serverMediaRefresh();snoteRecycleCheck(base);
+ await serverMediaRefresh({afterPending:true});snoteRecycleCheck(base);
  const ids=(mediaByCar[String(carId)]||[]).map(row=>String(row.id));if(!ids.length)return;
  return snoteRecycleWriteMedia([],ids);
 }
@@ -3701,7 +3829,7 @@ async function snoteRecycleApply(base,data,snapshots,allowAccountant=false,custo
  loadCarsForUser();loadCovers();if(isSnoteAdmin())for(const row of cars){const value=parsePayload(localStorage.getItem(storageKey('covers',row.ownerId)));if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,row.id))covers[row.id]=value[row.id];}
  buildStats();renderCars();if(activeCarId&&cars.some(car=>car.id===activeCarId))renderVehicle();
  if(data.customerChanged){++snote214CustomerView;window.snote222ContractSignature?.invalidate?.();}
- if(data.mediaChanged)try{await serverMediaRefresh();}catch(_){if(snoteRecycleCurrent(base,allowAccountant))showStatus('● 휴지통 처리 완료 · 첨부파일 새로고침 필요','bad');}
+ if(data.mediaChanged)try{await serverMediaRefresh({afterPending:true});}catch(_){if(snoteRecycleCurrent(base,allowAccountant))showStatus('● 휴지통 처리 완료 · 첨부파일 새로고침 필요','bad');}
  snoteRecycleCheck(base,allowAccountant);return data;
 }
 function snoteRecycleCar(base,id){
@@ -3790,7 +3918,7 @@ window.snoteRegistrationDuplicateBridge={snapshot:snoteRegistrationDuplicateSnap
   const settled=await flush();check();if(settled?.ok!==true||S.conflict||S.saving||S.queue.size)throw conflict();
   let image=snapshot.file;
   if(image.size>10485760){image=await snote201OcrImage(image,()=>snoteRegistrationDuplicateCurrent(snapshot));check();if(!image)throw snoteRecycleError('RECYCLE_INVALID','등록증 이미지를 저장 가능한 크기로 준비하지 못했습니다.');}
-  await serverMediaRefresh();check();
+  await serverMediaRefresh({afterPending:true});check();
   const remote=await S.client.from('zc_datasets').select('payload,revision').eq('company_id',snapshot.scope.companyId).eq('owner_id',snapshot.scope.userId).eq('dataset','cars').maybeSingle();check();
   if(remote.error||!matches(remote.data?.payload)||!Number.isSafeInteger(remote.data?.revision)||remote.data.revision!==Number(S.revisions.get(cloudKey('cars',snapshot.scope.userId))||0))throw conflict();
   const previous=carFiles(snapshot.carId).filter(row=>row.group==='registration').map(row=>row.id);

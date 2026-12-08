@@ -26,7 +26,7 @@
  function policy(s){if(!current(s))return;const overlay=root();
   for(const el of overlay.querySelectorAll('input,select,textarea')){remember(s,el);const can=s.cap.edit&&editable.has(el.id);if(el.tagName==='SELECT'||el.type==='file')el.disabled=!can;else el.readOnly=!can;}
   for(const el of overlay.querySelectorAll('#vehicle-header-actions>button'))if(el.getAttribute('onclick')?.includes('openSaleProgress')){remember(s,el);el.hidden=!s.cap.edit||!s.cap.access;el.disabled=!s.cap.edit||!s.cap.access||!!s.saving||!!s.deleting||!!s.leaving;}else if(!['vehicle-header-save','vehicle-header-delete','vehicle-header-received-leave'].includes(el.id))hide(s,el);
-  for(const selector of ['#snote-encar-advertisement','#snote-cost-settings-trigger','#photo-add','#vehicle-document-share','.detail-repair .repair-top button','.detail-repair .repair-remove','.vehicle-document-actions','.doc-footer'])for(const el of overlay.querySelectorAll(selector))hide(s,el);
+  for(const selector of ['#snote-encar-advertisement','#snote-cost-settings-trigger','#photo-add','#vehicle-document-share','#detail-vin-autofill','.detail-repair .repair-top button','.detail-repair .repair-remove','.vehicle-document-actions','.doc-footer'])for(const el of overlay.querySelectorAll(selector))hide(s,el);
   const save=byId('vehicle-header-save'),remove=byId('vehicle-header-delete'),leave=leaveButton();for(const el of [save,remove,leave])remember(s,el);save.hidden=!s.cap.edit;remove.hidden=!s.cap.delete;leave.hidden=!s.cap.access;leave.disabled=!!s.saving||!!s.deleting||!!s.leaving;save.disabled=remove.disabled=leave.disabled||!!s.leaveRequest;
   for(const [id,label] of [['detail-inventory-start-trigger','재고이자'],['detail-inventory-loan-start-trigger','재고대출금']]){const interest=byId(id);if(!interest)continue;remember(s,interest);interest.disabled=true;interest.dataset.tooltip='공유 차량의 '+label+' (조회 전용)';interest.setAttribute('aria-label',label+' · 공유 차량 조회 전용');}
   const color=byId('detail-color-trigger');remember(s,color);color.disabled=!s.cap.edit;for(const button of overlay.querySelectorAll('#detail-color-menu button')){remember(s,button);button.disabled=!s.cap.edit;}
@@ -37,9 +37,9 @@
  const dirty=s=>current(s)&&s.baseline!==values();
  function populateSelect(id,value,label){const field=byId(id);field.replaceChildren(new Option(label||value||'미등록',value||''));field.value=value||'';}
  function render(force=false){const s=session;if(!current(s))return;if(s.rendered&&!force){policy(s);summary();window.SnoteVehicleDetailPresentation?.refresh?.();return;}
-  const c=s.car;root().dataset.snoteSharedDetail='true';byId('vehicle-title').textContent=c.model;byId('vehicle-meta').textContent=[c.plate,c.year?c.year+'년식':'',c.km!==''?formatKm(c.km)+' km':'',s.item.ownerName?'담당 '+s.item.ownerName:''].filter(Boolean).join(' · ');
+  const c=s.car;root().dataset.snoteSharedDetail='true';byId('vehicle-title').textContent=c.model;byId('vehicle-meta').textContent=[c.plate,detailYearLabel(c),c.km!==''?formatKm(c.km)+' km':'',s.item.ownerName?'담당 '+s.item.ownerName:''].filter(Boolean).join(' · ');
   const loan=Number(c.inventoryLoan||0),costs=fixedCosts(s),cash=Number(c.buy||0)+totals(c.buy,0,costs).direct-Number(costs.incomeTax||0)-loan;
-  const metrics=[['상태','<span class="status '+statusClass(c.status)+'">'+esc(c.status||'미등록')+'</span>'],['매입가',num(c.buy)+'원'],['판매예정가',num(c.sell)+'원'],['재고금융 분류',esc(loan>0?c.inventoryLender||'미지정':'현금')],['현금 투자금','<span id="vehicle-cash-investment" class="'+(cash<0?'equity-negative':'')+'">'+num(cash)+'원</span>']];
+  const metrics=[['상태','<span class="status '+statusClass(c.status)+'">'+esc(c.status||'미등록')+'</span>'],['재고금융 분류',esc(loan>0?c.inventoryLender||'미지정':'현금')],['현금 투자금','<span id="vehicle-cash-investment" class="'+(cash<0?'equity-negative':'')+'">'+num(cash)+'원</span>']];
   byId('vehicle-overview').innerHTML=metrics.map(([label,value])=>'<div class="vehicle-metric"><label>'+label+'</label><strong>'+value+'</strong></div>').join('');
   renderDetailIdentity(c);byId('detail-model-wrapper').style.display='flex';byId('detail-model').value=c.model;byId('detail-model').maxLength=200;
   const make=byId('detail-make');if(![...make.options].some(option=>option.value===(c.make||'')))make.add(new Option(c.make||'미등록',c.make||''));make.value=c.make||'';
@@ -80,7 +80,7 @@
   if(!Number.isInteger(mileage)||mileage<0||mileage>9999999||![buy,sell].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000000))throw Error('주행거리와 금액을 확인해 주세요.');
   const memo=String(byId('detail-memo').value||'').replace(/\r\n?/g,'\n');if(memo.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(memo))throw Error('메모는 제어문자 없이 2,000자 이내로 입력해 주세요.');
   const purchaseAt=string('detail-purchase-date');if(purchaseAt&&!/^\d{4}-\d{2}-\d{2}$/.test(purchaseAt))throw Error('매입 날짜를 확인해 주세요.');const make=byId('detail-make').value==='__manual__'?'':string('detail-make');
-  const yearChange=typeof readDetailYearPatch==='function'?readDetailYearPatch(s.car):{},yearPatch=Object.hasOwn(yearChange,'year')?{year:yearChange.year===null?'':String(yearChange.year)}:{};
+  const yearChange=typeof readDetailYearPatch==='function'?readDetailYearPatch(s.car):{},yearPatch={...(Object.hasOwn(yearChange,'year')?{year:yearChange.year===null?'':String(yearChange.year)}:{}),...(Object.hasOwn(yearChange,'yearMonth')?{yearMonth:yearChange.yearMonth===null?'':String(yearChange.yearMonth)}:{})};
   return{model,make,...yearPatch,vin:string('detail-vin',25).toUpperCase(),mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
  }
  function save({closeAfterSave=true,notifySuccess=true}={}){const s=session;if(!current(s)||!s.cap.edit||s.deleting||s.leaving||s.leaveRequest)return Promise.resolve(false);if(s.saving)return s.saving;

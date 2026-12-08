@@ -9,6 +9,7 @@
  const popoverSupported=typeof HTMLElement.prototype.showPopover==='function',layerSelector='dialog,#snote-dropdown-menu'+(popoverSupported?',:popover-open':''),openLayerSelector='dialog[open],#snote-dropdown-menu'+(popoverSupported?',:popover-open':'');
  let serial=0,token=null,depth=0,stack=[],moving=null,queued=false,resetting=false,last=entry();
  const handled=new WeakMap(),ignoredHashes=new Set();
+ let heldPage=null,listInputs=new WeakMap();
  function clean(state){const next=state&&typeof state==='object'?{...state}:{};delete next[KEY];return next;}
  function entry(){return {state:history.state,url:location.href,index:window.navigation?.currentEntry?.index??history.state?.[INDEX]};}
  function marker(state=history.state){const m=state?.[KEY];return m&&m.version===1&&typeof m.token==='string'&&Number.isInteger(m.depth)&&m.depth>0?m:null;}
@@ -40,30 +41,52 @@
   }
   return found.sort((a,b)=>rank(a)-rank(b)||orders.get(a)-orders.get(b));
  }
+ function holdPage(){
+  const nav=history.state?.snoteNavigation,root=document.getElementById('list-screen');
+  if(nav?.view!=='workspace'||!root||!visible(root))return null;
+  return {revision:0,page:nav.page,session:nav.session,actor:typeof currentUser==='undefined'?null:currentUser,
+   root,scrollX:window.scrollX,scrollY:window.scrollY,fields:[...root.querySelectorAll('input[id]:not([type="file"]),select[id],textarea[id]')].map(node=>({node,...(listInputs.get(node)||{value:node.value,checked:node.checked})}))};
+ }
+ function restoreHeldPage(){
+  const snapshot=heldPage;if(!snapshot)return;const revision=snapshot.revision;
+  // Browsers restore persisted form/scroll state after popstate. Reapply the
+  // still-visible list only after that step, within the same verified page.
+  setTimeout(()=>{
+   const nav=history.state?.snoteNavigation;
+   if(heldPage!==snapshot||snapshot.revision!==revision||nav?.view!=='workspace'||nav.page!==snapshot.page||nav.session!==snapshot.session||
+    (typeof currentUser==='undefined'?null:currentUser)!==snapshot.actor||!visible(snapshot.root)||typeof route!=='undefined'&&route!==snapshot.page)return;
+   for(const {node,value,checked}of snapshot.fields){
+    if(!node.isConnected||!snapshot.root.contains(node)||node.disabled||node.readOnly)continue;
+    if(node instanceof HTMLSelectElement&&![...node.options].some(option=>option.value===value))continue;
+    node.value=value;if(node.type==='checkbox'||node.type==='radio')node.checked=checked;
+   }
+   window.scrollTo({left:snapshot.scrollX,top:snapshot.scrollY,behavior:'instant'});
+  },0);
+ }
  function remember(){last=entry();}
  function finishTravel(job){
   if(moving!==job)return;
-  clearTimeout(job.timer);moving=null;depth=marker()?.token===token?marker().depth:0;remember();job.after?.();job.resolve(true);refresh();
+  moving=null;depth=marker()?.token===token?marker().depth:0;remember();job.after?.();job.resolve(true);refresh();
  }
- function watchTravel(job){
-  job.timer=setTimeout(()=>{
-   if(moving!==job)return;
-   const now=entry();
-   if(Number.isInteger(job.targetIndex)&&now.index===job.targetIndex){finishTravel(job);return;}
-   // Browsers can cancel a queued history.go when another Back is already
-   // queued, without emitting another popstate. Retry the same destination,
-   // never complete a close against the intervening page.
-   if(Number.isInteger(job.targetIndex))history.go(Number.isInteger(now.index)?job.targetIndex-now.index:1);
-   watchTravel(job);
-  },32);
+ function requestTravel(job,now=entry()){
+  if(moving!==job)return;
+  if(Number.isInteger(job.targetIndex)&&now.index===job.targetIndex){finishTravel(job);return;}
+  const destination=window.navigation?.entries?.().find(item=>item.index===job.targetIndex);
+  if(destination&&typeof window.navigation?.traverseTo==='function'){
+   try{window.navigation.traverseTo(destination.key).finished.catch(()=>{});return;}catch{}
+  }
+  // history.go has no completion promise. Issue one traversal and wait for its
+  // popstate; polling/retrying it can queue several Back operations on mobile.
+  const delta=Number.isInteger(now.index)&&Number.isInteger(job.targetIndex)?job.targetIndex-now.index:job.delta;
+  history.go(delta);
  }
  function travel(delta,after=null){
   if(!delta){after?.();refresh();return;}
-  const current=entry(),job={after,targetIndex:Number.isInteger(current.index)?current.index+delta:null,timer:null,promise:null,resolve:null};job.promise=new Promise(resolve=>job.resolve=resolve);moving=job;history.go(delta);watchTravel(job);
+  const current=entry(),job={after,delta,targetIndex:Number.isInteger(current.index)?current.index+delta:null,promise:null,resolve:null};job.promise=new Promise(resolve=>job.resolve=resolve);moving=job;requestTravel(job,current);
  }
  function retire(following=false){if(token)retired.set(token,{following});token=null;depth=0;}
  function push(){
-  if(!token)token=crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  if(!token){heldPage=holdPage();token=crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);}
   // Standalone flows may replace history.state with their own wizard fields.
   // Stamp their current base before opening a popup, preserving every field.
   if(!Number.isInteger(history.state?.[INDEX]))history.replaceState({...clean(history.state),[INDEX]:0},'',location.href);
@@ -133,13 +156,13 @@
  function pop(event){
   if(handled.has(event))return handled.get(event);
   const previous=last,now=entry(),m=marker(now.state),was=marker(previous.state),delta=difference(previous,now);
-  function consume(){handled.set(event,true);event.stopImmediatePropagation();if(previous.url!==now.url)ignoredHashes.add(now.url);}
+  function consume(){handled.set(event,true);event.stopImmediatePropagation();restoreHeldPage();if(previous.url!==now.url)ignoredHashes.add(now.url);}
   if(moving){
    consume();const job=moving;
    // User Back can race an internal cleanup/restore. Complete the operation
    // only at its exact destination; an unrelated popstate cannot authorize
    // closing the popup or leave the route and history at different positions.
-   if(Number.isInteger(job.targetIndex)&&now.index!==job.targetIndex){remember();return true;}
+   if(Number.isInteger(job.targetIndex)&&now.index!==job.targetIndex){remember();requestTravel(job,now);return true;}
    finishTravel(job);return true;
   }
   const found=collect();
@@ -168,6 +191,7 @@
   return false;
  }
  function navigationState(state){
+  heldPage=null;listInputs=new WeakMap();
   const next=clean(state),m=marker();
   const previous=history.state?.snoteNavigation?.position,position=next.snoteNavigation?.position;
   next[INDEX]=(history.state?.[INDEX]||0)+(Number.isInteger(previous)&&Number.isInteger(position)&&previous!==position?1:0);
@@ -184,7 +208,7 @@
   });return next;
  }
  function reset(){
-  resetting=true;stack=[];retired.clear();ignoredHashes.clear();
+  resetting=true;heldPage=null;listInputs=new WeakMap();stack=[];retired.clear();ignoredHashes.clear();
   // An old close callback must never operate on a reused popup after sign-out.
   // If its traversal is already queued, return to the entry being replaced by
   // the auth reset and let the normal stale-entry checks handle later Back.
@@ -194,9 +218,18 @@
  }
  function prepareRouteChange(){if(!moving)reconcile();return moving?moving.promise:true;}
  window.SnoteMobilePopupHistory=Object.freeze({refresh,navigationState,reset,handleNavigationEvent,prepareRouteChange});
+ function rememberListInput(event){
+  const node=event.target,root=document.getElementById('list-screen');
+  if(!root?.contains(node)||!node.matches?.('input:not([type="file"]),select,textarea'))return;
+  listInputs.set(node,{value:node.value,checked:node.checked});
+  const snapshot=heldPage;if(!snapshot)return;snapshot.revision++;
+  const field=snapshot.fields.find(item=>item.node===node);
+  if(field){field.value=node.value;field.checked=node.checked;}
+ }
+ document.addEventListener('input',rememberListInput,true);document.addEventListener('change',rememberListInput,true);
  addEventListener('popstate',handleNavigationEvent,true);addEventListener('hashchange',handleNavigationEvent,true);
  media.addEventListener('change',()=>{if(!media.matches&&moving)moving.after=null;refresh();});addEventListener('snote:auth-reset',reset);addEventListener('pageshow',refresh);
- addEventListener('pagehide',()=>{if(moving){clearTimeout(moving.timer);moving.resolve(false);}moving=null;});
+ addEventListener('pagehide',()=>{if(moving)moving.resolve(false);moving=null;});
  // A reload has no popup to restore from a previous document's sentinel.
  if(marker()){const old=marker();retired.set(old.token,{following:false});travel(-old.depth);}
  else if(!Number.isInteger(history.state?.[INDEX])){history.replaceState({...clean(history.state),[INDEX]:0},'',location.href);remember();}

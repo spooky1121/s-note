@@ -167,7 +167,7 @@
     try{const raw=await call(s,'listMonth',[month],version);let result;try{result=listAck(raw,s.context,month);}catch{fail('SCHEDULE_ACK_INVALID');}if(!valid(s)||s.version!==version)return errorResult('SCHEDULE_STALE');remember(s,month,result);if(publish&&s.month===month){apply(s,result);s.status='ready';s.error=null;emit();}return {ok:true,data:result};}
     catch(error){const code=valid(s)&&s.version===version?codeOf(error):'SCHEDULE_STALE';if(code==='SCHEDULE_CONTEXT_CHANGED'&&valid(s)){deny(s);emit();}if(publish&&valid(s)&&s.version===version&&s.month===month){s.status='error';s.error={code};emit();}return errorResult(code);}
     finally{if(s.reads.get(month)===job)s.reads.delete(month);}
-   });s.reads.set(month,job);if(publish){s.status='loading';s.error=null;emit();}return job;
+   });s.reads.set(month,job);if(publish&&!(s.month===month&&s.status==='ready'&&s.rangeStart&&s.rangeEnd)){s.status='loading';s.error=null;emit();}return job;
   }
   function refresh({month,force=false}={}){
    const s=ensure();if(!s)return Promise.resolve(errorResult(unavailableCode()));

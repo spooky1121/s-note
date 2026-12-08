@@ -17,7 +17,8 @@
   salesOverview:['sales-overview.js?v=2.255'],
   purchaseOverview:['purchase-overview.js?v=2.255'],
   customerList:['customer-list.js?v=2.249'],
-  dealerForms:['image-print.js?v=2.274','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.306'],
+  dealerLookup:['dealer-lookup.js?v=2.315'],
+  dealerForms:['image-print.js?v=2.274','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.315'],
   recycle:['recycle-bin.js?v=2.172'],
   companyPurchase:['company-purchase.js?v=2.172'],
   dashboardNews:['dashboard-news.js?v=2.241'],
@@ -33,7 +34,8 @@
   information:['accountant-information.css?v=2.246'],
   accountantBusiness:['accountant-business-pages.css?v=2.246'],
   customerList:['customer-list-view.css?v=2.102'],
-  dealerForms:['dealer-forms.css?v=2.306'],
+  dealerLookup:['dealer-lookup.css?v=2.315'],
+  dealerForms:['dealer-forms.css?v=2.315'],
   recycle:['recycle-bin.css?v=2.77'],
   scanner:['scanner.css?v=2.280'],
   office:['contract-office.css?v=2.246']
@@ -86,7 +88,7 @@
  window.SnoteFeatures=Object.freeze({load,module,loaded:name=>loaded.has(name)});
  // Only view tools are deferred. The caller owns authorization, financial
  // locks, dirty-form confirmation and the first owned/shared data snapshot.
- const routeGroups=Object.freeze({buy:['listWorkflow','purchaseOverview'],sell:['listWorkflow'],users:['customerList'],dealerForms:['dealerForms'],recycle:['recycle'],companyBuy:['companyPurchase','listWorkflow']});
+ const routeGroups=Object.freeze({buy:['listWorkflow','purchaseOverview'],sell:['listWorkflow'],users:['customerList'],dealerLookup:['dealerLookup'],dealerForms:['dealerForms'],recycle:['recycle'],companyBuy:['companyPurchase','listWorkflow']});
  const routeRoles=new Set(['dealer','admin','accountant']);
  function required(page,context={}){
   if(typeof page!=='string'||!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(page)||!routeRoles.has(context?.role))throw Object.assign(Error('메뉴 준비 정보를 확인해 주세요.'),{code:'INVALID_ROUTE_FEATURE_CONTEXT'});

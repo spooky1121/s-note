@@ -19,7 +19,7 @@ async function editRaw(p,value){await field(p).evaluate((e,value)=>{e.value=valu
 async function basic(width){
  const f=await fixture(width,initial()),p=f.page;
  try{
-  assert.equal(await field(p).inputValue(),'2026');assert.equal(await field(p).isEditable(),true);assert.equal(await field(p).getAttribute('inputmode'),'numeric');assert.equal(await field(p).getAttribute('maxlength'),'4');assert.equal(await p.evaluate(()=>snoteVehicleHasChanges()),false);
+  assert.equal(await field(p).inputValue(),'2026');assert.equal(await field(p).isEditable(),true);assert.equal(await field(p).getAttribute('inputmode'),'numeric');assert.equal(await field(p).getAttribute('maxlength'),'7');assert.equal(await p.evaluate(()=>snoteVehicleHasChanges()),false);
   const before=await state(p);await field(p).fill('2024');assert.equal(await p.evaluate(()=>snoteVehicleHasChanges()),true);
   await p.evaluate(()=>__encarFixtureWriteMode='hold');await p.locator('#design-vehicle-primary[data-action="save"]').click();await p.waitForFunction(()=>__encarFixtureWriteWaiting);
   assert.equal(await serverYear(p),2026);assert.equal(await p.locator('#vehicle-save-success').getAttribute('aria-hidden'),'true');

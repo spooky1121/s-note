@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.314">
+<html lang="ko" data-snote-release="2.315">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.314" />
+<meta name="snote-deployment" content="2.315" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -12,9 +12,9 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.314">
-<link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.271">
-<link rel="preload" as="script" href="snote-app-cloud.js?v=2.312">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.315">
+<link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.315">
+<link rel="preload" as="script" href="snote-app-cloud.js?v=2.315">
 
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
@@ -29,7 +29,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
   <script src="assets/snote-idb-compat.js?v=2.201"></script>
 <link rel="stylesheet" href="assets/message-popup.css?v=2.268">
 <script src="assets/message-popup.js?v=2.268" defer></script>
-<script src="assets/mobile-popup-history.js?v=2.225" defer></script>
+<script src="assets/mobile-popup-history.js?v=2.315" defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#f4f9ff" />
 <meta name="description" content="S-NOTE 중고차 매매상사 통합 업무관리 · 차량 재고, 매입·판매, 고객, 금융, 월정산" />
@@ -3142,7 +3142,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/route-transition.js?v=2.213" defer></script>
 <link rel="stylesheet" href="assets/home-dashboard.css?v=2.312" data-snote-type-scale>
 <link rel="stylesheet" href="assets/dealer-scheduler.css?v=2.307" data-snote-type-scale>
-<script src="assets/dealer-scheduler-store.js?v=2.244" defer></script>
+<script src="assets/dealer-scheduler-store.js?v=2.315" defer></script>
 <script src="assets/korean-holidays.js?v=2.212" defer></script>
 <script src="assets/dealer-scheduler.js?v=2.307" defer></script>
 <script src="assets/home-priorities.js?v=2.262" defer></script>
@@ -3161,7 +3161,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.313"></script>
+<script src="assets/feature-loader.js?v=2.315"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -3215,6 +3215,7 @@ button, input, select, textarea { font-family: inherit; }
 <link rel="stylesheet" href="assets/purchase-columns.css?v=2.245">
 <meta data-snote-feature-style="customer-list-view.css" />
 <meta data-snote-feature-style="dealer-forms.css" />
+<meta data-snote-feature-style="dealer-lookup.css" />
 <link rel="stylesheet" href="assets/vehicle-memo.css?v=2.92">
 <link rel="stylesheet" href="assets/sidebar-hover.css?v=2.92">
 <link rel="stylesheet" href="assets/accountant-workspace.css?v=2.130">
@@ -3458,6 +3459,7 @@ button, input, select, textarea { font-family: inherit; }
         <button type="button" class="vehicle-header-action vehicle-header-save" id="vehicle-header-save" onclick="saveVehicleCosts()" aria-label="저장" data-tooltip="변경사항저장"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM7 3v6h9V3M7 21v-7h10v7M13 5v2"/></svg></button>
 <button type="button" class="vehicle-header-action snote-vehicle-delete" id="vehicle-header-delete" onclick="snote237DeleteVehicle()" aria-label="차량 삭제" data-tooltip="차량 삭제"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button>
       </div></div><p class="vehicle-meta-line" id="vehicle-meta"></p>
+      <div class="vehicle-header-prices" aria-label="차량 금액"><label for="detail-buy">매입가<div class="vehicle-price-input"><input id="detail-buy" class="detail-money-input" type="text" min="0" max="1000000000000" step="1" oninput="updateDetailSummary()" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="-" /><span>원</span></div></label><label for="detail-sell">판매예정가<div class="vehicle-price-input"><input id="detail-sell" class="detail-money-input" type="text" min="0" max="1000000000000" step="1" oninput="updateDetailSummary()" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="-" /><span>원</span></div></label></div>
     </div></div>
     <div class="vehicle-body"><div class="vehicle-overview" id="vehicle-overview"></div><section class="acct-readonly-panel" id="acct-readonly-panel" aria-label="경리 차량정보 조회"></section>
       <div class="vehicle-info-column">
@@ -3472,15 +3474,15 @@ button, input, select, textarea { font-family: inherit; }
           <label class="whole identity-manual" id="detail-model-wrapper">차량명 직접 입력<input id="detail-model" type="text" maxlength="100" placeholder="제조사부터 트림까지 입력" /></label>
           <label>차량 색상<div class="color-picker" id="detail-color-picker"><button id="detail-color-trigger" class="color-trigger detail-color-trigger" type="button" aria-label="현재 색상: 미지정. 색상 선택" aria-haspopup="listbox" aria-controls="detail-color-menu" aria-expanded="false" onclick="toggleColorPicker('detail')"><span class="color-bar" id="detail-color-swatch" aria-hidden="true"></span><span id="detail-color-caption" class="color-caption">미지정</span></button><div id="detail-color-menu" class="color-menu detail-color-palette" role="listbox" aria-label="차량 색상 목록"></div><select id="detail-color" aria-hidden="true" tabindex="-1" hidden></select></div></label>
 
-           <label>연식<input id="detail-year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="예: 2024" autocomplete="off" /></label>
+           <label>연식 (연·월)<input id="detail-year" type="text" inputmode="numeric" maxlength="7" pattern="[0-9]{4}(-?[0-9]{2})?" placeholder="예: 2024-05" autocomplete="off" aria-description="연도만 입력하거나 연도와 월을 2024-05 또는 202405 형식으로 입력하세요." /></label>
            <label>주행거리 (km)<input id="detail-km" type="text" inputmode="numeric" maxlength="9" pattern="[0-9,]*" placeholder="예: 43,200" oninput="formatMileageInput(this)" /></label>
-           <label>매입 날짜<input id="detail-purchase-date" type="date" onclick="openDateInputCalendar(this)" /></label><label>차대번호 (VIN)<input id="detail-vin" type="text" maxlength="25" placeholder="차대번호 입력" autocapitalize="characters" spellcheck="false" /></label><label class="whole">기타 / 견적서 비고<input id="detail-extra" type="text" maxlength="90" placeholder="차량 특징, 기타 안내 사항 (견적서에 자동 반영)" /></label>
+           <label>매입 날짜<input id="detail-purchase-date" type="date" onclick="openDateInputCalendar(this)" /></label><div class="vehicle-vin-field whole"><label for="detail-vin">차대번호 (VIN)<input id="detail-vin" type="text" maxlength="25" placeholder="차대번호 입력" autocapitalize="characters" spellcheck="false" /></label><button id="detail-vin-autofill" class="vehicle-vin-autofill" type="button" aria-disabled="true" onclick="autofillVehicleVIN()">차대번호 자동입력</button></div><label class="whole">기타 / 견적서 비고<input id="detail-extra" type="text" maxlength="90" placeholder="차량 특징, 기타 안내 사항 (견적서에 자동 반영)" /></label>
         </div>
       </section>
       <section class="vehicle-memo-section" aria-labelledby="vehicle-memo-title"><h3 id="vehicle-memo-title"><label for="detail-memo">메모</label></h3><textarea id="detail-memo" maxlength="2000" rows="3" placeholder="차량 관련 메모를 입력하세요."></textarea></section>
       <section class="sold-info-section" id="sold-info-section" style="display:none"><div class="car-identity-head"><h3>판매 완료 정보</h3><span>실제 판매 기준 · 수정 가능</span></div><div class="sold-fields"><label>판매 완료 날짜<input id="detail-sold-date" type="date" /></label><label>실제 판매가<input id="detail-sold-price" class="detail-money-input" type="text" min="0" step="1" inputmode="decimal" oninput="updateDetailSummary()" autocomplete="off" spellcheck="false" placeholder="-" /></label></div></section>
       </div>
-      <section class="car-cost-section" id="car-cost-section"><div class="car-cost-head"><div><h3>매입 · 부대비용</h3><button id="snote-cost-settings-trigger" type="button" aria-label="비용 항목 설정" data-tooltip="비용 항목 설정" onclick="window.SnoteVehicleCostSettings?.open()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.5 2a8 8 0 0 0-1.8 1L4.8 5.5 2.8 9l1.5 1.5a8 8 0 0 0 0 2L2.8 14l2 3.5 1.9-.5a8 8 0 0 0 1.8 1L9 20h4l.5-2a8 8 0 0 0 1.8-1l1.9.5 2-3.5-1.5-1.5a8 8 0 0 0 0-2L19.2 9l-2-3.5-1.9.5a8 8 0 0 0-1.8-1L13 3z"/><circle cx="11" cy="11.5" r="3"/></svg></button></div></div><div class="cost-edit core-cost-fields"><label>매입가<input id="detail-buy" class="detail-money-input" type="text" min="0" step="1" oninput="updateDetailSummary()" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="-" /></label><label>판매예정가<input id="detail-sell" class="detail-money-input" type="text" min="0" step="1" oninput="updateDetailSummary()" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="-" /></label><label><button id="detail-inventory-loan-start-trigger" type="button" aria-label="재고대출금 · 재고 시작일 설정" aria-haspopup="dialog">재고대출금</button><input id="detail-inventory-loan" aria-label="재고대출금" class="detail-money-input" type="text" min="0" max="1000000000000" step="1" inputmode="decimal" oninput="updateDetailSummary()" autocomplete="off" spellcheck="false" placeholder="-" /></label><label class="snote-interest-field"><span class="snote-interest-heading"><button id="detail-inventory-start-trigger" type="button" data-tooltip="재고 시작일 설정" onclick="window.SnoteInventoryStartDate?.open()">재고이자</button><small id="detail-interest-basis" class="snote-interest-basis" role="status" aria-live="polite"></small></span><input id="detail-inventory-interest" aria-describedby="detail-interest-basis" class="detail-money-input" type="text" min="0" max="1000000000000" step="1" inputmode="decimal" oninput="updateDetailSummary()" autocomplete="off" spellcheck="false" placeholder="-" /></label></div><div class="detail-lender-row"><label for="detail-inventory-lender">재고금융사<select id="detail-inventory-lender"><option value="">미지정</option><option value="KB캐피탈">KB캐피탈</option><option value="JB우리금융">JB우리금융</option><option value="메리츠">메리츠</option><option value="현대캐피탈">현대캐피탈</option></select></label><p>재고대출금이 있는 차량의 금융사를 선택하세요. 경리 재고금융 관리 목록에도 반영됩니다.</p></div><div class="cost-edit" id="detail-cost-fields"></div><div id="detail-custom-cost-fields" class="cost-edit"></div><div class="repair-group detail-repair"><div class="repair-top"><div><strong>추가비용</strong><span>수리 내역을 메모하고 항목별 금액을 입력하세요.</span></div><button class="section-button snote-detail-icon is-add" type="button" onclick="addRepairRow('detail')" aria-label="수리 항목 추가" title="수리 항목 추가"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="repair-rows" id="detail-repair-items"></div><div class="repair-total">수리비 합계 <strong id="detail-repair-total">0원</strong></div></div><div class="cost-summary detail-summary" id="detail-cost-summary"></div></section>
+      <section class="car-cost-section" id="car-cost-section"><div class="car-cost-head"><div><h3>매입 · 부대비용</h3><button id="snote-cost-settings-trigger" type="button" aria-label="비용 항목 설정" data-tooltip="비용 항목 설정" onclick="window.SnoteVehicleCostSettings?.open()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.5 2a8 8 0 0 0-1.8 1L4.8 5.5 2.8 9l1.5 1.5a8 8 0 0 0 0 2L2.8 14l2 3.5 1.9-.5a8 8 0 0 0 1.8 1L9 20h4l.5-2a8 8 0 0 0 1.8-1l1.9.5 2-3.5-1.5-1.5a8 8 0 0 0 0-2L19.2 9l-2-3.5-1.9.5a8 8 0 0 0-1.8-1L13 3z"/><circle cx="11" cy="11.5" r="3"/></svg></button></div></div><div class="cost-edit core-cost-fields"><label><button id="detail-inventory-loan-start-trigger" type="button" aria-label="재고대출금 · 재고 시작일 설정" aria-haspopup="dialog">재고대출금</button><input id="detail-inventory-loan" aria-label="재고대출금" class="detail-money-input" type="text" min="0" max="1000000000000" step="1" inputmode="decimal" oninput="updateDetailSummary()" autocomplete="off" spellcheck="false" placeholder="-" /></label><label class="snote-interest-field"><span class="snote-interest-heading"><button id="detail-inventory-start-trigger" type="button" data-tooltip="재고 시작일 설정" onclick="window.SnoteInventoryStartDate?.open()">재고이자</button><small id="detail-interest-basis" class="snote-interest-basis" role="status" aria-live="polite"></small></span><input id="detail-inventory-interest" aria-describedby="detail-interest-basis" class="detail-money-input" type="text" min="0" max="1000000000000" step="1" inputmode="decimal" oninput="updateDetailSummary()" autocomplete="off" spellcheck="false" placeholder="-" /></label></div><div class="detail-lender-row"><label for="detail-inventory-lender">재고금융사<select id="detail-inventory-lender"><option value="">미지정</option><option value="KB캐피탈">KB캐피탈</option><option value="JB우리금융">JB우리금융</option><option value="메리츠">메리츠</option><option value="현대캐피탈">현대캐피탈</option></select></label><p>재고대출금이 있는 차량의 금융사를 선택하세요. 경리 재고금융 관리 목록에도 반영됩니다.</p></div><div class="cost-edit" id="detail-cost-fields"></div><div id="detail-custom-cost-fields" class="cost-edit"></div><div class="repair-group detail-repair"><div class="repair-top"><div><strong>추가비용</strong><span>수리 내역을 메모하고 항목별 금액을 입력하세요.</span></div><button class="section-button snote-detail-icon is-add" type="button" onclick="addRepairRow('detail')" aria-label="수리 항목 추가" title="수리 항목 추가"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button></div><div class="repair-rows" id="detail-repair-items"></div><div class="repair-total">수리비 합계 <strong id="detail-repair-total">0원</strong></div></div><div class="cost-summary detail-summary" id="detail-cost-summary"></div></section>
       <div class="vehicle-media-grid"><section class="media-section vehicle-photo-panel"><div class="media-section-head"><div><h3>실차 사진 <span class="count-pill" id="photo-count">0 / 5</span></h3></div></div><div class="photo-grid" id="photo-grid"></div><p id="zc-reference-hint" hidden></p></section>
       <section class="media-section vehicle-document-panel"><div class="media-section-head"><div><h3>차량 서류</h3></div></div><div class="doc-tabs" role="tablist" aria-label="차량 서류 종류"><button class="active" id="doc-tab-registration" type="button" role="tab" aria-selected="true" onclick="showDocTab('registration')">자동차등록증 <span>1장</span></button><button id="doc-tab-inspection" type="button" role="tab" aria-selected="false" onclick="showDocTab('inspection')">성능·상태점검기록부 <span>최대 2장</span></button></div><div class="doc-grid" id="doc-grid" role="tabpanel"></div>
        <div class="vin-ocr-zone" id="registration-ocr-zone" role="status" aria-live="polite" data-level="info">
@@ -3700,7 +3702,7 @@ button, input, select, textarea { font-family: inherit; }
 </div>
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
 <script src="assets/manufacturer-icons.js?v=2.272"></script>
-<script src="snote-app-core.js?v=2.314" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.315" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4642,19 +4644,19 @@ document.addEventListener('click',async event=>{
 <script src="assets/remember-login.js?v=2.301"></script>
 <script src="assets/login-autofill.js?v=2.312"></script>
 <script src="assets/login-autofill-form.js?v=2.312"></script>
-<script src="snote-app-cloud.js?v=2.312" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-cloud.js?v=2.315" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.284" defer></script>
 <script src="assets/optional-tools.js?v=2.313" defer></script>
 <script src="assets/vehicle-sharing.js?v=2.174" defer></script>
-<script src="assets/shared-vehicle-markers.js?v=2.195" defer></script>
+<script src="assets/shared-vehicle-markers.js?v=2.315" defer></script>
 <link rel="stylesheet" href="assets/received-share-list.css?v=2.234">
-<script src="assets/received-share-list.js?v=2.234" defer></script>
+<script src="assets/received-share-list.js?v=2.315" defer></script>
 <link rel="stylesheet" href="assets/workspace-reorder.css?v=2.136">
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.314" defer></script>
+<script src="assets/release-info.js?v=2.315" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
@@ -4688,7 +4690,7 @@ document.addEventListener('click',async event=>{
 window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contractMode!=='undefined'&&contractMode==='purchase')document.querySelector('#contract-paper [data-snote-payment-section]')?.setAttribute('hidden','');if(document.getElementById('contract-overlay')?.classList.contains('open'))buildContractPrintPages();});
 </script>
 
-<link rel="stylesheet" href="assets/contracting-vehicles.css?v=2.225" data-snote-type-scale>
+<link rel="stylesheet" href="assets/contracting-vehicles.css?v=2.315" data-snote-type-scale>
 <link rel="stylesheet" href="assets/action-icons.css?v=2.162">
 
 <link rel="stylesheet" href="assets/vehicle-viewport.css?v=2.167">
@@ -4699,20 +4701,21 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/mobile-document-editor.css?v=2.184">
 <script src="assets/mobile-document-bootstrap.js?v=2.184" defer></script>
 <link rel="stylesheet" href="assets/shared-vehicle-detail.css?v=2.174">
-<script src="assets/shared-vehicle-detail.js?v=2.306" defer></script>
+<script src="assets/shared-vehicle-detail.js?v=2.315" defer></script>
 <script src="assets/shared-contract-work.js?v=2.188" defer></script>
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">
-<link rel="stylesheet" href="assets/vehicle-image-viewer.css?v=2.273">
+<link rel="stylesheet" href="assets/vehicle-image-viewer.css?v=2.315">
 <script src="assets/vehicle-image-viewer.js?v=2.283" defer></script>
 
 <!-- Explicit screen typography; new feature sheets are not enlarged a second time. -->
 <link rel="stylesheet" href="assets/design-system.css?v=2.184" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-purchase.css?v=2.313" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-vehicle.css?v=2.267" data-snote-type-scale>
+<link rel="stylesheet" href="assets/vehicle-detail-edit.css?v=2.315" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-settings-office.css?v=2.179" data-snote-type-scale>
 <script src="assets/design-purchase.js?v=2.313" defer></script>
-<script src="assets/design-vehicle.js?v=2.269" defer></script>
+<script src="assets/design-vehicle.js?v=2.315" defer></script>
 <script src="assets/design-settings-office.js?v=2.251" defer></script>
 <link rel="stylesheet" href="assets/signup-registration.css?v=2.301">
 <script src="assets/signup-registration.js?v=2.301" defer></script>
