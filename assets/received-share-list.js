@@ -62,7 +62,7 @@
  }
  function accept(items,run){
   const accepted=new Map(items.map(item=>[idFor(item),item]));let changed=false;run.accepted=accepted;
-  if(presentationReady&&items.some(item=>!sameGrant(entries.get(idFor(item))?.item,item))){presentationReady=false;prepare();}
+  if(run.fresh&&presentationReady&&items.some(item=>!sameGrant(entries.get(idFor(item))?.item,item))){presentationReady=false;prepare();}
   for(const[id,entry]of entries)if(!accepted.has(id)||!sameGrant(entry.item,accepted.get(id))){revoke(entry);entries.delete(id);visible.delete(id);changed=true;}
   // This incoming ACK verified the same grant. Keep its row while refreshing the data snapshot.
   for(const item of items){const id=idFor(item),old=entries.get(id);if(old){if(old.item.ownerName!==item.ownerName||!visible.has(id))changed=true;old.item={...item};visible.add(id);}else if(visible.delete(id))changed=true;}if(changed)repaint();
@@ -92,7 +92,7 @@
     if(!currentRun(c,run)||run.blocked)return;progress();if(!sameGrant(item,run.accepted.get(id)))continue;
     if(entry)entry.item={...run.accepted.get(id)};
     let changed=false;
-    if(entry){const previous=entries.get(id),sameCar=previous&&JSON.stringify(previous.car)===JSON.stringify(entry.car);changed=!previous||!sameCar||!sameGrant(previous.item,entry.item)||previous.item.ownerName!==entry.item.ownerName||!visible.has(id);if(presentationReady&&(!previous||!sameCar)){presentationReady=false;prepare();}if(previous&&sameGrant(previous.item,entry.item)){const photoState={url:previous.url,photoAt:previous.photoAt,photoJob:previous.photoJob,documentGroups:previous.documentGroups,car:sameCar?previous.car:entry.car};Object.assign(previous,entry,photoState);entry=previous;}entries.set(id,entry);visible.add(id);}else{changed=entries.has(id)||visible.has(id);revoke(entries.get(id));entries.delete(id);visible.delete(id);}if(changed)repaint();
+    if(entry){const previous=entries.get(id),sameCar=previous&&JSON.stringify(previous.car)===JSON.stringify(entry.car);changed=!previous||!sameCar||!sameGrant(previous.item,entry.item)||previous.item.ownerName!==entry.item.ownerName||!visible.has(id);if(run.fresh&&presentationReady&&(!previous||!sameCar)){presentationReady=false;prepare();}if(previous&&sameGrant(previous.item,entry.item)){const photoState={url:previous.url,photoAt:previous.photoAt,photoJob:previous.photoJob,documentGroups:previous.documentGroups,car:sameCar?previous.car:entry.car};Object.assign(previous,entry,photoState);entry=previous;}entries.set(id,entry);visible.add(id);}else{changed=entries.has(id)||visible.has(id);revoke(entries.get(id));entries.delete(id);visible.delete(id);}if(changed)repaint();
    }};
    do{await Promise.all(Array.from({length:Math.min(6,items.length-cursor)},worker));if(run.revalidation)await run.revalidation;}while(currentRun(c,run)&&!run.blocked&&cursor<items.length);
    if(currentRun(c,run)&&!run.blocked){run.verified=true;last=Date.now();const reveal=!presentationReady;presentationReady=true;if(reveal)repaint();if(listRoute())scan();}
@@ -170,7 +170,7 @@
  window.addEventListener('snote:route-changed',()=>{visible.clear();presentationReady=false;prepare();repaint();if(listRoute())void refresh(false,{urgent:true});else ready();});
  window.addEventListener('snote:sales-data-changed',ready);
  window.addEventListener('snote-vehicle-sharing-updated',()=>void refresh(true,{warm:true}));window.addEventListener('snote-vehicle-changed',()=>void refresh(true,{warm:true}));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh(true,{warm:true});});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh(false,{warm:true});});
  // Also recover a ready transition when it happened before this deferred bundle was installed.
  setInterval(()=>{ready();if(!document.hidden&&listRoute())scan();},500);setInterval(()=>{if(!document.hidden&&listRoute())void refresh();},15000);
  window.addEventListener('pagehide',()=>{reset(null,null);observer.disconnect();});prepare();ready();

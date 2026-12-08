@@ -60,6 +60,13 @@ test('reads are single-flight even under reentrant view callbacks, and snapshots
  const first=f.store.refresh({month:'2026-11'}),second=f.store.refresh({month:'2026-11'});assert.equal(first,second);assert.equal(first,reentered);await began.promise;assert.equal(f.reads.length,1);gate.resolve();assert((await first).ok);
  const s=f.store.snapshot();assert.equal(s.items.length,1);assert.throws(()=>{s.items[0].notes='changed';});assert.equal(f.store.snapshot().items[0].notes,'가상 메모');
 });
+test('foreground revalidation keeps an acknowledged calendar ready while its same-month read is pending',async t=>{
+ const f=fixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});const gate=deferred(),began=deferred();f.changes.length=0;
+ f.onRead=async(c,month)=>{const value=f.envelope(c,month);began.resolve();await gate.promise;return value;};
+ const pending=f.store.refresh({month:'2026-11',force:true});await began.promise;
+ assert.equal(f.store.snapshot().status,'ready');assert.equal(f.store.snapshot().items[0].id,row.id);assert(!f.changes.some(change=>change.status==='loading'));
+ gate.resolve();assert((await pending).ok);assert.equal(f.store.snapshot().status,'ready');
+});
 test('month cache is short-lived, memory-only and invalidates at a Korean day boundary',async t=>{
  const f=fixture(t,{clock:Date.parse('2026-11-23T14:59:59Z')});await f.store.refresh({month:'2026-11'});await f.store.refresh({month:'2026-11'});assert.equal(f.reads.length,1);
  f.clock+=2000;await f.store.refresh({month:'2026-11'});assert.equal(f.reads.length,2);f.clock+=30001;await f.store.refresh({month:'2026-11'});assert.equal(f.reads.length,3);await f.store.refresh({month:'2026-11',force:true});assert.equal(f.reads.length,4);
