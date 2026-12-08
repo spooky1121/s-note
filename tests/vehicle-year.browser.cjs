@@ -25,8 +25,8 @@ async function basic(width){
   assert.equal(await serverYear(p),2026);assert.equal(await p.locator('#vehicle-save-success').getAttribute('aria-hidden'),'true');
   await release(p);await p.locator('#vehicle-overlay.open').waitFor({state:'hidden'});assert.equal(await serverYear(p),2024);
   const stored=await state(p);assert.equal(stored.writes.length,1);assert.equal(stored.writes[0].p_owner,ACTOR);assert.equal(stored.cars[0].buy,before.cars[0].buy);assert.equal(stored.cars[0].extra,before.cars[0].extra);assert.deepEqual(stored.cars[0].unknown,before.cars[0].unknown);assert.deepEqual(stored.cars[1],before.cars[1]);
-  await open(p);assert.equal(await field(p).inputValue(),'2024');assert.match(await p.locator('#vehicle-meta').textContent(),/2024년식/);assert.equal(await p.evaluate(()=>snoteVehicleHasChanges()),false);
-  assert.match(await p.locator('[data-registration-car-id="'+A+'"]').first().textContent(),/2024년/);
+  await open(p);assert.equal(await field(p).inputValue(),'2024');assert.match(await p.locator('#vehicle-meta').textContent(),/24년식/);assert.equal(await p.evaluate(()=>snoteVehicleHasChanges()),false);
+  assert.match(await p.locator('[data-registration-car-id="'+A+'"]').first().textContent(),/24년식/);
   await field(p).scrollIntoViewIfNeeded();assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await p.locator('#vehicle-overlay .vehicle-modal').evaluate(e=>e.scrollWidth>e.clientWidth),false);await p.screenshot({path:path.join(OUT,'year-'+width+'.png')});
   await p.evaluate(async()=>{await closeVehicle({discard:true});cars.find(c=>c.id==='encar-car-1').year=1990;});f.answerConfirm(true,/서버에 저장된 데이터로 다시 불러올까요/);await p.evaluate(()=>zc86Cloud.reload());await open(p);assert.equal(await field(p).inputValue(),'2024');
   await finish(f);const fresh=await fixture(width,stored.cars);assert.equal(await field(fresh.page).inputValue(),'2024');assert.equal((await state(fresh.page)).writes.length,0);await finish(fresh);

@@ -1,0 +1,11 @@
+'use strict';
+const assert=require('node:assert/strict');
+const year=require('../assets/vehicle-year-label.js');
+for(const[value,label]of[[2024,'24년식'],['2024','24년식'],['2000','00년식'],['2035','35년식'],[1998,'1998년식'],['2021.05','21년5월'],['2024-05','24년5월'],[null,'-'],['','-']])assert.equal(year.label(value),label);
+const car={year:2024,yearMonth:'2024-05',other:{untouched:true}},before=JSON.stringify(car);
+assert.equal(year.label(car),'24년5월');assert.equal(year.value(car),'2024-05');assert.equal(JSON.stringify(car),before);
+assert.equal(year.label({year:2024,yearMonth:'2023-12'}),'24년식');assert.equal(year.value({year:2024,yearMonth:'2024-13'}),'2024');
+assert.equal(year.value({year:'2021.05'}),'2021.05');assert.equal(year.label({yearMonth:'2024-05'},{empty:'미입력'}),'미입력');
+assert.equal(year.label(2024,{yearSuffix:'년'}),'24년');assert.equal(year.label(2024,{yearSuffix:''}),'24');
+assert.equal(year.label('2024-13'),'2024-13년식');assert.equal(year.label('22024'),'22024년식');
+console.log('PASS vehicle-year display formatting preserves canonical values and mismatched metadata');
