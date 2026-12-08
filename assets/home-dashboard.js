@@ -70,8 +70,9 @@
   const notify=visible=>{if(weatherCardKey!==key||!current(key)||!target.isConnected||target.hidden||target.dataset.weatherPresentation!=='card'||!host.contains(target))return;if(visible===weatherCardVisible)return;weatherCardVisible=visible;auxiliaryEvent(visible,key);};
   if(typeof root.IntersectionObserver==='function'){const observer=new root.IntersectionObserver(entries=>{if(weatherCardObserver!==observer)return;for(const entry of entries)if(entry.target===target)notify(entry.isIntersecting===true);},{threshold:.01});weatherCardObserver=observer;observer.observe(target);}else notify(true);
  }
+ function weatherCard(){const value=weather();if(value){value.hidden=false;value.dataset.weatherPresentation='card';updateWeatherInfo();}return value;}
  function dealerSummary(tasks,key){
-  const row=node('div',null,'snote-home-dealer-summary');row.append(priorityPanel(tasks,key,{standalone:true}));const value=weather();if(value){value.hidden=false;value.dataset.weatherPresentation='card';row.append(value);updateWeatherInfo();}return row;
+  const row=node('div',null,'snote-home-dealer-summary');row.append(priorityPanel(tasks,key,{standalone:true}));const value=weatherCard();if(value)row.append(value);return row;
  }
  function auxiliary(key,{accountant=false}={}){
   const role=accountant?'accountant':'owner';if(auxiliaryKey!==key||auxiliaryRole!==role){resetAuxiliary();auxiliaryKey=key;auxiliaryRole=role;}
@@ -158,15 +159,15 @@
   return group;
  }
  function renderAccountant(data,key,tasks){
-  stopWeatherCard();emptyHome();host.dataset.state='ready';host.setAttribute('aria-busy','false');
+  if(auxiliaryKey!==null)resetAuxiliary();emptyHome();host.dataset.state='ready';host.setAttribute('aria-busy','false');
   const overview=node('div',null,'snote-accountant-overview'),summary=node('section',null,'snote-accountant-summary');summary.setAttribute('role','group');summary.setAttribute('aria-label','상사 매입·판매 및 재고 현황');
   summary.append(accountantMetric('현재 총매입',data.inventoryBuyAmount,{field:'inventoryBuyAmount',unit:'원',note:number(data.inventoryCount)+'대'}),accountantMetric('총 매입대수',data.totalCount,{field:'totalCount'}),accountantMetric('이번달 매입',data.monthPurchaseCount,{field:'monthPurchaseCount'}),accountantMetric('이번달 판매',data.monthSaleCount,{field:'monthSaleCount'}),accountantMetric('총 재고사용',data.financeSummary.used,{field:'stockFinanceUsed',unit:'원'}));
   if([data.inventoryBuyAmount,data.totalCount,data.monthPurchaseCount,data.monthSaleCount,data.financeSummary.used].some(value=>value!==null&&number(value).length>15))overview.classList.add('has-wide-values');
   overview.append(summary,accountantFinances(data.financeSummary));
-  const work=node('div',null,'snote-home-work');
+  const work=node('div',null,'snote-home-work'),weatherNode=weatherCard();if(weatherNode)work.append(weatherNode);
   if(data.series===null){const pending=node('section',null,'snote-home-chart-group');pending.dataset.chartScope='accountant';pending.append(node('h2','최근 3개월 흐름'),node('p','매입·매도 자료를 확인하고 있습니다.','snote-home-chart-masked'));work.append(pending);}
   else work.append(charts(data,key,true,{accountant:true}));
-  host.append(overview,scheduler(work),auxiliary(key,{accountant:true}));restoreWeatherFocus(key);announced('accountant',key);
+  host.append(overview,scheduler(work));observeWeatherCard(key);restoreWeatherFocus(key);announced('accountant',key);
  }
  function refresh(){
   scheduled=false;if(!active){clear();return;}host.hidden=false;
