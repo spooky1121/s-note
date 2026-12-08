@@ -64,3 +64,46 @@
  #snote-vehicle-sharing .vehicle-sharing-recipient-actions{justify-content:flex-start;flex-wrap:wrap}
  #snote-vehicle-sharing select{font-size:16px}
 }
+/* One recipient, chosen from authenticated friends or an explicit email. */
+@media screen{
+ #snote-vehicle-sharing .vehicle-sharing-invite{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+ #snote-vehicle-sharing .vehicle-sharing-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:10px;background:#f2f5f9}
+ #snote-vehicle-sharing .vehicle-sharing-methods>button{min-height:36px;padding:7px 12px;border:0;border-radius:7px;background:transparent;color:#7b8799;font-size:12px;font-weight:550}
+ #snote-vehicle-sharing .vehicle-sharing-methods>button[aria-selected=true]{background:#fff;color:#315dc4;box-shadow:0 1px 4px #243d6410}
+ #snote-vehicle-sharing .vehicle-sharing-method-panel{display:grid;gap:9px;min-width:0}
+ #snote-vehicle-sharing .vehicle-sharing-method-panel[hidden],#snote-vehicle-sharing .vehicle-sharing-selection[hidden],#snote-vehicle-sharing .vehicle-sharing-friend-status[hidden],#snote-vehicle-sharing .vehicle-sharing-friends-retry[hidden]{display:none!important}
+ #snote-vehicle-sharing .vehicle-sharing-friends{max-height:238px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:2px}
+ #snote-vehicle-sharing .vehicle-sharing-friend-group+section{margin-top:12px}
+ #snote-vehicle-sharing .vehicle-sharing-friend-group>h3{display:flex;align-items:center;gap:6px;margin:3px 0 7px;font-size:11px;font-weight:600;color:#77859a}
+ #snote-vehicle-sharing .vehicle-sharing-group-count{color:#a2adbb;font-size:10px;font-weight:500}
+ #snote-vehicle-sharing label.vehicle-sharing-friend{display:grid;grid-template-columns:17px 34px minmax(0,1fr);align-items:center;gap:9px;padding:9px 10px;border:1px solid transparent;border-radius:9px;cursor:pointer;color:#34445a}
+ #snote-vehicle-sharing .vehicle-sharing-friend:hover{background:#f7f9fc}
+ #snote-vehicle-sharing .vehicle-sharing-friend.is-selected{border-color:#cedaf8;background:#f2f6ff}
+ #snote-vehicle-sharing .vehicle-sharing-friend input[type=radio]{width:15px;height:15px;min-height:0;margin:0;padding:0;accent-color:#315dc4;border:0;cursor:pointer}
+ #snote-vehicle-sharing .vehicle-sharing-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#eaf0f8;color:#647c9f;font-size:13px;font-weight:600}
+ #snote-vehicle-sharing .vehicle-sharing-friend-info{display:grid;gap:3px;min-width:0}
+ #snote-vehicle-sharing .vehicle-sharing-friend-info>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600}
+ #snote-vehicle-sharing .vehicle-sharing-friend-info>small{font-size:11px;font-weight:400;color:#8b96a7;overflow-wrap:anywhere}
+ #snote-vehicle-sharing .vehicle-sharing-friend.is-unavailable{opacity:.55;cursor:default}
+ #snote-vehicle-sharing .vehicle-sharing-friend-info>.vehicle-sharing-friend-unavailable{font-size:10px;color:#9ba4b3}
+ #snote-vehicle-sharing .vehicle-sharing-friend-status{margin:4px 0;color:#8895a8;font-size:12px;line-height:1.6}
+ #snote-vehicle-sharing .vehicle-sharing-friends-retry{justify-self:start;background:#fff;min-height:32px;padding:6px 9px}
+ #snote-vehicle-sharing .vehicle-sharing-selection{margin:0;color:#647a9d;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+ #snote-vehicle-sharing .vehicle-sharing-invite-footer{display:flex;align-items:end;justify-content:space-between;gap:12px}
+ #snote-vehicle-sharing .vehicle-sharing-invite-permission{width:160px;flex:0 1 160px;font-size:11px}
+ #snote-vehicle-sharing button.vehicle-sharing-invite-submit{min-width:112px;border-color:#315dc4;background:#315dc4;color:#fff;font-weight:550}
+ #snote-vehicle-sharing button.vehicle-sharing-invite-submit:disabled{cursor:default}
+ #snote-vehicle-sharing .vehicle-sharing-help{margin:10px 0 18px;font-size:11px;color:#97a2b3}
+ #snote-vehicle-sharing .vehicle-sharing-existing{border-top:1px solid #edf0f5;padding-top:4px}
+ #snote-vehicle-sharing .vehicle-sharing-existing>h3{margin:11px 0 4px;color:#617188;font-size:12px;font-weight:600}
+ #snote-vehicle-sharing .vehicle-sharing-recipients>.vehicle-sharing-empty{margin:10px 0 2px;font-size:11px}
+}
+@media screen and (max-width:600px){
+ #snote-vehicle-sharing .vehicle-sharing-frame{padding:20px 16px}
+ #snote-vehicle-sharing .vehicle-sharing-friends{max-height:220px}
+ #snote-vehicle-sharing .vehicle-sharing-invite>label:first-child{grid-column:auto}
+ #snote-vehicle-sharing .vehicle-sharing-invite-permission{flex-basis:145px;width:145px}
+ #snote-vehicle-sharing .vehicle-sharing-invite-submit{min-width:104px}
+ #snote-vehicle-sharing label.vehicle-sharing-friend{grid-template-columns:16px 30px minmax(0,1fr);gap:7px;padding:8px 6px}
+ #snote-vehicle-sharing .vehicle-sharing-avatar{width:30px;height:30px;border-radius:9px}
+}
