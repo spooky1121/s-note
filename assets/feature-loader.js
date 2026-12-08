@@ -7,7 +7,7 @@
   inspection:['vehicle-inspection-learning-data.js?v=2.236','vehicle-inspection.js?v=2.236'],
   taxonomyUI:['vehicle-taxonomy-ui.js?v=2.185'],
   taxonomyStore:['vehicle-taxonomy-store.js?v=2.20'],
-  calculator:['quick-calculator.js?v=2.255'],
+  calculator:['quick-calculator.js?v=2.313'],
   calculatorModel:['quick-calculator-model.js?v=2.17'],
   tutorial:['snote-tutorial.js?v=2.255'],
   taxonomyProbe:['vehicle-taxonomy-probe.js?v=2.269'],

@@ -1,0 +1,33 @@
+/* One mobile search row and the same account controls inside the menu. */
+@media screen and (max-width:760px){
+ html body #snote-app .topbar{grid-template-columns:40px minmax(0,1fr)!important;gap:8px!important;min-height:0!important;padding-block:calc(8px + env(safe-area-inset-top)) 8px!important}
+ #snote-app .topbar .topbar-left{display:contents!important}
+ html body #snote-app #mobile-menu-trigger{grid-column:1!important;grid-row:1!important;width:40px;min-width:40px;height:40px;min-height:40px;padding:9px;background:transparent;border:0;border-radius:10px}
+ html body #snote-app #snote-global-search:not(:popover-open){grid-column:2!important;grid-row:1!important;width:100%;max-width:none;min-width:0;min-height:40px}
+ #snote-app .topbar>.topright{display:none!important}
+ #snote-calculator-trigger,#snote-calculator-panel{display:none!important}
+ #mobile-drawer{width:max-content!important;min-width:186px;max-width:min(258px,calc(100vw - 42px))!important;border-radius:0 17px 17px 0}
+ #mobile-drawer .mobile-drawer-close{display:none!important}
+ #mobile-drawer .mobile-drawer-header{padding:calc(16px + env(safe-area-inset-top)) 14px 15px}
+ #mobile-drawer .mobile-drawer-brand{max-width:100%}
+ #mobile-drawer .mobile-drawer-body{width:max-content;min-width:186px;max-width:100%;padding:12px 10px calc(16px + env(safe-area-inset-bottom))}
+ #mobile-drawer .mobile-drawer-caption{padding:0 10px 9px;font-size:10px}
+ #mobile-drawer .mobile-drawer-nav button{min-width:0;min-height:44px;padding:11px 10px;white-space:nowrap;font-size:13px}
+ #mobile-drawer .mobile-drawer-nav .snote-nav-label{white-space:nowrap}
+ #mobile-drawer .mobile-drawer-footer{display:none!important}
+ #mobile-drawer .snote-mobile-profile-slot{min-width:0;max-width:100%;margin:0 0 13px;padding:0 0 12px;border-bottom:1px solid #edf0f4}
+ #mobile-drawer #snote-profile-dropdown{position:relative;min-width:0;max-width:100%;width:auto;padding:0;border:0}
+ #mobile-drawer #snote-profile-trigger{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:44px;margin:0;padding:4px 9px;border:0;border-radius:9px;background:transparent;color:#34404d;text-align:left;font:inherit;cursor:pointer}
+ #mobile-drawer #snote-profile-trigger:hover,#mobile-drawer #snote-profile-trigger[aria-expanded=true]{background:#f3f7fb}
+ #mobile-drawer #profile-avatar{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:#edf3f9;color:#6b8196;font-size:12px;overflow:hidden}
+ #mobile-drawer #profile-avatar img{width:100%;height:100%;object-fit:cover}
+ #mobile-drawer .profile-detail{display:grid;gap:2px;min-width:0;flex:1}
+ #mobile-drawer #profile-name{display:block;min-width:0;max-width:158px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#34404d;font-size:12px;line-height:17px;font-weight:500}
+ #mobile-drawer #profile-role{display:block;color:#8a929d;font-size:10.5px;line-height:15px}
+ #mobile-drawer .snote-profile-chevron{display:block;flex:none;width:13px;height:13px;margin-left:auto}
+ #mobile-drawer #snote-profile-menu{position:static;width:100%;max-width:100%;margin-top:6px;padding:5px;border:1px solid #e7edf3;border-radius:9px;background:#f8fafc;box-shadow:none;transform:none;animation:none}
+ #mobile-drawer #snote-profile-menu::before,#mobile-drawer #snote-profile-menu::after{content:none!important;display:none!important}
+ #mobile-drawer #snote-profile-menu button{min-height:40px;padding:10px;color:#526779;font-size:12px}
+ #mobile-drawer #snote-profile-menu .snote-profile-logout{color:#a15d63}
+ #mobile-drawer :is(#snote-profile-trigger,#snote-profile-menu button):focus-visible{outline:2px solid #86b6e7;outline-offset:2px}
+}

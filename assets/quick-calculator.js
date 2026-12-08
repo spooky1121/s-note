@@ -91,7 +91,7 @@ if(trigger){
     else closeTimer=setTimeout(()=>{if(!opened)panel.hidden=true;},190);
   }
   function open(){
-    if(!trigger.getClientRects().length||trigger.disabled)return;
+    if(matchMedia('(max-width:760px)').matches||!trigger.getClientRects().length||trigger.disabled)return;
     window.snoteCloseProfileMenu?.();clearTimeout(closeTimer);
     opened=true;panel.hidden=false;panel.inert=false;
     trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-label','계산기 닫기');

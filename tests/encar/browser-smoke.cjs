@@ -34,8 +34,9 @@ async function releaseLabels(page,{loggedIn=false,width=1440}={}){
   await page.waitForFunction(()=>document.documentElement.dataset.snoteStartup!=='pending');
   assert.equal(await page.locator('#auth-shell').evaluate(element=>element.classList.contains('hidden')),true);
   assert.equal(await page.locator('.sidebar .snote-sidebar-version').isVisible(),width>760,'The version belongs at the sidebar bottom');if(await page.locator('#snote-home-weather').count()){assert.equal(await page.locator('#snote-weather').count(),1);assert.equal(await page.locator('#snote-home-weather #snote-weather').count(),1,'The single weather control belongs inside its optional auxiliary host');}else assert.equal(await page.locator('#snote-weather').isVisible(),true);
-  await page.locator('#snote-calculator-trigger:not([disabled])').waitFor();
-  const calculator=await page.locator('#snote-calculator-trigger').boundingBox(),profile=await page.locator('#snote-profile-trigger').boundingBox();assert(calculator&&profile);assert(calculator.x+calculator.width<=profile.x+1,'The version label must not disturb the calculator/profile placement');
+  await page.locator('#snote-calculator-trigger:not([disabled])').waitFor({state:'attached'});
+  if(width>760){const calculator=await page.locator('#snote-calculator-trigger').boundingBox(),profile=await page.locator('#snote-profile-trigger').boundingBox();assert(calculator&&profile);assert(calculator.x+calculator.width<=profile.x+1,'The version label must not disturb the calculator/profile placement');}
+  else{assert.equal(await page.locator('#snote-calculator-trigger').isVisible(),false);assert.equal(await page.locator('#mobile-drawer #snote-profile-dropdown').count(),1,'Mobile profile controls belong inside the drawer');assert.equal(await page.locator('.topbar #snote-profile-dropdown').count(),0);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  }
  return release.version;

@@ -104,3 +104,33 @@
 }
 @media(prefers-reduced-motion:reduce){#snote-purchase-overview .snote-purchase-overview-toggle svg{transition:none}}
 @media print{#snote-purchase-overview .snote-purchase-brief,#snote-purchase-overview .snote-purchase-overview-toggle{display:none!important}}
+/* Handset purchase and sold lists keep the search and the original registration
+   control together, while optional views and sorting remain in their disclosure. */
+@media screen and (max-width:760px){
+ #snote-purchase-overview,#snote-sales-overview{display:none!important}
+ #snote-app #list-screen[data-vehicle-view][data-mobile-purchase-tools]>.panel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:12px 12px 0;box-sizing:border-box}
+ #snote-app #list-screen[data-mobile-purchase-tools]>.panel>.panel-head,
+ #snote-app #list-screen[data-mobile-purchase-tools] .panel-head>.list-heading,
+ #snote-app #list-screen[data-mobile-purchase-tools] .list-title-line,
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-vehicle-heading-actions{display:contents}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-tools-toggle{grid-column:2;grid-row:1}
+ #snote-app #list-screen[data-mobile-purchase-tools] #buy-search-host{display:none!important}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-search-row{grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;width:100%}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-search-row:has(.snote-vehicle-add-slot>[hidden]){grid-template-columns:minmax(0,1fr)}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-search-row>.search{display:flex;align-items:center;box-sizing:border-box;min-width:0;max-width:none;width:100%;height:44px;min-height:44px;margin:0;padding:0 10px;border-radius:9px;gap:7px}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-search-row #list-query{box-sizing:border-box;width:100%;min-width:0;height:42px;min-height:0;margin:0;padding:0;font-size:16px;line-height:1.4}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-vehicle-add-slot{grid-column:2;grid-row:1}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-vehicle-add-slot:has(>[hidden]){display:none!important}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-vehicle-add-slot>#snote92-buy-manual{min-width:62px!important;width:62px!important;padding:10px!important;gap:0}
+ #snote-app #list-screen[data-mobile-purchase-tools] #snote92-buy-manual>:is(svg,.snote-step-glyph-ring,.snote-sale-registration-label){display:none!important}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-primary-label{font-size:13px;font-weight:600}
+ #snote-app #list-screen[data-mobile-purchase-tools] #snote-sales-month-filter{grid-column:1/-1;grid-row:4;display:block;width:100%;min-width:0;max-width:none;margin:0;padding:0;border:0;background:transparent}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-sales-month-control{display:flex;flex-wrap:wrap;gap:7px;min-width:0;width:100%;padding:0}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-sales-month-control>label{display:none}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-sales-month-picker{flex:1;min-width:0}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-sales-month-picker select{width:100%;min-width:0;font-size:16px}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-sales-month-summary{display:none}
+ #snote-app #list-screen[data-mobile-purchase-tools] :is(#list-table,#list-mobile){grid-column:1/-1;grid-row:5}
+ #snote-app #list-screen[data-mobile-purchase-tools] #list-pagination{grid-column:1/-1;grid-row:6}
+ #snote-app #list-screen[data-mobile-purchase-tools] .snote-purchase-search-row[hidden]{display:none!important}
+}

@@ -11,9 +11,9 @@
  function notify(message,current){if(!current())return;window.snoteNotify?.(message,{tone:'error',isCurrent:current});}
  function closeCalculator(reset=false){calculatorIntent++;calculatorPending=false;trigger?.removeAttribute('aria-busy');if(reset)window.SnoteQuickCalculator?.reset();else window.SnoteQuickCalculator?.close();}
  async function calculatorClick(){
-  if(!visible(trigger)||trigger.disabled||calculatorPending)return;
+  if(matchMedia('(max-width:760px)').matches||!visible(trigger)||trigger.disabled||calculatorPending)return;
   if(window.SnoteQuickCalculator){window.SnoteQuickCalculator.toggle();return;}
-  const expected=scope(),popups=workPopups(),intent=++calculatorIntent,current=()=>intent===calculatorIntent&&same(expected)&&visible(trigger)&&!trigger.disabled,canOpen=()=>current()&&document.activeElement?.tagName!=='IFRAME'&&workPopups().every(node=>popups.includes(node));
+  const expected=scope(),popups=workPopups(),intent=++calculatorIntent,current=()=>intent===calculatorIntent&&same(expected)&&!matchMedia('(max-width:760px)').matches&&visible(trigger)&&!trigger.disabled,canOpen=()=>current()&&document.activeElement?.tagName!=='IFRAME'&&workPopups().every(node=>popups.includes(node));
   calculatorPending=true;trigger.setAttribute('aria-busy','true');
   try{await window.SnoteFeatures.load('calculator');if(canOpen())window.SnoteQuickCalculator?.toggle();}
   catch{if(intent===calculatorIntent){calculatorPending=false;trigger.removeAttribute('aria-busy');}if(canOpen())notify('계산기를 불러오지 못했습니다. 다시 눌러 주세요.',current);}
@@ -42,7 +42,7 @@
  window.addEventListener('snote:scheduler-context-changed',scheduleProbe);
  window.addEventListener('snote:auth-reset',()=>{closeCalculator(true);closeTutorial(false);});
  window.addEventListener('pagehide',()=>{closeCalculator(true);closeTutorial(false,false);});
- matchMedia('(max-width:760px)').addEventListener('change',event=>{if(event.matches)closeTutorial(false);});
+ matchMedia('(max-width:760px)').addEventListener('change',event=>{if(event.matches){closeCalculator();closeTutorial(false);}});
  const host=document.getElementById('alt-content');if(host)new MutationObserver(records=>{if(records.some(record=>!record.target.closest?.('#snote-encar-taxonomy-probe')))scheduleProbe();}).observe(host,{childList:true,subtree:true});
  scheduleProbe();
 })();
