@@ -14,7 +14,9 @@
  #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print){background:rgba(15,25,42,.64);color:#fff;box-shadow:0 1px 8px #0003}
  #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print):hover{background:rgba(15,25,42,.84)}
  #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print):disabled{opacity:.4;cursor:default}
- #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print) svg{width:20px;height:20px;fill:none;stroke:#f5f8fc!important;color:#f5f8fc!important}
+ #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print) svg{width:20px;height:20px;fill:none}
+ #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share) svg{stroke:#f5f8fc!important;color:#f5f8fc!important}
+ #zoom-overlay[data-snote-image-viewer] #zoom-print svg{stroke:#dc3945!important;color:#dc3945!important}
  #zoom-overlay[data-snote-image-viewer] .vehicle-image-actions>button.snote-popup-close{position:static!important;inset:auto!important;width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important}
  #zoom-overlay[data-snote-image-viewer] .vehicle-image-actions>button:focus-visible{outline:2px solid #fff!important;outline-offset:3px!important}
  #zoom-overlay[data-snote-image-viewer] #zoom-status{position:absolute;inset:0;display:grid;place-items:center;padding:45px 15px 20px;text-align:center;color:#f0f4fa;font:400 13px/1.6 system-ui,sans-serif}
