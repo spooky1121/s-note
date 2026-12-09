@@ -5,8 +5,8 @@
  const PHONE=/^(?:010\d{8}|01[16789]\d{7,8})$/,MAX_AMOUNT=1000000000000,REQUEST_MS=25000;
  const byId=id=>document.getElementById('pc-'+id),canvas=byId('signature-canvas'),ink=canvas.getContext('2d');
  const allStages=['phone','details','tax','bank','signature'],text=(id,value)=>{const e=byId(id),v=String(value??'');if(e.textContent!==v)e.textContent=v;};
- const detailFields=['owner-type','identity-kind','owner-name','company-name','identity-number','address-base','address-detail'],bankFields=['bank-name','bank-account','bank-holder'],taxFields=['tax-issuance','tax-exceptions','tax-penalties'];
- const POLICY='purchase-tax-v1',TAX_VERSION='2026-12-09';
+ const detailFields=['car-model','owner-type','identity-kind','owner-name','company-name','identity-number','address-base','address-detail'],bankFields=['bank-name','bank-account','bank-holder'],taxFields=['tax-issuance','tax-exceptions','tax-penalties'];
+ const POLICY='purchase-tax-model-v1',TAX_VERSION='2026-12-09';
  const privateFields=[...detailFields,'verified-phone-input',...bankFields];
  let flow='purchase-v1',policy='',taxBinding='';
  const isV2=()=>flow==='purchase-v2',taxRequired=()=>isV2()&&policy===POLICY,stages=()=>isV2()?allStages.filter(name=>name!=='tax'||taxRequired()):['phone','details','signature'];
@@ -66,6 +66,7 @@
  function holderStatus(){const present=!!value('bank-holder'),invalid=present&&!holderMatches();text('bank-holder-status',invalid?'차량 소유주와 예금주가 일치하지 않습니다. 입력한 성명 또는 법인명을 확인해 주세요.':'');byId('bank-holder-status').hidden=!invalid;if(present)byId('bank-holder').setAttribute('aria-invalid',String(invalid));}
  function fieldValid(id){
   const v=value(id);if(hasControls(v))return false;
+  if(id==='car-model')return!hasControls(byId(id).value)&&!!v&&v.length<=200;
   if(id==='owner-type')return ['personal','sole_business','corporation'].includes(v);
   if(id==='identity-kind')return!!value('owner-type')&&v===(value('owner-type')==='personal'?'resident':'business');
   if(id==='company-name')return v.length<=100&&(byId('identity-kind').value!=='business'||!!v);
@@ -80,7 +81,7 @@
  }
  const detailsValid=()=>detailFields.every(fieldValid),bankValid=()=>bankFields.every(fieldValid)&&holderMatches();
  function checkFields(ids){const invalid=ids.find(id=>!fieldValid(id));for(const id of ids)byId(id).setAttribute('aria-invalid',String(!fieldValid(id)));if(invalid){byId(invalid).focus();message('입력한 정보를 다시 확인해 주세요.','error');return false;}return true;}
- function customer(){return{ownerName:value('owner-name'),companyName:value('company-name'),identityKind:value('identity-kind'),identityNumber:value('identity-number').replace(/[- ]/g,''),addressBase:value('address-base'),addressDetail:value('address-detail'),bankName:value('bank-name'),bankAccount:value('bank-account').replace(/[- ]/g,''),bankHolder:value('bank-holder'),ownerType:value('owner-type'),taxNoticeVersion:TAX_VERSION,taxAcknowledgements:Object.freeze({issuance:true,exceptions:true,penalties:true})};}
+ function customer(){return{ownerName:value('owner-name'),companyName:value('company-name'),identityKind:value('identity-kind'),identityNumber:value('identity-number').replace(/[- ]/g,''),addressBase:value('address-base'),addressDetail:value('address-detail'),bankName:value('bank-name'),bankAccount:value('bank-account').replace(/[- ]/g,''),bankHolder:value('bank-holder'),ownerType:value('owner-type'),taxNoticeVersion:TAX_VERSION,taxAcknowledgements:Object.freeze({issuance:true,exceptions:true,penalties:true}),carModel:value('car-model')};}
  function show(next,focus=false){
   phase=next;byId('loading').hidden=next!=='loading';byId('terminal').hidden=next!=='terminal';
   allStages.forEach(name=>{byId('stage-'+name).hidden=next!==name;const item=document.querySelector('[data-pc-step="'+name+'"]');if(next===name)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');item.dataset.complete=String(stages().indexOf(next)>stages().indexOf(name));});
@@ -130,7 +131,7 @@
   }catch(error){if(!current(version)||error instanceof Obsolete)throw new Obsolete();if(error instanceof ApiError)throw error;throw new ApiError('NETWORK_ERROR');}
   finally{clearTimeout(timeout);if(controller===own)controller=null;}
  }
- function infoValid(value){return value&&[undefined,'purchase-v1','purchase-v2'].includes(value.flowVersion)&&[undefined,POLICY].includes(value.customerPolicyVersion)&&['pending','completed','revoked','expired'].includes(value.status)&&typeof value.companyName==='string'&&value.companyName.length<=200&&typeof value.ownerName==='string'&&value.ownerName.length<=120&&typeof value.phoneMasked==='string'&&(!value.phoneMasked||/^[0-9* -]{4,30}$/.test(value.phoneMasked)&&value.phoneMasked.includes('*'))&&date(value.expiresAt)>0;}
+ function infoValid(value){return value&&[undefined,'purchase-v1','purchase-v2'].includes(value.flowVersion)&&[undefined,'purchase-tax-v1',POLICY].includes(value.customerPolicyVersion)&&['pending','completed','revoked','expired'].includes(value.status)&&typeof value.companyName==='string'&&value.companyName.length<=200&&typeof value.ownerName==='string'&&value.ownerName.length<=120&&typeof value.phoneMasked==='string'&&(!value.phoneMasked||/^[0-9* -]{4,30}$/.test(value.phoneMasked)&&value.phoneMasked.includes('*'))&&date(value.expiresAt)>0;}
  function snapshotValid(value,phone){return value&&typeof value==='object'&&!Array.isArray(value)&&typeof value.customerName==='string'&&value.customerName.trim().length>0&&value.customerName.length<=60&&!hasControls(value.customerName)&&typeof value.plate==='string'&&value.plate.trim().length>0&&value.plate.length<=20&&!hasControls(value.plate)&&Number.isSafeInteger(value.amountWon)&&value.amountWon>0&&value.amountWon<=MAX_AMOUNT&&typeof value.phone==='string'&&PHONE.test(value.phone)&&value.phone===phone;}
  async function loadInfo(){
   if(!token){linkError('INVALID_LINK');return;}
@@ -222,7 +223,7 @@
  byId('tax-next').addEventListener('click',()=>{if(busy||pendingSubmission||!taxRequired())return;if(!validSession()){recoverSession();return;}if(!detailsValid()){resetTaxEvidence();resetSignatureEvidence();show('details',true);message('소유주 정보를 다시 확인해 주세요.','error');return;}if(!taxChecks()){message('세금계산서 안내의 세 항목을 모두 확인해 주세요.','error',true);return;}taxBinding=detailsBinding();message('');show('bank',true);holderStatus();});
  function returnToDetails(){resetTaxEvidence();resetSignatureEvidence();message('');show('details',true);}
  byId('tax-back').addEventListener('click',()=>{if(!busy&&!pendingSubmission)returnToDetails();});
- byId('bank-next').addEventListener('click',()=>{if(busy||pendingSubmission||!isV2())return;if(!validSession()){recoverSession();return;}if(!taxValid()){resetTaxEvidence();resetSignatureEvidence();show('tax',true);message('소유주 정보가 변경되었습니다. 세금계산서 안내를 다시 확인해 주세요.','error');return;}if(!holderMatches()){holderStatus();message('차량 소유주와 예금주가 일치하지 않습니다. 입력한 성명 또는 법인명을 확인해 주세요.','error',true);return;}if(checkFields([...detailFields,...bankFields])){message('');text('signature-summary',snapshot.plate+' · '+money(snapshot.amountWon)+'\n'+value('owner-name')+(value('company-name')?' · '+value('company-name'):''));show('signature',true);}});
+ byId('bank-next').addEventListener('click',()=>{if(busy||pendingSubmission||!isV2())return;if(!validSession()){recoverSession();return;}if(!taxValid()){resetTaxEvidence();resetSignatureEvidence();show('tax',true);message('소유주 정보가 변경되었습니다. 세금계산서 안내를 다시 확인해 주세요.','error');return;}if(!holderMatches()){holderStatus();message('차량 소유주와 예금주가 일치하지 않습니다. 입력한 성명 또는 법인명을 확인해 주세요.','error',true);return;}if(checkFields([...detailFields,...bankFields])){message('');text('signature-summary',snapshot.plate+' · '+money(snapshot.amountWon)+'\n'+value('car-model')+'\n'+value('owner-name')+(value('company-name')?' · '+value('company-name'):''));show('signature',true);}});
  byId('bank-back').addEventListener('click',()=>{if(!busy&&!pendingSubmission){message('');show('tax',true);}});
  byId('phone-again').addEventListener('click',()=>{if(busy||pendingSubmission)return;invalidate();privateReset({clearPhone:false});message('');show('phone',true);});
  byId('signature-back').addEventListener('click',()=>{if(!busy&&!pendingSubmission){message('');show(isV2()?'bank':'details',true);}});

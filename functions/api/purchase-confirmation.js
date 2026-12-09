@@ -7,7 +7,7 @@ import { inspectConfiguration, configuration, invitationOrigin, publicOriginMatc
 
 const LEGACY_FLOW = 'purchase-v1';
 const FLOW = 'purchase-v2';
-const CUSTOMER_POLICY_VERSION = 'purchase-tax-v1';
+const CUSTOMER_POLICY_VERSION = 'purchase-tax-model-v1';
 const TAX_NOTICE_VERSION = '2026-12-09';
 const FLOWS = new Set([LEGACY_FLOW, FLOW]);
 const MAX_WON = 1000000000000;
@@ -25,7 +25,7 @@ function origin(request, config) {
   sameOrigin(request, config);
 }
 function failure(error) {
-  if (error?.code === 'CUSTOMER_FORM_UPDATED') return json({ code: 'CUSTOMER_FORM_UPDATED', error: '고객 입력 양식이 변경되었습니다. 새로고침한 뒤 소유주 유형과 부가가치세 안내를 확인해 주세요.' }, 409);
+  if (error?.code === 'CUSTOMER_FORM_UPDATED') return json({ code: 'CUSTOMER_FORM_UPDATED', error: '고객 입력 양식이 변경되었습니다. 새로고침한 뒤 차명과 고객 입력정보를 다시 확인해 주세요.' }, 409);
   if (error?.code === 'BANK_HOLDER_MISMATCH') return json({ code: 'BANK_HOLDER_MISMATCH', error: '차량 소유주와 동일한 명의의 수령 계좌를 입력해 주세요.' }, 400);
   if (error?.code === 'CUSTOMER_DATA_UNAVAILABLE') return json({ code: 'CUSTOMER_DATA_UNAVAILABLE', error: '고객정보 암호화 설정을 확인해 주세요. 담당자에게 문의해 주세요.' }, 503);
   if (error?.code === 'REQUEST_REUSED') return json({ code: 'REQUEST_REUSED', error: '이미 사용한 요청번호의 내용이 달라졌습니다. 새 요청으로 다시 확인해 주세요.' }, 409);
@@ -103,24 +103,26 @@ function customerBase(value, { fields = CUSTOMER_FIELDS, holderLimit = 60 } = {}
 }
 function ownerComparison(value) { return value.normalize('NFKC').normalize('NFC').replace(/\p{White_Space}/gu, ''); }
 function customer(value) {
-  whitelist(value, [...CUSTOMER_FIELDS, ...POLICY_FIELDS]);
+  const fields = [...CUSTOMER_FIELDS, ...POLICY_FIELDS, 'carModel'];
+  whitelist(value, fields);
   if (!POLICY_FIELDS.every(key => Object.hasOwn(value, key)) || value.taxNoticeVersion !== TAX_NOTICE_VERSION) fail('CUSTOMER_FORM_UPDATED');
   if (!['personal', 'sole_business', 'corporation'].includes(value.ownerType)) fail('VALIDATION_ERROR');
   whitelist(value.taxAcknowledgements, TAX_ACKNOWLEDGEMENTS);
   if (!TAX_ACKNOWLEDGEMENTS.every(key => value.taxAcknowledgements[key] === true)) fail('VALIDATION_ERROR');
   if (value.identityKind !== (value.ownerType === 'personal' ? 'resident' : 'business')) fail('VALIDATION_ERROR');
-  const base = customerBase(value, { fields: [...CUSTOMER_FIELDS, ...POLICY_FIELDS], holderLimit: 100 });
+  const base = customerBase(value, { fields, holderLimit: 100 });
   const legalOwner = value.ownerType === 'corporation' ? base.companyName : base.ownerName;
   if (ownerComparison(base.bankHolder) !== ownerComparison(legalOwner)) fail('BANK_HOLDER_MISMATCH');
   return { ...base, ownerType: value.ownerType, taxNoticeVersion: TAX_NOTICE_VERSION,
-    taxAcknowledgements: { issuance: true, exceptions: true, penalties: true } };
+    taxAcknowledgements: { issuance: true, exceptions: true, penalties: true },
+    ...(Object.hasOwn(value, 'carModel') ? { carModel: plain(value.carModel, 200) } : {}) };
 }
 function customerCandidate(value) {
   if (!object(value)) fail('VALIDATION_ERROR');
   // Keep the exact old canonical field order and values. It is used only for
   // old completed evidence and its atomic exact retry, never a pending submit.
   const legacy = !POLICY_FIELDS.some(key => Object.hasOwn(value, key));
-  return { value: legacy ? customerBase(value) : customer(value), legacy };
+  return { value: legacy ? customerBase(value) : customer(value), legacy, hasCarModel: Object.hasOwn(value, 'carModel') };
 }
 function flow(value) { if (value == null) return LEGACY_FLOW; if (!FLOWS.has(value)) fail('UPSTREAM_ERROR'); return value; }
 function hex(bytes) { return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join(''); }
@@ -304,8 +306,8 @@ async function perform(request, config, body, env) {
       if (error?.code !== 'ALREADY_SUBMITTED') throw error;
     }
     // A valid old payload may only ask the atomic RPC to prove an already
-    // completed exact retry. No pending link can skip the new owner/tax rules.
-    if (candidate?.legacy && context) fail('CUSTOMER_FORM_UPDATED');
+    // completed exact retry. No pending link can skip the owner/tax/model rules.
+    if (candidate && (candidate.legacy || !candidate.hasCarModel) && context) fail('CUSTOMER_FORM_UPDATED');
     const details = candidate?.value ?? null;
     const args = { p_token_hash: tokenHash, p_session_hash: sessionHash, p_submission_id: submissionId, p_signature: drawing, p_consent_version: version };
     if (details) {
