@@ -1,5 +1,6 @@
 /* Reuse the authoritative detail inputs in the drawer heading. */
-#vehicle-overlay .vehicle-header-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;min-width:0;width:min(100%,390px)}
+#vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .design-vehicle-summary{flex-wrap:wrap;gap:8px 14px}
+#vehicle-overlay .vehicle-header-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 0 100%;box-sizing:border-box;gap:10px 18px;min-width:0;width:100%;margin-top:6px;padding:11px 12px;border:1px solid #e6edf4;border-radius:10px;background:#f8fafc}
 #vehicle-overlay .vehicle-header-prices>label{display:flex;flex-direction:column;gap:5px;min-width:0;color:#66758a;font-size:11px;font-weight:600}
 #vehicle-overlay .vehicle-price-input{display:flex;align-items:center;gap:4px;min-width:0;border:1px solid transparent;border-radius:8px;background:transparent;padding:0 3px;transition:border-color .15s,background-color .15s,box-shadow .15s}
 #vehicle-overlay .vehicle-price-input:focus-within:has(input:not([readonly]):not(:disabled)){border-color:#315efb;background:#fff;box-shadow:0 0 0 3px #315efb12}
@@ -7,6 +8,10 @@
 #vehicle-overlay .vehicle-header-prices .detail-money-input::placeholder{color:#24354a;opacity:1}
 #vehicle-overlay .vehicle-price-input>span{flex:none;color:#8491a2;font-size:11px;font-weight:500}
 #vehicle-overlay .vehicle-header-prices input[readonly]{color:#576579;cursor:default}
+#vehicle-overlay .vehicle-header-prices>.vehicle-parking-field{display:grid;grid-template-columns:60px minmax(0,1fr);grid-column:1/-1;align-items:center;gap:8px;padding-top:9px;border-top:1px solid #e4ebf2}
+#vehicle-overlay #detail-parking-location{box-sizing:border-box;width:100%;min-width:0;height:32px;margin:0;padding:6px 9px;border:1px solid #dfe7ef;border-radius:7px;background:#fff;color:#33425a;font-size:12px;font-weight:450;line-height:18px}
+#vehicle-overlay #detail-parking-location::placeholder{color:#94a0ad}
+#vehicle-overlay #detail-parking-location:focus-visible{outline:2px solid #0096fe55;outline-offset:1px;border-color:#0096fe}
 #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .design-vehicle-summary-amount{display:none}
 #vehicle-overlay[data-design-accountant="true"] .vehicle-header-prices{display:none}
 #vehicle-overlay .vehicle-vin-field{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-columns:subgrid;align-items:end;gap:inherit;min-width:0;grid-column:1/-1}
@@ -28,4 +33,4 @@
 @keyframes vehicle-vin-analysis-dot{0%,70%,100%{opacity:.2}35%{opacity:1}}
 @media(prefers-reduced-motion:reduce){#vehicle-overlay .vehicle-vin-analysis-dots>span{animation:none;opacity:1}}
 #vehicle-overlay .vehicle-vin-autofill:focus-visible{outline:2px solid #315efb;outline-offset:2px}
-@media(max-width:600px){#vehicle-overlay[data-design-workflow] .design-vehicle-summary{flex-wrap:wrap}#vehicle-overlay .vehicle-header-prices{flex:1 0 100%;width:100%;gap:8px 12px;margin-top:4px}#vehicle-overlay .vehicle-header-prices .detail-money-input{font-size:14px}#vehicle-overlay .vehicle-vin-field input{font-size:16px}#vehicle-overlay .vehicle-vin-autofill{padding:7px 9px;font-size:10px}}
+@media(max-width:600px){#vehicle-overlay[data-design-workflow] .design-vehicle-summary{flex-wrap:wrap}#vehicle-overlay .vehicle-header-prices{flex:1 0 calc(100% + 36px);width:calc(100% + 36px);margin-left:-36px;gap:8px 12px;margin-top:4px}#vehicle-overlay .vehicle-header-prices .detail-money-input{font-size:14px}#vehicle-overlay .vehicle-vin-field input{font-size:16px}#vehicle-overlay .vehicle-vin-autofill{padding:7px 9px;font-size:10px}}
