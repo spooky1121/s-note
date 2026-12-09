@@ -9,9 +9,9 @@
   <title>S-NOTE | 매입 거래 확인</title>
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
-  <link rel="stylesheet" href="assets/purchase-confirmation-public.css?v=2.331">
+  <link rel="stylesheet" href="assets/purchase-confirmation-public.css?v=2.332">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/snote-favicon.png?v=2.226">
-  <script src="assets/purchase-confirmation-public.js?v=2.331" defer></script>
+  <script src="assets/purchase-confirmation-public.js?v=2.332" defer></script>
 </head>
 <body>
   <header class="pc-site-header"><img src="assets/snote-brand.png" alt="S-NOTE" width="1149" height="301"><span>매입 거래 확인</span></header>
@@ -41,6 +41,7 @@
         <h2 id="pc-details-heading" tabindex="-1">거래 정보가 맞는지 확인해 주세요</h2>
         <dl class="pc-snapshot"><div><dt>고객 성명</dt><dd id="pc-customer-name"></dd></div><div><dt>차량번호</dt><dd id="pc-plate" class="pc-strong"></dd></div><div><dt>매매금액</dt><dd id="pc-amount" class="pc-strong"></dd></div><div><dt>인증한 휴대전화</dt><dd id="pc-verified-phone"></dd></div></dl>
         <div id="pc-customer-fields" class="pc-form-grid" hidden>
+          <label class="pc-field pc-full" for="pc-car-model"><span>차명</span><input id="pc-car-model" type="text" autocomplete="off" maxlength="200" placeholder="현대 그랜저" required></label>
           <input id="pc-identity-kind" type="hidden" value="">
           <label class="pc-field pc-full" for="pc-owner-name"><span id="pc-owner-name-label">소유주 성함</span><input id="pc-owner-name" type="text" autocomplete="off" maxlength="60" placeholder="소유주 성함" required></label>
           <label class="pc-field pc-full" for="pc-company-name"><span id="pc-company-name-label">상호 (선택)</span><input id="pc-company-name" type="text" autocomplete="off" maxlength="100" placeholder="사업자 상호"></label>
