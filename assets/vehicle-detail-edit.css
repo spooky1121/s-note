@@ -12,7 +12,20 @@
 #vehicle-overlay .vehicle-vin-field{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-columns:subgrid;align-items:end;gap:inherit;min-width:0;grid-column:1/-1}
 #vehicle-overlay .vehicle-vin-field>label{display:flex;flex-direction:column;gap:5px;min-width:0;color:#748095;font-size:11px;font-weight:500;line-height:1.4}
 #vehicle-overlay .vehicle-vin-field input{box-sizing:border-box;width:100%;min-width:0;height:var(--vehicle-field,36px);padding:6px 9px;border:1px solid #e1e6ed;border-radius:7px;background:#fafbfd;color:#33425a;font-size:12px;font-weight:450;line-height:20px}
+#vehicle-overlay .vehicle-vin-actions{grid-column:2/-1;display:flex;align-items:center;gap:6px;min-width:0}
 #vehicle-overlay .vehicle-vin-autofill{justify-self:start;min-height:36px;max-width:100%;padding:7px 12px;border:1px solid #cad7ed;border-radius:8px;background:#f2f6fd;color:#31558f;font-size:11px;font-weight:600;line-height:1.35;white-space:normal;cursor:pointer}
+#vehicle-overlay .vehicle-vin-actions .vehicle-vin-autofill{flex:0 1 auto;min-width:0}
 #vehicle-overlay .vehicle-vin-autofill[aria-disabled="true"]{border-color:#e0e5ec;background:#f4f5f7;color:#9aa3b0;cursor:help}
+#vehicle-overlay .vehicle-vin-autofill:disabled{cursor:default}
+#vehicle-overlay .vehicle-vin-analysis{display:inline-flex;flex:none;align-items:baseline;gap:2px;color:#0096fe;font-size:10px;font-weight:600;line-height:1.4;white-space:nowrap}
+#vehicle-overlay .vehicle-vin-analysis[hidden]{display:none}
+#vehicle-overlay .vehicle-vin-analysis-dots{display:inline-flex}
+#vehicle-overlay .vehicle-vin-analysis-dots>span{animation:vehicle-vin-analysis-dot 1.2s ease-in-out infinite;opacity:.2}
+#vehicle-overlay .vehicle-vin-analysis-dots>span:nth-child(2){animation-delay:.12s}
+#vehicle-overlay .vehicle-vin-analysis-dots>span:nth-child(3){animation-delay:.24s}
+#vehicle-overlay .vehicle-vin-analysis-dots>span:nth-child(4){animation-delay:.36s}
+#vehicle-overlay .vehicle-vin-analysis-dots>span:nth-child(5){animation-delay:.48s}
+@keyframes vehicle-vin-analysis-dot{0%,70%,100%{opacity:.2}35%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#vehicle-overlay .vehicle-vin-analysis-dots>span{animation:none;opacity:1}}
 #vehicle-overlay .vehicle-vin-autofill:focus-visible{outline:2px solid #315efb;outline-offset:2px}
 @media(max-width:600px){#vehicle-overlay[data-design-workflow] .design-vehicle-summary{flex-wrap:wrap}#vehicle-overlay .vehicle-header-prices{flex:1 0 100%;width:100%;gap:8px 12px;margin-top:4px}#vehicle-overlay .vehicle-header-prices .detail-money-input{font-size:14px}#vehicle-overlay .vehicle-vin-field input{font-size:16px}#vehicle-overlay .vehicle-vin-autofill{padding:7px 9px;font-size:10px}}

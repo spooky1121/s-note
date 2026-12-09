@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.324">
+<html lang="ko" data-snote-release="2.325">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.324" />
+<meta name="snote-deployment" content="2.325" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -12,7 +12,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.320">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.325">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.320">
 
@@ -3483,7 +3483,7 @@ button, input, select, textarea { font-family: inherit; }
 
            <label>연식 (연·월)<input id="detail-year" type="text" inputmode="numeric" maxlength="7" pattern="[0-9]{4}(-?[0-9]{2})?" placeholder="예: 2024-05" autocomplete="off" aria-description="연도만 입력하거나 연도와 월을 2024-05 또는 202405 형식으로 입력하세요." /></label>
            <label>주행거리 (km)<input id="detail-km" type="text" inputmode="numeric" maxlength="9" pattern="[0-9,]*" placeholder="예: 43,200" oninput="formatMileageInput(this)" /></label>
-           <label>매입 날짜<input id="detail-purchase-date" type="date" onclick="openDateInputCalendar(this)" /></label><div class="vehicle-vin-field whole"><label for="detail-vin">차대번호 (VIN)<input id="detail-vin" type="text" maxlength="25" placeholder="차대번호 입력" autocapitalize="characters" spellcheck="false" /></label><button id="detail-vin-autofill" class="vehicle-vin-autofill" type="button" aria-disabled="true" onclick="autofillVehicleVIN()">차대번호 자동입력</button></div><label class="whole">기타 / 견적서 비고<input id="detail-extra" type="text" maxlength="90" placeholder="차량 특징, 기타 안내 사항 (견적서에 자동 반영)" /></label>
+           <label>매입 날짜<input id="detail-purchase-date" type="date" onclick="openDateInputCalendar(this)" /></label><div class="vehicle-vin-field whole"><label for="detail-vin">차대번호 (VIN)<input id="detail-vin" type="text" maxlength="25" placeholder="차대번호 입력" autocapitalize="characters" spellcheck="false" /></label><div class="vehicle-vin-actions"><button id="detail-vin-autofill" class="vehicle-vin-autofill" type="button" aria-disabled="true" onclick="autofillVehicleVIN()">차대번호 자동입력</button><span id="detail-vin-analysis" class="vehicle-vin-analysis" role="status" aria-live="polite" aria-atomic="true" hidden>분석중<span class="vehicle-vin-analysis-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span><span>.</span><span>.</span></span></span></div></div><label class="whole">기타 / 견적서 비고<input id="detail-extra" type="text" maxlength="90" placeholder="차량 특징, 기타 안내 사항 (견적서에 자동 반영)" /></label>
         </div>
       </section>
       <section class="vehicle-memo-section" aria-labelledby="vehicle-memo-title"><h3 id="vehicle-memo-title"><label for="detail-memo">메모</label></h3><textarea id="detail-memo" maxlength="2000" rows="3" placeholder="차량 관련 메모를 입력하세요."></textarea></section>
@@ -3710,7 +3710,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
 <script src="assets/vehicle-year-label.js?v=2.316"></script>
 <script src="assets/manufacturer-icons.js?v=2.316"></script>
-<script src="snote-app-core.js?v=2.320" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.325" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4664,7 +4664,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.324" defer></script>
+<script src="assets/release-info.js?v=2.325" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
@@ -4719,8 +4719,8 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <!-- Explicit screen typography; new feature sheets are not enlarged a second time. -->
 <link rel="stylesheet" href="assets/design-system.css?v=2.184" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-purchase.css?v=2.313" data-snote-type-scale>
-<link rel="stylesheet" href="assets/design-vehicle.css?v=2.324" data-snote-type-scale>
-<link rel="stylesheet" href="assets/vehicle-detail-edit.css?v=2.316" data-snote-type-scale>
+<link rel="stylesheet" href="assets/design-vehicle.css?v=2.325" data-snote-type-scale>
+<link rel="stylesheet" href="assets/vehicle-detail-edit.css?v=2.325" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-settings-office.css?v=2.179" data-snote-type-scale>
 <script src="assets/design-purchase.js?v=2.313" defer></script>
 <script src="assets/design-vehicle.js?v=2.323" defer></script>
