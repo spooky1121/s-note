@@ -13,7 +13,7 @@ const results = [];
 fs.mkdirSync(OUT, { recursive: true });
 
 async function setup(width) {
-  const fixture = await shared.setup(width), page = fixture.page, rows = new Map(), calls = [];
+  const fixture = await shared.setup(width,{paymentAccountsRegistered:true}), page = fixture.page, rows = new Map(), calls = [];
   let sequence = 0;
   await page.route('https://synthetic.supabase.co/rest/v1/rpc/snote_shared_contract_*', async route => {
     const request = route.request(), name = new URL(request.url()).pathname.split('/').pop(), args = request.postDataJSON();
@@ -61,13 +61,33 @@ async function run(width) {
     // Read/delete grants stay read/delete-only, even through a direct adapter call.
     for (const permission of ['read', 'delete']) {
       await shared.grant(p, permission); await shared.open(p);
-      assert.equal(await p.locator('#vehicle-header-actions button[onclick="openSaleProgress()"]').isVisible(), false);
+      assert.equal(await p.locator('#design-vehicle-primary[data-action="sale"]').isVisible(), false);
       assert.equal(await p.evaluate(() => SnoteContractWork.ensure(activeCarId)), null);
       assert.equal(calls.length, 0);
       await p.evaluate(() => closeVehicle({ discard: true }));
     }
+    await shared.grant(p, 'read'); await shared.open(p);
+    const openQuote = () => p.locator('#vehicle-header-actions .quote-launch').click();
+    await openQuote();
+    await p.locator('#quote-overlay.open').waitFor();
+    assert.equal(await p.locator('#quote-car-name').inputValue(), await p.locator('#detail-model').inputValue());
+    assert.equal(await p.locator('#quote-plate').inputValue(), await p.evaluate(() => __sharedDetail.raw[__sharedDetail.items[0].ownerId + '/' + __sharedDetail.items[0].carId].plate));
+    assert.equal(await p.locator('#quote-car-price').textContent(), '15,000,000');
+    assert.match(await p.locator('#quote-dealer').textContent(), /가상 검증 딜러/);
+    await p.evaluate(() => printQuote());
+    assert.equal(await p.evaluate(() => __sharedPrinted), 1);
+    await p.evaluate(() => closeQuotePreview());
+    await p.locator('#vehicle-overlay.open').waitFor();
+    await openQuote();
+    await p.locator('#quote-overlay.open').waitFor();
+    await p.evaluate(() => { __sharedDetail.items[0].state = 'rejected'; });
+    await p.evaluate(() => printQuote());
+    assert.equal(await p.evaluate(() => __sharedPrinted), 1);
+    await p.locator('#quote-overlay').waitFor({ state: 'hidden' });
+    await p.evaluate(() => { __sharedDetail.items[0].state = 'accepted'; __sharedPrinted = 0; });
+
     await shared.grant(p, 'edit'); await shared.open(p);
-    await p.locator('#vehicle-header-actions button[onclick="openSaleProgress()"]').click();
+    await p.locator('#design-vehicle-primary[data-action="sale"]').click();
     await p.locator('#zc72-sale-modal').waitFor({ state: 'visible' });
     assert.equal(await p.evaluate(() => zc72SaleCarId), SC);
     assert.match(await p.evaluate(() => activeCarId), /^snote-shared:/);
@@ -103,6 +123,18 @@ async function run(width) {
     await p.locator('#zc72-sale-modal').waitFor({ state: 'visible' });
     await p.evaluate(() => closeSaleProgress());
     await p.locator('#vehicle-overlay.open').waitFor();
+    await p.evaluate(() => {
+      const source = __sharedDetail.items[0];
+      __sharedDetail.raw[source.ownerId + '/' + source.carId].sell = 1575;
+    });
+    await p.locator('#design-vehicle-primary[data-action="sale"]').click();
+    await p.locator('#zc72-sale-modal').waitFor({ state: 'visible' });
+    assert.equal(await p.evaluate(() => snoteWorkCar(zc72SaleCarId).sell), 15750000);
+    await p.evaluate(() => closeSaleProgress());
+    await openQuote();
+    await p.locator('#quote-overlay.open').waitFor();
+    assert.doesNotMatch(await p.locator('#quote-paper .snote95-footer-company').textContent(), /원래 공유 상사/);
+    await p.evaluate(() => closeQuotePreview());
     await shared.unchanged(p);
     await p.evaluate(async () => { await closeVehicle({ discard: true }); await navigate('users'); });
     await p.locator('[data-customer-contract="' + SC + '"]').first().click();

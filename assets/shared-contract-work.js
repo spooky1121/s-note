@@ -16,8 +16,8 @@
   const normalized=window.SnoteMoney.car(value.car),workCar=Object.freeze({...normalized,id:value.carId,ownerId:who.username,km:normalized.km??normalized.mileage??''});
   return Object.freeze({key:authority.key+':'+value.carId+':'+value.access.invitationId+':'+value.access.version,carId:value.carId,viewId,actor:who,ownerId:who.username,companyId:value.companyId,userId:value.ownerId,source:Object.freeze({...value.source}),access:Object.freeze({...value.access}),sourceCompany:Object.freeze({...value.sourceCompany}),crossCompany:value.source.companyId!==value.companyId,car:workCar});
  }
- async function ensure(id=activeCarId){
-  const existing=context(id);if(existing)return existing.car;
+ async function ensure(id=activeCarId,{refresh=false}={}){
+  const existing=context(id);if(existing&&!refresh)return existing.car;
   if(SC.test(String(id)))return reopen(String(id));
   const who=actor(),page=route,source=window.SnoteSharedVehicleDetail?.contractSource();if(!source||source.viewId!==String(id))return null;
   if(pending)return pending;

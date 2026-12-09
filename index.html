@@ -12,7 +12,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.328">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.330">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.329">
 
@@ -3710,7 +3710,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/vehicle-list-responsive.js?v=2.251"></script>
 <script src="assets/vehicle-year-label.js?v=2.316"></script>
 <script src="assets/manufacturer-icons.js?v=2.316"></script>
-<script src="snote-app-core.js?v=2.328" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.330" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -3924,7 +3924,17 @@ async function openSaleProgress(){
  snote235SaleReturn=null;
  snote214SaleRestoreGeneration=null;
  if(!currentUser||isAccountant()||!activeCarId){toast('딜러 차량 상세에서만 이용할 수 있습니다.');return;}
- const openingActor=currentUser,openingPage=route;let c;try{c=await snoteWorkEnsureActive();}catch{toast('공유 차량의 계약 권한을 확인하지 못했습니다. 차량을 다시 열어 주세요.');return;}if(!c||currentUser!==openingActor||route!==openingPage)return;
+ const openingActor=currentUser,openingPage=route,openingCar=activeCarId;
+ let c;
+ try{
+  c=window.SnoteSharedVehicleDetail?.active()
+   ?await window.SnoteContractWork?.ensure(openingCar,{refresh:true})
+   :await snoteWorkEnsureActive();
+ }catch{
+  if(currentUser===openingActor&&route===openingPage&&activeCarId===openingCar)toast('공유 차량의 계약 권한을 확인하지 못했습니다. 차량을 다시 열어 주세요.');
+  return;
+ }
+ if(!c||currentUser!==openingActor||route!==openingPage||activeCarId!==openingCar)return;
  const view=++snote214SaleView,actor=currentUser;
  zc72SaleCarId=c.id;
  const form=$('zc72-sale-form');delete form.dataset.snote196ManualReset;form.reset();zc74ResetSaleForm();$('zc72-car-title').textContent=c.model+' · '+(c.plate||'차량번호 미지정');
@@ -4711,8 +4721,8 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/mobile-document-editor.css?v=2.184">
 <script src="assets/mobile-document-bootstrap.js?v=2.184" defer></script>
 <link rel="stylesheet" href="assets/shared-vehicle-detail.css?v=2.174">
-<script src="assets/shared-vehicle-detail.js?v=2.328" defer></script>
-<script src="assets/shared-contract-work.js?v=2.188" defer></script>
+<script src="assets/shared-vehicle-detail.js?v=2.330" defer></script>
+<script src="assets/shared-contract-work.js?v=2.330" defer></script>
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">
 <link rel="stylesheet" href="assets/vehicle-image-viewer.css?v=2.326">
