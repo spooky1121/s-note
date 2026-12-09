@@ -28,17 +28,17 @@ async function settle(f){await f.page.clock.fastForward(550);await f.page.waitFo
 async function close(f){assert.deepEqual(f.errors,[]);assert.deepEqual(f.external,[]);await f.context.close();}
 async function paste(input,text){await input.evaluate((element,value)=>{const data=new DataTransfer();data.setData('text/plain',value);element.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));},text);}
 (async()=>{browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});try{
- for(const width of [1440,1280,1100,850,390,360]){
+ for(const width of [1440,1280,1100,850,761,760,390,360]){
   const f=await fixture(width);try{
    await settle(f);assert.equal(await f.frame.locator('.primary-grid>.panel').count(),3);assert.deepEqual(await f.frame.locator('.primary-grid h2').allTextContents(),['딜러별 입금','운영 수익','운영 지출']);
    assert.equal(await f.frame.locator('#cash-heading,#bank-heading,#legacy-section,.secondary-grid,.finance-panel,#receivable-heading,#month-note').count(),0);
    const geometry=await f.frame.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,panels:[...document.querySelectorAll('.primary-grid>.panel')].map(element=>{const r=element.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width};}),tables:[...document.querySelectorAll('.primary-grid .table-scroll')].map(element=>({overflow:getComputedStyle(element).overflowX,client:element.clientWidth,scroll:element.scrollWidth})),plus:[...document.querySelectorAll('[data-add]')].map(element=>{const r=element.getBoundingClientRect();return[r.width,r.height];}),minus:[...document.querySelectorAll('[data-delete]')].map(element=>{const r=element.getBoundingClientRect();return[r.width,r.height];})}));
    assert.equal(geometry.overflow,false,JSON.stringify(geometry));
-   if(width>1100){assert(Math.max(...geometry.panels.map(x=>x.width))-Math.min(...geometry.panels.map(x=>x.width))<1);assert(Math.max(...geometry.panels.map(x=>x.y))-Math.min(...geometry.panels.map(x=>x.y))<1);}else assert(geometry.panels[1].y>geometry.panels[0].y&&geometry.panels[2].y>geometry.panels[1].y);
+   const [dealer,revenue,expense]=geometry.panels;if(width>760){assert(Math.abs(dealer.x-revenue.x)<1);assert(Math.abs(revenue.width-expense.width)<1);assert(expense.x>revenue.x);assert(Math.abs(dealer.width-(expense.x+expense.width-revenue.x))<1);assert(revenue.y>dealer.y);assert(Math.abs(revenue.y-expense.y)<1);}else{assert(Math.max(...geometry.panels.map(x=>x.width))-Math.min(...geometry.panels.map(x=>x.width))<1);assert(Math.max(...geometry.panels.map(x=>x.x))-Math.min(...geometry.panels.map(x=>x.x))<1);assert(revenue.y>dealer.y&&expense.y>revenue.y);}
    for(const box of geometry.plus)assert(Math.abs(box[0]-19.6)<.15&&Math.abs(box[1]-19.6)<.15,JSON.stringify(box));for(const box of geometry.minus)assert(Math.abs(box[0]-16.8)<.15&&Math.abs(box[1]-16.8)<.15,JSON.stringify(box));
    assert(geometry.tables.every(table=>['auto','scroll'].includes(table.overflow)));
    for(const group of ['dealer','revenue','expense'])assert.equal(await f.frame.locator('#'+group+'-body tr').first().locator('td:last-child [data-field=memo]').count(),1);
-   if([1440,390].includes(width))await f.page.screenshot({path:path.join(OUT,'operating-settlement-'+width+'.png'),fullPage:true});record(width+' equal panels/stack, local scroll, far-right memo and exact compact action boxes');
+   if([1440,390].includes(width))await f.page.screenshot({path:path.join(OUT,'operating-settlement-'+width+'.png'),fullPage:true});record(width+' full-width dealer with bottom halves/mobile stack, local scroll, far-right memo and exact compact action boxes');
   }finally{await close(f);}
  }
  {
