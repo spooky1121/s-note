@@ -3478,6 +3478,7 @@ function snote128RefreshContractStamp(){
 }
 let snote158QuoteRequest=0;
 async function openQuotePreview(){
+ if(window.SnoteSharedVehicleDetail?.active())return window.SnoteContractWork?.openQuote?.()??false;
  const view=snoteVehicleViewContext();if(!view||!canManageCar(view.car))return false;
  const request=++snote158QuoteRequest,current=()=>request===snote158QuoteRequest&&snoteVehicleSameView(view)&&canManageCar(view.car);
  const state=await window.SnotePaymentAccounts?.ensureQuoteAccounts(current);
@@ -3568,6 +3569,7 @@ function snoteWorkDocumentContext(){return window.SnoteContractWork?.context(typ
 function snoteWorkCompanyProfile(){const context=snoteWorkDocumentContext(),own=window.zc86Cloud?.companyProfile||{};return context?(context.crossCompany?context.sourceCompany:{...own,...context.sourceCompany}):own;}
 function snoteWorkCompanyName(){const context=snoteWorkDocumentContext();return String(context?context.sourceCompany.name||'':window.zc86Cloud?.company||currentUser?.company||'').trim();}
 function snoteContractWorkExpired(id,viewId){
+ if(typeof quoteCarId!=='undefined'&&quoteCarId===id){snoteResetQuoteSession();$('quote-overlay').classList.remove('open');$('quote-overlay').setAttribute('aria-hidden','true');}
  const related=[typeof contractCarId!=='undefined'?contractCarId:null,typeof zc72SaleCarId!=='undefined'?zc72SaleCarId:null,typeof zc80ReceiptCarId!=='undefined'?zc80ReceiptCarId:null].includes(id);
  if(related){closeSaleProgress();++snote214ContractView;++snote214ReceiptView;snote170ResetContractPrint();snote222ResetContractSession();$('contract-overlay').classList.remove('open');$('contract-overlay').setAttribute('aria-hidden','true');contractCarId=null;$('zc76-receipt-overlay').hidden=true;zc76ReceiptOpen=false;zc80ReceiptCarId=null;for(const root of [$('contract-paper'),$('zc76-receipt-paper')])for(const input of root.querySelectorAll('input,textarea')){if(input.type==='checkbox'||input.type==='radio')input.checked=false;else input.value='';}snote215ReceiptSignature(null);}
  if([id,viewId].includes(activeCarId))activeCarId=null;

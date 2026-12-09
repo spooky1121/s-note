@@ -20,6 +20,8 @@ const completed=()=>({id:RID,requestId:ID,...SNAPSHOT,status:'completed',deliver
  proof:{version:1,purpose:'purchase_confirmation',consentVersion:'purchase-v1',snapshotHash:hash(JSON.stringify(SNAPSHOT)),verifiedAt:STAMP,signedAt:STAMP,submissionId:SUBMIT},tokenHash:TOKEN,sessionHash:SESSION,internalSecret:'PRIVATE_INTERNAL_FIELD'});
 const create=(patch={})=>({action:'create',requestId:REQUEST,...SNAPSHOT,...patch});
 const submit=(patch={})=>({action:'submit',token:TOKEN,session:SESSION,submissionId:SUBMIT,vehicleConfirmed:true,amountConfirmed:true,consent:true,signature:SIGNATURE,...patch});
+const CUSTOMER={ownerName:'가상 차량 소유주',companyName:'',identityKind:'resident',identityNumber:'9001011234567',addressBase:'합성 광역시 가상대로 123',addressDetail:'101동 202호',bankName:'가상은행',bankAccount:'123456789012',bankHolder:'가상 예금주'};
+const submitV2=(patch={})=>submit({flowVersion:'purchase-v2',identityConsent:true,customer:{...CUSTOMER},...patch});
 async function call(body,{env=ENV,auth=true,method='POST',origin=ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN,requestOrigin=origin,headers={},raw}={}){
  const h={'Content-Type':'application/json',...headers};if(origin!==null)h.Origin=origin;if(auth)h.Authorization='Bearer '+JWT;
  const result=await onRequest({request:new Request(requestOrigin+'/api/purchase-confirmation',{method,headers:h,...(['GET','HEAD'].includes(method)?{}:{body:raw??JSON.stringify(body)})}),env});
@@ -38,14 +40,24 @@ function fixture(t,hook){if(!Object.hasOwn(t,'purchaseOriginalFetch')){t.purchas
  if(name==='snote_purchase_context')return response({ok:true,id:ID,snapshot:state.snapshot,sessionExpiresAt:EXPIRES});
  if(name==='snote_purchase_submit')return response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:false});
  if(name==='snote_purchase_list')return response({ok:true,records:[completed()],nextCursor:null});
- if(name==='snote_purchase_read')return response({ok:true,record:completed()});
+ if(name==='snote_purchase_read_v2')return response({ok:true,record:completed()});
  if(name==='snote_purchase_revoke')return response({ok:true});
  throw Error('Unexpected synthetic RPC '+name);
  };return state;}
 const rpcCalls=s=>s.calls.filter(c=>c.target.origin===ENV.SUPABASE_URL),smsCalls=s=>s.calls.filter(c=>c.target.origin==='https://api.solapi.com');
+function fixtureV2(t,hook){return fixture(t,async(e,s)=>{
+ if(hook){const value=await hook(e,s);if(value)return value;}
+ const name=e.target.pathname.split('/').at(-1);
+ if(name==='snote_purchase_create_v2')return response({ok:true,...metadata(),created:true,flowVersion:'purchase-v2'});
+ if(name==='snote_purchase_context')return response({ok:true,id:ID,snapshot:SNAPSHOT,sessionExpiresAt:EXPIRES,flowVersion:'purchase-v2'});
+ if(name==='snote_purchase_verify')return response({ok:true,sessionExpiresAt:EXPIRES,snapshot:SNAPSHOT,flowVersion:'purchase-v2'});
+ if(name==='snote_purchase_info')return response({ok:true,...metadata(),phoneMasked:'010-****-0001',flowVersion:'purchase-v2',customer:CUSTOMER});
+ if(name==='snote_purchase_submit_v2'){s.v2Submit=e.body;return response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:false});}
+ if(name==='snote_purchase_read_v2')return response({ok:true,record:{...completed(),flowVersion:'purchase-v2',consentVersion:'purchase-v2',proof:{...completed().proof,consentVersion:'purchase-v2',customerHash:s.v2Submit?.p_customer_hash},customerCipher:s.v2Submit?.p_customer_cipher,customerHash:s.v2Submit?.p_customer_hash,tokenHash:hash(TOKEN),documentContext:{company:{name:'가상 상사',representative_name:'가상 대표'},vehicle:{plate:SNAPSHOT.plate,year:2026,vin:'SYNTHETICVIN'}}}});
+});}
 
 test('configuration-only health and middleware policy reveal no credentials and require no paid or DB calls',async t=>{
- const s=fixture(t);const get=await call(null,{method:'GET'});assert.equal(get.status,200);assert.equal(get.body.configured,true);assert.equal(get.body.flowVersion,'purchase-v1');for(const secret of Object.values(ENV).filter(v=>v.includes('synthetic')))assert(!JSON.stringify(get.body).includes(secret));assert.equal(s.calls.length,0);
+ const s=fixture(t);const get=await call(null,{method:'GET'});assert.equal(get.status,200);assert.equal(get.body.configured,true);assert.equal(get.body.flowVersion,'purchase-v2');assert.equal(get.body.customerDataConfigured,true);for(const secret of Object.values(ENV).filter(v=>v.includes('synthetic')))assert(!JSON.stringify(get.body).includes(secret));assert.equal(s.calls.length,0);
  const missing=await call(create(),{env:{}});assert.equal(missing.status,503);assert.equal(s.calls.length,0);assert.equal((await call(null,{method:'DELETE'})).status,405);assert.equal(API_POLICIES['/api/purchase-confirmation'].maximum,64*1024);
  assert.equal(inspectAPIRequest(new Request(ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN+'/api/purchase-confirmation',{method:'POST',headers:{Origin:ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN,'Content-Type':'application/json'},body:'{}'})).policy.publicPost,true);
 });
@@ -77,7 +89,7 @@ test('upstream redirects never receive credentials or data and uncertainty does 
  const s=fixture(t,e=>e.target.origin==='https://api.solapi.com'&&new Response(null,{status:302,headers:{Location:'https://evil.example/capture'}}));const r=await call(create());assert.equal(r.body.request.deliveryStatus,'unknown');assert.equal(smsCalls(s).length,1);assert(!s.calls.some(e=>e.target.origin==='https://evil.example'));
 });
 test('pre-OTP info exposes only masked public metadata even when DB returns full private fields',async t=>{
- const s=fixture(t);const r=await call({action:'info',token:TOKEN},{auth:false});assert.equal(r.status,200);assert.deepEqual(Object.keys(r.body).sort(),['companyName','expiresAt','ok','ownerName','phoneMasked','status']);for(const privateValue of [SNAPSHOT.customerName,SNAPSHOT.plate,String(SNAPSHOT.amountWon),SNAPSHOT.phone,TOKEN])assert(!JSON.stringify(r.body).includes(privateValue));assert.equal(rpcCalls(s)[0].body.p_token_hash,hash(TOKEN));assert.equal(rpcCalls(s)[0].options.headers.apikey,ENV.SUPABASE_SERVICE_ROLE_KEY);
+ const s=fixture(t);const r=await call({action:'info',token:TOKEN},{auth:false});assert.equal(r.status,200);assert.deepEqual(Object.keys(r.body).sort(),['companyName','expiresAt','flowVersion','ok','ownerName','phoneMasked','status']);for(const privateValue of [SNAPSHOT.customerName,SNAPSHOT.plate,String(SNAPSHOT.amountWon),SNAPSHOT.phone,TOKEN])assert(!JSON.stringify(r.body).includes(privateValue));assert.equal(rpcCalls(s)[0].body.p_token_hash,hash(TOKEN));assert.equal(rpcCalls(s)[0].options.headers.apikey,ENV.SUPABASE_SERVICE_ROLE_KEY);
 });
 test('malformed public metadata fails closed rather than exposing an unmasked phone',async t=>{
  fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_info')&&response({ok:true,...metadata(),phoneMasked:SNAPSHOT.phone}));assert.equal((await call({action:'info',token:TOKEN},{auth:false})).status,502);
@@ -117,4 +129,42 @@ test('only valid production aliases preserve their exact outgoing link origin',a
 });
 test('oversized or unsupported bodies are rejected with no customer or billed provider work',async t=>{
  const s=fixture(t);assert.equal((await call(create(),{headers:{'Content-Type':'text/plain'}})).status,415);assert.equal((await call(create(),{raw:'x'.repeat(65537)})).status,413);assert.equal((await call(create(),{raw:'{broken'})).status,400);assert.equal(s.calls.length,0);
+});
+
+test('v2 creation selects the additive RPC and sends only the five-step redacted invitation',async t=>{
+ const s=fixtureV2(t);const result=await call(create({flowVersion:'purchase-v2'}));assert.equal(result.status,200);assert.equal(result.body.request.flowVersion,'purchase-v2');assert(rpcCalls(s)[0].target.pathname.endsWith('/snote_purchase_create_v2'));
+ const invitation=smsCalls(s)[0].body.message.text;for(const step of ['1. 휴대전화 인증','2. 소유주 정보 입력','3. 차량대금 수령계좌 입력','4. 서명 및 개인정보 수집 동의','5. 완료'])assert(invitation.includes(step));for(const value of [CUSTOMER.ownerName,CUSTOMER.identityNumber,CUSTOMER.addressBase,CUSTOMER.bankAccount,SNAPSHOT.plate])assert(!invitation.includes(value));
+});
+test('v2 info remains redacted and verification negotiates the actual link flow without revealing customer data',async t=>{
+ const s=fixtureV2(t);const info=await call({action:'info',token:TOKEN},{auth:false});assert.equal(info.body.flowVersion,'purchase-v2');assert(!info.body.customer);assert(!JSON.stringify(info.body).includes(CUSTOMER.ownerName));const verified=await call({action:'verify',token:TOKEN,challengeId:ID,code:'123456'},{auth:false});assert.equal(verified.body.flowVersion,'purchase-v2');assert.deepEqual(verified.body.snapshot,SNAPSHOT);assert(!verified.body.customer);assert(rpcCalls(s).every(c=>c.options.headers.apikey===ENV.SUPABASE_SERVICE_ROLE_KEY));
+});
+test('v2 requires both consents and validates every customer field before database or billed requests',async t=>{
+ const s=fixtureV2(t);for(const patch of [{identityConsent:false},{identityConsent:undefined},{consent:false},{customer:null},{customer:{...CUSTOMER,phone:SNAPSHOT.phone}},{customer:{...CUSTOMER,ownerName:''}},{customer:{...CUSTOMER,identityNumber:'9913321234567'}},{customer:{...CUSTOMER,identityNumber:'9001019234567'}},{customer:{...CUSTOMER,identityNumber:'900101-1234567<script>'}},{customer:{...CUSTOMER,addressBase:'x'.repeat(241)}},{customer:{...CUSTOMER,bankAccount:'123ABC456'}},{customer:{...CUSTOMER,bankAccount:'12345'}},{customer:{...CUSTOMER,bankAccount:'1'.repeat(33)}},{customer:{...CUSTOMER,bankName:'은행\u0007'}},{customer:{...CUSTOMER,identityKind:'business',identityNumber:'0000000000',companyName:'상호'}}])assert.equal((await call(submitV2(patch),{auth:false})).status,400,JSON.stringify(patch));assert.equal(s.calls.length,0);
+});
+test('v2 encrypts all customer fields before SQL, authenticates ciphertext and returns them only after authorized explicit read',async t=>{
+ const s=fixtureV2(t);const submitted=await call(submitV2({customer:{...CUSTOMER,identityNumber:'900101-1234567',bankAccount:'123-4567 89012'}}),{auth:false});assert.equal(submitted.status,200);const args=s.v2Submit;assert.match(args.p_customer_cipher,/^spc2\.[a-f0-9]{24}\.[a-f0-9]+$/);assert.equal(args.p_customer_hash,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(CUSTOMER)));assert.equal(args.p_consent_version,'purchase-v2');for(const value of Object.values(CUSTOMER).filter(Boolean))assert(!JSON.stringify(args).includes(value),'Plaintext private field reached SQL');
+ const read=await call({action:'read',id:ID});assert.equal(read.status,200,JSON.stringify(read.body));assert.deepEqual(read.body.record.customer,{...CUSTOMER,phone:SNAPSHOT.phone});assert.equal(read.body.record.documentContext.vehicle.year,'2026');assert.equal(read.body.record.documentContext.company.name,'가상 상사');for(const name of ['customerCipher','customerHash','tokenHash','sessionHash'])assert(!JSON.stringify(read.body).includes(name));assert(!JSON.stringify(submitted.body).includes(CUSTOMER.identityNumber));
+ const rpc=rpcCalls(s).at(-1);assert.equal(rpc.options.headers.Authorization,'Bearer '+JWT);assert.equal((await call({action:'read',id:ID},{auth:false})).status,401);
+});
+test('v2 ciphertext is randomized but its keyed retry digest is stable across exact submissions',async t=>{
+ const s=fixtureV2(t);assert.equal((await call(submitV2(),{auth:false})).status,200);const first={...s.v2Submit};assert.equal((await call(submitV2(),{auth:false})).status,200);assert.notEqual(s.v2Submit.p_customer_cipher,first.p_customer_cipher);assert.equal(s.v2Submit.p_customer_hash,first.p_customer_hash);assert.equal((await call(submitV2({customer:{...CUSTOMER,bankAccount:'999999123456'}}),{auth:false})).status,200);assert.notEqual(s.v2Submit.p_customer_hash,first.p_customer_hash);assert.equal(smsCalls(s).length,0);
+});
+test('v2 exact retry can complete after the live context closes without reopening any customer information',async t=>{
+ const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:true}):null);const result=await call(submitV2(),{auth:false});assert.equal(result.status,200);assert.equal(result.body.alreadySubmitted,true);assert.equal(rpcCalls(s).length,2);assert(!JSON.stringify(result.body).includes(CUSTOMER.ownerName));
+});
+test('v2 cannot be submitted through a legacy context and legacy submissions cannot bypass the customer wizard',async t=>{
+ fixture(t);assert.equal((await call(submitV2(),{auth:false})).status,400);fixtureV2(t);assert.equal((await call(submit(),{auth:false})).status,400);assert.equal((await call(submit({customer:CUSTOMER}),{auth:false})).status,400);
+});
+test('v2 pending requests expose blank customer detail and ciphertext, AAD or digest tampering fails closed',async t=>{
+ let mode='pending';const s=fixtureV2(t,e=>{
+  if(!e.target.pathname.endsWith('/snote_purchase_read_v2'))return null;
+  if(mode==='pending')return response({ok:true,record:{...SNAPSHOT,...metadata(),requestId:ID,createdAt:STAMP,submittedAt:null,revokedAt:null,consentVersion:null,flowVersion:'purchase-v2',customerCipher:'PRIVATE_PENDING_CIPHER'}});
+  const r={...completed(),flowVersion:'purchase-v2',consentVersion:'purchase-v2',proof:{...completed().proof,consentVersion:'purchase-v2'},customerCipher:s.v2Submit.p_customer_cipher,customerHash:s.v2Submit.p_customer_hash,tokenHash:hash(TOKEN)};
+  if(mode==='cipher')r.customerCipher=r.customerCipher.slice(0,-1)+(r.customerCipher.endsWith('0')?'1':'0');if(mode==='aad')r.tokenHash='c'.repeat(64);if(mode==='hash')r.customerHash='0'.repeat(64);return response({ok:true,record:r});
+ });
+ const pending=await call({action:'read',id:ID});assert.equal(pending.status,200);assert.equal(pending.body.record.customer,null);assert(!pending.body.record.signature);assert(!JSON.stringify(pending.body).includes('PRIVATE_PENDING_CIPHER'));assert.equal((await call(submitV2(),{auth:false})).status,200);for(mode of ['cipher','aad','hash']){const read=await call({action:'read',id:RID});assert.equal(read.status,502);assert(!JSON.stringify(read.body).includes(CUSTOMER.ownerName));}
+});
+test('v2 business identity checksum and receiving account normalize without losing precision',async t=>{
+ const s=fixtureV2(t);const business={...CUSTOMER,identityKind:'business',identityNumber:'102-81-54742',companyName:'가상 자동차'};assert.equal((await call(submitV2({customer:business}),{auth:false})).status,200);const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.equal(read.body.record.customer.identityNumber,'1028154742');assert.equal(read.body.record.customer.companyName,business.companyName);assert.equal(read.body.record.customer.bankAccount,CUSTOMER.bankAccount);
+ assert.equal((await call(submitV2({customer:{...business,identityNumber:'1028154743'}}),{auth:false})).status,400);
 });

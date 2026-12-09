@@ -38,6 +38,42 @@
   const resolved=result(response,authority,who,id);activeCarId=id;binding={actor:who,role:who.role,route:page,authority,drawer:null,context:resolved};return resolved.car;
  }
  async function verify(){const b=binding;if(!valid(b)){if(b)reset();return false;}try{const response=await bridge().access(b.authority,b.context.carId);if(!valid(b))return false;const next=result(response,b.authority,b.actor,b.context.viewId,b.drawer);if(next.carId!==b.context.carId||!sameAccess(next.access,b.context.access))throw Error('SHARE_ACCESS_CHANGED');return true;}catch{if(binding===b)reset();return false;}}
+ // Always re-read owner bank details through the same live shared grant. A
+ // recipient's saved payment profile is never a substitute for source details.
+ async function readDocumentAccounts(expected=context(),isCurrent=()=>true){
+  const b=binding;if(!expected||!valid(b)||b.context!==expected||!isCurrent())throw Error('SHARED_CONTRACT_CONTEXT');
+  const response=await bridge().access(b.authority,expected.carId);
+  if(!valid(b)||b.context!==expected||!isCurrent())throw Error('SHARED_CONTRACT_CONTEXT');
+  const next=result(response,b.authority,b.actor,expected.viewId,b.drawer);
+  if(next.carId!==expected.carId||!sameAccess(next.access,expected.access)||['companyId','ownerId','carId'].some(key=>next.source[key]!==expected.source[key]))throw Error('SHARE_ACCESS_CHANGED');
+  if(!response.sourcePaymentAccounts||typeof response.sourcePaymentAccounts!=='object'||Array.isArray(response.sourcePaymentAccounts))throw Error('SHARED_PAYMENT_UNAVAILABLE');
+  return response.sourcePaymentAccounts;
+ }
+ let quoteRequest=0;
+ async function openQuote(){
+  if(!window.SnoteSharedVehicleDetail?.active())return false;
+  const who=actor(),page=route,request=++quoteRequest;
+  let workCar;try{workCar=await ensure(activeCarId);}catch{if(actor()===who&&route===page)toast('공유 차량의 견적서 권한을 확인하지 못했습니다. 차량을 다시 열어 주세요.');return false;}
+  const work=context(workCar?.id),live=()=>request===quoteRequest&&actor()===who&&route===page&&!!work&&current(work)&&window.SnoteSharedVehicleDetail?.active()===true;
+  if(!workCar||!live())return false;
+  const state=await window.SnotePaymentAccounts?.ensureQuoteAccounts(live);
+  if(!live())return false;
+  if(state!=='registered'){toast(state==='missing'?'차량 등록 딜러의 입금계좌가 등록되어 있지 않습니다.':'차량 등록 딜러의 입금계좌를 확인하지 못했습니다. 다시 시도해 주세요.');return false;}
+  if(!String(work.sourceCompany.name||'').trim()){toast('차량 등록 딜러의 상사 정보를 확인하지 못했습니다.');return false;}
+  const c=workCar;quoteCarId=c.id;delete document.getElementById('quote-overlay').dataset.snoteHistoryDirty;
+  const set=(id,value)=>{const e=document.getElementById(id);if(e)e.value=String(value??'');};
+  set('quote-car-name',c.model||'');set('quote-plate',c.plate||'');set('quote-grade',c.grade||'');set('quote-year',c.year||'');set('quote-km',formatKm(c.km||0)+'㎞');set('quote-extra',c.extra||'');set('quote-color',c.color||'');
+  quoteVehiclePrice=Math.round(c.status==='판매완료'?salePrice(c):Number(c.sell)||0);
+  set('quote-customer','VIP');set('quote-date',todayLocal());
+  document.getElementById('quote-dealer').textContent='담당자: '+String(who.name||'');
+  const mobile=String(who.phone||'').replace(/\D/g,'');document.getElementById('quote-dealer-phone').textContent=/^01[016789]\d{7,8}$/.test(mobile)?mobile.replace(/^(01\d)(\d{3,4})(\d{4})$/,'$1-$2-$3'):'';
+  let insurance=0;try{insurance=readDetailMoney(document.getElementById('detail-performanceInspection')?.value||'0');}catch{}
+  for(const[id,value]of [['quote-stamp',''],['quote-insurance',quoteComma(Number.isFinite(insurance)&&insurance>=0?insurance:0)],['quote-platefee',''],['quote-sellingfee','440,000'],['quote-fee','']])set(id,value);
+  window.SnoteQuoteCostEditor?.reset?.();updateQuoteTotals();snote95UpdateDocumentCompany();
+  if(!await window.SnotePaymentAccounts?.loadDocument(live)||!live()){snoteResetQuoteSession();if(live())toast('차량 등록 딜러의 입금계좌를 확인하지 못했습니다. 다시 시도해 주세요.');return false;}
+  document.getElementById('vehicle-overlay').classList.remove('open');document.getElementById('vehicle-overlay').setAttribute('aria-hidden','true');
+  document.getElementById('quote-overlay').classList.add('open');document.getElementById('quote-overlay').setAttribute('aria-hidden','false');requestAnimationFrame(resizeQuotePreview);return true;
+ }
  function afterClose(){const b=binding;if(b&&!b.drawer&&!document.querySelector('#contract-overlay.open')&&document.getElementById('zc72-sale-modal')?.hidden!==false&&document.getElementById('zc76-receipt-overlay')?.hidden!==false)reset();}
  function clearView(id){if(binding?.context.viewId===id)reset();}
  async function openDetail(id){const c=await reopen(id);if(!c)return false;const source=context(id)?.source,who=actor();if(!source)return false;reset();await navigate('buy');if(actor()!==who||route!=='buy')return false;await window.SnoteReceivedVehicleList?.refresh();const projection='snote-shared:'+source.companyId+':'+source.ownerId+':'+encodeURIComponent(source.carId).replaceAll("'",'%27');return window.SnoteReceivedVehicleList?.open(projection)===true;}
@@ -45,5 +81,5 @@
  setInterval(()=>{if(binding)void verify();},15000);
  window.addEventListener('snote-vehicle-sharing-updated',()=>{if(binding)void verify();});
  window.addEventListener('snote:route-changed',()=>{if(binding&&!valid(binding))reset();});window.addEventListener('pagehide',reset);
- window.SnoteContractWork=Object.freeze({context,current,car,activeId,ensure,reopen,verify,reset,clearView,afterClose,openDetail,isShared:id=>SC.test(String(id||''))});
+ window.SnoteContractWork=Object.freeze({context,current,car,activeId,ensure,reopen,verify,reset,clearView,afterClose,openDetail,readDocumentAccounts,openQuote,isShared:id=>SC.test(String(id||''))});
 })();
