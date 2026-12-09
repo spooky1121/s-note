@@ -38,14 +38,20 @@
  function clearSender({restoreFocus=true}={}){const s=sender;if(!s)return;sender=null;s.live=false;clearInterval(s.guard);abortAll(s);window.SnotePurchaseDocuments?.reset?.();s.form.reset();s.attempt=null;s.record=null;s.link.value='';s.status.textContent='';if(s.dialog.open)s.dialog.close();s.dialog.remove();if(restoreFocus&&currentScope(s.scope)&&s.origin?.isConnected)s.origin.focus({preventScroll:true});}
  function customerFields(host,prefix){
   const section=node('section','pcf-customer-fields'),heading=node('h3',null,'고객 입력 정보'),grid=node('div','pcf-customer-grid'),fields={};
-  const rows=[['carModel','차명'],['ownerName','소유주 성함'],['companyName','상호'],['ownerType','소유주 구분'],['identityNumber','주민번호 · 사업자번호'],['phone','인증한 전화번호'],['address','등본상 주소'],['bankName','수령 은행'],['bankAccount','차량 대금 수령 계좌번호'],['bankHolder','예금주'],['taxNotice','세금계산서 안내 확인']];
+  const rows=[['carModel','차명'],['carYear','연식'],['carMileageKm','주행거리'],['carColor','색상'],['ownerName','소유주 성함'],['companyName','상호'],['ownerType','소유주 구분'],['identityNumber','주민번호 · 사업자번호'],['phone','인증한 전화번호'],['address','등본상 주소'],['bankName','수령 은행'],['bankAccount','차량 대금 수령 계좌번호'],['bankHolder','예금주'],['taxNotice','세금계산서 안내 확인']];
   for(const[key,label]of rows){const wrap=node('label','pcf-field'),caption=node('span',null,label),input=node('input');input.id=prefix+'-'+key;input.type='text';input.readOnly=true;input.autocomplete='off';input.placeholder='고객 입력 대기';if(key==='address')wrap.classList.add('pcf-field-wide');wrap.append(caption,input);grid.append(wrap);fields[key]=input;}
   const note=node('p','pcf-status','고객이 입력을 완료하면 자동으로 표시됩니다.'),actions=node('div','pcf-document-actions'),contract=node('button','pcf-secondary','계약서'),receipt=node('button','pcf-secondary','인수증');
   contract.type=receipt.type='button';contract.disabled=receipt.disabled=true;contract.dataset.purchaseDocument='contract';receipt.dataset.purchaseDocument='receipt';actions.append(contract,receipt);section.append(heading,grid,note,actions);host.append(section);return{section,fields,note,contract,receipt};
  }
  function renderCustomerFields(view,record){
   const c=record?.status==='completed'?record.customer:null;
-  for(const[key,input]of Object.entries(view.fields))input.value=c?(key==='carModel'?String(c.carModel||record.documentContext?.vehicle?.model||''):key==='address'?[c.addressBase,c.addressDetail].filter(Boolean).join(' '):key==='ownerType'?({personal:'개인',sole_business:'일반사업자',corporation:'법인'}[c.ownerType]||'기존 자료'):key==='taxNotice'?(c.taxAcknowledgements?'3개 항목 확인 완료':'기존 자료'):String(c[key]||'')):'';
+  for(const[key,input]of Object.entries(view.fields)){
+   let value='';if(c){
+    const source={carYear:'year',carMileageKm:'km',carColor:'color'}[key];
+    if(source){const entered=Object.hasOwn(c,key)?c[key]:record.documentContext?.vehicle?.[source];value=entered==null?'':String(entered);if(key==='carMileageKm'&&value!=='')value+=' km';}
+    else value=key==='carModel'?String(c.carModel||record.documentContext?.vehicle?.model||''):key==='address'?[c.addressBase,c.addressDetail].filter(Boolean).join(' '):key==='ownerType'?({personal:'개인',sole_business:'일반사업자',corporation:'법인'}[c.ownerType]||'기존 자료'):key==='taxNotice'?(c.taxAcknowledgements?'3개 항목 확인 완료':'기존 자료'):String(c[key]||'');
+   }input.value=value;
+  }
   const ready=!!c&&record.flowVersion==='purchase-v2'&&!!record.documentContext;
   view.contract.disabled=view.receipt.disabled=!ready;
   view.note.textContent=ready?'고객 입력과 서명이 완료되었습니다.':record?.status==='completed'?'기존 확인 자료입니다. 계약서에 필요한 고객 입력정보가 없습니다.':record?.status==='revoked'?'취소된 요청입니다.':record?.status==='expired'?'요청 기한이 지났습니다.':'고객이 입력을 완료하면 자동으로 표시됩니다.';
@@ -99,6 +105,9 @@
     const fields=Object.fromEntries([...Object.keys(limits),'identityKind','phone'].map(key=>[key,c[key]]));
     if(['ownerType','taxNoticeVersion','taxAcknowledgements'].some(key=>Object.hasOwn(c,key))){const checks=c.taxAcknowledgements;if(!['personal','sole_business','corporation'].includes(c.ownerType)||c.identityKind!==(c.ownerType==='personal'?'resident':'business')||c.taxNoticeVersion!=='2026-12-09'||!checks||Object.keys(checks).length!==3||!['issuance','exceptions','penalties'].every(key=>checks[key]===true))throw fail('CLIENT_INVALID_RESPONSE');fields.ownerType=c.ownerType;fields.taxNoticeVersion=c.taxNoticeVersion;fields.taxAcknowledgements=Object.freeze({...checks});}
     if(Object.hasOwn(c,'carModel')){if(!validText(c.carModel,200))throw fail('CLIENT_INVALID_RESPONSE');fields.carModel=c.carModel;}
+    if(Object.hasOwn(c,'carYear')){if(typeof c.carYear!=='string'||c.carYear!==''&&(!/^[0-9]{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(c.carYear)||Number(c.carYear.slice(0,4))<1970||Number(c.carYear.slice(0,4))>2035))throw fail('CLIENT_INVALID_RESPONSE');fields.carYear=c.carYear;}
+    if(Object.hasOwn(c,'carMileageKm')){if(c.carMileageKm!==null&&(typeof c.carMileageKm!=='number'||!Number.isInteger(c.carMileageKm)||c.carMileageKm<0||c.carMileageKm>9999999))throw fail('CLIENT_INVALID_RESPONSE');fields.carMileageKm=c.carMileageKm;}
+    if(Object.hasOwn(c,'carColor')){if(!validText(c.carColor,60,false))throw fail('CLIENT_INVALID_RESPONSE');fields.carColor=c.carColor;}
     record.customer=Object.freeze(fields);record.documentContext=raw.documentContext;
    }
   }return Object.freeze(record);

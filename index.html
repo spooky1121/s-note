@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.335">
+<html lang="ko" data-snote-release="2.336">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.335" />
+<meta name="snote-deployment" content="2.336" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -3162,7 +3162,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.334"></script>
+<script src="assets/feature-loader.js?v=2.336"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -4049,15 +4049,20 @@ async function buildCustomerManagement(){
  window.SnoteCustomerList?.clear();
  const ownerId=currentUser.username,actor=currentUser,view=++snote214CustomerView,scope=window.snoteRecycleBinBridge?.context();
  const current=()=>currentUser===actor&&currentUser.username===ownerId&&!isAccountant()&&view===snote214CustomerView&&route==='users'&&(!scope||window.snoteRecycleBinBridge?.current(scope)===true);
- $('alt-title').textContent='고객 관리';$('alt-copy').textContent='고객과 차량 정보를 한곳에서 확인하세요.';
- const host=$('alt-content');host.innerHTML='<div class="empty">고객 정보를 불러오는 중…</div>';
+ $('alt-title').textContent='고객 관리';$('alt-title').style.display='';$('alt-copy').textContent='고객과 차량 정보를 한곳에서 확인하세요.';
+ const host=$('alt-content');host.innerHTML='<div id="snote-customer-columns" class="snote-customer-columns"><section class="snote-customer-column snote-customer-column-purchase" aria-label="매입 고객"><div id="snote-purchase-customers-host"><p class="empty" data-purchase-list-loading>매입 고객 정보를 불러오는 중…</p></div></section><section class="snote-customer-column snote-customer-column-sales" aria-labelledby="snote-sales-customers-title"><h2 id="snote-sales-customers-title">판매 고객</h2><div id="snote-sales-customers-host"><div class="empty">판매 고객 정보를 불러오는 중…</div></div></section></div>';
+ const salesHost=host.querySelector('#snote-sales-customers-host'),purchaseHost=host.querySelector('#snote-purchase-customers-host');let purchaseRequested=false;
+ const mountPurchases=()=>{if(purchaseRequested||!current()||!window.SnotePurchaseConfirmationEntry)return;purchaseRequested=true;void window.SnotePurchaseConfirmationEntry.mountCustomers({host:purchaseHost,isCurrent:current,legacyRoot:salesHost.querySelector('#snote-customer-view')});};
+ // The route event resets old optional views at the end of navigation. Start
+ // this independent read after that event, before waiting on the sales read.
+ queueMicrotask(mountPurchases);
  try{
   // Closing a contract starts an asynchronous save. Read its acknowledged
   // customer version so the new list never publishes the pre-save CAS token.
   await zc75WriteQueue.catch(()=>{});if(!current())return;
   const records=(await zc72ReadOwner(ownerId)).sort((a,b)=>Number(b.updatedAt||0)-Number(a.updatedAt||0));
   if(!current())return;
-  const legacyMount=window.SnoteCustomerList.mount({host,records,ownerId,isCurrent:current,readIdentities:records=>window.snote214ReadCustomerIdentities(records),
+  const legacyMount=window.SnoteCustomerList.mount({host:salesHost,records,ownerId,isCurrent:current,readIdentities:records=>window.snote214ReadCustomerIdentities(records),
    versionFor:r=>JSON.stringify([window.snoteCustomerUpdatedAt?.(r)??null,window.snoteCustomerRestoreGeneration?.(r)||'']),
    carFor:r=>{const linked=cars.filter(c=>String(c.id)===String(r.carId)&&c.ownerId===ownerId);return linked.length===1?linked[0]:null;},
    renderRow:(r,identity,car)=>{
@@ -4066,9 +4071,9 @@ async function buildCustomerManagement(){
     const visual=car?thumbHtml(car):'<svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 21 6-12h26l6 12M11 22h42v15H11zM15 37v4m34-4v4M17 27h6m18 0h6"/></svg>';
     return `<tr><td data-label="차량"><button type="button" class="snote202-car-open snote-customer-car" data-customer-car="${esc(r.carId)}" aria-label="${esc(car?.model||r.carModel||r.plate||'차량')} 차량 상세 보기"><span class="snote-customer-thumb" aria-hidden="true">${visual}</span><span class="snote-customer-car-copy"><strong>${esc(car?.model||r.carModel||'연결 차량 없음')}</strong><small>${esc(car?.plate||r.plate||'')}</small></span></button></td><td data-label="고객"><b>${esc(r.name||'')}</b><small>${esc(r.phone||'')}</small></td><td data-label="식별번호" data-customer-identity="${esc(r.carId)}">${esc(identity)}</td><td data-label="상태"><span class="zc75-status ${status==='판매완료'?'done':status==='계약중'?'contract':'selling'}">${status}</span></td><td data-label="주소">${esc(r.address||'미입력')}</td><td data-label="관리"><div class="zc75-actions">${action('sale','data-customer-open','판매 진행')}${action('contract','data-customer-contract','계약서 확인')}${action('receipt','data-customer-receipt','인수증 확인')}${action('delete','data-customer-delete','고객 삭제')}</div></td></tr>`;
    }});
-  void window.SnotePurchaseConfirmationEntry?.mountCustomers({host,isCurrent:current,legacyRoot:host.querySelector('#snote-customer-view')});
+  mountPurchases();
   await legacyMount;
- }catch(e){if(current()){host.innerHTML='<div class="empty">고객정보를 불러오지 못했습니다. 연결 상태를 확인해 주세요.</div>';void window.SnotePurchaseConfirmationEntry?.mountCustomers({host,isCurrent:current,legacyRoot:null});}}
+ }catch(e){if(current()){salesHost.innerHTML='<div class="empty">판매 고객정보를 불러오지 못했습니다. 연결 상태를 확인해 주세요.</div>';mountPurchases();}}
 }
 async function snote249RefreshCustomerList(owner,selection){
  const actor=currentUser,request=++snote249CustomerRefreshRequest,current=()=>request===snote249CustomerRefreshRequest&&currentUser===actor&&actor?.username===owner&&route==='users'&&!isAccountant()&&window.SnoteCustomerList?.current(selection)===true;
@@ -4678,7 +4683,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.335" defer></script>
+<script src="assets/release-info.js?v=2.336" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
@@ -4737,7 +4742,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/vehicle-detail-edit.css?v=2.335" data-snote-type-scale>
 <link rel="stylesheet" href="assets/design-settings-office.css?v=2.179" data-snote-type-scale>
 <script src="assets/design-purchase.js?v=2.329" defer></script>
-<script src="assets/purchase-confirmation-entry.js?v=2.329" defer></script>
+<script src="assets/purchase-confirmation-entry.js?v=2.336" defer></script>
 <script src="assets/design-vehicle.js?v=2.323" defer></script>
 <script src="assets/design-settings-office.js?v=2.251" defer></script>
 <link rel="stylesheet" href="assets/signup-registration.css?v=2.301">

@@ -7,7 +7,7 @@ import { inspectConfiguration, configuration, invitationOrigin, publicOriginMatc
 
 const LEGACY_FLOW = 'purchase-v1';
 const FLOW = 'purchase-v2';
-const CUSTOMER_POLICY_VERSION = 'purchase-tax-model-v1';
+const CUSTOMER_POLICY_VERSION = 'purchase-tax-model-details-v1';
 const TAX_NOTICE_VERSION = '2026-12-09';
 const FLOWS = new Set([LEGACY_FLOW, FLOW]);
 const MAX_WON = 1000000000000;
@@ -74,6 +74,7 @@ function snapshot(value, upstream = false) {
 }
 const CUSTOMER_FIELDS = ['ownerName', 'companyName', 'identityKind', 'identityNumber', 'addressBase', 'addressDetail', 'bankName', 'bankAccount', 'bankHolder'];
 const POLICY_FIELDS = ['ownerType', 'taxNoticeVersion', 'taxAcknowledgements'];
+const VEHICLE_DETAIL_FIELDS = ['carYear', 'carMileageKm', 'carColor'];
 const TAX_ACKNOWLEDGEMENTS = ['issuance', 'exceptions', 'penalties'];
 function residentNumber(value) {
   const digits = plain(value, 20).replace('-', '');
@@ -102,8 +103,25 @@ function customerBase(value, { fields = CUSTOMER_FIELDS, holderLimit = 60 } = {}
     bankName: plain(value.bankName, 80), bankAccount, bankHolder: plain(value.bankHolder, holderLimit) };
 }
 function ownerComparison(value) { return value.normalize('NFKC').normalize('NFC').replace(/\p{White_Space}/gu, ''); }
+function customerVehicleDetails(value) {
+  // Append only provided keys, in this order. Older signed profiles must keep
+  // their exact canonical JSON/HMAC; explicit blanks are not legacy absence.
+  const details = {};
+  if (Object.hasOwn(value, 'carYear')) {
+    const year = plain(value.carYear, 7, false);
+    if (year && (!/^[0-9]{4}(?:-(?:0[1-9]|1[0-2]))?$/.test(year) || Number(year.slice(0, 4)) < 1970 || Number(year.slice(0, 4)) > 2035)) fail('VALIDATION_ERROR');
+    details.carYear = year;
+  }
+  if (Object.hasOwn(value, 'carMileageKm')) {
+    const mileage = value.carMileageKm;
+    if (mileage !== null && (typeof mileage !== 'number' || !Number.isInteger(mileage) || mileage < 0 || mileage > 9999999)) fail('VALIDATION_ERROR');
+    details.carMileageKm = mileage;
+  }
+  if (Object.hasOwn(value, 'carColor')) details.carColor = plain(value.carColor, 60, false);
+  return details;
+}
 function customer(value) {
-  const fields = [...CUSTOMER_FIELDS, ...POLICY_FIELDS, 'carModel'];
+  const fields = [...CUSTOMER_FIELDS, ...POLICY_FIELDS, 'carModel', ...VEHICLE_DETAIL_FIELDS];
   whitelist(value, fields);
   if (!POLICY_FIELDS.every(key => Object.hasOwn(value, key)) || value.taxNoticeVersion !== TAX_NOTICE_VERSION) fail('CUSTOMER_FORM_UPDATED');
   if (!['personal', 'sole_business', 'corporation'].includes(value.ownerType)) fail('VALIDATION_ERROR');
@@ -115,7 +133,7 @@ function customer(value) {
   if (ownerComparison(base.bankHolder) !== ownerComparison(legalOwner)) fail('BANK_HOLDER_MISMATCH');
   return { ...base, ownerType: value.ownerType, taxNoticeVersion: TAX_NOTICE_VERSION,
     taxAcknowledgements: { issuance: true, exceptions: true, penalties: true },
-    ...(Object.hasOwn(value, 'carModel') ? { carModel: plain(value.carModel, 200) } : {}) };
+    ...(Object.hasOwn(value, 'carModel') ? { carModel: plain(value.carModel, 200) } : {}), ...customerVehicleDetails(value) };
 }
 function customerCandidate(value) {
   if (!object(value)) fail('VALIDATION_ERROR');
@@ -193,12 +211,19 @@ function record(value, detail = false) {
   return safe;
 }
 function documentContext(value) {
-  whitelist(value, ['company', 'vehicle']);
+  whitelist(value, ['company', 'vehicle', 'dealer']);
   const companyFields = ['name', 'business_number', 'representative_name', 'business_phone', 'business_address', 'business_address_detail'];
   const vehicleFields = ['plate', 'model', 'make', 'year', 'km', 'vin', 'color', 'vehicleType'];
   whitelist(value.company, companyFields); whitelist(value.vehicle, vehicleFields);
   const clean = (source, fields) => Object.fromEntries(fields.map(key => [key, plain(source[key] == null ? '' : typeof source[key] === 'number' && Number.isFinite(source[key]) ? String(source[key]) : source[key], 300, false)]));
-  return { company: clean(value.company, companyFields), vehicle: clean(value.vehicle, vehicleFields) };
+  const context = { company: clean(value.company, companyFields), vehicle: clean(value.vehicle, vehicleFields) };
+  if (Object.hasOwn(value, 'dealer')) {
+    whitelist(value.dealer, ['phone']);
+    const number = plain(value.dealer.phone, 11, false);
+    if (number && !/^(?:010\d{8}|01[16789]\d{7,8})$/.test(number)) fail('VALIDATION_ERROR');
+    context.dealer = { phone: number };
+  }
+  return context;
 }
 function info(value) {
   if (!object(value) || value.ok !== true) fail('UPSTREAM_ERROR');
