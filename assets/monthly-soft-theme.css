@@ -42,10 +42,12 @@
 
 /* Compact row actions are screen controls; the print snapshot has no buttons. */
 @media screen {
- .workbook .add-row {display:inline-grid;place-items:center;width:28px;min-width:28px;height:28px;min-height:28px;padding:0}
- .workbook .add-row>svg {display:block;width:20px;height:20px}
- .workbook .delete-row {display:inline-grid;place-items:center;width:24px;min-width:24px;height:24px;min-height:24px;margin:0 auto;padding:0;border:0;background:transparent;color:#9f0716;vertical-align:middle}
- .workbook .delete-row>svg {display:block;width:20px;height:20px}
+ #monthly-shell .add-row[data-snote-icon-sizing="static"] {display:inline-grid;place-items:center;width:19.6px;min-width:19.6px;height:19.6px;min-height:19.6px;flex:0 0 19.6px;padding:0;border-radius:6px}
+ /* Original 24-unit viewBoxes remain intact: 14px makes the plus ink 9.16px,
+    and 16.8px makes the existing 20-unit minus badge 14px (30% smaller). */
+ #monthly-shell .add-row[data-snote-icon-sizing="static"]>svg {display:block;width:14px;height:14px;flex:none}
+ #monthly-shell .delete-row[data-snote-icon-sizing="static"] {display:inline-grid;place-items:center;width:16.8px;min-width:16.8px;height:16.8px;min-height:16.8px;flex:0 0 16.8px;margin:0 auto;padding:0;border:0;background:transparent;color:#9f0716;vertical-align:middle}
+ #monthly-shell .delete-row[data-snote-icon-sizing="static"]>svg {display:block;width:16.8px;height:16.8px;flex:none}
  .workbook .delete-row:hover:not(:disabled) {background:transparent;color:#b31526}
  .workbook .delete-row:disabled {opacity:.4}
 }

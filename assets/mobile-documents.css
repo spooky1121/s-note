@@ -164,7 +164,7 @@
 
   #monthly-shell .add-row {
     flex: none;
-    min-height: 40px;
+    min-height: 19.6px;
     font-size: 12px;
     white-space: nowrap;
   }
@@ -194,8 +194,8 @@
     line-height: 1.5;
   }
 
-  #monthly-shell .delete-col { width: 44px; }
-  #monthly-shell .delete-row { min-height: 44px; }
+  #monthly-shell .delete-col { width: 31px; }
+  #monthly-shell .delete-row { min-height: 16.8px; }
 
   #monthly-shell .opening-controls {
     grid-template-columns: minmax(0, 1fr);

@@ -18,7 +18,7 @@
   prestock:freeze({label:'재고금융',icon:'wallet'}),
   acctLookup:freeze({label:'조회',icon:'search'}),
   acctDealerIncome:freeze({label:'직원 사업소득',icon:'income'}),
-  monthly:freeze({label:'운영정산',icon:'calendar'}),
+  monthly:freeze({label:'운영 정산',icon:'calendar'}),
   acctInfo:freeze({label:'정보',icon:'info'}),
   acctAccounts:freeze({label:'계좌',icon:'account'}),
   acctPhones:freeze({label:'전화번호',icon:'phone'}),
