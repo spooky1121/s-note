@@ -20,11 +20,12 @@ async function setup(width) {
     calls.push({ name, args });
     const payload = await page.evaluate(({ SC }) => {
       const source = __sharedDetail.items[0];
-      if (!source || source.state !== 'accepted' || !['edit', 'all'].includes(source.permission)) return { error: true };
+      if (!source || source.state !== 'accepted' || !['read', 'edit', 'all'].includes(source.permission)) return { error: true };
       return { ok: true, carId: SC, companyId: __encarFixtureState.company.id, ownerId: __encarFixtureState.user.id,
         source: { companyId: source.companyId, ownerId: source.ownerId, carId: source.carId },
         access: { invitationId: source.invitationId, version: source.version },
         car: { ...__sharedDetail.raw[source.ownerId + '/' + source.carId], id: SC },
+        sourcePaymentAccounts: Object.hasOwn(__sharedDetail,'sourcePaymentAccounts')?__sharedDetail.sourcePaymentAccounts:{vehicle:{bank:'원차량은행',number:'111-222-333333',holder:'원차량등록딜러'},transfer:{bank:'원래이전은행',number:'444-555-666666',holder:'원상사'}},
         sourceCompany: { id: source.companyId, name: '원래 공유 상사', business_number: '1122334455', business_phone: '0212340000', business_address: '원래 상사 공용 주소', business_address_detail: '검증 상세', corporate_number: '1111111111111' } };
     }, { SC });
     await route.fulfill({ status: payload.error ? 403 : 200, contentType: 'application/json', body: JSON.stringify(payload.error ? { code: '42501', message: 'FORBIDDEN' } : payload) });
@@ -58,16 +59,29 @@ async function setup(width) {
 async function run(width) {
   const { fixture, page: p, rows, calls } = await setup(width);
   try {
-    // Read/delete grants stay read/delete-only, even through a direct adapter call.
-    for (const permission of ['read', 'delete']) {
+    // A delete-only grant does not carry the separate document capability.
+    for (const permission of ['delete']) {
       await shared.grant(p, permission); await shared.open(p);
       assert.equal(await p.locator('#vehicle-header-actions button[onclick="openSaleProgress()"]').isVisible(), false);
       assert.equal(await p.evaluate(() => SnoteContractWork.ensure(activeCarId)), null);
       assert.equal(calls.length, 0);
       await p.evaluate(() => closeVehicle({ discard: true }));
     }
-    await shared.grant(p, 'edit'); await shared.open(p);
-    await p.locator('#vehicle-header-actions button[onclick="openSaleProgress()"]').click();
+    await shared.grant(p, 'read'); await shared.open(p);
+    assert.equal(await p.locator('#detail-memo').evaluate(e=>e.readOnly),true,'Read-share source fields remain readonly');
+    await p.evaluate(()=>{window.__sharedOwnPaymentReads=0;const read=snotePaymentAccountsBridge.read;window.snotePaymentAccountsBridge={...snotePaymentAccountsBridge,read(...args){__sharedOwnPaymentReads++;return read.apply(this,args);}};});
+    await p.locator('#vehicle-header-actions .quote-launch').click();
+    await p.locator('#quote-overlay.open').waitFor();
+    assert.equal(await p.evaluate(()=>quoteCarId),SC);
+    assert.match(await p.locator('#quote-paper').textContent(),/원차량은행/);
+    assert.match(await p.locator('#quote-paper').textContent(),/원래이전은행/);
+    assert.equal(await p.locator('#quote-dealer').textContent(),'담당자: 가상 검증 딜러');
+    assert.equal(await p.locator('#quote-overlay .snote95-footer-company').first().textContent(),'원래 공유 상사');
+    assert.equal(await p.evaluate(()=>__sharedOwnPaymentReads),0,'Shared documents never read the recipient bank profile');
+    await p.evaluate(()=>printQuote());assert.equal(await p.evaluate(()=>__sharedPrinted),1);
+    await p.screenshot({path:path.join(OUT,'quote-'+width+'.png')});
+    await p.evaluate(()=>closeQuotePreview());await p.locator('#vehicle-overlay.open').waitFor();
+    await p.locator('#design-vehicle-primary').click();
     await p.locator('#zc72-sale-modal').waitFor({ state: 'visible' });
     assert.equal(await p.evaluate(() => zc72SaleCarId), SC);
     assert.match(await p.evaluate(() => activeCarId), /^snote-shared:/);
@@ -90,7 +104,7 @@ async function run(width) {
     assert.equal(await p.evaluate(() => SnoteSharedVehicleDetail.active()), true);
     assert.equal(await p.evaluate(() => snote165ContractViewCurrent(currentUser, contractCarId, snote214ContractView)), true);
     assert.equal(await p.evaluate(() => printContract()), true);
-    assert.equal(await p.evaluate(() => __sharedPrinted), 1);
+    assert.equal(await p.evaluate(() => __sharedPrinted), 2);
     assert.equal(await p.locator('#contract-print-pages .contract-print-copy').count(), 2);
     await p.screenshot({ path: path.join(OUT, 'contract-' + width + '.png') });
     if (width === 1440) {
@@ -117,7 +131,7 @@ async function run(width) {
     assert.equal(await p.locator('#zc76-name').inputValue(), '가상 계약 고객');
     assert.equal(await p.locator('#zc76-company').inputValue(), '원래 공유 상사');
     await p.evaluate(() => zc76PrintReceipt());
-    assert.equal(await p.evaluate(() => __sharedPrinted), 2);
+    assert.equal(await p.evaluate(() => __sharedPrinted), 3);
     await p.screenshot({ path: path.join(OUT, 'receipt-' + width + '.png') });
     await p.evaluate(() => zc76CloseReceipt());
     await p.locator('[data-customer-contract="' + SC + '"]').first().click();
@@ -138,9 +152,11 @@ async function run(width) {
     await fixture.context.close(); throw error;
   }
 }
-(async () => {
+async function main(){
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium' });
   setBrowser(browser);
   try { for (const width of WIDTHS) await run(width); }
   finally { await browser.close(); fs.writeFileSync(path.join(OUT, 'verification.json'), JSON.stringify({ syntheticOnly: true, productionReads: 0, productionWrites: 0, results }, null, 2) + '\n'); }
-})().catch(error => { console.error(error.stack); process.exitCode = 1; });
+}
+module.exports={setup,run,SC};
+if(require.main===module)main().catch(error => { console.error(error.stack); process.exitCode = 1; });

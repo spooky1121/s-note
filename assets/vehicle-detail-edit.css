@@ -33,4 +33,19 @@
 @keyframes vehicle-vin-analysis-dot{0%,70%,100%{opacity:.2}35%{opacity:1}}
 @media(prefers-reduced-motion:reduce){#vehicle-overlay .vehicle-vin-analysis-dots>span{animation:none;opacity:1}}
 #vehicle-overlay .vehicle-vin-autofill:focus-visible{outline:2px solid #315efb;outline-offset:2px}
+/* Keep vehicle identity on the left and the editable amount/parking card on
+   the right. The original inputs stay in place and retain their save paths. */
+@media(min-width:761px){
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .vehicle-modal>.vehicle-header{padding-left:18px!important}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .vehicle-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto 1fr auto;column-gap:14px;align-items:start}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) :is(.vehicle-heading-row,.design-vehicle-summary-identity,.vehicle-meta-line,.design-vehicle-tabs){box-sizing:border-box;padding-left:36px}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .vehicle-heading-row{grid-area:1 / 1 / 2 / 2}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .design-vehicle-summary{display:contents}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .design-vehicle-summary-identity{grid-area:2 / 1 / 3 / 2;margin-top:8px;align-self:start}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .vehicle-header-prices{grid-area:1 / 2 / 4 / 3;align-self:start;width:100%;margin:0;gap:8px 12px;padding:10px 11px}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .vehicle-meta-line{grid-area:3 / 1 / 4 / 2;align-self:start;margin-top:7px;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) .design-vehicle-tabs{grid-area:4 / 1 / 5 / 3;margin-top:7px}
+ #vehicle-overlay[data-design-workflow]:not([data-design-accountant="true"]) #vehicle-title{white-space:normal;overflow-wrap:anywhere}
+ #vehicle-overlay[data-design-workflow] .vehicle-header-prices .detail-money-input{font-size:14px}
+}
 @media(max-width:600px){#vehicle-overlay[data-design-workflow] .design-vehicle-summary{flex-wrap:wrap}#vehicle-overlay .vehicle-header-prices{flex:1 0 calc(100% + 36px);width:calc(100% + 36px);margin-left:-36px;gap:8px 12px;margin-top:4px}#vehicle-overlay .vehicle-header-prices .detail-money-input{font-size:14px}#vehicle-overlay .vehicle-vin-field input{font-size:16px}#vehicle-overlay .vehicle-vin-autofill{padding:7px 9px;font-size:10px}}
