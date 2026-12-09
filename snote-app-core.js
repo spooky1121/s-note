@@ -4137,15 +4137,14 @@ function snote325FinishVinAutofill(job=vinAutofillTask,cancel=true){
 function vinOcrReset(){snote334FinishRegistrationAnalysis();snote325FinishVinAutofill();vinOcrRequest++;vinOcrRunning=false;vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};const input=$('detail-vin');if(input)input.classList.remove('vin-ocr-filled');const registrationStatus=$('detail-registration-analysis');if(registrationStatus){registrationStatus.textContent='';registrationStatus.hidden=true;}showVinOcrState('info',vinOcrState.message);updateVehicleVINAction();}
 function updateVehicleVINAction(){
  const button=$('detail-vin-autofill'),analysis=$('detail-vin-analysis');if(!button){if(analysis)analysis.hidden=true;return;}
- const view=snoteVehicleViewContext(),input=$('detail-vin'),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath)),filled=!!input?.value.trim(),busy=vinOcrRunning===true||!!snote334RegistrationJob;
- button.hidden=!allowed;button.disabled=!allowed||filled||busy||!!input?.readOnly||!!input?.disabled;button.setAttribute('aria-disabled',String(button.disabled||!present));button.setAttribute('aria-busy',String(busy));
- if(analysis)analysis.hidden=!allowed||!vinAutofillTask;
- const registrationAction=$('detail-registration-analyze');if(registrationAction){registrationAction.hidden=!allowed;registrationAction.disabled=!allowed||busy;registrationAction.setAttribute('aria-busy',String(!!snote334RegistrationJob));registrationAction.setAttribute('aria-disabled',String(registrationAction.disabled||!present));}
+ const view=snoteVehicleViewContext(),input=$('detail-vin'),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath)),missing=['detail-plate','detail-registration-format','detail-vin','detail-year'].some(id=>!$(id)?.value.trim()),busy=vinOcrRunning===true||!!snote334RegistrationJob;
+ button.hidden=!allowed;button.disabled=!allowed||!missing||busy||!!input?.readOnly||!!input?.disabled;button.setAttribute('aria-disabled',String(button.disabled||!present));button.setAttribute('aria-busy',String(busy));
+ if(analysis)analysis.hidden=!allowed||!busy;
 }
 async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=()=>{}){
  const cloud=window.zc86Cloud;
  if(!cloud?.ready||typeof cloud.getAccessToken!=='function')throw Error('로그인을 확인한 뒤 다시 시도해 주세요.');
- if(location.protocol!=='https:'&&location.hostname!=='localhost')throw Error('보안 연결에서 차대번호 자동입력을 사용해 주세요.');
+ if(location.protocol!=='https:'&&location.hostname!=='localhost')throw Error('보안 연결에서 등록증 분석을 사용해 주세요.');
  if(!['image/jpeg','image/png','image/webp'].includes(imageBlob?.type))throw Error('JPG, PNG 또는 WEBP 등록증 이미지를 사용해 주세요.');
  // Share the registration upload's token and OCR-only image conversion. The
  // saved original is unchanged, and this action never falls back to Tesseract.
@@ -4225,7 +4224,7 @@ async function autofillVehicleVIN(){
  };
  try{return await Promise.race([work(),cancelled]);}finally{snote325FinishVinAutofill(job,false);}
 }
-for(const type of ['input','change'])document.addEventListener(type,event=>{if(event.target?.id!=='detail-vin')return;if(!vinAutofillTask?.applying)snote325FinishVinAutofill();updateVehicleVINAction();});
+for(const type of ['input','change'])document.addEventListener(type,event=>{if(!['detail-plate','detail-registration-format','detail-vin','detail-year'].includes(event.target?.id))return;if(event.target.id==='detail-vin'&&!vinAutofillTask?.applying)snote325FinishVinAutofill();updateVehicleVINAction();});
 for(const type of ['snote:auth-reset','pagehide'])window.addEventListener(type,()=>snote325FinishVinAutofill());
 async function vinImageCanvas(blob,limit=2600){
  let bitmap=null,img=null,url=null;
