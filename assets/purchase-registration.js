@@ -113,7 +113,7 @@
   if(which===1){
    if(!choice('make'))return reportError('제조사를 입력해 주세요.',1,control('make'));
    if(!choice('group')&&!(ocrTitle()&&String(by('new-model')?.value||'').trim()))return reportError('차명을 입력해 주세요.',1,ocrTitle()?by('new-model'):control('group'));
-   const fields=['new-plate','new-vin','new-year','new-km','new-purchase-date',...(ocrTitle()?['new-model']:[]),...['make','group','generation','grade'].filter(f=>by('new-'+f)?.value==='__manual__').map(f=>'snote98-'+f+'-input')];
+   const fields=['new-plate','new-vin','new-year','new-km','new-purchase-date','new-registration-format',...(ocrTitle()?['new-model']:[]),...['make','group','generation','grade'].filter(f=>by('new-'+f)?.value==='__manual__').map(f=>'snote98-'+f+'-input')];
    for(const id of fields)if(!providedValid(by(id)))return reportError('차량 정보의 입력 형식을 확인해 주세요.',1,id);
   }
   if(which===2){
@@ -228,7 +228,7 @@
   const vehicle=node('div',null,'purchase-registration-vehicle-grid');panels[0].append(vehicle);
   const catalog=body.querySelector('.catalog-fields');if(catalog)vehicle.append(catalog);
   const raw=by('manual-model-wrapper');if(raw)vehicle.append(raw);
-  for(const id of ['new-plate','new-vin','new-year','new-color','new-km','new-purchase-date']){const item=by(id)?.closest('.formitem');if(item)vehicle.append(item);}
+  for(const id of ['new-plate','new-registration-format','new-vin','new-year','new-color','new-km','new-purchase-date']){const item=by(id)?.closest('.formitem');if(item)vehicle.append(item);}
   const hidden=by('new-grade-custom-wrapper');if(hidden)panels[0].append(hidden);
   const preview=by('new-visual-preview');if(preview)panels[0].append(preview);
   const prices=node('div',null,'purchase-registration-prices');for(const id of ['new-buy','new-sell']){const item=by(id)?.closest('.formitem');if(item)prices.append(item);}panels[1].append(prices);

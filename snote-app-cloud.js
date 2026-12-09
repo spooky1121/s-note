@@ -1959,7 +1959,7 @@ function snoteIdleClearPrivateUi(){
  call(()=>window.SnoteAccessTracker?.stop());call(()=>snote222ResetContractSession());
  call(()=>window.snoteProfileEditor?.close({force:true,immediate:true}));call(()=>snoteProfileResetAssets());
  call(()=>snote221ResetIncome());call(()=>snote220InvalidateCatalog());call(()=>snote216ResetMonthly());
- call(()=>window.SnotePurchaseConfirmationEntry?.reset?.());call(()=>window.snoteResetWorkspaceUi?.());call(()=>window.snoteResetDocumentMms?.());call(()=>window.snoteResetCalculator?.());call(()=>window.snoteResetVehicleTaxonomy?.());
+ call(()=>window.SnoteDocumentImage?.cancel?.());call(()=>window.SnotePurchaseConfirmationEntry?.reset?.());call(()=>window.snoteResetWorkspaceUi?.());call(()=>window.snoteResetDocumentMms?.());call(()=>window.snoteResetCalculator?.());call(()=>window.snoteResetVehicleTaxonomy?.());
  call(()=>window.SnoteTutorial?.close(false,false));call(()=>window.SnoteChatbot?.reset());
  call(()=>closeSaleProgress());call(()=>snoteVehicleCloseNow());call(()=>closeAutoRegistration());call(()=>closeAdd());call(()=>closeQuotePreview());
  call(()=>window.snote250ReceiptSignature?.clear?.());call(()=>window.snote215ReceiptSignature?.(null));
@@ -3020,7 +3020,7 @@ window.addEventListener('online',()=>{if(S.ready&&!S.conflict)flush()});
 window.addEventListener('offline',()=>{if(S.ready)showStatus('● 인터넷 연결 끊김 · 저장 불가','bad')});
 
 async function signOut(){const client=S.client,user=S.user,company=S.company?.id,current=snote253MessageCurrent(()=>S.client===client&&S.user===user&&S.company?.id===company);if(!await window.snoteConfirm('온라인 계정에서 로그아웃할까요?',{isCurrent:current})||!current())return;
- await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.SnotePurchaseConfirmationEntry?.reset?.();window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
+ await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.SnoteDocumentImage?.cancel?.();window.SnotePurchaseConfirmationEntry?.reset?.();window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
  if(currentUser){zc80SensitiveLock();currentUser=null;cars=[];covers={};}
  sessionStorage.removeItem('s-note-office-v12-session');snoteResetWorkspaceNavigation();
  byId('zc86-topbar').hidden=true;status.hidden=true;snoteShowAuth('login',true,true);msg('로그아웃되었습니다.');
@@ -3930,8 +3930,13 @@ async function snoteRecycleApply(base,data,snapshots,allowAccountant=false,custo
   S.revisions.set(carsKey,carsState.revision);S.revisions.set(coversKey,coversState.revision);
   if(base.role==='admin'&&S.companyOwners instanceof Map&&!S.companyOwners.has(owner)&&!S.members.some(row=>row.user_id===owner&&row.company_id===base.companyId))S.companyOwners.set(owner,{user_id:owner,company_id:base.companyId,display_name:'',active:false,former:true});
  }catch(_){throw snoteRecycleCanonicalConflict();}
- loadCarsForUser();loadCovers();if(isSnoteAdmin())for(const row of cars){const value=parsePayload(localStorage.getItem(storageKey('covers',row.ownerId)));if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,row.id))covers[row.id]=value[row.id];}
- buildStats();renderCars();if(activeCarId&&cars.some(car=>car.id===activeCarId))renderVehicle();
+ // A media receipt usually leaves every vehicle value unchanged. Retain those
+ // exact objects (and their existing draft baseline), as live refresh does.
+ const mediaView=data.kind==='media'?snoteVehicleViewContext():null,mediaDirty=!!mediaView&&snoteVehicleHasChanges(),mediaCars=data.kind==='media'?new Map(cars.map(car=>[String(car.ownerId)+'\u0000'+String(car.id),car])):null;
+ loadCarsForUser();loadCovers();if(mediaCars)cars=cars.map(car=>{const prior=mediaCars.get(String(car.ownerId)+'\u0000'+String(car.id));if(prior&&cloudSamePayload(prior,car)){const scope=S.carScopes.get(car);if(scope)S.carScopes.set(prior,scope);return prior;}return car;});if(isSnoteAdmin())for(const row of cars){const value=parsePayload(localStorage.getItem(storageKey('covers',row.ownerId)));if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,row.id))covers[row.id]=value[row.id];}
+ const mediaNow=mediaView?snoteVehicleViewContext():null,mediaDraftConflict=mediaDirty&&mediaNow&&mediaNow.actor===mediaView.actor&&mediaNow.id===mediaView.id&&mediaNow.opening===mediaView.opening&&mediaNow.car.ownerId===mediaView.car.ownerId&&mediaNow.car!==mediaView.car;
+ if(mediaDraftConflict){snote334MediaDraftConflict={...mediaNow,companyId:base.companyId};S.conflict=true;showStatus('● 서류는 저장됨 · 차량 정보가 변경되어 입력 초안을 유지했습니다. 서버 자료를 다시 확인해 주세요.','bad');}
+ buildStats();renderCars();if(activeCarId&&cars.some(car=>car.id===activeCarId)&&!mediaDraftConflict)renderVehicle();
  if(data.customerChanged){++snote214CustomerView;window.snote222ContractSignature?.invalidate?.();}
  if(data.mediaChanged)try{await serverMediaRefresh({afterPending:true});}catch(_){if(snoteRecycleCurrent(base,allowAccountant))showStatus('● 휴지통 처리 완료 · 첨부파일 새로고침 필요','bad');}
  snoteRecycleCheck(base,allowAccountant);return data;
@@ -4003,12 +4008,13 @@ function snoteRegistrationDuplicateSnapshot(){
  const plate=snoteRegistrationDuplicatePlate($('zc-auto-reg-plate')?.value);if(!plate)return null;
  const matches=cars.filter(car=>car.ownerId===currentUser.username&&car.status!=='판매완료'&&snoteRegistrationDuplicatePlate(car.plate)===plate);
  const scope=snoteRecycleContext();
- return {actor:currentUser,file:zcAutoRegFile,serial:zc77OcrSerial,plate,scopeKey:scope?.key||null,scope,
+ const fields=Object.fromEntries(zc77Fields.map(key=>[key,String($('zc-auto-reg-'+key)?.value||'').trim()]));
+ return {actor:currentUser,file:zcAutoRegFile,serial:zc77OcrSerial,plate,fields,fieldsKey:JSON.stringify(fields),scopeKey:scope?.key||null,scope,
   carId:matches.length===1?String(matches[0].id):null,count:matches.length,
   signature:JSON.stringify(matches.map(car=>[String(car.id),car.ownerId,snoteRegistrationDuplicatePlate(car.plate),car.status]).sort((a,b)=>a[0].localeCompare(b[0])))};
 }
 function snoteRegistrationDuplicateCurrent(snapshot){
- const now=snoteRegistrationDuplicateSnapshot();return !!snapshot&&snapshot.invalidated!==true&&!!now&&now.actor===snapshot.actor&&now.file===snapshot.file&&now.serial===snapshot.serial&&now.plate===snapshot.plate&&now.scopeKey===snapshot.scopeKey&&now.signature===snapshot.signature;
+ const now=snoteRegistrationDuplicateSnapshot();return !!snapshot&&snapshot.invalidated!==true&&!!now&&now.actor===snapshot.actor&&now.file===snapshot.file&&now.serial===snapshot.serial&&now.plate===snapshot.plate&&now.fieldsKey===snapshot.fieldsKey&&now.scopeKey===snapshot.scopeKey&&now.signature===snapshot.signature;
 }
 window.snoteRegistrationDuplicateBridge={snapshot:snoteRegistrationDuplicateSnapshot,current:snoteRegistrationDuplicateCurrent,
  async attach(snapshot){
@@ -4028,11 +4034,12 @@ window.snoteRegistrationDuplicateBridge={snapshot:snoteRegistrationDuplicateSnap
   const previous=carFiles(snapshot.carId).filter(row=>row.group==='registration').map(row=>row.id);
   const row={id:'image-auto-'+crypto.randomUUID(),carId:snapshot.carId,ownerId:snapshot.actor.username,group:'registration',filename:image.name,createdAt:Date.now(),blob:image};
   await snoteRecycleWriteMedia([row],previous,check);
+  snapshot.attachedRecordId=row.id;
   // The transaction may already have committed while this view was closed.
   // Its canonical result remains authoritative, but a stale view gets no success UI.
   return {current:snoteRegistrationDuplicateCurrent(snapshot)};
  },
- complete(snapshot){if(!snoteRegistrationDuplicateCurrent(snapshot))return false;closeAutoRegistration();toast('자동차 등록증을 저장했습니다.');return true;},
+ complete(snapshot){if(!snoteRegistrationDuplicateCurrent(snapshot))return false;const analysis={actor:snapshot.actor,carId:snapshot.carId,recordId:snapshot.attachedRecordId,fields:snapshot.fields,file:snapshot.file};closeAutoRegistration();toast('자동차 등록증을 저장했습니다.');if(analysis.recordId)void snote334ReceiveRegistrationAnalysis(analysis).catch(()=>{});return true;},
  notify(message){if($('zc-auto-reg-overlay')?.hidden===false)$('zc-auto-reg-status').textContent=message;}
 };
 window.snoteRecycleBinBridge={

@@ -3,7 +3,7 @@
  const byId=id=>document.getElementById(id),bridge=()=>window.snoteVehicleShareBridge,root=()=>byId('vehicle-overlay');
  const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const presets={read:{edit:false,delete:false,label:'읽기'},edit:{edit:true,delete:false,label:'수정'},delete:{edit:false,delete:true,label:'삭제'},all:{edit:true,delete:true,label:'모든 권한'}};
- const editable=new Set(['detail-make','detail-model','detail-year','detail-vin','detail-km','detail-purchase-date','detail-color','detail-buy','detail-sell','detail-memo','detail-parking-location']);
+ const editable=new Set(['detail-make','detail-model','detail-year','detail-vin','detail-registration-format','detail-km','detail-purchase-date','detail-color','detail-buy','detail-sell','detail-memo','detail-parking-location']);
  let session=null,serial=0;
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const projection=item=>'snote-shared:'+item.companyId+':'+item.ownerId+':'+encodeURIComponent(item.carId).replaceAll("'",'%27');
@@ -26,7 +26,7 @@
  function policy(s){if(!current(s))return;const overlay=root();
   for(const el of overlay.querySelectorAll('input,select,textarea')){remember(s,el);const can=s.cap.edit&&editable.has(el.id);if(el.tagName==='SELECT'||el.type==='file')el.disabled=!can;else el.readOnly=!can;}
   for(const el of overlay.querySelectorAll('#vehicle-header-actions>button'))if(/openSaleProgress|openQuotePreview/.test(el.getAttribute('onclick')||'')){remember(s,el);el.hidden=!s.cap.document||!s.cap.access;el.disabled=!s.cap.document||!s.cap.access||!!s.saving||!!s.deleting||!!s.leaving;}else if(!['vehicle-header-save','vehicle-header-delete','vehicle-header-received-leave'].includes(el.id))hide(s,el);
-  for(const selector of ['#snote-encar-advertisement','#snote-cost-settings-trigger','#photo-add','#vehicle-document-share','#detail-vin-autofill','.detail-repair .repair-top button','.detail-repair .repair-remove','.vehicle-document-actions','.doc-footer'])for(const el of overlay.querySelectorAll(selector))hide(s,el);
+  for(const selector of ['#snote-encar-advertisement','#snote-cost-settings-trigger','#photo-add','#vehicle-document-share','#detail-vin-autofill','#detail-registration-analyze','#detail-registration-analysis','.detail-repair .repair-top button','.detail-repair .repair-remove','.vehicle-document-actions','.doc-footer'])for(const el of overlay.querySelectorAll(selector))hide(s,el);
   const save=byId('vehicle-header-save'),remove=byId('vehicle-header-delete'),leave=leaveButton();for(const el of [save,remove,leave])remember(s,el);save.hidden=!s.cap.edit;remove.hidden=!s.cap.delete;leave.hidden=!s.cap.access;leave.disabled=!!s.saving||!!s.deleting||!!s.leaving;save.disabled=remove.disabled=leave.disabled||!!s.leaveRequest;
   for(const [id,label] of [['detail-inventory-start-trigger','재고이자'],['detail-inventory-loan-start-trigger','재고대출금']]){const interest=byId(id);if(!interest)continue;remember(s,interest);interest.disabled=true;interest.dataset.tooltip='공유 차량의 '+label+' (조회 전용)';interest.setAttribute('aria-label',label+' · 공유 차량 조회 전용');}
   const color=byId('detail-color-trigger');remember(s,color);color.disabled=!s.cap.edit;for(const button of overlay.querySelectorAll('#detail-color-menu button')){remember(s,button);button.disabled=!s.cap.edit;}
@@ -80,9 +80,10 @@
   if(!Number.isInteger(mileage)||mileage<0||mileage>9999999||![buy,sell].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000000))throw Error('주행거리와 금액을 확인해 주세요.');
   const memo=String(byId('detail-memo').value||'').replace(/\r\n?/g,'\n');if(memo.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(memo))throw Error('메모는 제어문자 없이 2,000자 이내로 입력해 주세요.');
   const parkingValue=byId('detail-parking-location')?.value??(typeof s.car.parkingLocation==='string'?s.car.parkingLocation:'');if(parkingValue.length>60||/[\u0000-\u001f\u007f]/.test(parkingValue))throw Error('주차위치는 제어문자 없이 60자 이내로 입력해 주세요.');const parkingLocation=parkingValue.trim();
+  const registrationFormat=snote334RegistrationFormat(byId('detail-registration-format')?.value??s.car.registrationFormat??'');
   const purchaseAt=string('detail-purchase-date');if(purchaseAt&&!/^\d{4}-\d{2}-\d{2}$/.test(purchaseAt))throw Error('매입 날짜를 확인해 주세요.');const make=byId('detail-make').value==='__manual__'?'':string('detail-make');
   const yearChange=typeof readDetailYearPatch==='function'?readDetailYearPatch(s.car):{},yearPatch={...(Object.hasOwn(yearChange,'year')?{year:yearChange.year===null?'':String(yearChange.year)}:{}),...(Object.hasOwn(yearChange,'yearMonth')?{yearMonth:yearChange.yearMonth===null?'':String(yearChange.yearMonth)}:{})};
-  return{model,make,...yearPatch,vin:string('detail-vin',25).toUpperCase(),mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,parkingLocation,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
+  return{model,make,...yearPatch,vin:string('detail-vin',25).toUpperCase(),registrationFormat,mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,parkingLocation,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
  }
  function save({closeAfterSave=true,notifySuccess=true}={}){const s=session;if(!current(s)||!s.cap.edit||s.deleting||s.leaving||s.leaveRequest)return Promise.resolve(false);if(s.saving)return s.saving;
   let body;try{body=patch(s);}catch(error){note(s,error.message,true);return Promise.resolve(false);}const submitted=values(),grant=s.cap.access,revision=s.revision;
