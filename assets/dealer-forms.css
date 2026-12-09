@@ -144,7 +144,7 @@
  #dealer-form-preview .df-preview-actions>button.df-action{box-sizing:border-box;display:grid;place-items:center;flex:none;width:30px;height:30px;min-width:30px;min-height:30px;margin:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.86);color:#40566d;box-shadow:0 1px 8px #263b5314;cursor:pointer}
  #dealer-form-preview .df-preview-actions>.df-action:hover{background:#fff}
  #dealer-form-preview .df-preview-actions>.df-action svg{width:20px;height:20px;fill:none;stroke:currentColor}
- #dealer-form-preview #dealer-form-preview-print svg{stroke:#1762bb!important;color:#1762bb!important}
+ #dealer-form-preview #dealer-form-preview-print svg{stroke:#dc3945!important;color:#dc3945!important}
  #dealer-form-preview #dealer-form-preview-download svg{stroke:#16856b!important;color:#16856b!important}
  #dealer-form-preview .df-preview-actions>button.snote-popup-close{position:static!important;inset:auto!important;width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important}
  #dealer-form-preview .df-preview-actions>button:focus-visible{outline:2px solid #1762bb!important;outline-offset:3px!important}
