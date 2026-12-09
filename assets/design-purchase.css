@@ -35,9 +35,25 @@
  #snote-app #list-screen[data-design-purchase=true] #list-desc:empty{display:none}
 }
 @media screen and (min-width:761px){
+ #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-heading-actions{gap:4px}
+ #snote-app #list-screen[data-design-purchase=true] :is(.zc-list-actions.snote-vehicle-actions,#snote-vehicle-view-toolbar){gap:2px}
+ #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-add-slot{flex-basis:36px;width:36px;min-width:36px;height:36px}
+ #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-add-slot>#snote92-buy-manual.snote-step-circle::before{inset:-4px}
+ #snote-app #list-screen[data-design-purchase=true] .zc-list-actions>button,
+ #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-view-toggle>button,
+ #snote-app #list-screen[data-design-purchase=true] #snote-vehicle-view-toolbar>.snote-purchase-columns-trigger,
+ #snote-app #list-screen[data-design-purchase=true] .zc-list-actions>#zc80-buy-scan{width:36px;min-width:36px;height:36px;min-height:36px;flex-basis:36px;padding:8px}
  #snote-app #list-screen[data-design-purchase=true][data-vehicle-view=cards]>.panel{grid-template-columns:auto minmax(140px,1fr) 176px auto}
  #snote-app #list-screen[data-design-purchase=true][data-vehicle-view=cards] .snote-vehicle-heading-actions{grid-column:4}
 }
+@media screen{
+ #snote-app #snote-vehicle-view-toolbar>#snote-purchase-confirmation-open{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:36px;min-width:36px;height:36px;min-height:36px;margin:0;padding:8px;border:0;border-radius:7px;background:transparent;color:#0096fe;box-shadow:none;cursor:pointer}
+ #snote-app #snote-vehicle-view-toolbar>#snote-purchase-confirmation-open[hidden]{display:none!important}
+ #snote-app #snote-purchase-confirmation-open>svg{display:block;width:20px;height:20px;pointer-events:none}
+ #snote-app #snote-purchase-confirmation-open:focus-visible{outline:2px solid #0096fe80;outline-offset:1px}
+ #snote-app #snote-purchase-confirmation-open:disabled{color:#99a8b5;cursor:default}
+}
+@media screen and (max-width:760px){#snote-app #snote-vehicle-view-toolbar>#snote-purchase-confirmation-open{width:44px;min-width:44px;height:44px;min-height:44px;padding:12px}}
 @media screen and (min-width:761px) and (max-width:1000px){
  #snote-app #list-screen[data-design-purchase=true][data-vehicle-view=cards]>.panel{grid-template-columns:auto minmax(160px,1fr) auto}
  #snote-app #list-screen[data-design-purchase=true][data-vehicle-view=cards] .snote-vehicle-heading-actions{grid-column:3}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#f4f8fc">
+  <title>S-NOTE | 매입 거래 확인</title>
+  <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
+  <link rel="stylesheet" href="assets/purchase-confirmation-public.css?v=2.329">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/snote-favicon.png?v=2.226">
+  <script src="assets/purchase-confirmation-public.js?v=2.329" defer></script>
+</head>
+<body>
+  <header class="pc-site-header"><img src="assets/snote-brand.png" alt="S-NOTE" width="1149" height="301"><span>매입 거래 확인</span></header>
+  <main id="pc-main" class="pc-shell">
+    <article class="pc-card" aria-labelledby="pc-title">
+      <header class="pc-card-header"><span class="pc-eyebrow" id="pc-company">S-NOTE</span><h1 id="pc-title">매입 거래를 확인해 주세요</h1><p id="pc-intro">문자로 안내받은 정보를 안전하게 확인합니다.</p></header>
+      <ol id="pc-progress" class="pc-progress" aria-label="거래 확인 단계" hidden><li data-pc-step="phone" aria-current="step"><span>1</span>휴대폰 인증</li><li data-pc-step="details"><span>2</span>정보 확인</li><li data-pc-step="signature"><span>3</span>서명</li></ol>
+      <div id="pc-message" class="pc-message" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" hidden></div>
+      <section id="pc-loading" class="pc-loading" aria-live="polite"><span class="pc-spinner" aria-hidden="true"></span><p>안내받은 링크를 확인하고 있습니다.</p></section>
+      <noscript><p class="pc-message" data-tone="error">문자로 받은 링크를 JavaScript가 허용된 브라우저에서 열어 주세요.</p></noscript>
+      <section id="pc-stage-phone" class="pc-stage" aria-labelledby="pc-phone-heading" hidden>
+        <h2 id="pc-phone-heading" tabindex="-1">휴대전화 번호를 확인해 주세요</h2>
+        <p class="pc-help">문자를 받은 번호로 인증해 주세요. <span id="pc-phone-masked"></span></p>
+        <form id="pc-phone-form" novalidate>
+          <label class="pc-field" for="pc-phone"><span>휴대전화 번호</span><input id="pc-phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="13" placeholder="010-0000-0000" aria-describedby="pc-send-timing" required></label>
+          <button id="pc-send-code" type="button" class="pc-button pc-secondary" disabled>인증번호 받기</button>
+          <p id="pc-send-timing" class="pc-timing" aria-live="off"></p>
+          <div id="pc-code-fields" hidden>
+            <label class="pc-field" for="pc-code"><span>인증번호</span><input id="pc-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6자리 숫자" aria-describedby="pc-code-timing" required></label>
+            <p id="pc-code-timing" class="pc-timing" aria-live="off"></p>
+            <button id="pc-verify" type="submit" class="pc-button pc-primary" disabled>인증하고 계속</button>
+          </div>
+        </form>
+        <p id="pc-link-expiry" class="pc-note"></p>
+      </section>
+      <section id="pc-stage-details" class="pc-stage" aria-labelledby="pc-details-heading" hidden>
+        <h2 id="pc-details-heading" tabindex="-1">거래 정보가 맞는지 확인해 주세요</h2>
+        <dl class="pc-snapshot"><div><dt>고객 성명</dt><dd id="pc-customer-name"></dd></div><div><dt>차량번호</dt><dd id="pc-plate" class="pc-strong"></dd></div><div><dt>매매금액</dt><dd id="pc-amount" class="pc-strong"></dd></div><div><dt>인증한 휴대전화</dt><dd id="pc-verified-phone"></dd></div></dl>
+        <label class="pc-check"><input id="pc-vehicle-confirmed" type="checkbox"><span>차량번호를 확인했습니다.</span></label>
+        <label class="pc-check"><input id="pc-amount-confirmed" type="checkbox"><span>매매금액을 확인했습니다.</span></label>
+        <button id="pc-details-next" type="button" class="pc-button pc-primary" disabled>확인하고 서명하기</button>
+        <button id="pc-phone-again" type="button" class="pc-text-button">전화번호 다시 확인</button>
+      </section>
+      <section id="pc-stage-signature" class="pc-stage" aria-labelledby="pc-signature-heading" hidden>
+        <h2 id="pc-signature-heading" tabindex="-1">확인한 내용에 서명해 주세요</h2>
+        <p id="pc-signature-summary" class="pc-signature-summary"></p>
+        <div class="pc-signature-heading"><span>서명</span><button id="pc-signature-clear" type="button" class="pc-text-button">지우기</button></div>
+        <canvas id="pc-signature-canvas" class="pc-signature-canvas" width="600" height="230" tabindex="0" aria-label="손가락이나 마우스로 서명 입력" aria-describedby="pc-signature-status"></canvas>
+        <p id="pc-signature-status" class="pc-help" aria-live="polite">손가락이나 마우스로 직접 서명해 주세요.</p>
+        <label class="pc-check"><input id="pc-consent" type="checkbox"><span>거래정보 확인과 서명 저장에 동의합니다.</span></label>
+        <p class="pc-note">성명·휴대전화 번호·차량번호·매매금액·서명을 요청한 상사에 전달합니다.</p>
+        <button id="pc-submit" type="button" class="pc-button pc-primary" disabled>서명 제출</button>
+        <button id="pc-signature-back" type="button" class="pc-text-button">거래 정보 다시 보기</button>
+      </section>
+      <p id="pc-session-timing" class="pc-note" aria-live="off" hidden></p>
+      <section id="pc-terminal" class="pc-terminal" aria-labelledby="pc-terminal-title" hidden><span id="pc-terminal-symbol" class="pc-terminal-symbol" aria-hidden="true">✓</span><h2 id="pc-terminal-title" tabindex="-1"></h2><p id="pc-terminal-copy"></p><button id="pc-retry-info" type="button" class="pc-button pc-secondary" hidden>다시 확인</button></section>
+    </article>
+    <footer class="pc-footer">S-NOTE · 거래 확인</footer>
+  </main>
+</body>
+</html>
