@@ -1,0 +1,17 @@
+{
+  "package": "html2canvas",
+  "version": "1.4.1",
+  "license": "MIT",
+  "source": "https://registry.npmjs.org/html2canvas/-/html2canvas-1.4.1.tgz",
+  "registryIntegrity": "sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==",
+  "verifiedTarballIntegrity": "sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==",
+  "tarballSHA256": "542536a762933dadf7605b275ae096a31734ab3cf488069b7d75523c309f5b12",
+  "file": "html2canvas.min.js",
+  "fileSHA256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+  "scriptIntegrity": "sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=",
+  "upstreamRepository": {
+    "url": "git+ssh://git@github.com/niklasvh/html2canvas.git",
+    "type": "git"
+  },
+  "lazyLoaded": true
+}

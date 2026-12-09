@@ -5,10 +5,13 @@
  :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-popup-card{width:100%!important;max-height:calc(100dvh - 24px)!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;gap:0}
  :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) :is(.quote-toolbar,.contract-toolbar,.zc76-toolbar){display:none!important}
  .snote-document-controls{position:absolute;left:auto;right:8px;top:8px;z-index:100;display:flex;flex-direction:column;align-items:center;gap:8px;width:36px}
- :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls :is(button.snote-popup-close,button[data-document-print]){position:static!important;inset:auto!important;display:grid!important;place-items:center;margin:0!important;cursor:pointer}
+ :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls :is(button.snote-popup-close,button[data-document-print],button[data-document-download]){position:static!important;inset:auto!important;display:grid!important;place-items:center;margin:0!important;cursor:pointer}
  :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls button.snote-popup-close{position:relative!important;width:30px!important;min-width:30px!important;height:30px!important;min-height:30px!important;padding:0!important}
- :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls button[data-document-print]{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:7px!important;border:0!important;background:transparent!important;box-shadow:none!important}
- .snote-document-controls button[data-document-print] svg{display:block;width:20px;height:20px}
+ :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls :is(button[data-document-print],button[data-document-download]){width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:7px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+ :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls button[data-document-download]{color:#0096fe!important}
+ .snote-document-controls :is(button[data-document-print],button[data-document-download]) svg{display:block;width:20px;height:20px}
+ .snote-document-file-actions{display:flex;align-items:center;gap:4px}
+ :is(#quote-overlay,#contract-overlay,#zc76-receipt-overlay) .snote-document-controls:has([data-document-download]){width:76px;align-items:flex-end}
  /* In a scaled mobile preview, reserve the same 48px of visible paper margin.
     Print rules keep the original A4 body, scale and margins unchanged. */
  #quote-paper{zoom:var(--quote-scale,1)!important;padding-right:max(15mm,calc(48px / var(--quote-scale,1)))!important}
@@ -19,4 +22,4 @@
  #contract-paper .contract-toggle{display:inline-flex;float:right;margin:0 0 5px 10px;background:#f5f6fa;border-radius:6px}
  #contract-paper .contract-toggle button{font:500 11px/1.4 var(--snote-font-family);padding:6px 8px;min-height:28px}
 }
-@media print{.snote-document-controls,[data-document-print],.contract-paper .contract-toggle{display:none!important}}
+@media print{.snote-document-controls,[data-document-print],[data-document-download],.contract-paper .contract-toggle{display:none!important}}
