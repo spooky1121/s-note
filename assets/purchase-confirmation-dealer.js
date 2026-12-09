@@ -38,14 +38,14 @@
  function clearSender({restoreFocus=true}={}){const s=sender;if(!s)return;sender=null;s.live=false;clearInterval(s.guard);abortAll(s);window.SnotePurchaseDocuments?.reset?.();s.form.reset();s.attempt=null;s.record=null;s.link.value='';s.status.textContent='';if(s.dialog.open)s.dialog.close();s.dialog.remove();if(restoreFocus&&currentScope(s.scope)&&s.origin?.isConnected)s.origin.focus({preventScroll:true});}
  function customerFields(host,prefix){
   const section=node('section','pcf-customer-fields'),heading=node('h3',null,'고객 입력 정보'),grid=node('div','pcf-customer-grid'),fields={};
-  const rows=[['ownerName','소유주 성함'],['companyName','상호'],['identityNumber','주민번호 · 사업자번호'],['phone','인증한 전화번호'],['address','등본상 주소'],['bankName','수령 은행'],['bankAccount','차량 대금 수령 계좌번호'],['bankHolder','예금주']];
+  const rows=[['ownerName','소유주 성함'],['companyName','상호'],['ownerType','소유주 구분'],['identityNumber','주민번호 · 사업자번호'],['phone','인증한 전화번호'],['address','등본상 주소'],['bankName','수령 은행'],['bankAccount','차량 대금 수령 계좌번호'],['bankHolder','예금주'],['taxNotice','세금계산서 안내 확인']];
   for(const[key,label]of rows){const wrap=node('label','pcf-field'),caption=node('span',null,label),input=node('input');input.id=prefix+'-'+key;input.type='text';input.readOnly=true;input.autocomplete='off';input.placeholder='고객 입력 대기';if(key==='address')wrap.classList.add('pcf-field-wide');wrap.append(caption,input);grid.append(wrap);fields[key]=input;}
   const note=node('p','pcf-status','고객이 입력을 완료하면 자동으로 표시됩니다.'),actions=node('div','pcf-document-actions'),contract=node('button','pcf-secondary','계약서'),receipt=node('button','pcf-secondary','인수증');
   contract.type=receipt.type='button';contract.disabled=receipt.disabled=true;contract.dataset.purchaseDocument='contract';receipt.dataset.purchaseDocument='receipt';actions.append(contract,receipt);section.append(heading,grid,note,actions);host.append(section);return{section,fields,note,contract,receipt};
  }
  function renderCustomerFields(view,record){
   const c=record?.status==='completed'?record.customer:null;
-  for(const[key,input]of Object.entries(view.fields))input.value=c?(key==='address'?[c.addressBase,c.addressDetail].filter(Boolean).join(' '):String(c[key]||'')):'';
+  for(const[key,input]of Object.entries(view.fields))input.value=c?(key==='address'?[c.addressBase,c.addressDetail].filter(Boolean).join(' '):key==='ownerType'?({personal:'개인',sole_business:'일반사업자',corporation:'법인'}[c.ownerType]||'기존 자료'):key==='taxNotice'?(c.taxAcknowledgements?'3개 항목 확인 완료':'기존 자료'):String(c[key]||'')):'';
   const ready=!!c&&record.flowVersion==='purchase-v2'&&!!record.documentContext;
   view.contract.disabled=view.receipt.disabled=!ready;
   view.note.textContent=ready?'고객 입력과 서명이 완료되었습니다.':record?.status==='completed'?'기존 확인 자료입니다. 계약서에 필요한 고객 입력정보가 없습니다.':record?.status==='revoked'?'취소된 요청입니다.':record?.status==='expired'?'요청 기한이 지났습니다.':'고객이 입력을 완료하면 자동으로 표시됩니다.';
@@ -92,11 +92,13 @@
   if(full&&state==='completed'){
    if(!['purchase-v1','purchase-v2'].includes(raw.consentVersion)||raw.proof?.purpose!=='purchase_confirmation')throw fail('CLIENT_INVALID_RESPONSE');record.signature=checkedSignature(raw.signature);record.proof=raw.proof;
    if(flow==='purchase-v2'){
-    const c=raw.customer,limits={ownerName:60,companyName:100,identityNumber:13,addressBase:240,addressDetail:240,bankName:80,bankAccount:32,bankHolder:60};
+    const c=raw.customer,limits={ownerName:60,companyName:100,identityNumber:13,addressBase:240,addressDetail:240,bankName:80,bankAccount:32,bankHolder:100};
     if(!c||!['resident','business'].includes(c.identityKind)||c.phone!==record.phone)throw fail('CLIENT_INVALID_RESPONSE');
     for(const[key,max]of Object.entries(limits))if(!validText(c[key],max,!['companyName','addressDetail'].includes(key)))throw fail('CLIENT_INVALID_RESPONSE');
     if(!new RegExp(c.identityKind==='resident'?'^\\d{13}$':'^\\d{10}$').test(c.identityNumber)||!raw.documentContext||typeof raw.documentContext!=='object')throw fail('CLIENT_INVALID_RESPONSE');
-    record.customer=Object.freeze(Object.fromEntries([...Object.keys(limits),'identityKind','phone'].map(key=>[key,c[key]])));record.documentContext=raw.documentContext;
+    const fields=Object.fromEntries([...Object.keys(limits),'identityKind','phone'].map(key=>[key,c[key]]));
+    if(['ownerType','taxNoticeVersion','taxAcknowledgements'].some(key=>Object.hasOwn(c,key))){const checks=c.taxAcknowledgements;if(!['personal','sole_business','corporation'].includes(c.ownerType)||c.identityKind!==(c.ownerType==='personal'?'resident':'business')||c.taxNoticeVersion!=='2026-12-09'||!checks||Object.keys(checks).length!==3||!['issuance','exceptions','penalties'].every(key=>checks[key]===true))throw fail('CLIENT_INVALID_RESPONSE');fields.ownerType=c.ownerType;fields.taxNoticeVersion=c.taxNoticeVersion;fields.taxAcknowledgements=Object.freeze({...checks});}
+    record.customer=Object.freeze(fields);record.documentContext=raw.documentContext;
    }
   }return Object.freeze(record);
  }

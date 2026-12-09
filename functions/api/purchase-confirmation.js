@@ -7,6 +7,8 @@ import { inspectConfiguration, configuration, invitationOrigin, publicOriginMatc
 
 const LEGACY_FLOW = 'purchase-v1';
 const FLOW = 'purchase-v2';
+const CUSTOMER_POLICY_VERSION = 'purchase-tax-v1';
+const TAX_NOTICE_VERSION = '2026-12-09';
 const FLOWS = new Set([LEGACY_FLOW, FLOW]);
 const MAX_WON = 1000000000000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -23,6 +25,8 @@ function origin(request, config) {
   sameOrigin(request, config);
 }
 function failure(error) {
+  if (error?.code === 'CUSTOMER_FORM_UPDATED') return json({ code: 'CUSTOMER_FORM_UPDATED', error: '고객 입력 양식이 변경되었습니다. 새로고침한 뒤 소유주 유형과 부가가치세 안내를 확인해 주세요.' }, 409);
+  if (error?.code === 'BANK_HOLDER_MISMATCH') return json({ code: 'BANK_HOLDER_MISMATCH', error: '차량 소유주와 동일한 명의의 수령 계좌를 입력해 주세요.' }, 400);
   if (error?.code === 'CUSTOMER_DATA_UNAVAILABLE') return json({ code: 'CUSTOMER_DATA_UNAVAILABLE', error: '고객정보 암호화 설정을 확인해 주세요. 담당자에게 문의해 주세요.' }, 503);
   if (error?.code === 'REQUEST_REUSED') return json({ code: 'REQUEST_REUSED', error: '이미 사용한 요청번호의 내용이 달라졌습니다. 새 요청으로 다시 확인해 주세요.' }, 409);
   return errorResponse(error);
@@ -69,6 +73,8 @@ function snapshot(value, upstream = false) {
   } catch (error) { if (upstream) fail('UPSTREAM_ERROR'); throw error; }
 }
 const CUSTOMER_FIELDS = ['ownerName', 'companyName', 'identityKind', 'identityNumber', 'addressBase', 'addressDetail', 'bankName', 'bankAccount', 'bankHolder'];
+const POLICY_FIELDS = ['ownerType', 'taxNoticeVersion', 'taxAcknowledgements'];
+const TAX_ACKNOWLEDGEMENTS = ['issuance', 'exceptions', 'penalties'];
 function residentNumber(value) {
   const digits = plain(value, 20).replace('-', '');
   if (!/^\d{13}$/.test(digits) || !/^[1-8]$/.test(digits[6])) fail('VALIDATION_ERROR');
@@ -85,15 +91,36 @@ function businessNumber(value) {
   if ((10 - sum % 10) % 10 !== numbers[9]) fail('VALIDATION_ERROR');
   return digits;
 }
-function customer(value) {
-  whitelist(value, CUSTOMER_FIELDS);
+function customerBase(value, { fields = CUSTOMER_FIELDS, holderLimit = 60 } = {}) {
+  whitelist(value, fields);
   if (!['resident', 'business'].includes(value.identityKind)) fail('VALIDATION_ERROR');
   const bankAccount = plain(value.bankAccount, 80).normalize('NFKC').replace(/[ -]/g, '');
   if (!/^\d{6,32}$/.test(bankAccount)) fail('VALIDATION_ERROR');
   return { ownerName: plain(value.ownerName, 60), companyName: plain(value.companyName ?? '', 100, value.identityKind === 'business'),
     identityKind: value.identityKind, identityNumber: value.identityKind === 'resident' ? residentNumber(value.identityNumber) : businessNumber(value.identityNumber),
     addressBase: plain(value.addressBase, 240), addressDetail: plain(value.addressDetail ?? '', 240, false),
-    bankName: plain(value.bankName, 80), bankAccount, bankHolder: plain(value.bankHolder, 60) };
+    bankName: plain(value.bankName, 80), bankAccount, bankHolder: plain(value.bankHolder, holderLimit) };
+}
+function ownerComparison(value) { return value.normalize('NFKC').normalize('NFC').replace(/\p{White_Space}/gu, ''); }
+function customer(value) {
+  whitelist(value, [...CUSTOMER_FIELDS, ...POLICY_FIELDS]);
+  if (!POLICY_FIELDS.every(key => Object.hasOwn(value, key)) || value.taxNoticeVersion !== TAX_NOTICE_VERSION) fail('CUSTOMER_FORM_UPDATED');
+  if (!['personal', 'sole_business', 'corporation'].includes(value.ownerType)) fail('VALIDATION_ERROR');
+  whitelist(value.taxAcknowledgements, TAX_ACKNOWLEDGEMENTS);
+  if (!TAX_ACKNOWLEDGEMENTS.every(key => value.taxAcknowledgements[key] === true)) fail('VALIDATION_ERROR');
+  if (value.identityKind !== (value.ownerType === 'personal' ? 'resident' : 'business')) fail('VALIDATION_ERROR');
+  const base = customerBase(value, { fields: [...CUSTOMER_FIELDS, ...POLICY_FIELDS], holderLimit: 100 });
+  const legalOwner = value.ownerType === 'corporation' ? base.companyName : base.ownerName;
+  if (ownerComparison(base.bankHolder) !== ownerComparison(legalOwner)) fail('BANK_HOLDER_MISMATCH');
+  return { ...base, ownerType: value.ownerType, taxNoticeVersion: TAX_NOTICE_VERSION,
+    taxAcknowledgements: { issuance: true, exceptions: true, penalties: true } };
+}
+function customerCandidate(value) {
+  if (!object(value)) fail('VALIDATION_ERROR');
+  // Keep the exact old canonical field order and values. It is used only for
+  // old completed evidence and its atomic exact retry, never a pending submit.
+  const legacy = !POLICY_FIELDS.some(key => Object.hasOwn(value, key));
+  return { value: legacy ? customerBase(value) : customer(value), legacy };
 }
 function flow(value) { if (value == null) return LEGACY_FLOW; if (!FLOWS.has(value)) fail('UPSTREAM_ERROR'); return value; }
 function hex(bytes) { return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join(''); }
@@ -122,7 +149,7 @@ async function decryptCustomer(keys, config, value, expectedPhone) {
   for (const candidate of keys.keys) {
     try {
       const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(iv), additionalData: aad, tagLength: 128 }, await customerKey(candidate, 'decrypt'), unhex(ciphertext));
-      const parsed = customer(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)));
+      const parsed = customerCandidate(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))).value;
       if (await customerDigest(config, parsed) !== value.customerHash) continue;
       return { ...parsed, phone: expectedPhone };
     } catch { /* Bounded existing key candidates only; never expose partial PII. */ }
@@ -177,6 +204,7 @@ function info(value) {
   if (!masked.includes('*') || /\d{7}/.test(masked.replace(/[- ]/g, ''))) fail('UPSTREAM_ERROR');
   const safe = { ok: true, status: status(value.status), companyName: label(value.companyName), ownerName: label(value.ownerName),
     phoneMasked: masked, expiresAt: date(value.expiresAt), flowVersion: flow(value.flowVersion) };
+  if (safe.flowVersion === FLOW) safe.customerPolicyVersion = CUSTOMER_POLICY_VERSION;
   if (value.submittedAt != null) safe.submittedAt = date(value.submittedAt);
   return safe;
 }
@@ -203,7 +231,7 @@ async function perform(request, config, body, env) {
     if (!data.created) return { ok: true, created: false, request: details };
     const link = `${invitationOrigin(request, config)}/purchase-confirmation.html#${rawToken}`;
     const outcome = await sendMessage(config, immutable.phone,
-      `[S-NOTE] 차량 매입 확인 안내\n${details.companyName}\n${version === FLOW ? '1. 휴대전화 인증\n2. 소유주 정보 입력\n3. 차량대금 수령계좌 입력\n4. 서명 및 개인정보 수집 동의\n5. 완료' : '휴대전화 확인 후 매입 내용을 확인하고 서명해 주세요.'}\n${link}\n24시간 이내 사용 가능합니다.`, true);
+      `[S-NOTE] 차량 매입 확인 안내\n${details.companyName}\n${version === FLOW ? '1. 휴대전화 인증\n2. 소유주 정보 입력\n3. 세금계산서 안내 확인\n4. 차량대금 수령계좌 입력\n5. 서명 및 개인정보 수집 동의\n6. 완료' : '휴대전화 확인 후 매입 내용을 확인하고 서명해 주세요.'}\n${link}\n24시간 이내 사용 가능합니다.`, true);
     let sent = outcome.status;
     try { await markDelivery(config, details.id, 'invitation', null, sent); } catch { sent = 'unknown'; }
     return { ok: true, created: true, request: { ...details, deliveryStatus: sent }, link,
@@ -251,14 +279,16 @@ async function perform(request, config, body, env) {
     const session = randomToken();
     const data = requireOk(await rpc(config, 'snote_purchase_verify', { p_token_hash: tokenHash, p_challenge_id: challengeId,
       p_otp_hash: await hmac(config.otpSecret, `${LEGACY_FLOW}:${challengeId}:${body.code}`), p_session_hash: await sha(session) }));
-    return { ok: true, session, sessionExpiresAt: date(data.sessionExpiresAt), snapshot: snapshot(data.snapshot, true), flowVersion: flow(data.flowVersion) };
+    const version = flow(data.flowVersion);
+    return { ok: true, session, sessionExpiresAt: date(data.sessionExpiresAt), snapshot: snapshot(data.snapshot, true), flowVersion: version,
+      ...(version === FLOW ? { customerPolicyVersion: CUSTOMER_POLICY_VERSION } : {}) };
   }
   if (action === 'submit') {
     const version = body.flowVersion ?? LEGACY_FLOW;
     if (body.vehicleConfirmed !== true || body.amountConfirmed !== true || body.consent !== true) fail('VALIDATION_ERROR');
     if (version === LEGACY_FLOW && (Object.hasOwn(body, 'customer') || Object.hasOwn(body, 'identityConsent'))) fail('VALIDATION_ERROR');
     if (version === FLOW && body.identityConsent !== true) fail('VALIDATION_ERROR');
-    const details = version === FLOW ? customer(body.customer) : null;
+    const candidate = version === FLOW ? customerCandidate(body.customer) : null;
     if (typeof body.session !== 'string' || !/^[a-f0-9]{64}$/.test(body.session)) fail('SESSION_EXPIRED');
     const session = body.session, submissionId = uuid(body.submissionId), drawing = signature(body.signature);
     const sessionHash = await sha(session);
@@ -273,6 +303,10 @@ async function perform(request, config, body, env) {
       // submit RPC validate an exact retry against its stored evidence/session.
       if (error?.code !== 'ALREADY_SUBMITTED') throw error;
     }
+    // A valid old payload may only ask the atomic RPC to prove an already
+    // completed exact retry. No pending link can skip the new owner/tax rules.
+    if (candidate?.legacy && context) fail('CUSTOMER_FORM_UPDATED');
+    const details = candidate?.value ?? null;
     const args = { p_token_hash: tokenHash, p_session_hash: sessionHash, p_submission_id: submissionId, p_signature: drawing, p_consent_version: version };
     if (details) {
       args.p_customer_cipher = await encryptCustomer(await getResidentEncryptionKeys(env), tokenHash, details);
@@ -290,7 +324,8 @@ export async function onRequestGet({ request, env }) {
     const { config, issues } = inspectConfiguration(env); origin(request, config);
     const encryption = await getResidentEncryptionKeys(env);
     return json({ service: 'snote-purchase-confirmation', configured: !!config, configurationIssues: issues,
-      originMatches: config ? publicOriginMatches(config, new URL(request.url).origin) : null, flowVersion: FLOW, customerDataConfigured: !!encryption.key });
+      originMatches: config ? publicOriginMatches(config, new URL(request.url).origin) : null, flowVersion: FLOW, customerDataConfigured: !!encryption.key,
+      customerPolicyVersion: CUSTOMER_POLICY_VERSION });
   } catch (error) { return failure(error); }
 }
 export async function onRequestPost({ request, env }) {

@@ -20,7 +20,8 @@ const completed=()=>({id:RID,requestId:ID,...SNAPSHOT,status:'completed',deliver
  proof:{version:1,purpose:'purchase_confirmation',consentVersion:'purchase-v1',snapshotHash:hash(JSON.stringify(SNAPSHOT)),verifiedAt:STAMP,signedAt:STAMP,submissionId:SUBMIT},tokenHash:TOKEN,sessionHash:SESSION,internalSecret:'PRIVATE_INTERNAL_FIELD'});
 const create=(patch={})=>({action:'create',requestId:REQUEST,...SNAPSHOT,...patch});
 const submit=(patch={})=>({action:'submit',token:TOKEN,session:SESSION,submissionId:SUBMIT,vehicleConfirmed:true,amountConfirmed:true,consent:true,signature:SIGNATURE,...patch});
-const CUSTOMER={ownerName:'가상 차량 소유주',companyName:'',identityKind:'resident',identityNumber:'9001011234567',addressBase:'합성 광역시 가상대로 123',addressDetail:'101동 202호',bankName:'가상은행',bankAccount:'123456789012',bankHolder:'가상 예금주'};
+const LEGACY_CUSTOMER={ownerName:'가상 차량 소유주',companyName:'',identityKind:'resident',identityNumber:'9001011234567',addressBase:'합성 광역시 가상대로 123',addressDetail:'101동 202호',bankName:'가상은행',bankAccount:'123456789012',bankHolder:'가상 예금주'};
+const CUSTOMER={...LEGACY_CUSTOMER,bankHolder:LEGACY_CUSTOMER.ownerName,ownerType:'personal',taxNoticeVersion:'2026-12-09',taxAcknowledgements:{issuance:true,exceptions:true,penalties:true}};
 const submitV2=(patch={})=>submit({flowVersion:'purchase-v2',identityConsent:true,customer:{...CUSTOMER},...patch});
 async function call(body,{env=ENV,auth=true,method='POST',origin=ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN,requestOrigin=origin,headers={},raw}={}){
  const h={'Content-Type':'application/json',...headers};if(origin!==null)h.Origin=origin;if(auth)h.Authorization='Bearer '+JWT;
@@ -57,7 +58,7 @@ function fixtureV2(t,hook){return fixture(t,async(e,s)=>{
 });}
 
 test('configuration-only health and middleware policy reveal no credentials and require no paid or DB calls',async t=>{
- const s=fixture(t);const get=await call(null,{method:'GET'});assert.equal(get.status,200);assert.equal(get.body.configured,true);assert.equal(get.body.flowVersion,'purchase-v2');assert.equal(get.body.customerDataConfigured,true);for(const secret of Object.values(ENV).filter(v=>v.includes('synthetic')))assert(!JSON.stringify(get.body).includes(secret));assert.equal(s.calls.length,0);
+ const s=fixture(t);const get=await call(null,{method:'GET'});assert.equal(get.status,200);assert.equal(get.body.configured,true);assert.equal(get.body.flowVersion,'purchase-v2');assert.equal(get.body.customerDataConfigured,true);assert.equal(get.body.customerPolicyVersion,'purchase-tax-v1');for(const secret of Object.values(ENV).filter(v=>v.includes('synthetic')))assert(!JSON.stringify(get.body).includes(secret));assert.equal(s.calls.length,0);
  const missing=await call(create(),{env:{}});assert.equal(missing.status,503);assert.equal(s.calls.length,0);assert.equal((await call(null,{method:'DELETE'})).status,405);assert.equal(API_POLICIES['/api/purchase-confirmation'].maximum,64*1024);
  assert.equal(inspectAPIRequest(new Request(ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN+'/api/purchase-confirmation',{method:'POST',headers:{Origin:ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN,'Content-Type':'application/json'},body:'{}'})).policy.publicPost,true);
 });
@@ -131,9 +132,9 @@ test('oversized or unsupported bodies are rejected with no customer or billed pr
  const s=fixture(t);assert.equal((await call(create(),{headers:{'Content-Type':'text/plain'}})).status,415);assert.equal((await call(create(),{raw:'x'.repeat(65537)})).status,413);assert.equal((await call(create(),{raw:'{broken'})).status,400);assert.equal(s.calls.length,0);
 });
 
-test('v2 creation selects the additive RPC and sends only the five-step redacted invitation',async t=>{
+test('v2 creation selects the additive RPC and sends only the six-step redacted invitation',async t=>{
  const s=fixtureV2(t);const result=await call(create({flowVersion:'purchase-v2'}));assert.equal(result.status,200);assert.equal(result.body.request.flowVersion,'purchase-v2');assert(rpcCalls(s)[0].target.pathname.endsWith('/snote_purchase_create_v2'));
- const invitation=smsCalls(s)[0].body.message.text;for(const step of ['1. 휴대전화 인증','2. 소유주 정보 입력','3. 차량대금 수령계좌 입력','4. 서명 및 개인정보 수집 동의','5. 완료'])assert(invitation.includes(step));for(const value of [CUSTOMER.ownerName,CUSTOMER.identityNumber,CUSTOMER.addressBase,CUSTOMER.bankAccount,SNAPSHOT.plate])assert(!invitation.includes(value));
+ const invitation=smsCalls(s)[0].body.message.text;for(const step of ['1. 휴대전화 인증','2. 소유주 정보 입력','3. 세금계산서 안내 확인','4. 차량대금 수령계좌 입력','5. 서명 및 개인정보 수집 동의','6. 완료'])assert(invitation.includes(step));for(const value of [CUSTOMER.ownerName,CUSTOMER.identityNumber,CUSTOMER.addressBase,CUSTOMER.bankAccount,SNAPSHOT.plate])assert(!invitation.includes(value));
 });
 test('v2 info remains redacted and verification negotiates the actual link flow without revealing customer data',async t=>{
  const s=fixtureV2(t);const info=await call({action:'info',token:TOKEN},{auth:false});assert.equal(info.body.flowVersion,'purchase-v2');assert(!info.body.customer);assert(!JSON.stringify(info.body).includes(CUSTOMER.ownerName));const verified=await call({action:'verify',token:TOKEN,challengeId:ID,code:'123456'},{auth:false});assert.equal(verified.body.flowVersion,'purchase-v2');assert.deepEqual(verified.body.snapshot,SNAPSHOT);assert(!verified.body.customer);assert(rpcCalls(s).every(c=>c.options.headers.apikey===ENV.SUPABASE_SERVICE_ROLE_KEY));
@@ -165,6 +166,26 @@ test('v2 pending requests expose blank customer detail and ciphertext, AAD or di
  const pending=await call({action:'read',id:ID});assert.equal(pending.status,200);assert.equal(pending.body.record.customer,null);assert(!pending.body.record.signature);assert(!JSON.stringify(pending.body).includes('PRIVATE_PENDING_CIPHER'));assert.equal((await call(submitV2(),{auth:false})).status,200);for(mode of ['cipher','aad','hash']){const read=await call({action:'read',id:RID});assert.equal(read.status,502);assert(!JSON.stringify(read.body).includes(CUSTOMER.ownerName));}
 });
 test('v2 business identity checksum and receiving account normalize without losing precision',async t=>{
- const s=fixtureV2(t);const business={...CUSTOMER,identityKind:'business',identityNumber:'102-81-54742',companyName:'가상 자동차'};assert.equal((await call(submitV2({customer:business}),{auth:false})).status,200);const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.equal(read.body.record.customer.identityNumber,'1028154742');assert.equal(read.body.record.customer.companyName,business.companyName);assert.equal(read.body.record.customer.bankAccount,CUSTOMER.bankAccount);
+ const s=fixtureV2(t);const business={...CUSTOMER,ownerType:'sole_business',identityKind:'business',identityNumber:'102-81-54742',companyName:'가상 자동차'};assert.equal((await call(submitV2({customer:business}),{auth:false})).status,200);const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.equal(read.body.record.customer.identityNumber,'1028154742');assert.equal(read.body.record.customer.companyName,business.companyName);assert.equal(read.body.record.customer.bankAccount,CUSTOMER.bankAccount);
  assert.equal((await call(submitV2({customer:{...business,identityNumber:'1028154743'}}),{auth:false})).status,400);
+});
+test('pending customer policy is advertised and old or partial profiles cannot create a new signed record',async t=>{
+ const s=fixtureV2(t);const info=await call({action:'info',token:TOKEN},{auth:false}),verified=await call({action:'verify',token:TOKEN,challengeId:ID,code:'123456'},{auth:false});assert.equal(info.body.customerPolicyVersion,'purchase-tax-v1');assert.equal(verified.body.customerPolicyVersion,'purchase-tax-v1');
+ const before=s.calls.length,legacy=await call(submitV2({customer:LEGACY_CUSTOMER}),{auth:false});assert.equal(legacy.status,409);assert.equal(legacy.body.code,'CUSTOMER_FORM_UPDATED');assert.equal(s.calls.length,before+1);assert(!rpcCalls(s).some(c=>c.target.pathname.endsWith('/snote_purchase_submit_v2')));
+ for(const customer of [{...LEGACY_CUSTOMER,ownerType:'personal'},{...CUSTOMER,taxNoticeVersion:'old-version'},{...CUSTOMER,taxAcknowledgements:undefined}])assert.equal((await call(submitV2({customer}),{auth:false})).body.code,'CUSTOMER_FORM_UPDATED');assert.equal(smsCalls(s).length,0);
+});
+test('every tax acknowledgement is independently required as a boolean true and unknown notice fields are rejected',async t=>{
+ const s=fixtureV2(t);for(const key of ['issuance','exceptions','penalties'])for(const value of [false,'true',1,null,undefined]){const result=await call(submitV2({customer:{...CUSTOMER,taxAcknowledgements:{...CUSTOMER.taxAcknowledgements,[key]:value}}}),{auth:false});assert.equal(result.status,400,key+':'+value);assert.equal(result.body.code,'VALIDATION_ERROR');}
+ for(const patch of [{taxAcknowledgements:{...CUSTOMER.taxAcknowledgements,extra:true}},{ownerType:'business'},{ownerType:'personal',identityKind:'business',identityNumber:'1028154742'}])assert.equal((await call(submitV2({customer:{...CUSTOMER,...patch}}),{auth:false})).status,400);assert.equal((await call(submitV2({customerPolicyVersion:'purchase-tax-v1'}),{auth:false})).status,400);assert.equal(s.calls.length,0);
+});
+test('personal and sole owners match owner name while corporations match the complete legal company name',async t=>{
+ const s=fixtureV2(t);const sole={...CUSTOMER,ownerType:'sole_business',identityKind:'business',identityNumber:'1028154742',companyName:'합성 자동차'},corporation={...sole,ownerType:'corporation',bankHolder:sole.companyName};
+ for(const customer of [CUSTOMER,sole,corporation,{...CUSTOMER,ownerName:'ＡＢ 홍길동',bankHolder:'AB\u00a0홍\u2003길동'},{...corporation,companyName:'가'.repeat(100),bankHolder:'가'.repeat(100)}])assert.equal((await call(submitV2({customer}),{auth:false})).status,200);
+ for(const customer of [{...CUSTOMER,bankHolder:'다른 예금주'},{...sole,bankHolder:sole.companyName},{...corporation,bankHolder:corporation.ownerName},{...corporation,bankHolder:corporation.companyName+'(주)'},{...CUSTOMER,bankHolder:CUSTOMER.ownerName.slice(0,-1)},{...CUSTOMER,bankHolder:CUSTOMER.ownerName+'\u200b'}]){const result=await call(submitV2({customer}),{auth:false});assert.equal(result.status,400);assert.equal(result.body.code,'BANK_HOLDER_MISMATCH');}
+ assert.equal(smsCalls(s).length,0);
+});
+test('old completed v2 canonical payloads retain decryption and exact retry without acquiring new policy defaults',async t=>{
+ let pretendNew=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:!pretendNew})):null);
+ const retry=await call(submitV2({customer:LEGACY_CUSTOMER}),{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(LEGACY_CUSTOMER)));const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.customer,{...LEGACY_CUSTOMER,phone:SNAPSHOT.phone});for(const key of ['ownerType','taxNoticeVersion','taxAcknowledgements'])assert(!Object.hasOwn(read.body.record.customer,key));
+ pretendNew=true;const invalid=await call(submitV2({customer:LEGACY_CUSTOMER}),{auth:false});assert.equal(invalid.status,502);assert(!invalid.body.recordId);assert.equal(smsCalls(s).length,0);
 });
