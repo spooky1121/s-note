@@ -30,9 +30,9 @@
  #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-body #car-cost-section,#vehicle-overlay[data-design-workflow] .vehicle-media-grid{max-height:none;overflow:visible}
  #vehicle-overlay[data-design-workflow] .design-vehicle-inactive{display:none!important}
  #vehicle-overlay[data-design-workflow] .design-vehicle-summary-panel>.vehicle-info-column{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px;overflow:visible}
- #vehicle-overlay[data-design-workflow] .vehicle-info-column>.car-identity-section{grid-column:1/-1;margin:0}
- #vehicle-overlay[data-design-workflow] .vehicle-info-column>.vehicle-memo-section{height:auto;margin:0}
- #vehicle-overlay[data-design-workflow] .vehicle-info-column>#sold-info-section{margin:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-info-column>.car-identity-section{grid-area:auto;grid-column:1/-1;margin:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-info-column>.vehicle-memo-section{grid-area:auto;height:auto;margin:0}
+ #vehicle-overlay[data-design-workflow] .vehicle-info-column>#sold-info-section{grid-area:auto;margin:0}
  #vehicle-overlay[data-design-workflow] .car-identity-section .vehicle-identity-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  #vehicle-overlay[data-design-workflow] #vehicle-overview{display:flex;flex-wrap:wrap;gap:0;width:100%;min-width:0;margin:0 0 14px;overflow:visible;border:1px solid #e8edf2;border-radius:10px;background:#fff}
  #vehicle-overlay[data-design-workflow] #vehicle-overview>.vehicle-metric{flex:1 1 150px;min-width:0;padding:10px 12px;border:0;gap:7px;font-size:11px}
