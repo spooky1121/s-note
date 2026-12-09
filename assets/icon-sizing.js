@@ -4,7 +4,7 @@
  const glyphSize=20,hosts='button,a,label,[role="button"]';
  const closeControls='button.snote-popup-close,button.close-button,button.snote-chat-close,button.co-close,button.co-history-close,#close-search';
  const navigation='nav,.sidebar,.bottom-nav,#bottom-nav,.mobile-drawer,#mobile-drawer';
- const excluded='.topbar-profile,#snote-profile-trigger,#snote-weather,.snote-mobile-sort select,.snote-sort-header,.photo-thumb,.doc-thumb,.zoom-hit,.add-tile';
+ const excluded='.topbar-profile,#snote-profile-trigger,#snote-weather,.snote-mobile-sort select,.snote-sort-header,.photo-thumb,.doc-thumb,.zoom-hit,.add-tile,[data-snote-icon-sizing="static"]';
  const calculatorShapes={'+':'<path d="M12 4v16M4 12h16"/>','−':'<path d="M4 12h16"/>','×':'<path d="M5 5l14 14M19 5 5 19"/>','÷':'<path d="M4 12h16"/><circle cx="12" cy="5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/>','=':'<path d="M4 8h16M4 16h16"/>','%':'<path d="M5 20 19 4"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>','+/−':'<path d="M3 6h7M6.5 2.5v7M17 3 8 21M16 18h6"/>'};
  const symbols={...calculatorShapes,'＋':calculatorShapes['+'],'-':calculatorShapes['−'],'✕':calculatorShapes['×'],'✖':calculatorShapes['×'],'‹':'<path d="m15 4-8 8 8 8"/>','›':'<path d="m9 4 8 8-8 8"/>','←':'<path d="M20 12H4m7-7-7 7 7 7"/>','→':'<path d="M4 12h16m-7-7 7 7-7 7"/>','↻':'<path d="M20 5v6h-6M4 19v-6h6M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/>','↺':'<path d="M4 5v6h6M20 19v-6h-6M18.5 8A7 7 0 0 0 6.9 6L4 9m16 6-2.9 3A7 7 0 0 1 5.5 16"/>'};
  const pending=new Set(),tracked=new Set(),svgState=new Map(),arrowState=new Map(),stepState=new Map(),stepTextState=new Map();

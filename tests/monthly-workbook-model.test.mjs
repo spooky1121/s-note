@@ -38,7 +38,8 @@ test('createBook is an input-only generic blank template with separate row objec
   assert.deepEqual([book.dealers.length, book.expenses.length, book.adjustments.length, book.accounts.length, book.finance.length, book.receivables.length], [9, 9, 2, 3, 3, 3]);
   assert.deepEqual(book.expenses.map(row => row.label), ['임차료', '관리비', '주차비', '통신비', '회비', '보험료', '급여', '금융이자', '기타운영비']);
   assert.deepEqual(book.accounts.map(row => row.label), ['법인통장', '매입비통장', '기타계좌']);
-  assert(book.dealers.every(row => row.name === '' && Object.values(row).slice(2).every(value => value === null)));
+  assert(book.dealers.every(row => row.name === '' && row.memo === '' && ['buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee'].every(key => row[key] === null)));
+  assert.equal(book.revenues.length, 3); assert(book.revenues.every(row => row.description === '' && row.amount === null && row.memo === ''));
   assert.equal(book.opening.amount, null); assert.equal(book.note, ''); assert.equal(validateBook(book).ok, true);
   book.dealers[0].buyFee = 42; assert.equal(other.dealers[0].buyFee, null);
   assert.equal('closing' in book, false); assert.equal('income' in book, false);
@@ -87,7 +88,7 @@ test('normalization allows only contractual input fields without mutating data',
 
 test('validation rejects malformed schema, bad row identifiers and limits', () => {
   const mutations = [
-    book => { book.version = 2; }, book => { book.month = '2026-13'; }, book => { book.id = 'other'; },
+    book => { book.version = VERSION + 1; }, book => { book.month = '2026-13'; }, book => { book.id = 'other'; },
     book => { book.opening.mode = 'unrecognized'; }, book => { book.dealers[0].name = '가'.repeat(61); },
     book => { book.expenses[0].label = '가'.repeat(121); }, book => { book.note = 'x'.repeat(501); },
     book => { book.receivables[0].note = 'x'.repeat(501); }, book => { book.accounts[0].id = ''; },
@@ -105,7 +106,7 @@ test('validation rejects malformed schema, bad row identifiers and limits', () =
     assert(result.errors.every(error => typeof error.path === 'string' && typeof error.message === 'string'));
     invalid(() => normalizeBook(book));
   }
-  for (const [section, limit] of Object.entries({ dealers: 50, expenses: 200, adjustments: 50, accounts: 30, finance: 30, receivables: 100 })) {
+  for (const [section, limit] of Object.entries({ dealers: 50, revenues: 200, expenses: 200, adjustments: 50, accounts: 30, finance: 30, receivables: 100 })) {
     const book = createBook('2026-01'), sample = book[section][0];
     book[section] = Array.from({ length: limit + 1 }, (_, index) => ({ ...sample, id: `row-${index}` }));
     assert.equal(validateBook(book).ok, false, section);
@@ -228,7 +229,7 @@ test('mixed-array merges preserve every other legacy/unknown record exactly', ()
 test('malformed reserved records and duplicate months fail closed', () => {
   const book = createBook('2026-01');
   for (const payload of [null, {}, '[]']) { invalid(() => listBooks(payload)); invalid(() => mergeMonth(payload, book)); invalid(() => legacyRows(payload)); }
-  for (const payload of [[book, clone(book)], [{ ...book, version: 2 }], [{ type: TYPE, month: book.month, version: VERSION }]]) {
+  for (const payload of [[book, clone(book)], [{ ...book, version: VERSION + 1 }], [{ type: TYPE, month: book.month, version: VERSION }]]) {
     invalid(() => listBooks(payload)); invalid(() => mergeMonth(payload, book)); invalid(() => calculate(book, payload));
   }
 });
@@ -261,7 +262,7 @@ test('CSV round-trips Korean text/quotes/newlines and guards text formulas witho
   assert(rows.some(row => row[0] === '재고금융')); assert(rows.some(row => row[0] === '미수/정산 보조'));
   assert.equal(csv.includes("'-123"), false);
   assert(rows.some(row => row[0] === '담당자명') === false);
-  assert(rows.some(row => row.length === 7 && row[0] === '' && row[1] === '' && row[6] === '0'));
+  assert(rows.some(row => row.length === 8 && row[0] === '' && row[1] === '' && row[6] === '0' && row[7] === ''));
   const invalidBook = clone(book); invalidBook.dealers[0].buyFee = 0.1;
   invalid(() => exportCSV(invalidBook));
 });

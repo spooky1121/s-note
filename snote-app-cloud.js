@@ -2793,7 +2793,7 @@ function snote216MonthlyStatus(state){
  const transition=!state&&route==='monthly'&&frame?.style.display==='none'?window.SnoteRouteTransition?.begin({page:'monthly',root:document.querySelector('#snote-app main.content')}):null;
  if(status)status.hidden=!state;
  if(frame){frame.style.display=state?'none':'block';frame.setAttribute('aria-busy',state==='loading'?'true':'false');}
- const label=isAccountant()?'운영정산':'월정산';
+ const label=isAccountant()?'운영 정산':'월정산';
  if(byId('monthly-frame-message'))byId('monthly-frame-message').textContent=state==='failed'?label+'을 불러오지 못했습니다. 다시 시도해 주세요.':state==='loading'?label+'을 불러오고 있습니다.':'';
  if(byId('monthly-frame-retry'))byId('monthly-frame-retry').hidden=state!=='failed';
  window.SnoteRouteTransition?.settle(transition);
@@ -2894,7 +2894,7 @@ function snote216MonthlyAdapter(ctx){
  };
 }
 async function snote216MonthlyModule(){
- if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.185'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
+ if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.337'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
  return snote216MonthlyModules;
 }
 async function snote216InitMonthly(){

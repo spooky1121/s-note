@@ -38,3 +38,44 @@
 
 /* Current company finance is a read-only live summary, separate from stored workbooks. */
 .finance-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0;padding:2px 17px 17px}.finance-summary>div{min-width:0}.finance-summary dt{color:#7b8ca3;font-size:var(--snote-text-label)}.finance-summary dd{margin:7px 0 0;font-size:var(--snote-text-subheading,17px);font-weight:650;color:#294566;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.finance-summary .negative{color:#b16c60}#finance-status[data-state=error]{color:#b16c60}@media(max-width:500px){.finance-summary{grid-template-columns:1fr;gap:12px;padding:2px 12px 15px}.finance-summary>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.finance-summary dd{margin:0;text-align:right}}
+
+/* Operating settlement: equal work areas with scrolling contained in each table. */
+@media screen {
+  #monthly-shell .primary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #monthly-shell .primary-grid>.panel{min-width:0;max-width:100%}
+  #monthly-shell .table-scroll{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  #monthly-shell .dealer-table{min-width:880px}
+  #monthly-shell :is(.revenue-table,.expense-table){min-width:420px}
+  #monthly-shell .memo-col{width:160px}
+  #monthly-shell .settlement-summary{display:flex;align-items:baseline;justify-content:flex-end;gap:8px 22px;flex-wrap:wrap;margin:10px 0 15px;padding:0;color:#737f8b;font-size:var(--snote-text-label);line-height:1.7;font-variant-numeric:tabular-nums}
+  #monthly-shell .settlement-summary>span{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+  #monthly-shell .settlement-summary output{color:#243747;font-weight:650;overflow-wrap:anywhere}
+  #monthly-shell .settlement-summary output[data-total="operatingNet"]{color:#0079c8}
+  #monthly-shell .settlement-summary output.negative{color:#b16c60}
+  #monthly-shell .column-label-input{display:block;width:100%;min-width:0;height:30px;min-height:30px;margin:0;padding:0 3px;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:inherit;line-height:1.5;letter-spacing:inherit;text-align:inherit;text-overflow:ellipsis}
+  #monthly-shell .column-label-input:hover:not(:disabled){background:#fff;border-color:#e1e7ed}
+  #monthly-shell .column-label-input:focus{outline:2px solid #0096fe66;outline-offset:-1px;background:#fff;border-color:#0096fe}
+  #monthly-shell .column-label-input:disabled{cursor:default;opacity:1;color:inherit}
+  #monthly-shell .primary-grid thead th{padding-top:5px;padding-bottom:5px}
+  #monthly-shell .primary-grid th:has(>.column-label-input){white-space:normal}
+}
+@media screen and (max-width:1100px){
+  #monthly-shell .primary-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:760px){
+  #monthly-shell .dealer-table{min-width:1080px}
+  #monthly-shell .settlement-summary{justify-content:flex-start;gap:6px 16px;margin:8px 0 13px;font-size:12px}
+}
+@media print{
+  /* Preserve A4 landscape/8mm geometry; wide dealer columns and memo text use
+     the full printable width rather than three compressed print columns. */
+  #print-snapshot{max-width:100%;overflow:visible}
+  #print-snapshot .print-grid-main{display:block}
+  #print-snapshot .print-grid-main>.print-section{width:100%;max-width:100%;min-width:0;overflow:visible;break-inside:auto}
+  #print-snapshot .print-grid-main>.print-section+.print-section{margin-top:3mm}
+  #print-snapshot .print-grid-main table{width:100%;min-width:0;max-width:100%;table-layout:fixed}
+  #print-snapshot .print-grid-main :is(th,td){white-space:normal;overflow-wrap:anywhere}
+  #print-snapshot .print-grid-main tbody td:last-child{white-space:pre-wrap}
+  #print-snapshot .print-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #print-snapshot .print-expanded .print-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
