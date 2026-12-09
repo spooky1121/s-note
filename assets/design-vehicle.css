@@ -37,13 +37,10 @@
  #vehicle-overlay[data-design-workflow] #vehicle-overview{display:flex;flex-wrap:wrap;gap:0;width:100%;min-width:0;margin:0 0 14px;overflow:visible;border:1px solid #e8edf2;border-radius:10px;background:#fff}
  #vehicle-overlay[data-design-workflow] #vehicle-overview>.vehicle-metric{flex:1 1 150px;min-width:0;padding:10px 12px;border:0;gap:7px;font-size:11px}
  #vehicle-overlay[data-design-workflow] #vehicle-overview .vehicle-metric>strong{min-width:0;height:auto;min-height:26px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:12px}
- #vehicle-overlay[data-design-workflow] .design-vehicle-documents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
- #vehicle-overlay[data-design-workflow] .design-vehicle-document{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;min-height:45px;padding:10px 12px;border:1px solid #e8edf2;border-radius:9px;background:#fff;text-align:left;cursor:pointer}
- #vehicle-overlay[data-design-workflow] .design-vehicle-document-name{min-width:0;color:#576579;font-size:11px;font-weight:550;line-height:1.5}
- #vehicle-overlay[data-design-workflow] .design-vehicle-document-state{flex:none;color:#8b96a5;font-size:10px;line-height:1.5}
- #vehicle-overlay[data-design-workflow] [data-document-state="present"] .design-vehicle-document-state{color:#248b72}
- #vehicle-overlay[data-design-workflow] [data-document-state="missing"] .design-vehicle-document-state{color:#bb6572}
- #vehicle-overlay[data-design-workflow] .vehicle-media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-document-count{display:inline-block;min-width:31px;margin-left:3px;padding:2px 6px;border-radius:5px;background:#edf3f7;color:#718294;font-size:10px;font-weight:650;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums;vertical-align:baseline}
+ #vehicle-overlay[data-design-workflow] [aria-selected="true"]>.design-vehicle-document-count{background:#e5f5fc;color:var(--blue,#19a8df)}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-documents-panel>.vehicle-document-panel{box-sizing:border-box;min-width:0;margin:0;padding:var(--vehicle-pad,14px);border:1px solid var(--vehicle-border,#e6eaf0);border-radius:12px;background:#fff;box-shadow:0 1px 2px #1d304003}
+ #vehicle-overlay[data-design-workflow] .vehicle-media-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:14px}
  #vehicle-overlay[data-design-workflow] .design-vehicle-summary-panel>.vehicle-media-grid{margin:16px 0 0}
  #vehicle-overlay[data-design-workflow] .vehicle-media-grid>.media-section{min-width:0;margin:0}
  #vehicle-overlay[data-design-workflow] #car-cost-section{margin:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
@@ -66,11 +63,10 @@
  #vehicle-overlay[data-design-workflow] #vehicle-header-actions>#vehicle-header-delete{width:36px;min-width:36px;height:38px;min-height:38px;padding:0;color:#d93749;border-color:#f1dce0;background:#fff8f9}
  #vehicle-overlay[data-design-workflow] #vehicle-header-actions>#vehicle-header-delete:not(:disabled):hover{color:#c5293d;background:#ffeff1}
  #vehicle-overlay[data-design-workflow] #vehicle-header-delete .design-vehicle-action-label{display:none!important}
- #vehicle-overlay[data-design-workflow] :is(.design-vehicle-primary,#vehicle-header-delete,.design-vehicle-tabs button,.design-vehicle-document):focus-visible{outline:2px solid #79c8eb;outline-offset:3px}
- #vehicle-overlay[data-design-workflow] :is(.design-vehicle-primary,[data-document-kind],#vehicle-header-actions>button)[hidden]{display:none!important}
+ #vehicle-overlay[data-design-workflow] :is(.design-vehicle-primary,#vehicle-header-delete,.design-vehicle-tabs button):focus-visible{outline:2px solid #79c8eb;outline-offset:3px}
+ #vehicle-overlay[data-design-workflow] :is(.design-vehicle-primary,#vehicle-header-actions>button)[hidden]{display:none!important}
  #vehicle-overlay[data-design-workflow][data-design-accountant="true"] :is(.vehicle-info-column,.vehicle-media-grid,#car-cost-section){display:none!important}
  #vehicle-overlay[data-design-workflow][data-design-accountant="true"] #acct-readonly-panel{margin:0 0 14px}
- #vehicle-overlay[data-design-workflow][data-design-accountant="true"] .design-vehicle-documents{grid-template-columns:minmax(0,1fr)}
 }
 /* Keep the desktop detail focused while retaining its existing tabs and actions. */
 @media screen and (min-width:761px){
@@ -102,10 +98,6 @@
  #vehicle-overlay[data-design-workflow] .car-identity-section .vehicle-identity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  #vehicle-overlay[data-design-workflow] #car-cost-section{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 9px}
  #vehicle-overlay[data-design-workflow] #vehicle-overview>.vehicle-metric{flex-basis:calc(50% - 10px);padding:8px 10px}
- #vehicle-overlay[data-design-workflow] .design-vehicle-documents{gap:5px}
- #vehicle-overlay[data-design-workflow] .design-vehicle-document{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px;min-height:48px}
- #vehicle-overlay[data-design-workflow] .design-vehicle-document-name{font-size:10px}
- #vehicle-overlay[data-design-workflow] .design-vehicle-document-state{font-size:9px}
  #vehicle-overlay[data-design-workflow] .design-vehicle-footer{flex-wrap:wrap;gap:8px;min-height:64px;padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px))}
  #vehicle-overlay[data-design-workflow] #vehicle-header-actions{gap:5px;flex:1 1 170px}
  #vehicle-overlay[data-design-workflow] #vehicle-header-actions>.vehicle-header-action{min-width:34px;min-height:38px;height:38px;padding:0 7px;font-size:10px;gap:4px}
