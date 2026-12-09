@@ -3976,7 +3976,7 @@ function printContract(){
 
 /* v1.27: label-oriented VIN OCR, runs entirely in the browser. No full OCR text is retained. */
 const VIN_TESSERACT_SRC='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-let vinOcrLoader=null,vinOcrRunning=false,vinOcrRequest=0;
+let vinOcrLoader=null,vinOcrRunning=false,vinOcrRequest=0,vinAutofillTask=null;
 let vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};
 let vinOcrCandidateContext=null;
 const VIN_PATTERN=/^[A-HJ-NPR-Z0-9]{17}$/;
@@ -4103,25 +4103,68 @@ async function applyVinOCRCandidate(){
  showVinOcrState('success',`차대번호 ${candidate}를 입력했습니다. 사진과 대조한 뒤 ‘변경사항 저장’을 눌러주세요.`);
 }
 function dismissVinOCRCandidate(){showVinOcrState('info','추출 결과를 적용하지 않았습니다. 기존 차대번호는 유지됩니다.')}
-function vinOcrReset(){vinOcrRequest++;vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};const input=$('detail-vin');if(input)input.classList.remove('vin-ocr-filled');showVinOcrState('info',vinOcrState.message)}
+function snote325FinishVinAutofill(job=vinAutofillTask,cancel=true){
+ if(!job||vinAutofillTask!==job)return;
+ vinAutofillTask=null;if(cancel&&vinOcrRequest===job.request)vinOcrRequest++;
+ clearTimeout(job.timeout);clearInterval(job.guard);job.controller.abort();job.resolveCancel?.(false);vinOcrRunning=false;updateVehicleVINAction();
+}
+function vinOcrReset(){snote325FinishVinAutofill();vinOcrRequest++;vinOcrRunning=false;vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};const input=$('detail-vin');if(input)input.classList.remove('vin-ocr-filled');showVinOcrState('info',vinOcrState.message);updateVehicleVINAction();}
 function updateVehicleVINAction(){
- const button=$('detail-vin-autofill');if(!button)return;
- const view=snoteVehicleViewContext(),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&(item.blob||item.filePath));
- button.hidden=!allowed;button.setAttribute('aria-disabled',String(!present||vinOcrRunning));button.setAttribute('aria-busy',String(vinOcrRunning));
+ const button=$('detail-vin-autofill'),analysis=$('detail-vin-analysis');if(!button){if(analysis)analysis.hidden=true;return;}
+ const view=snoteVehicleViewContext(),input=$('detail-vin'),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath)),filled=!!input?.value.trim(),busy=vinOcrRunning===true;
+ button.hidden=!allowed;button.disabled=!allowed||filled||busy||!!input?.readOnly||!!input?.disabled;button.setAttribute('aria-disabled',String(button.disabled||!present));button.setAttribute('aria-busy',String(busy));
+ if(analysis)analysis.hidden=!allowed||!vinAutofillTask;
+}
+async function snote325RecognizeVisionVIN(imageBlob,active,signal){
+ const cloud=window.zc86Cloud;
+ if(!cloud?.ready||typeof cloud.getAccessToken!=='function')throw Error('로그인을 확인한 뒤 다시 시도해 주세요.');
+ if(location.protocol!=='https:'&&location.hostname!=='localhost')throw Error('보안 연결에서 차대번호 자동입력을 사용해 주세요.');
+ if(!['image/jpeg','image/png','image/webp'].includes(imageBlob?.type))throw Error('JPG, PNG 또는 WEBP 등록증 이미지를 사용해 주세요.');
+ // Share the registration upload's token and OCR-only image conversion. The
+ // saved original is unchanged, and this action never falls back to Tesseract.
+ const token=await cloud.getAccessToken();if(!active()||signal.aborted)return null;
+ if(!token)throw Error('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+ const ocrFile=await snote201OcrImage(imageBlob,active);if(!active()||signal.aborted||!ocrFile)return null;
+ const response=await fetch('/api/ocr',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':ocrFile.type,Accept:'application/json'},body:ocrFile,signal,cache:'no-store',redirect:'error'});
+ if(!active()||signal.aborted)return null;
+ if(!(response.headers.get('content-type')||'').includes('application/json'))throw Error('등록증 분석 응답을 확인하지 못했습니다. 다시 시도해 주세요.');
+ const payload=await response.json();if(!active()||signal.aborted)return null;
+ if(!response.ok)throw Error(response.status===401||response.status===403?'로그인과 차량 접근 권한을 확인한 뒤 다시 시도해 주세요.':'등록증 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+ if(payload?.ok!==true||payload.engine!=='google-vision'||!payload.fields||typeof payload.fields!=='object'||Array.isArray(payload.fields))throw Error('Google Vision 분석 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
+ return {vision:true,vin:typeof payload.fields.vin==='string'?payload.fields.vin.trim().toUpperCase():'',plate:typeof payload.fields.plate==='string'?payload.fields.plate.trim():''};
 }
 async function autofillVehicleVIN(){
- const view=snoteVehicleViewContext();if(!view||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car))return;
+ const view=snoteVehicleViewContext(),context=snoteVehicleContext(),input=$('detail-vin');
+ if(!view||!context||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car)||!input||input.readOnly||input.disabled)return;
+ if(input.value.trim()){updateVehicleVINAction();return;}
  if(vinOcrRunning){toast('차대번호를 인식하고 있습니다. 잠시 기다려주세요.');return;}
- let record=carFiles(view.id).find(item=>item.group==='registration'&&(item.blob||item.filePath));
+ let record=carFiles(view.id).find(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath));
  if(!record){toast('자동차 등록증을 먼저 등록하세요');return;}
- const recordId=record.id;
- try{
-  if(record.filePath)record=await snoteEnsureVehicleMedia(record);
-  if(!snoteVehicleSameView(view)||!canManageCar(view.car)||!carFiles(view.id).some(item=>item.id===recordId&&item.group==='registration'))return;
-  if(!record?.blob){toast('등록증 사진을 불러오지 못했습니다. 다시 시도해 주세요.');return;}
-  showDocTab('registration');await runRegistrationVinOCR(record.blob,view.id,{view,recordId});
- }catch(_){if(snoteVehicleSameView(view))toast('등록증 사진을 불러오지 못했습니다. 다시 시도해 주세요.');}
+ const job={view,context,input,prior:input.value,recordId:record.id,filePath:record.filePath||'',ownerId:record.ownerId,cloud:window.zc86Cloud,request:++vinOcrRequest,controller:new AbortController(),resolveCancel:null,timeout:null,guard:null};
+ const current=()=>vinAutofillTask===job&&job.request===vinOcrRequest&&snoteVehicleSameView(view)&&snoteVehicleCurrent(context)&&window.zc86Cloud===job.cloud&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car)&&$('detail-vin')===input&&!input.readOnly&&!input.disabled&&input.value===job.prior&&carFiles(view.id).some(item=>item.id===job.recordId&&item.group==='registration'&&item.ownerId===job.ownerId&&(item.filePath||'')===job.filePath);
+ const cancelled=new Promise(resolve=>{job.resolveCancel=resolve;});vinAutofillTask=job;vinOcrRunning=true;updateVehicleVINAction();
+ // Cover download, token renewal, conversion, request and body reading with one
+ // budget. Cancellation also releases the UI when an SDK call cannot abort.
+ job.timeout=setTimeout(()=>{if(current())toast('등록증 분석 시간이 초과되었습니다. 다시 시도해 주세요.');snote325FinishVinAutofill(job);},60000);
+ job.guard=setInterval(()=>{if(!current())snote325FinishVinAutofill(job);},150);
+ const work=async()=>{
+  try{
+   if(record.filePath)record=await snoteEnsureVehicleMedia(record);
+   if(!current())return false;
+   if(!(record?.blob instanceof Blob))throw Error('등록증 사진을 불러오지 못했습니다. 다시 시도해 주세요.');
+   const result=await vinRecognizeMain(record.blob,job.request,()=>{},false,{vision:true,active:current,signal:job.controller.signal});
+   if(!result||!current())return false;
+   const plate=value=>String(value||'').normalize('NFKC').replace(/[\s.·-]/g,'');
+   if(result.plate&&plate(result.plate)!==plate(view.car.plate)){toast('등록증 차량번호가 현재 차량과 다릅니다. 등록증을 확인해 주세요.');return false;}
+   if(!vinIsValid(result.vin)){toast('차대번호를 정확히 인식하지 못했습니다. 등록증을 확인하고 직접 입력해 주세요.');return false;}
+   job.applying=true;input.value=result.vin;input.classList.add('vin-ocr-filled');input.dispatchEvent(new Event('input',{bubbles:true}));
+   toast('차대번호를 입력했습니다. 등록증과 대조한 뒤 변경사항을 저장해 주세요.');return true;
+  }catch(error){if(current())toast(error?.name==='AbortError'?'등록증 분석이 중단되었습니다. 다시 시도해 주세요.':error?.message||'등록증 분석에 실패했습니다. 다시 시도해 주세요.');return false;}
+ };
+ try{return await Promise.race([work(),cancelled]);}finally{snote325FinishVinAutofill(job,false);}
 }
+for(const type of ['input','change'])document.addEventListener(type,event=>{if(event.target?.id!=='detail-vin')return;if(!vinAutofillTask?.applying)snote325FinishVinAutofill();updateVehicleVINAction();});
+for(const type of ['snote:auth-reset','pagehide'])window.addEventListener(type,()=>snote325FinishVinAutofill());
 async function vinImageCanvas(blob,limit=2600){
  let bitmap=null,img=null,url=null;
  try{
@@ -4183,7 +4226,8 @@ async function vinReadFocused(worker,canvas,rois,lib,request){
  }
  return reads;
 }
-async function vinRecognizeMain(imageBlob,request,progress,manual=false){
+async function vinRecognizeMain(imageBlob,request,progress,manual=false,opts={}){
+ if(opts.vision===true)return snote325RecognizeVisionVIN(imageBlob,opts.active,opts.signal);
  const lib=await loadVinOcrEngine();
  if(request!==vinOcrRequest)return null;
  const canvas=await vinImageCanvas(imageBlob,manual?2600:2400);
@@ -4253,7 +4297,7 @@ async function runRegistrationVinOCR(imageBlob,carId,opts={}){
      console.warn('VIN OCR engine failed',err?.message||err);
      showVinOcrState('error','OCR 처리 중 문제가 발생했습니다. 차대번호 영역을 직접 선택해 재시도하거나 수동 입력해 주세요.');
    }
- }finally{vinOcrRunning=false;updateVehicleVINAction();}
+ }finally{if(request===vinOcrRequest){vinOcrRunning=false;updateVehicleVINAction();}}
 }
 let vinSelectCanvas=null,vinSelectSource=null,vinSelectStart=null,vinSelectRect=null,vinSelectRatio=1,vinSelectContext=null,vinSelectRecordId=null;
 function vinDrawSelection(){
@@ -4646,7 +4690,7 @@ function renderVehicle(){if(window.SnoteSharedVehicleDetail?.active())return win
   $('vehicle-overview').innerHTML=[['상태',statusSelect(c)],['재고금융 분류',lenderBadge(c)],['현금 투자금',`<span id="vehicle-cash-investment" class="${inventoryInvestmentOf(c)-inventoryLoanOf(c)<0?'equity-negative':''}">${num(inventoryInvestmentOf(c)-inventoryLoanOf(c))}원</span>`]].map(([label,val])=>`<div class="vehicle-metric${label==='현금 투자금'?' vehicle-cash':''}"><label>${label}</label><strong>${val}</strong></div>`).join('');
   renderDetailIdentity(c);renderDetailCosts(c);
   renderVehiclePhotos(c);
-  renderDocTab();snoteVehicleRestoreDraft(draft);snoteRefreshVehiclePresentation();}
+  renderDocTab();snoteVehicleRestoreDraft(draft);updateVehicleVINAction();snoteRefreshVehiclePresentation();}
 async function handleMediaFiles(event,group){if(window.SnoteSharedVehicleDetail?.active()){event.target.value='';return;}if(isAccountant()){toast('경리 계정은 차량 사진과 서류를 변경할 수 없습니다.');return;}const input=event.target;const raw=Array.from(input.files||[]);input.value='';if(!raw.length||!activeCarId)return;const carId=activeCarId;const chosen=group==='photos'?raw:raw.slice(0,1);if(raw.some(file=>!file.type.startsWith('image/'))){toast('이미지 파일만 등록할 수 있습니다.');return}if(chosen.some(f=>f.size>15*1024*1024)){toast('파일당 최대 15MB까지 등록할 수 있습니다.');return}let existing=carFiles(carId);if(group==='photos'){const remaining=5-carPhotos(carId).length;if(raw.length>remaining){toast(`실차 사진은 최대 5장입니다. 현재 ${remaining}장까지 추가할 수 있습니다.`);return}}
  const previous=group==='photos'?[]:existing.filter(m=>m.group===group).map(m=>m.id);const records=chosen.map((file,i)=>({id:'image-'+Date.now()+'-'+i+'-'+Math.random().toString(36).slice(2,9),carId,ownerId:cars.find(c=>c.id===carId)?.ownerId||currentUser.username,group,filename:file.name,createdAt:Date.now()+i,blob:file}));try{const draftVIN=group==='registration'?$('detail-vin').value:null;
  await updateDB(records,previous);await refreshMedia();

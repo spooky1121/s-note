@@ -23,7 +23,7 @@
  #vehicle-overlay[data-design-workflow] .design-vehicle-tabs{display:flex;gap:22px;min-width:0;margin:0;padding:0}
  #vehicle-overlay[data-design-workflow] .design-vehicle-tabs[hidden]{display:none!important}
  #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button{position:relative;min-height:44px;min-width:0;margin:0;padding:10px 0;border:0;border-radius:0;background:transparent;color:#5f6876;font-size:13px;font-weight:600;line-height:1.5;white-space:nowrap;cursor:pointer}
- #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button[aria-selected="true"]{color:#242830;font-weight:700}
+ #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button[aria-selected="true"]{color:#0096fe;font-weight:700}
  #vehicle-overlay[data-design-workflow] .design-vehicle-tabs button[aria-selected="true"]::after{position:absolute;inset:auto 0 0;height:1px;background:currentColor;content:''}
  #vehicle-overlay[data-design-workflow] .vehicle-modal>.vehicle-body{display:block;flex:1 1 auto;min-width:0;min-height:0;margin:0;padding:18px 24px 22px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;background:#f8f9fb}
  #vehicle-overlay[data-design-workflow] .design-vehicle-panel{min-width:0;margin:0;animation:design-vehicle-panel-in .14s ease-out}
