@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, createDecipheriv, hkdfSync } from 'node:crypto';
 import { onRequest } from '../functions/api/purchase-confirmation.js';
+import { getResidentEncryptionKeys } from '../functions/api/customer-intake.js';
 import { API_POLICIES, inspectAPIRequest } from '../functions/_shared/api-security.js';
 
 // Every upstream is intercepted. Never provide real credentials or a recipient.
@@ -59,7 +60,7 @@ function fixtureV2(t,hook){return fixture(t,async(e,s)=>{
 });}
 
 test('configuration-only health and middleware policy reveal no credentials and require no paid or DB calls',async t=>{
- const s=fixture(t);const get=await call(null,{method:'GET'});assert.equal(get.status,200);assert.equal(get.body.configured,true);assert.equal(get.body.flowVersion,'purchase-v2');assert.equal(get.body.customerDataConfigured,true);assert.equal(get.body.customerPolicyVersion,'purchase-tax-model-v1');for(const secret of Object.values(ENV).filter(v=>v.includes('synthetic')))assert(!JSON.stringify(get.body).includes(secret));assert.equal(s.calls.length,0);
+ const s=fixture(t);const get=await call(null,{method:'GET'});assert.equal(get.status,200);assert.equal(get.body.configured,true);assert.equal(get.body.flowVersion,'purchase-v2');assert.equal(get.body.customerDataConfigured,true);assert.equal(get.body.customerPolicyVersion,'purchase-tax-model-details-v1');for(const secret of Object.values(ENV).filter(v=>v.includes('synthetic')))assert(!JSON.stringify(get.body).includes(secret));assert.equal(s.calls.length,0);
  const missing=await call(create(),{env:{}});assert.equal(missing.status,503);assert.equal(s.calls.length,0);assert.equal((await call(null,{method:'DELETE'})).status,405);assert.equal(API_POLICIES['/api/purchase-confirmation'].maximum,64*1024);
  assert.equal(inspectAPIRequest(new Request(ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN+'/api/purchase-confirmation',{method:'POST',headers:{Origin:ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN,'Content-Type':'application/json'},body:'{}'})).policy.publicPost,true);
 });
@@ -171,13 +172,13 @@ test('v2 business identity checksum and receiving account normalize without losi
  assert.equal((await call(submitV2({customer:{...business,identityNumber:'1028154743'}}),{auth:false})).status,400);
 });
 test('pending customer policy is advertised and old or partial profiles cannot create a new signed record',async t=>{
- const s=fixtureV2(t);const info=await call({action:'info',token:TOKEN},{auth:false}),verified=await call({action:'verify',token:TOKEN,challengeId:ID,code:'123456'},{auth:false});assert.equal(info.body.customerPolicyVersion,'purchase-tax-model-v1');assert.equal(verified.body.customerPolicyVersion,'purchase-tax-model-v1');
+ const s=fixtureV2(t);const info=await call({action:'info',token:TOKEN},{auth:false}),verified=await call({action:'verify',token:TOKEN,challengeId:ID,code:'123456'},{auth:false});assert.equal(info.body.customerPolicyVersion,'purchase-tax-model-details-v1');assert.equal(verified.body.customerPolicyVersion,'purchase-tax-model-details-v1');
  const before=s.calls.length,legacy=await call(submitV2({customer:LEGACY_CUSTOMER}),{auth:false});assert.equal(legacy.status,409);assert.equal(legacy.body.code,'CUSTOMER_FORM_UPDATED');assert.equal(s.calls.length,before+1);assert(!rpcCalls(s).some(c=>c.target.pathname.endsWith('/snote_purchase_submit_v2')));
  for(const customer of [{...LEGACY_CUSTOMER,ownerType:'personal'},{...CUSTOMER,taxNoticeVersion:'old-version'},{...CUSTOMER,taxAcknowledgements:undefined}])assert.equal((await call(submitV2({customer}),{auth:false})).body.code,'CUSTOMER_FORM_UPDATED');assert.equal(smsCalls(s).length,0);
 });
 test('every tax acknowledgement is independently required as a boolean true and unknown notice fields are rejected',async t=>{
  const s=fixtureV2(t);for(const key of ['issuance','exceptions','penalties'])for(const value of [false,'true',1,null,undefined]){const result=await call(submitV2({customer:{...CUSTOMER,taxAcknowledgements:{...CUSTOMER.taxAcknowledgements,[key]:value}}}),{auth:false});assert.equal(result.status,400,key+':'+value);assert.equal(result.body.code,'VALIDATION_ERROR');}
- for(const patch of [{taxAcknowledgements:{...CUSTOMER.taxAcknowledgements,extra:true}},{ownerType:'business'},{ownerType:'personal',identityKind:'business',identityNumber:'1028154742'}])assert.equal((await call(submitV2({customer:{...CUSTOMER,...patch}}),{auth:false})).status,400);assert.equal((await call(submitV2({customerPolicyVersion:'purchase-tax-model-v1'}),{auth:false})).status,400);assert.equal(s.calls.length,0);
+ for(const patch of [{taxAcknowledgements:{...CUSTOMER.taxAcknowledgements,extra:true}},{ownerType:'business'},{ownerType:'personal',identityKind:'business',identityNumber:'1028154742'}])assert.equal((await call(submitV2({customer:{...CUSTOMER,...patch}}),{auth:false})).status,400);assert.equal((await call(submitV2({customerPolicyVersion:'purchase-tax-model-details-v1'}),{auth:false})).status,400);assert.equal(s.calls.length,0);
 });
 test('personal and sole owners match owner name while corporations match the complete legal company name',async t=>{
  const s=fixtureV2(t);const sole={...CUSTOMER,ownerType:'sole_business',identityKind:'business',identityNumber:'1028154742',companyName:'합성 자동차'},corporation={...sole,ownerType:'corporation',bankHolder:sole.companyName};
@@ -203,4 +204,36 @@ test('pre-model tax customer ciphertext keeps its original canonical digest and 
  let pretendNew=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:!pretendNew})):null);
  const body=submitV2({customer:TAX_CUSTOMER}),retry=await call(body,{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(TAX_CUSTOMER)));const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.customer,{...TAX_CUSTOMER,phone:SNAPSHOT.phone});assert(!Object.hasOwn(read.body.record.customer,'carModel'));
  pretendNew=true;assert.equal((await call(body,{auth:false})).status,502);assert.equal(smsCalls(s).length,0);
+});
+test('optional signed vehicle details preserve absence, explicit blanks and zero with a fixed authenticated field order',async t=>{
+ const s=fixtureV2(t),keys=await getResidentEncryptionKeys(ENV),key=hkdfSync('sha256',keys.key,Buffer.from('snote-purchase-customer:v2:hkdf-salt'),Buffer.from('snote-purchase-customer:v2:aes-256-gcm'),32);
+ for(const [extra,canonical]of [
+  [{},{}],
+  [{carYear:'',carMileageKm:null,carColor:''},{carYear:'',carMileageKm:null,carColor:''}],
+  [{carColor:'  흰색  ',carMileageKm:0,carYear:' 2024-03 '},{carYear:'2024-03',carMileageKm:0,carColor:'흰색'}],
+  [{carYear:'1970',carMileageKm:9999999,carColor:'가'.repeat(60)},{carYear:'1970',carMileageKm:9999999,carColor:'가'.repeat(60)}],
+  [{carYear:'2035-12'},{carYear:'2035-12'}],
+  [{carColor:'😀'.repeat(30)},{carColor:'😀'.repeat(30)}]
+ ]){
+  assert.equal((await call(submitV2({customer:{...CUSTOMER,...extra}}),{auth:false})).status,200);
+  const expected={...CUSTOMER,...canonical},clear=JSON.stringify(expected),[,iv,encrypted]=s.v2Submit.p_customer_cipher.split('.'),bytes=Buffer.from(encrypted,'hex'),decipher=createDecipheriv('aes-256-gcm',key,Buffer.from(iv,'hex'));decipher.setAAD(Buffer.from('snote-purchase-customer:v2:'+hash(TOKEN)));decipher.setAuthTag(bytes.subarray(-16));assert.equal(Buffer.concat([decipher.update(bytes.subarray(0,-16)),decipher.final()]).toString('utf8'),clear);assert.equal(s.v2Submit.p_customer_hash,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+clear));
+  const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.customer,{...expected,phone:SNAPSHOT.phone});assert.equal(read.body.record.documentContext.vehicle.year,'2026');for(const field of ['carYear','carMileageKm','carColor'])assert.equal(Object.hasOwn(read.body.record.customer,field),Object.hasOwn(extra,field));
+ }
+ assert.equal(smsCalls(s).length,0);
+});
+test('optional vehicle detail validation rejects invalid types, ranges, controls and staff snapshot injection before upstream work',async t=>{
+ const s=fixtureV2(t);
+ for(const [key,values]of Object.entries({carYear:[null,2024,'1969','2036','2024-00','2024-13','24','2024/03','2024-3','2024\n'],carMileageKm:['0','1234',-1,1.1,10000000,{},true],carColor:[null,0,{},'가'.repeat(61),'😀'.repeat(31),'검정\u007f','검정\n']}))for(const value of values){const r=await call(submitV2({customer:{...CUSTOMER,[key]:value}}),{auth:false});assert.equal(r.status,400,key+':'+JSON.stringify(value));assert.equal(r.body.code,'VALIDATION_ERROR');}
+ for(const field of ['carYear','carMileageKm','carColor'])assert.equal((await call(create({flowVersion:'purchase-v2',[field]:'2024'}))).status,400);assert.equal(s.calls.length,0);
+});
+test('previous model-only pending clients and completed retries retain their exact original profile hash',async t=>{
+ let completed=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')&&completed?response({ok:false,code:'ALREADY_SUBMITTED'}):null);
+ assert.equal((await call(submitV2(),{auth:false})).status,200);const original=s.v2Submit.p_customer_hash;assert.equal(original,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(CUSTOMER)));
+ completed=true;fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:true})):null);const retry=await call(submitV2(),{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,original);
+});
+test('staff document dealer phone accepts only canonical or explicit blank and never expands public or list responses',async t=>{
+ let dealer={phone:'01099998888'};const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_read_v2')?response({ok:true,record:{...completed(),flowVersion:'purchase-v2',consentVersion:'purchase-v2',proof:{...completed().proof,consentVersion:'purchase-v2'},customerCipher:s.v2Submit?.p_customer_cipher,customerHash:s.v2Submit?.p_customer_hash,tokenHash:hash(TOKEN),documentContext:{company:{name:'가상 상사'},vehicle:{plate:SNAPSHOT.plate},dealer}}}):null);
+ await call(submitV2(),{auth:false});for(const number of ['01099998888','0111234567','']){dealer={phone:number};const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.documentContext.dealer,dealer);}
+ for(dealer of [{phone:'02-123-4567'},{phone:'010-9999-8888'},{phone:123},{phone:null},{phone:'01099998888',other:'PRIVATE'}]){const read=await call({action:'read',id:RID});assert.equal(read.status,502);assert(!JSON.stringify(read.body).includes('01099998888'));}
+ const publicInfo=await call({action:'info',token:TOKEN},{auth:false}),list=await call({action:'list',status:'completed'});assert(!JSON.stringify(publicInfo.body).includes('dealer'));assert(!JSON.stringify(list.body).includes('documentContext'));assert.equal(smsCalls(s).length,0);
 });

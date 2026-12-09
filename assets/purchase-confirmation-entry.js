@@ -38,20 +38,24 @@
   const disabled=!!loadingJob||!ready;if(trigger.disabled!==disabled)trigger.disabled=disabled;
   for(const [key,value]of [['aria-disabled',String(disabled)],['aria-busy',String(!!loadingJob)]])if(trigger.getAttribute(key)!==value)trigger.setAttribute(key,value);
  }
+ function customerHost(host){if(!host?.isConnected)return null;const container=host.id==='alt-content'?host:host.closest('#alt-content');return container?.querySelector('#snote-purchase-customers-host')||host;}
  async function mountCustomers(options){
-  const {host,isCurrent}=options||{};if(!host?.isConnected||typeof isCurrent!=='function'||!isCurrent())return false;
+  const {host:requestedHost,isCurrent}=options||{},host=customerHost(requestedHost);if(!host?.isConnected||typeof isCurrent!=='function'||!isCurrent())return false;
   const s=capture();if(s.page!=='users'||!current(s))return false;
-  const marker={};mounts.set(host,marker);const active=()=>mounts.get(host)===marker&&host.isConnected&&isCurrent()&&current(s);
-  try{
+  const previous=mounts.get(host);if(previous?.active?.()&&(previous.inflight||previous.mounted&&host.querySelector('#snote-purchase-confirmation-customers')))return previous.promise;
+  const marker={inflight:true,mounted:false,promise:null};mounts.set(host,marker);const active=()=>mounts.get(host)===marker&&host.isConnected&&customerHost(requestedHost)===host&&isCurrent()&&current(s);marker.active=active;
+  marker.promise=(async()=>{try{
    const feature=await load();if(!active())return false;
+   host.querySelector('[data-purchase-list-loading]')?.remove();
    host.querySelector('#snote-purchase-customers-load-error')?.remove();
-   return feature.mountCustomers({...options,isCurrent:active});
+   const mounted=feature.mountCustomers({...options,host,isCurrent:active});marker.mounted=mounted===true;return mounted;
   }catch{
    if(!active())return false;
+   host.querySelector('[data-purchase-list-loading]')?.remove();
    host.querySelector('#snote-purchase-customers-load-error')?.remove();
    const box=document.createElement('div'),copy=document.createElement('p'),retry=document.createElement('button');box.id='snote-purchase-customers-load-error';box.className='empty';
    copy.textContent='매입 확인 고객을 불러오지 못했습니다.';copy.setAttribute('role','status');retry.type='button';retry.className='btn-ghost';retry.textContent='다시 시도';retry.onclick=()=>{if(active())void mountCustomers(options);};box.append(copy,retry);host.append(box);return false;
-  }
+  }finally{marker.inflight=false;}})();return marker.promise;
  }
  function reset(){epoch++;loadingJob=null;window.SnotePurchaseConfirmation?.reset?.();refresh();}
  window.SnotePurchaseConfirmationEntry=Object.freeze({refresh,mountCustomers,reset});
@@ -60,6 +64,6 @@
  window.addEventListener('snote:company-cars-ready',refresh);
  for(const type of ['snote:auth-reset','pagehide'])window.addEventListener(type,reset);
  refresh();
- const host=document.getElementById('alt-content');
- if(page()==='users'&&host?.querySelector('#snote-customer-view')){const s=capture();void mountCustomers({host,isCurrent:()=>current(s)&&host.isConnected,legacyRoot:host.querySelector('#snote-customer-view')});}
+ const container=document.getElementById('alt-content'),host=container?.querySelector('#snote-purchase-customers-host')||container,legacyRoot=container?.querySelector('#snote-customer-view');
+ if(page()==='users'&&host&&(host!==container||legacyRoot)){const s=capture();void mountCustomers({host,isCurrent:()=>current(s)&&host.isConnected,legacyRoot});}
 })();
