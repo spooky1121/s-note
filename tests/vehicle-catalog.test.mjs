@@ -1,167 +1,139 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,rmSync,existsSync} from 'node:fs';
+import {performance} from 'node:perf_hooks';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
 import {createHash,webcrypto} from 'node:crypto';
 import {TextEncoder} from 'node:util';
 
-const code=readFileSync(fileURLToPath(new URL('../assets/vehicle-catalog.js',import.meta.url)),'utf8');
-const raw=readFileSync(fileURLToPath(new URL('../assets/vehicle-catalog.json',import.meta.url)),'utf8');
-const data=JSON.parse(raw),hash=text=>createHash('sha256').update(text,'utf8').digest('hex');
-const json=value=>JSON.parse(JSON.stringify(value));
-const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
-function fixture(text=raw,{fetch,crypto=webcrypto}={}){
+const ROOT=fileURLToPath(new URL('../',import.meta.url));
+const code=readFileSync(path.join(ROOT,'assets/vehicle-catalog.js'),'utf8');
+const VERSION='bravi-20261210-v1',PROVIDER='bravi_encar_api',SOURCE='https://api2.bravi.co.kr/catalog-flat';
+const FIELDS=['manufacturer_code','model_group_code','model_code','badge_group_code','badge_code','badge_detail_code'];
+const clone=value=>JSON.parse(JSON.stringify(value)),hash=value=>createHash('sha256').update(value).digest('hex');
+const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
+const item=(overrides={})=>({manufacturer_code:'001',manufacturer_value:'가상 제조사',model_group_code:'001',model_group_value:'가상 차명',model_code:'084',model_value:'가상 세부모델',badge_group_code:'163019',badge_group_value:'가솔린 1600cc',badge_code:'016',badge_value:'같은 트림',badge_detail_code:null,badge_detail_value:null,listing_count:0,manufacturer_eng_name:'Synthetic Motors',model_group_eng_name:null,model_eng_name:null,badge_group_eng_name:null,badge_eng_name:'Synthetic Trim',badge_detail_eng_name:null,extra_provider_data:{unchanged:['원형',1,null]},...overrides});
+const NATIVE=[item(),item({badge_code:'017'}),item({badge_group_code:'163020',badge_group_value:'디젤 1600cc',badge_detail_code:'001',badge_detail_value:'세부 패키지'}),item({manufacturer_code:'002',manufacturer_value:'다른 가상 제조사',model_group_value:'다른 차명',model_value:'다른 세부모델'}),item({model_code:'085',model_value:'등급 미기재 모델',badge_group_code:null,badge_group_value:null,badge_code:null,badge_value:null})];
+const temporary=mkdtempSync(path.join(tmpdir(),'snote-bravi-catalog-unit-'));
+let RAW,MANIFEST;
+try{
+ const input=path.join(temporary,'synthetic-items.json'),output=path.join(temporary,'runtime.json'),manifest=path.join(temporary,'manifest.json');writeFileSync(input,JSON.stringify(NATIVE));
+ const built=spawnSync('python3',[path.join(ROOT,'scripts/build-bravi-vehicle-catalog.py'),input,'--expected-total',String(NATIVE.length),'--output',output,'--manifest-output',manifest],{encoding:'utf8'});assert.equal(built.status,0,built.stderr);
+ RAW=readFileSync(output,'utf8');MANIFEST=JSON.parse(readFileSync(manifest,'utf8'));
+}finally{rmSync(temporary,{recursive:true,force:true});}
+const DATA=JSON.parse(RAW),ID_OF=row=>'bravi-'+hash(JSON.stringify(FIELDS.map(field=>row[field]))).slice(0,24);
+const FIRST_ID=ID_OF(NATIVE[0]);
+const metadata=(extra={})=>({dataset_version:VERSION,manifest_sha256:hash(RAW),entry_count:NATIVE.length,...extra});
+function rewritten(data){const raw=JSON.stringify(data),manifest={...clone(MANIFEST),bytes:Buffer.byteLength(raw),sha256:hash(raw)};return {raw,manifest};}
+function fixture({raw=RAW,manifest=MANIFEST,fetch,crypto=webcrypto}={}){
  const requests=[],events=[];
- const context={TextEncoder,crypto,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},document:{dispatchEvent(event){events.push(json({type:event.type,detail:event.detail}));return true;}},fetch:async(url,options)=>{requests.push({url,options});return fetch?fetch():{ok:true,text:async()=>text,json(){throw Error('Raw UTF-8 response text must be hashed before parsing');}};}};
- Object.defineProperty(context,'localStorage',{get(){throw Error('Legacy local storage must never be read');}});
- context.window=context;vm.createContext(context);vm.runInContext(code,context,{filename:'vehicle-catalog.js'});
- return{context,api:context.SnoteVehicleCatalog,requests,events};
+ const context={TextEncoder,crypto,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},document:{dispatchEvent(event){events.push(clone({type:event.type,detail:event.detail}));}},fetch:async(url,options)=>{requests.push({url,options});if(fetch)return fetch(url,requests.length);return {ok:true,text:async()=>url.includes('.manifest.json')?JSON.stringify(manifest):raw};}};
+ Object.defineProperty(context,'localStorage',{get(){throw Error('No legacy, private or browser taxonomy cache may be read');}});context.window=context;vm.createContext(context);vm.runInContext(code,context,{filename:'vehicle-catalog.js'});return {context,api:context.SnoteVehicleCatalog,requests,events};
 }
-const remote=(extra={})=>({dataset_version:data.catalogVersion,manifest_sha256:hash(raw),entry_count:data.records.length,entries:json(data.records),...extra});
-const five=row=>JSON.stringify([row.make,row.group,row.model,row.grade,row.subgrade]);
+const sourceDocument=(raw=RAW,manifest=MANIFEST)=>({ok:true,text:async()=>raw});
 
-test('classic helper waits for one fetch, verifies all 3128 IDs, hashes raw UTF-8, then announces readiness',async()=>{
- const gate=deferred(),f=fixture(raw,{fetch:()=>gate.promise});
- assert.equal(f.api.rows().length,0);assert.equal(f.api.get(data.records[0].id),null);assert.equal(f.api.version(),null);assert.deepEqual(f.events,[]);
- assert.equal(f.requests.length,1);assert.equal(f.requests[0].url,'./assets/vehicle-catalog.json?v=2.82');assert.equal(f.requests[0].options.credentials,'same-origin');
- gate.resolve({ok:true,text:async()=>raw});assert.equal(await f.api.ready,f.api);
- assert.equal(f.api.rows().length,3128);assert.equal(new Set(f.api.rows().map(row=>row.id)).size,3128);assert.equal(f.api.version(),data.catalogVersion);assert.equal(f.api.manifestSha256(),hash(raw));
- assert.deepEqual(f.events,[{type:'snote:catalog-ready',detail:{datasetVersion:data.catalogVersion,version:data.catalogVersion,entryCount:3128,manifestSha256:hash(raw)}}]);
- vm.runInContext(code,f.context);assert.equal(f.context.SnoteVehicleCatalog,f.api);assert.equal(f.requests.length,1);assert.equal(f.events.length,1);
+test('complete builder output is published once only after manifest, raw bytes and every stable ID verify',async()=>{
+ const gate=deferred(),f=fixture({fetch:async url=>url.includes('.manifest.json')?{ok:true,text:async()=>JSON.stringify(MANIFEST)}:gate.promise});
+ assert.equal(f.requests.length,1);assert.match(f.requests[0].url,/vehicle-catalog\.manifest\.json\?v=bravi-20261210-v1$/);assert.equal(f.api.rows().length,0);assert.equal(f.api.get(FIRST_ID),null);assert.equal(f.api.version(),null);assert.deepEqual(f.events,[]);
+ await Promise.resolve();await Promise.resolve();gate.resolve({ok:true,text:async()=>RAW});assert.equal(await f.api.ready,f.api);assert.equal(f.requests.length,2);assert.match(f.requests[1].url,/vehicle-catalog\.json\?v=bravi-20261210-v1$/);
+ for(const request of f.requests){assert.equal(request.options.credentials,'same-origin');assert.equal(request.options.cache,'no-cache');}
+ assert.equal(f.api.rows().length,NATIVE.length);assert.equal(f.api.version(),VERSION);assert.equal(f.api.manifestSha256(),hash(RAW));
+ assert.deepEqual(f.events,[{type:'snote:catalog-ready',detail:{datasetVersion:VERSION,version:VERSION,entryCount:NATIVE.length,manifestSha256:hash(RAW)}}]);
+ vm.runInContext(code,f.context);assert.equal(f.context.SnoteVehicleCatalog,f.api);assert.equal(f.requests.length,2);assert.equal(f.events.length,1);
 });
 
-test('preserves empty grades, overseas and candidate observations without five-name collapse',async()=>{
- const {api}=fixture();await api.ready;const rows=api.rows();
- assert.equal(rows.filter(row=>row.market==='GLOBAL').length,154);assert.equal(rows.filter(row=>row.evidenceStatus==='candidate').length,6);
- assert.equal(rows.filter(row=>row.grade==='').length,data.records.filter(row=>row.grade==='').length);
- const groups=new Map();for(const row of rows){if(!groups.has(five(row)))groups.set(five(row),[]);groups.get(five(row)).push(row);}
- assert(groups.size<rows.length,'The fixture must contain rows that a five-name key would incorrectly collapse');
- let repeated=0;
- for(const group of groups.values())if(group.length>1){repeated+=group.length;assert.equal(new Set(group.map(row=>api.choiceLabel(row))).size,group.length);for(const row of group)assert.equal(api.get(row.researchId),row);}
- assert(repeated>200);
- for(const row of rows.filter(row=>row.grade===''&&row.subgrade===''))assert.match(api.choiceLabel(row),/^트림명 미기재/);
- for(const row of rows.filter(row=>row.market==='GLOBAL'))assert.match(api.choiceLabel(row),/해외 참고/);
+test('native hierarchy maps badge to trim while fuel/displacement group and detail stay in the visible choice',async()=>{
+ const {api}=fixture();await api.ready;const row=api.get(FIRST_ID);assert.deepEqual(clone({make:row.make,group:row.group,model:row.model,grade:row.grade,subgrade:row.subgrade}),{make:'가상 제조사',group:'가상 차명',model:'가상 세부모델',grade:'같은 트림',subgrade:''});
+ const detailed=api.get(ID_OF(NATIVE[2]));assert.equal(detailed.grade,'같은 트림');assert.equal(detailed.subgrade,'세부 패키지');assert.match(api.choiceLabel(detailed),/디젤 1600cc · 같은 트림 · 세부 패키지/);
+ assert(!/bravi-|163020|084/.test(api.choiceLabel(detailed)));assert.equal(api.choiceLabel(api.get(ID_OF(NATIVE[4]))),'트림명 미기재');
+ assert.equal(api.rows().filter(row=>row.listing_count===0).length,NATIVE.length,'Zero-listing provider rows must not be filtered');
 });
 
-test('choice labels retain explicit year, engine, fuel, options, dates and vehicle qualifiers as plain text',async()=>{
- const {api}=fixture();await api.ready;
- for(const field of ['modelYear','fuel','engine','drivetrain','transmission','optionPackage','sourcePeriod','sourcePublicationDate']){
-  const row=api.rows().find(row=>row[field]);assert(row,'Fixture missing '+field);assert(api.choiceLabel(row).includes(row[field]),field+' omitted');
- }
- const battery=api.rows().find(row=>row.qualifiers.batteryKWh);assert(api.choiceLabel(battery).includes(String(battery.qualifiers.batteryKWh)));
- const motor=api.rows().find(row=>row.qualifiers.motorPowerKW);assert(api.choiceLabel(motor).includes(String(motor.qualifiers.motorPowerKW)));
- assert.equal(api.choiceLabel('missing-id'),'');
+test('equal labels with different six-code identities remain separate and get no code-bearing option text',async()=>{
+ const {api}=fixture();await api.ready;const a=api.get(ID_OF(NATIVE[0])),b=api.get(ID_OF(NATIVE[1]));assert.notEqual(a.id,b.id);assert.equal(a.grade,b.grade);assert.notEqual(api.choiceLabel(a),api.choiceLabel(b));assert(!/bravi-|016|017/.test(api.choiceLabel(a)+api.choiceLabel(b)));assert.equal(new Set(api.rows().map(row=>row.id)).size,NATIVE.length);
 });
 
-test('all source status codes use Korean display labels while stored context and four XJ engine-only rows remain exact',async()=>{
- const {api}=fixture();await api.ready;const checked=new Map();
- for(const field of ['availability','trimStatus','launchStatus']){
-  const values=new Set(data.records.map(row=>row[field]).filter(Boolean));checked.set(field,values.size);
-  for(const row of api.rows().filter(row=>row[field])){assert.equal(api.choiceLabel(row).includes(row[field]),false,field+' internal code leaked: '+row[field]);assert.equal(api.reference(row)[field],row[field]);}
- }
- assert.deepEqual([...checked],[['availability',12],['trimStatus',2],['launchStatus',2]]);
- const engineOnly=api.rows().filter(row=>row.model==='뉴 XJ'&&row.recordType==='published_powertrain_option');assert.equal(engineOnly.length,4);
- for(const row of engineOnly){assert.equal(row.grade,'');assert.match(api.choiceLabel(row),/^트림명 미기재/);assert.match(api.choiceLabel(row),/동력계 선택 자료/);assert.match(api.choiceLabel(row),/엔진 선택만 공개/);assert.equal(api.reference(row).recordType,'published_powertrain_option');}
-});
-
-test('snapshots are caller-sortable while deeply frozen records and ID lookup stay pristine',async()=>{
- const {api}=fixture();await api.ready;const first=api.rows()[0],snapshot=api.rows();snapshot.reverse();snapshot.pop();
- assert.equal(api.rows().length,3128);assert.equal(api.rows()[0],first);assert.equal(api.record(first.id),first);
- assert(Object.isFrozen(first));assert(Object.isFrozen(first.qualifiers));
- assert.throws(()=>{first.grade='tampered';},TypeError);assert.throws(()=>{first.qualifiers.injected='tampered';},TypeError);
- assert.equal(api.get('unrecognized'),null);assert.equal(api.get({id:first.id,researchId:'research-'+'f'.repeat(24)}),null);
- assert.equal(api.get({...first,grade:'forged display text'}),first);
-});
-
-test('saved references preserve complete conditions and correction pointers without copying large evidence bodies',async()=>{
- const {api}=fixture();await api.ready;
- const ids=[data.records.find(row=>Object.keys(row.savedSourceConditions).length),data.records.find(row=>row.sourceCorrections),data.records.find(row=>row.market==='GLOBAL')].map(row=>row.id);
- for(const id of ids){
-  const row=api.get(id),reference=api.reference(row);assert.equal(reference.datasetVersion,data.catalogVersion);assert.equal(reference.researchId,id);
-  for(const field of ['make','group','model','grade','subgrade','market','modelYear','fuel','engine','drivetrain','transmission','source','evidenceStatus','sourceUrl','qualifiers','recordType','sourcePeriod','sourcePublicationDate','optionPackage','sourceRecordRef','savedSourceConditions'])assert.deepEqual(json(reference[field]),json(row[field]),field);
-  if(row.sourceCorrections)assert.deepEqual(json(reference.sourceCorrections),json(row.sourceCorrections));
-  assert.equal(Object.hasOwn(reference,'evidence'),false);assert.equal(Object.hasOwn(reference,'sourceRecord'),false);
-  reference.qualifiers.injected='caller-only';assert.equal(api.reference(id).qualifiers.injected,undefined);
-  reference.savedSourceConditions.injected='caller-only';assert.equal(api.get(id).savedSourceConditions.injected,undefined);
-  assert.doesNotThrow(()=>JSON.stringify(reference));
- }
+test('references retain all original native and English fields, six string codes, nulls and unknown extensions',async()=>{
+ const {api}=fixture();await api.ready;for(const native of NATIVE){const row=api.get(ID_OF(native)),reference=api.reference(row);assert.equal(reference.datasetVersion,VERSION);assert.equal(reference.provider,PROVIDER);assert.equal(reference.sourceUrl,SOURCE);assert.equal(reference.researchId,row.id);assert.deepEqual(clone(reference.sourceRecord),native);for(const field of FIELDS)assert.equal(reference[field],native[field]);assert.equal(reference.manufacturer_eng_name,native.manufacturer_eng_name);assert.deepEqual(clone(reference.extra_provider_data),native.extra_provider_data);reference.sourceRecord.extra_provider_data.unchanged.push('caller');assert.deepEqual(clone(api.reference(row).sourceRecord),native);}
  assert.equal(api.reference('missing'),null);
 });
 
-test('invalid or old static catalogs reject readiness and never expose legacy/partial rows',async()=>{
- const variants=[
-  value=>{value.schemaVersion=2;},value=>{value.counts.records--;},value=>{value.records.pop();},
-  value=>{value.records[1].id=value.records[0].id;value.records[1].researchId=value.records[0].researchId;},
-  value=>{value.records[0].id='legacy-company-row';},value=>{value.records[0].model_year='forged';},
-  value=>{value.records[0].grade=null;},value=>{value.counts.byMarket.GLOBAL--;},
-  value=>{value.selectionPolicy.mode='merge_legacy_catalog';}
- ];
- for(const mutate of variants){const value=json(data);mutate(value);const f=fixture(JSON.stringify(value));await assert.rejects(f.api.ready);assert.equal(f.api.rows().length,0);assert.equal(f.api.version(),null);assert.deepEqual(f.events,[]);}
- const unavailable=fixture(raw,{fetch:async()=>{throw Error('offline');}});await assert.rejects(unavailable.api.ready,{code:'CATALOG_LOAD_FAILED'});assert.equal(unavailable.api.rows().length,0);
- const insecure=fixture(raw,{crypto:{}});await assert.rejects(insecure.api.ready,{code:'CATALOG_INTEGRITY_UNAVAILABLE'});assert.equal(insecure.api.rows().length,0);
+test('native TAB spelling stays in provenance while projected and visible names use one space',async()=>{
+ const data=clone(DATA),native=clone(NATIVE[0]),target=data.records.find(row=>row.id===FIRST_ID);target.manufacturer_value=' 가상\t제조사 ';target.badge_value='4.0 TFSI 콰트로 아반트\t퍼포먼스';native.manufacturer_value=target.manufacturer_value;native.badge_value=target.badge_value;
+ const f=fixture(rewritten(data));await f.api.ready;const row=f.api.get(FIRST_ID),reference=f.api.reference(row);assert.equal(row.make,'가상 제조사');assert.equal(row.grade,'4.0 TFSI 콰트로 아반트 퍼포먼스');assert(!/[\t\r\n]/.test(f.api.choiceLabel(row)));assert.equal(reference.badge_value,native.badge_value);assert.deepEqual(clone(reference.sourceRecord),native);
+ for(const forbidden of ['\u0000','\r','\n','\b','\v','\u007f']){const broken=clone(DATA);broken.records[0].badge_value='금지'+forbidden+'문자';const rejected=fixture(rewritten(broken));await assert.rejects(rejected.api.ready);assert.equal(rejected.api.rows().length,0);}
 });
 
-test('a failed first-use JSON attempt can be retried once without publishing partial rows or duplicate fetches',async()=>{
- let attempts=0;const gate=deferred(),f=fixture(raw,{fetch:()=>{attempts++;if(attempts===1)throw Error('synthetic offline');return gate.promise;}});
- const first=f.api.ready;await assert.rejects(first,{code:'CATALOG_LOAD_FAILED'});
- assert.equal(f.api.ready,first,'Reading a failed result must not silently refetch');assert.equal(attempts,1);assert.equal(f.api.rows().length,0);assert.deepEqual(f.events,[]);
- const retry=f.api.load();assert.notEqual(retry,first);assert.equal(f.api.load(),retry);assert.equal(f.api.ready,retry);assert.equal(attempts,2);
- assert.equal(f.api.rows().length,0);gate.resolve({ok:true,text:async()=>raw});assert.equal(await retry,f.api);
- assert.equal(f.api.load(),retry);assert.equal(attempts,2);assert.equal(f.api.rows().length,3128);assert.equal(f.events.length,1);
+test('published records stay deeply frozen but snapshots can be sorted by the caller',async()=>{
+ const {api}=fixture();await api.ready;const row=api.rows()[0],copy=api.rows();copy.reverse();copy.pop();assert.equal(api.rows().length,NATIVE.length);assert.equal(api.rows()[0],row);assert(Object.isFrozen(row));assert(Object.isFrozen(row.extra_provider_data));assert.throws(()=>{row.grade='forged';},TypeError);assert.throws(()=>row.extra_provider_data.unchanged.push('forged'),{name:'TypeError'});
+ assert.equal(api.get({...row,grade:'untrusted display'}),row);assert.equal(api.get({id:row.id,researchId:'bravi-'+'f'.repeat(24)}),null);assert.equal(api.get('research-'+'a'.repeat(24)),null);
 });
 
-test('retry after invalid JSON remains fail-closed until a complete valid catalogue is verified',async()=>{
- let attempts=0;const invalid=json(data);invalid.records.pop();
- const f=fixture(raw,{fetch:async()=>({ok:true,text:async()=>++attempts<3?JSON.stringify(invalid):raw})});
- await assert.rejects(f.api.ready);await assert.rejects(f.api.load());assert.equal(f.api.rows().length,0);assert.equal(f.api.version(),null);assert.equal(f.api.manifestSha256(),null);assert.deepEqual(f.events,[]);
- await f.api.load();assert.equal(attempts,3);assert.equal(f.api.rows().length,3128);assert.equal(f.events.length,1);
+test('manifest version, provider, count, source, size, policy and hash all bind the runtime file',async()=>{
+ const bad=[m=>{m.catalogVersion='old';},m=>{m.provider='research';},m=>{m.sourceUrl='https://other.example/catalog-flat';},m=>{m.entryCount--;},m=>{m.entryCount=50001;},m=>{m.bytes++;},m=>{m.sha256='0'.repeat(64);},m=>{m.sourceSnapshotSha256='bad';},m=>{m.identity.codeFields.reverse();}];
+ for(const change of bad){const manifest=clone(MANIFEST);change(manifest);const f=fixture({manifest});await assert.rejects(f.api.ready);assert.equal(f.api.rows().length,0);assert.equal(f.api.version(),null);assert.deepEqual(f.events,[]);}
+ const spaced=fixture({raw:'\n'+RAW+'\n'});await assert.rejects(spaced.api.ready,{code:'CATALOG_MANIFEST_MISMATCH'});
 });
 
-test('server verification can retry catalogue readiness while sharing the same context and static fetch',async()=>{
- let attempts=0;const f=fixture(raw,{fetch:async()=>{if(++attempts===1)throw Error('synthetic offline');return{ok:true,text:async()=>raw};}});
- await assert.rejects(f.api.ready);let reads=0;
- const first=f.api.refreshFromServer(async()=>{reads++;return remote();},'synthetic-scope');
- const duplicate=f.api.refreshFromServer(async()=>{throw Error('duplicate');},'synthetic-scope');assert.equal(first,duplicate);
- await first;assert.equal(attempts,2);assert.equal(reads,1);assert.equal(f.api.rows().length,3128);
+test('a matching new hash cannot make structurally invalid, old, partial or conflicting data selectable',async()=>{
+ const changes=[d=>{d.schemaVersion=2;},d=>{d.provider='old';},d=>{d.sourceUrl='https://other.example/catalog-flat';},d=>{d.counts.records--;},d=>{d.counts.byMarket.GLOBAL=1;},d=>{d.records.pop();},d=>{d.selectionPolicy.legacyFallback=true;},d=>{d.selectionPolicy.allProviderRowsIncluded=false;},d=>{d.identity.fiveFieldDeduplication=true;},d=>{d.records[0].manufacturer_value='';},d=>{delete d.records[0].badge_detail_code;},d=>{d.records[0].badge_eng_name=[];}];
+ for(const change of changes){const data=clone(DATA);change(data);const f=fixture(rewritten(data));await assert.rejects(f.api.ready);assert.equal(f.api.rows().length,0);assert.deepEqual(f.events,[]);}
 });
 
-test('server acceptance requires current version, raw-document hash and exact ID/payload set',async()=>{
- const {api}=fixture();await api.ready;const before=json(api.rows());
- const valid=remote();valid.entries.reverse();valid.entries=valid.entries.map(row=>Object.fromEntries(Object.entries(row).reverse()));
- const accepted=await api.refreshFromServer(async()=>valid,'valid-account-session');assert.equal(accepted.source,'server-verified');assert.equal(accepted.entryCount,3128);assert.deepEqual(json(api.rows()),before);
- const badVariants=[
-  x=>{x.dataset_version='old-catalog';},x=>{x.manifest_sha256='0'.repeat(64);},x=>{x.entry_count--;},x=>{x.entries.pop();},
-  x=>{x.entries[1]=json(x.entries[0]);},x=>{x.entries[0].id='unknown';x.entries[0].researchId='unknown';},
-  x=>{x.entries[0].fuel='different fuel';},x=>{x.entries[0].qualifiers.unreviewedChoice=['AWD','RWD'];},
-  x=>{const row=x.entries.find(row=>Object.keys(row.qualifiers).length===0);assert(row);row.qualifiers=new Date('2026-11-07T00:00:00Z');},
-  x=>{delete x.entries[0].savedSourceConditions;}
- ];
- for(let i=0;i<badVariants.length;i++){const payload=remote();badVariants[i](payload);await assert.rejects(api.refreshFromServer(async()=>payload,'bad-'+i),{code:'CATALOG_SERVER_MISMATCH'});assert.deepEqual(json(api.rows()),before);}
+test('stable ID hashes are checked independently of the manifest hash',async()=>{
+ const data=clone(DATA);data.records[0].id='bravi-'+'0'.repeat(24);data.records[0].researchId=data.records[0].id;data.records.sort((a,b)=>a.id.localeCompare(b.id));const f=fixture(rewritten(data));await assert.rejects(f.api.ready,{code:'CATALOG_INVALID_ID'});assert.equal(f.api.rows().length,0);
 });
 
-test('raw JSON formatting is part of manifest identity, independent of parsed payload/source archive hash',async()=>{
- const spaced='\n'+raw+'\n',{api}=fixture(spaced);await api.ready;
- assert.equal(api.manifestSha256(),hash(spaced));assert.notEqual(api.manifestSha256(),hash(raw));assert.notEqual(api.manifestSha256(),data.source.sha256);
- await assert.rejects(api.refreshFromServer(async()=>remote()),{code:'CATALOG_SERVER_MISMATCH'});
- const verified=await api.refreshFromServer(async()=>remote({manifest_sha256:hash(spaced)}));assert.equal(verified.entryCount,3128);
+test('duplicate IDs, duplicate complete paths and non-deterministic row order are rejected',async()=>{
+ for(const change of [d=>{d.records[1]=clone(d.records[0]);},d=>{for(const field of FIELDS)d.records[1][field]=d.records[0][field];},d=>{d.records.reverse();}]){const data=clone(DATA);change(data);const f=fixture(rewritten(data));await assert.rejects(f.api.ready);assert.equal(f.api.rows().length,0);}
 });
 
-test('context-key refreshes coalesce, cache successes, separate account sessions and retry failures',async()=>{
- const {api}=fixture();await api.ready;const gate=deferred();let readsA=0,readsB=0;
- const a=api.refreshFromServer(async()=>{readsA++;return gate.promise;},'account-a:session-1');
- const duplicate=api.refreshFromServer(async()=>{throw Error('same-key duplicate reader must not run');},'account-a:session-1');assert.equal(a,duplicate);
- const b=api.refreshFromServer(async()=>{readsB++;return remote();},'account-b:session-1');await b;assert.equal(readsA,1);assert.equal(readsB,1);
- gate.resolve(remote());await a;await api.refreshFromServer(async()=>{throw Error('success cache should avoid a second download');},'account-a:session-1');assert.equal(readsA,1);
- let attempts=0;await assert.rejects(api.refreshFromServer(async()=>{attempts++;throw Error('synthetic RPC timeout');},'account-a:session-2'));
- await api.refreshFromServer(async()=>{attempts++;return remote();},'account-a:session-2');assert.equal(attempts,2);assert.equal(api.rows().length,3128);
- await assert.rejects(api.refreshFromServer(null),{code:'CATALOG_INVALID_READER'});await assert.rejects(api.refreshFromServer(async()=>remote(),''),{code:'CATALOG_INVALID_CONTEXT'});
+test('parent-label consistency uses the complete ancestry and allows provider child-code reuse',async()=>{
+ const valid=fixture();await valid.api.ready;assert(valid.api.rows().some(row=>row.manufacturer_code==='002'&&row.model_group_code==='001'));
+ const data=clone(DATA),target=data.records.find(row=>row.manufacturer_code==='001'&&row.model_code==='084');target.model_group_value='conflicting same-parent label';const f=fixture(rewritten(data));await assert.rejects(f.api.ready,{code:'CATALOG_CONFLICTING_NAME'});assert.equal(f.api.rows().length,0);
 });
 
-test('reader-identity refresh coalesces without a context key and rejected older responses cannot replace static rows',async()=>{
- const {api}=fixture();await api.ready;const gate=deferred();let calls=0;const reader=async()=>{calls++;return gate.promise;};
- const first=api.refreshFromServer(reader),again=api.refreshFromServer(reader);assert.equal(first,again);await Promise.resolve();assert.equal(calls,1);gate.resolve(remote());await first;await api.refreshFromServer(reader);assert.equal(calls,1);
- const old=deferred(),oldRead=api.refreshFromServer(()=>old.promise,'old-session');const original=api.get(data.records[0].id);
- await api.refreshFromServer(async()=>remote(),'new-session');const poisoned=remote();poisoned.entries[0].savedSourceConditions.injected='older-response';old.resolve(poisoned);await assert.rejects(oldRead,{code:'CATALOG_SERVER_MISMATCH'});
- assert.equal(api.get(original.id),original);assert.equal(api.reference(original).savedSourceConditions.injected,undefined);
+test('server verification accepts only matching metadata and does not require or re-download entries',async()=>{
+ const f=fixture();await f.api.ready;const result=await f.api.refreshFromServer(async()=>metadata(),'session-1');assert.deepEqual(clone(result),{datasetVersion:VERSION,manifestSha256:hash(RAW),entryCount:NATIVE.length,source:'server-verified'});assert.equal(f.requests.length,2);
+ for(const value of [metadata({dataset_version:'old'}),metadata({manifest_sha256:'0'.repeat(64)}),metadata({entry_count:NATIVE.length-1}),metadata({entries:[]})])await assert.rejects(f.api.refreshFromServer(async()=>value,'bad-'+JSON.stringify(value)),{code:'CATALOG_SERVER_MISMATCH'});
+ assert.equal(f.api.rows().length,NATIVE.length);
+});
+
+test('metadata lookups coalesce by context, cache successes, isolate sessions and retry failures',async()=>{
+ const {api}=fixture();await api.ready;const gate=deferred();let readsA=0,readsB=0;const first=api.refreshFromServer(async()=>{readsA++;return gate.promise;},'A');assert.equal(api.refreshFromServer(async()=>{throw Error('duplicate');},'A'),first);await api.refreshFromServer(async()=>{readsB++;return metadata();},'B');gate.resolve(metadata());await first;await api.refreshFromServer(async()=>{throw Error('cached');},'A');assert.equal(readsA,1);assert.equal(readsB,1);
+ let tries=0;await assert.rejects(api.refreshFromServer(async()=>{tries++;throw Error('offline');},'A-new'));await api.refreshFromServer(async()=>{tries++;return metadata();},'A-new');assert.equal(tries,2);await assert.rejects(api.refreshFromServer(null),{code:'CATALOG_INVALID_READER'});await assert.rejects(api.refreshFromServer(async()=>metadata(),''),{code:'CATALOG_INVALID_CONTEXT'});
+});
+
+test('a failed manifest stays failed until a new action; concurrent retries share one complete attempt',async()=>{
+ let attempts=0;const gate=deferred(),f=fixture({fetch:async url=>{if(url.includes('.manifest.json')){if(++attempts===1)throw Error('offline');return {ok:true,text:async()=>JSON.stringify(MANIFEST)};}return gate.promise;}});const first=f.api.ready;await assert.rejects(first,{code:'CATALOG_LOAD_FAILED'});assert.equal(f.api.ready,first);assert.equal(attempts,1);assert.equal(f.api.rows().length,0);
+ const retry=f.api.load();assert.equal(f.api.load(),retry);assert.notEqual(retry,first);gate.resolve(sourceDocument());await retry;assert.equal(attempts,2);assert.equal(f.api.rows().length,NATIVE.length);assert.equal(f.api.load(),retry);assert.equal(f.events.length,1);
+});
+
+test('a failed raw fetch publishes nothing and a later first-use attempt can recover',async()=>{
+ let rawAttempts=0;const f=fixture({fetch:async url=>url.includes('.manifest.json')?{ok:true,text:async()=>JSON.stringify(MANIFEST)}:++rawAttempts===1?{ok:false,text:async()=>'{}'}:sourceDocument()});await assert.rejects(f.api.ready,{code:'CATALOG_LOAD_FAILED'});assert.equal(f.api.rows().length,0);assert.equal(f.api.manifestSha256(),null);assert.deepEqual(f.events,[]);await f.api.load();assert.equal(rawAttempts,2);assert.equal(f.requests.length,4);assert.equal(f.api.rows().length,NATIVE.length);
+});
+
+test('metadata verification can recover failed readiness while sharing the same retry fetch',async()=>{
+ let first=true;const f=fixture({fetch:async url=>{if(first){first=false;throw Error('offline');}return {ok:true,text:async()=>url.includes('.manifest.json')?JSON.stringify(MANIFEST):RAW};}});await assert.rejects(f.api.ready);let reads=0;const a=f.api.refreshFromServer(async()=>{reads++;return metadata();},'retry');const b=f.api.refreshFromServer(async()=>{throw Error('duplicate');},'retry');assert.equal(a,b);await a;assert.equal(reads,1);assert.equal(f.requests.length,3);
+});
+
+test('missing WebCrypto fails closed before any source is published',async()=>{
+ const f=fixture({crypto:{}});await assert.rejects(f.api.ready,{code:'CATALOG_INTEGRITY_UNAVAILABLE'});assert.equal(f.api.rows().length,0);assert.equal(f.requests.length,0);assert.deepEqual(f.events,[]);
+});
+
+const realRuntime=path.join(ROOT,'assets/vehicle-catalog.json'),realManifest=path.join(ROOT,'assets/vehicle-catalog.manifest.json');
+test('the complete native 14797-row asset validates with exact manifest bytes and preserves original TAB provenance', {skip:!existsSync(realManifest)}, async t=>{
+ const raw=readFileSync(realRuntime,'utf8'),manifest=JSON.parse(readFileSync(realManifest,'utf8')),document=JSON.parse(raw);
+ assert.equal(manifest.catalogVersion,VERSION);assert.equal(manifest.provider,PROVIDER);assert.equal(manifest.entryCount,14797);assert.equal(manifest.bytes,Buffer.byteLength(raw));assert.equal(manifest.sha256,hash(raw));assert.equal(document.records.length,14797);
+ const snapshotPath=process.env.SNOTE_BRAVI_SOURCE_SNAPSHOT,nativeById=new Map();
+ if(snapshotPath){const bytes=readFileSync(snapshotPath);assert.equal(hash(bytes),manifest.sourceSnapshotSha256);const source=JSON.parse(bytes.toString('utf8')),pages=source.pages||[source];assert.equal(source.total,14797);for(const page of pages)for(const item of page.items){const id=ID_OF(item);assert(!nativeById.has(id));nativeById.set(id,item);}assert.equal(nativeById.size,14797);}
+ const start=performance.now(),f=fixture({raw,manifest});await f.api.ready;const elapsed=performance.now()-start,rows=f.api.rows();
+ assert.equal(rows.length,14797);assert.equal(new Set(rows.map(row=>row.id)).size,14797);assert.equal(new Set(rows.map(row=>row.manufacturer_code)).size,77);assert.equal(rows.filter(row=>row.listing_count===0).length,7244);assert.equal(f.api.manifestSha256(),manifest.sha256);assert.equal(f.requests.length,2);
+ const rawById=new Map(document.records.map(row=>[row.id,row]));for(const row of rows){const original=nativeById.get(row.id)||Object.fromEntries(Object.entries(rawById.get(row.id)).filter(([key])=>!['id','researchId'].includes(key))),reference=f.api.reference(row);assert.deepEqual(clone(reference.sourceRecord),original);assert(!/[\t\r\n]/.test(row.make+row.group+row.model+row.grade+row.subgrade+f.api.choiceLabel(row)));}
+ const tabs=rows.filter(row=>typeof row.badge_value==='string'&&row.badge_value.includes('\t'));assert.equal(tabs.length,1);const reference=f.api.reference(tabs[0]);assert(reference.sourceRecord.badge_value.includes('\t'));assert.equal(tabs[0].grade,'4.0 TFSI 콰트로 아반트 퍼포먼스');assert.equal(f.events.length,1);
+ t.diagnostic(JSON.stringify({records:rows.length,rawBytes:Buffer.byteLength(raw),manifestSha256:manifest.sha256,sourceSnapshotChecked:!!snapshotPath,localVmModuleValidationMs:Number(elapsed.toFixed(2)),networkTimingMeasured:false}));
 });

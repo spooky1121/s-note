@@ -3,9 +3,9 @@
  if(window.SnoteFeatures)return;
  const base=new URL('.',document.currentScript.src),pending=new Map(),loaded=new Set(),files=new Map(),attempts=new Map(),styleFiles=new Map(),styleAttempts=new Map(),modules=new Map();
  const groups=Object.freeze({
-  catalog:['vehicle-catalog.js?v=2.185'],
+  catalog:['vehicle-catalog.js?v=2.339'],
   inspection:['vehicle-inspection-learning-data.js?v=2.236','vehicle-inspection.js?v=2.236'],
-  taxonomyUI:['vehicle-taxonomy-ui.js?v=2.185'],
+  taxonomyUI:['vehicle-taxonomy-ui.js?v=2.339'],
   taxonomyStore:['vehicle-taxonomy-store.js?v=2.20'],
   calculator:['quick-calculator.js?v=2.313'],
   calculatorModel:['quick-calculator-model.js?v=2.17'],
