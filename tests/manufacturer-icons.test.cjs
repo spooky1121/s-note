@@ -2,6 +2,20 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM } = require('./encar/node_modules/jsdom');
 const source = fs.readFileSync(path.join(__dirname, '../assets/manufacturer-icons.js'), 'utf8');
+const additionalBrands = [
+  ['닛산','Nissan','nissan'], ['인피니티','Infiniti','infiniti'], ['시트로엥/DS','Citroen-DS','citroen-ds'],
+  ['닷지','Dodge','dodge'], ['마쯔다','Mazda','mazda'], ['스마트','Smart','smart'], ['피아트','Fiat','fiat'],
+  ['미쯔비시','Mitsubishi','mitsubishi'], ['사브','Saab','saab'], ['폰티악','Pontiac','pontiac'],
+  ['스즈키','Suzuki','suzuki'], ['스바루','Subaru','subaru'], ['어큐라','Acura','acura'],
+  ['다이하쯔','Daihatsu','daihatsu'], ['알파 로메오','Alfa Romeo','alfa-romeo'], ['오펠','Opel','opel'],
+  ['미쯔오까','Mitsuoka','mitsuoka'], ['험머','Hummer','hummer'], ['동풍소콘','DFSK','dongfeng-sokon'],
+  ['올즈모빌','Oldsmoblie','oldsmobile'], ['머큐리','Mercury','mercury'], ['새턴','Saturn','saturn'],
+  ['사이언','Scion','scion'], ['마이바흐','Maybach','maybach'], ['신위안','Xin yuan','shineray'],
+  ['뷰익','Buick','buick'], ['코닉세그','Koenigsegg','koenigsegg'], ['파가니','Pagani','pagani'],
+  ['이스즈','Isuzu','isuzu'], ['MG로버','MG Rover','mg-rover'], ['부가티','Bugatti','bugatti'],
+  ['북기은상','Baic Yinxiang','baic-yinxiang'], ['지커','Zeekr','zeekr'], ['조이롱','Joylong','joylong'],
+  ['이네오스','Ineos','ineos'], ['지리','Geely','geely'], ['포톤','FOTON','foton']
+];
 function fixture(body = '') {
   const dom = new JSDOM('<!doctype html><body>' + body, {url:'https://snote.test/', runScripts:'outside-only'}), w = dom.window;
   const script = w.document.createElement('script'); script.src = 'https://snote.test/assets/manufacturer-icons.js?v=2.269';
@@ -72,6 +86,94 @@ test('all 36 measured artworks fit and center inside the same slot without chang
       assert(Math.abs(painted.w - 22) < .01 || Math.abs(painted.h - 14) < .01, asset.slug + ' fills its limiting dimension');
     }
   } finally { f.close(); }
+});
+test('all active named catalog manufacturers resolve while generic labels remain undecorated', () => {
+  const f = fixture(); try {
+    const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/vehicle-catalog.json'), 'utf8'));
+    const names = [...new Set(catalog.records.map(row => row.manufacturer_value))];
+    assert.equal(names.length, 77);
+    const generic = new Set(['기타 수입차', '기타 제조사']);
+    for (const name of names) {
+      assert.equal(Boolean(f.api.resolve(name)), !generic.has(name), name);
+      const node = f.w.document.createElement('div'); node.innerHTML = f.api.manufacturerHtml(name);
+      assert.equal(node.textContent, name, name + ' keeps the stored manufacturer label');
+    }
+  } finally { f.close(); }
+});
+test('new manufacturer aliases retain source spellings without making unknown explicit names guesses', () => {
+  const f = fixture(); try {
+    assert.equal(additionalBrands.length, 37);
+    for (const [name, english, slug] of additionalBrands) {
+      assert.equal(f.api.resolve(name), slug, name);
+      assert.equal(f.api.resolve(english), slug, english);
+      assert.equal(f.api.resolve('', name + ' 테스트 차량'), slug);
+      assert.equal(f.api.resolve('직접 입력 상표', name + ' 테스트 차량'), null);
+    }
+    for (const [name, slug] of [['Oldsmobile','oldsmobile'], ['마쓰다','mazda'], ['미쓰비시','mitsubishi'], ['다이하츠','daihatsu'], ['미츠오카','mitsuoka'], ['허머','hummer'], ['Shineray','shineray'], ['Citroën','citroen-ds']]) assert.equal(f.api.resolve(name), slug);
+  } finally { f.close(); }
+});
+// Decode only the bounded, non-interlaced 8-bit RGBA PNGs used by these emblems.
+function readEmblemPng(filename) {
+  const png = fs.readFileSync(filename);
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+  assert.equal(png.readUInt32BE(16), 220); assert.equal(png.readUInt32BE(20), 140);
+  assert.deepEqual([...png.subarray(24, 29)], [8, 6, 0, 0, 0]);
+  const chunks = [];
+  for (let offset = 8; offset < png.length;) {
+    const length = png.readUInt32BE(offset), type = png.toString('ascii', offset + 4, offset + 8);
+    assert(offset + 12 + length <= png.length);
+    if (type === 'IDAT') chunks.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = require('node:zlib').inflateSync(Buffer.concat(chunks), {maxOutputLength:140 * 881});
+  assert.equal(raw.length, 140 * 881);
+  const pixels = Buffer.alloc(220 * 140 * 4), paeth = (a, b, c) => {
+    const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < 140; y++) {
+    const filter = raw[y * 881]; assert(filter <= 4);
+    for (let x = 0; x < 880; x++) {
+      const i = y * 880 + x, a = x >= 4 ? pixels[i - 4] : 0, b = y ? pixels[i - 880] : 0, c = y && x >= 4 ? pixels[i - 884] : 0;
+      pixels[i] = raw[y * 881 + 1 + x] + [0, a, b, Math.floor((a + b) / 2), paeth(a, b, c)][filter];
+    }
+  }
+  return pixels;
+}
+test('37 additional emblems are real transparent local PNGs, centered in unchanged lazy image slots', () => {
+  const f = fixture(); try {
+    assert.equal(f.w.document.querySelectorAll('img').length, 0, 'registering the registry does not create or preload images');
+    for (const [name, , slug] of additionalBrands) {
+      const frame = f.api.create(name), image = frame.querySelector('img'), url = new URL(image.src);
+      assert.equal(url.origin, 'https://snote.test'); assert.equal(url.pathname, '/assets/manufacturers/' + slug + '.png');
+      assert.equal(url.search, '?v=2.340'); assert.equal(image.loading, 'lazy');
+      assert.equal(image.width, 22); assert.equal(image.height, 14); assert.equal(image.alt, '');
+      const pixels = readEmblemPng(path.join(__dirname, '../assets/manufacturers', slug + '.png'));
+      let transparent = 0, opaque = 0, minX = 220, minY = 140, maxX = -1, maxY = -1;
+      for (let y = 0; y < 140; y++) for (let x = 0; x < 220; x++) {
+        const alpha = pixels[(y * 220 + x) * 4 + 3];
+        if (alpha === 0) transparent++;
+        if (alpha > 127) { opaque++; minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
+      }
+      assert(transparent > 220 * 140 / 4 && opaque > 100, slug + ' has transparent background and visible artwork');
+      const width = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-width')), height = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-height'));
+      const left = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-left')), top = parseFloat(frame.style.getPropertyValue('--snote-manufacturer-top'));
+      assert(Math.abs(width / 220 - height / 140) < .00001, slug + ' keeps its source aspect ratio');
+      const box = {x:left + minX * width / 220, y:top + minY * height / 140, w:(maxX - minX + 1) * width / 220, h:(maxY - minY + 1) * height / 140};
+      assert(box.x >= -.01 && box.y >= -.01 && box.x + box.w <= 22.01 && box.y + box.h <= 14.01, slug + ' opaque artwork fits the fixed frame');
+      assert(Math.abs(box.x + box.w / 2 - 11) < .3 && Math.abs(box.y + box.h / 2 - 7) < .3, slug + ' opaque artwork is centered');
+      assert(22 - box.w < .6 || 14 - box.h < .6, slug + ' uses the available frame rather than its transparent margin');
+    }
+    assert.equal(f.w.document.querySelectorAll('img').length, 0, 'unused detached artwork is not inserted into the page');
+  } finally { f.close(); }
+});
+test('both entry points load the expanded registry version without changing the stylesheet version', () => {
+  for (const [file, cssVersion] of [['index.html','2.316'], ['operator.html','2.271']]) {
+    const html = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    assert.equal((html.match(/assets\/manufacturer-icons\.js\?v=2\.340/g) || []).length, 1, file);
+    assert(html.includes('assets/manufacturer-icons.css?v=' + cssVersion), file);
+  }
 });
 test('refreshing a heading keeps one icon and replaces stale brand artwork safely', () => {
   const f = fixture('<h2 id="title"></h2>'); try {

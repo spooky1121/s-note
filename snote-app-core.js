@@ -731,7 +731,14 @@ async function initTaxonomy(){
   if(currentUser)buildStats();
  }catch(e){throw e;}
 }
-function uniqueSorted(v){return [...new Set(v)].filter(Boolean).sort((a,b)=>a.localeCompare(b,'ko'))}
+const snote340CatalogEnglish=new Intl.Collator('en',{numeric:true,sensitivity:'base'}),snote340CatalogKorean=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
+function snote340CompareCatalogLabels(a,b,manufacturers=false){
+ const left=String(a).normalize('NFKC').trim(),right=String(b).normalize('NFKC').trim();
+ const other=value=>manufacturers&&/^기타(?:제조사|수입차)$/.test(value.replace(/\s+/g,''));
+ const rank=value=>/^[\p{Script=Latin}\p{Number}]/u.test(value)?0:/^[\p{Script=Hangul}]/u.test(value)?1:2;
+ return Number(other(left))-Number(other(right))||rank(left)-rank(right)||(rank(left)===1?snote340CatalogKorean:snote340CatalogEnglish).compare(left,right);
+}
+function uniqueSorted(v,manufacturers=false){return [...new Set(v)].filter(Boolean).sort((a,b)=>snote340CompareCatalogLabels(a,b,manufacturers))}
 function selectOptions(element,values,placeholder,old){element.innerHTML='<option value="">'+esc(placeholder)+'</option>'+values.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')+'<option value="__manual__">＋ 목록에 없는 차량 직접 입력</option>';if(values.includes(old))element.value=old;globalThis.SnoteManufacturerIcons?.refreshSelect?.(element)}
 let newYearTouched=false;
 // v1.23: legacy 5-level catalog subgrades remain in DB but appear together as the 4th "트림" choice.
@@ -745,7 +752,7 @@ function snote282GradeRecord(prefix){
 function fillVerifiedGrades(el,make,group,model,previous=''){
  const rows=domesticTaxonomy().filter(r=>r.make===make&&r.group===group&&r.model===model);
  const label=r=>window.SnoteVehicleCatalog?.choiceLabel(r)||catalogTrim(r)||'트림명 미기재';
- rows.sort((a,b)=>label(a).localeCompare(label(b),'ko'));
+ rows.sort((a,b)=>snote340CompareCatalogLabels(label(a),label(b)));
  el.innerHTML='<option value="">트림 선택 안 함</option>'+rows.map(r=>`<option value="${esc(r.id||r.key)}">${esc(label(r))}</option>`).join('')+'<option value="__manual__">＋ 트림 직접 입력</option>';
  if(previous&&rows.some(r=>(r.id||r.key)===previous))el.value=previous;
  if(!rows.length&&model&&model!=='__manual__')el.value='__manual__';
@@ -831,7 +838,7 @@ function snote98SetEmptyManual(field,force){
 function fillVehicleSelect(level){
  let make=snote98Choice('make'),group=snote98Choice('group'),generation=snote98Choice('generation');
  if(level==='make'){
-  selectOptions($('new-make'),uniqueSorted(domesticTaxonomy().map(r=>r.make)),'제조사 선택',snote98RawChoice('make'));
+  selectOptions($('new-make'),uniqueSorted(domesticTaxonomy().map(r=>r.make),true),'제조사 선택',snote98RawChoice('make'));
   make=snote98Choice('make');level='group';
  }
  if(level==='group'){
@@ -939,7 +946,7 @@ function updateAddSummary(){
  window.SnotePurchaseRegistration?.refreshSummary();
 }
 function fillDetailCatalog(level){let make=$('detail-make').value,group=$('detail-group').value,model=$('detail-generation').value;
- if(level==='make'){selectOptions($('detail-make'),uniqueSorted(domesticTaxonomy().map(x=>x.make)),'제조사 선택',make);make=$('detail-make').value;level='group'}
+ if(level==='make'){selectOptions($('detail-make'),uniqueSorted(domesticTaxonomy().map(x=>x.make),true),'제조사 선택',make);make=$('detail-make').value;level='group'}
  if(level==='group'){selectOptions($('detail-group'),uniqueSorted(domesticTaxonomy().filter(x=>x.make===make).map(x=>x.group)),'모델명 선택');group='';level='model'}
  if(level==='model'){selectOptions($('detail-generation'),uniqueSorted(domesticTaxonomy().filter(x=>x.make===make&&x.group===group).map(x=>x.model)),'세대 / 세부모델 선택');model='';level='grade'}
  if(level==='grade'){fillVerifiedGrades($('detail-grade'),make,group,model)}
@@ -959,7 +966,7 @@ function initDetailCatalog(c){
   $('detail-make').value=c.make;fillDetailCatalog('group');$('detail-group').value=c.group;fillDetailCatalog('model');$('detail-generation').value=c.generation;fillDetailCatalog('grade');
   const savedId=c.taxonomyCatalogRef?.researchId,record=savedId&&rows.find(x=>x.id===savedId&&x.make===c.make&&x.group===c.group&&x.model===c.generation&&x.grade===(c.grade||'')&&x.subgrade===(c.subgrade||''));
   if(record)$('detail-grade').value=record.id;
-  else{const option=document.createElement('option');option.value='__existing__';option.textContent=catalogTrim(c)||'트림명 미기재';$('detail-grade').append(option);$('detail-grade').value=option.value;}
+  else{const option=document.createElement('option');option.value='__existing__';option.textContent=catalogTrim(c)||'트림명 미기재';const select=$('detail-grade'),before=[...select.options].find(item=>item.value==='__manual__'||item.value!==''&&snote340CompareCatalogLabels(option.textContent,item.textContent)<0);select.insertBefore(option,before||null);select.value=option.value;}
   $('detail-grade-custom').value='';
  }else{
   $('detail-make').value='__manual__';fillDetailCatalog('group');$('detail-model').value=c.model||'';

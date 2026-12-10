@@ -54,7 +54,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visib
 .pc-address-status[data-tone="error"]{border-color:#f0d9de;background:#fff5f6;color:#af4657}
 .pc-owner-type{min-width:0;margin:20px 0 6px;padding:0;border:0}
 .pc-owner-type legend{margin-bottom:10px;color:#617387;font-size:12px;font-weight:600}
-.pc-owner-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pc-owner-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pc-owner-options label{position:relative;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:48px;padding:10px 6px;border:1px solid #dce6ef;border-radius:9px;color:#64778a;font-size:13px;line-height:1.4;cursor:pointer}
 .pc-owner-options label:has(input:checked){border-color:#0096fe;background:#eff8ff;color:#0084df;font-weight:600}
 .pc-owner-options input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--pc-accent)}
