@@ -1832,7 +1832,7 @@ async function snote220ConfirmVehicle(context,carId,entry=null){
 }
 window.snoteVehicleTaxonomyBridge={context:snote220CatalogContext,hasSession:()=>!!S.user||S.ready||S.busy,
  read:context=>snote220CatalogRpc(context,'snote_vehicle_taxonomy_list'),
- research:context=>snote220CatalogRpc(context,'snote_research_vehicle_catalog_list'),
+ manifest:context=>snote220CatalogRpc(context,'snote_vehicle_catalog_manifest'),
  upsert:(context,entry)=>{snote220CheckCatalog(context);if(!context.canWrite)throw snote220CatalogError('FORBIDDEN','차종을 추가할 권한이 없습니다.');return snote220CatalogRpc(context,'snote_vehicle_taxonomy_upsert',{p_entry:entry,p_expected_company_id:context.company_id});},
  confirmVehicle:snote220ConfirmVehicle};
 

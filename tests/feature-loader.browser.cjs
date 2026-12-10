@@ -12,7 +12,7 @@ async function fixture(browser,fail){
   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><script src="/assets/feature-loader.js"></script>'});
   const file=path.basename(url.pathname);if(file==='feature-loader.js')return route.fulfill({contentType:'application/javascript',body:loader});
   if(fail(file,url))return route.fulfill({status:503,contentType:'application/javascript',body:''});
-  if(file==='vehicle-catalog.json')return route.fulfill({contentType:'application/json',body:source(file)});
+  if(file==='vehicle-catalog.json'||file==='vehicle-catalog.manifest.json')return route.fulfill({contentType:'application/json',body:source(file)});
   if(file.endsWith('.css'))return route.fulfill({contentType:'text/css',body:source(file)});
   assert(/^[a-z-]+\.js$/.test(file));
   const actual=['vehicle-catalog.js','vehicle-taxonomy-store.js','vehicle-taxonomy-ui.js'].includes(file);
@@ -26,9 +26,9 @@ async function fixture(browser,fail){
   {
    let fails=1;const f=await fixture(browser,file=>file==='vehicle-catalog.js'&&fails-->0);try{
     const first=await f.p.evaluate(async()=>{const a=SnoteFeatures.load('catalog'),b=SnoteFeatures.load('catalog');return{same:a===b,results:await Promise.allSettled([a,b]).then(rows=>rows.map(row=>row.status)),loaded:SnoteFeatures.loaded('catalog')};});assert.deepEqual(first,{same:true,results:['rejected','rejected'],loaded:false});
-    await f.p.evaluate(async()=>{await SnoteFeatures.load('catalog');await SnoteVehicleCatalog.ready;});assert.equal(await f.p.evaluate(()=>SnoteVehicleCatalog.rows().length),3128);
+    await f.p.evaluate(async()=>{await SnoteFeatures.load('catalog');await SnoteVehicleCatalog.ready;});assert.equal(await f.p.evaluate(()=>SnoteVehicleCatalog.rows().length),14797);
     const before=f.requests.length;await f.p.evaluate(async()=>{const a=SnoteFeatures.load('catalog'),b=SnoteFeatures.load('catalog');if(a!==b)throw Error('Success must reuse its group Promise');await a;});assert.equal(f.requests.length,before);assert.equal((await f.counters())['vehicle-catalog.js'],1);
-    assert.deepEqual(f.requests.filter(url=>/^\/assets\/vehicle-catalog\.js\?/.test(url)),['/assets/vehicle-catalog.js?v=2.185','/assets/vehicle-catalog.js?v=2.185&snote_retry=1']);results.push({name:'failed module URL retries once; in-flight and successful groups coalesce',requests:f.requests});
+    assert.deepEqual(f.requests.filter(url=>/^\/assets\/vehicle-catalog\.js\?/.test(url)),['/assets/vehicle-catalog.js?v=2.339','/assets/vehicle-catalog.js?v=2.339&snote_retry=1']);results.push({name:'failed module URL retries once; in-flight and successful groups coalesce',requests:f.requests});
    }finally{await f.close();}
   }
   {

@@ -12,7 +12,7 @@ function report(captured,tone){
   if(!current(captured)||!status)return;const version=++feedbackVersion;feedback={text:status,tone,epoch};
   window.snoteNotify(status,{tone,key:'vehicle-taxonomy:'+captured.key,isCurrent:()=>current(captured)&&version===feedbackVersion});
 }
-function key(context){return 'snote-company-taxonomy-pending:research-20261107-v1:'+context.company_id+':'+context.user_id;}
+function key(context){return 'snote-company-taxonomy-pending:bravi-20261210-v1:'+context.company_id+':'+context.user_id;}
 function persist(){
   if(!current())return;
   try{if(pending.length)localStorage.setItem(key(scope),JSON.stringify(pending));else localStorage.removeItem(key(scope));}
@@ -36,8 +36,7 @@ function addNotice(host,inline=false){
   const retry=document.createElement('button');retry.type='button';retry.textContent='목록 저장 다시 확인';retry.dataset.vehicleTaxonomyRetry='';
   if(!inline)retry.id='snote220-taxonomy-retry';
   retry.addEventListener('click',()=>retryPending());
-  const sql=document.createElement('a');sql.href='supabase/migrations/20261107002437_researched_vehicle_catalog_replacement.sql';sql.download='20261107002437_researched_vehicle_catalog_replacement.sql';sql.textContent='설정 SQL 받기';
-  actions.append(retry,sql);box.append(text,actions);host.append(box);notices.push({box,text,retry,sql});
+  actions.append(retry);box.append(text,actions);host.append(box);notices.push({box,text,retry});
 }
 const content=document.querySelector('#snote-app .content');
 if(content){const anchor=document.getElementById('zc-cloud-banner');const holder=document.createElement('div');if(anchor)anchor.after(holder);else content.prepend(holder);addNotice(holder);}
@@ -57,8 +56,7 @@ function render(){
     item.box.dataset.state=stateCode;
     item.retry.hidden=!pending.length&&stateCode!=='SETUP_REQUIRED'&&stateCode!=='NETWORK';
     item.retry.disabled=busy||!!loading;
-    item.sql.hidden=stateCode!=='SETUP_REQUIRED';
-    if(popup&&item.retry.hidden&&item.sql.hidden)item.box.hidden=true;
+    if(popup&&item.retry.hidden)item.box.hidden=true;
   }
 }
 function refreshOptions(){
@@ -82,7 +80,7 @@ function session(){
   });render();return scope;
 }
 function messageFor(failure,vehicleSaved){
-  if(failure?.code==='SETUP_REQUIRED')return (vehicleSaved?'차량은 서버에 저장되었습니다. ':'')+'상사 공용 차종 목록은 DB 설정이 필요합니다. 설정 SQL 전체를 실행한 뒤 다시 확인해 주세요.';
+  if(failure?.code==='SETUP_REQUIRED')return (vehicleSaved?'차량은 서버에 저장되었습니다. ':'')+'직접 입력 분류의 저장 연결을 확인해야 합니다. 운영자에게 문의해 주세요.';
   if(failure?.code==='CAR_NOT_SAVED')return '차량의 서버 저장을 확인하지 못했습니다. 차량 저장 상태를 확인한 뒤 목록 저장을 다시 시도해 주세요.';
   if(failure?.code==='FORBIDDEN')return '차종 목록을 저장할 권한이 없습니다. 소속과 계정 상태를 확인해 주세요.';
   return (vehicleSaved?'차량은 서버에 저장되었지만 차종 목록 저장은 확인하지 못했습니다. ':'차량과 차종 목록의 서버 저장을 확인하지 못했습니다. ')+'입력한 분류를 보관했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
@@ -112,7 +110,7 @@ async function saveCar(car){
   const existing=pending.find(row=>row.carId===item.carId);if(existing)pending[pending.indexOf(existing)]=item;else pending.push(item);
   persist();++feedbackVersion;activeSaves++;busy=true;stateCode='saving';status='차량과 직접 입력 분류의 서버 저장을 확인하고 있습니다.';render();
   try{
-    await commit(item,captured);check(captured);stateCode='saved';status='직접 입력한 분류를 상사 공용 DB에 저장했습니다. 다음 등록에서 선택할 수 있습니다.';report(captured,'success');
+    await commit(item,captured);check(captured);stateCode='saved';status='직접 입력한 차량 분류를 서버에 저장했습니다.';report(captured,'success');
     return {state:'saved',vehicleSaved:true};
   }catch(failure){
     check(captured);stateCode=failure.code||'NETWORK';status=messageFor(failure,item.vehicleSaved);persist();report(captured,'error');
@@ -127,7 +125,7 @@ async function retryPending(){
     // A successful server read also verifies that a newly applied migration is ready.
     await store.load();check(captured);
     for(const item of [...pending]){if(!pending.includes(item))continue;await commit(item,captured);}
-    check(captured);stateCode='saved';status='상사 공용 차종 목록을 확인했습니다. 다음 차량 등록에서 선택할 수 있습니다.';report(captured,'success');
+    check(captured);stateCode='saved';status='직접 입력한 차량 분류의 서버 저장을 확인했습니다.';report(captured,'success');
   }catch(failure){if(current(captured)){stateCode=failure.code||'NETWORK';status=messageFor(failure,pending.length>0&&pending.every(row=>row.vehicleSaved));persist();report(captured,'error');}}
   finally{if(current(captured)){activeRetries--;busy=activeSaves>0||activeRetries>0;if(busy){stateCode='saving';status='다른 분류 저장을 이어서 확인하고 있습니다.';}render();}}
 }

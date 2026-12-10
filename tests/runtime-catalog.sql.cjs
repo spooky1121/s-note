@@ -1,6 +1,6 @@
 'use strict';
 // Isolated, synthetic Postgres security regression. No network, auth-service or
-// production database writes. Optional real runtime JSON is public research only.
+// production database writes. The current runtime is provider classification data only.
 // NODE_PATH=/workspace/work/deps/node_modules node tests/runtime-catalog.sql.cjs
 const fs = require('node:fs');
 const path = require('node:path');
@@ -207,15 +207,18 @@ const activate = (version, hash) => scalar('select snote_catalog_private.activat
       assert.deepEqual((await db.query('select * from public.zc_members order by user_id')).rows,membersBefore);
     });
     const runtimePath = path.join(ROOT,'assets/vehicle-catalog.json');
-    if (fs.existsSync(runtimePath)) await test('all 3,128 real observations and 154 GLOBAL rows round-trip with exact document SHA and full context', async () => {
+    if (fs.existsSync(runtimePath)) await test('all current provider classifications round-trip with exact document SHA and complete native fields', async () => {
       const raw = fs.readFileSync(runtimePath,'utf8'); const parsed = JSON.parse(raw);
-      assert.equal(parsed.records.length,3128); assert.equal(new Set(parsed.records.map(row => row.id)).size,3128);
+      assert.equal(parsed.provider,'bravi_encar_api');assert.equal(parsed.catalogVersion,'bravi-20261210-v1');
+      assert.equal(parsed.records.length,14797); assert.equal(new Set(parsed.records.map(row => row.id)).size,14797);
       const real = await stage(raw); await activate(real.version,real.hash);
-      const result = await research(); assert.equal(result.entry_count,3128); assert.equal(result.manifest_sha256,sha(raw));
-      assert.deepEqual(result.entries,parsed.records); assert.equal(result.entries.filter(row => row.market === 'GLOBAL').length,154);
-      assert.equal(result.entries.filter(row => row.market === 'KR').length,2974);
+      const result = await research(); assert.equal(result.entry_count,14797); assert.equal(result.manifest_sha256,sha(raw));
+      assert.deepEqual(result.entries,parsed.records);
+      assert.equal(new Set(result.entries.map(row=>JSON.stringify(['manufacturer_code','model_group_code','model_code','badge_group_code','badge_code','badge_detail_code'].map(key=>row[key])))).size,14797);
+      assert.equal(result.entries.filter(row=>row.listing_count===0).length,7244);
+      assert.equal(result.entries.filter(row=>row.badge_value?.includes('\t')).length,1);
       assert.deepEqual((await db.query('select row_data from snote_catalog_private.legacy_entries order by id')).rows.map(row => row.row_data),legacyBefore);
-      await db.exec(MIGRATION); assert.equal((await research()).entry_count,3128);
+      await db.exec(MIGRATION); assert.equal((await research()).entry_count,14797);
       await activate(first.version,first.hash); assert.equal((await research()).dataset_version,first.version);
     });
   } finally { await db.close(); }
