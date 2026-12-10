@@ -732,17 +732,41 @@ async function initTaxonomy(){
  }catch(e){throw e;}
 }
 const snote340CatalogEnglish=new Intl.Collator('en',{numeric:true,sensitivity:'base'}),snote340CatalogKorean=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
+// User-confirmed HeyDealer dealer order (2026-12-10); ranking never changes stored catalog labels or IDs.
+const snote341ManufacturerOrder=[
+ ["현대"],["기아"],["제네시스"],["쉐보레(GM대우)"],["르노코리아(삼성)"],["KG모빌리티(쌍용)"],
+ ["BMW"],["벤츠"],["아우디"],["폭스바겐"],["미니"],["인피니티"],
+ ["렉서스"],["랜드로버"],["도요타","토요타"],["볼보"],["지프"],["지커"],
+ ["테슬라"],["폴스타"],["GMC"],["닛산"],["다이하쯔"],["닷지"],
+ ["동풍소콘"],["람보르기니"],["MG로버","로버"],["로터스"],["롤스로이스"],["르노"],
+ ["링컨"],["마세라티"],["마이바흐"],["마쯔다"],["맥라렌"],["머큐리"],
+ ["미쯔비시"],["미쯔오까"],["부가티"],["북기은상","북가은상"],["뷰익"],["사브"],
+ ["사이언"],["새턴"],["쉐보레"],["스마트"],["스바루"],["스즈키"],
+ ["시트로엥/DS","시트로엥DS"],["알파 로메오"],["애스턴마틴"],["어큐라"],["오펠"],["올즈모빌"],
+ ["이스즈"],["재규어"],["코닉세그"],["크라이슬러"],["파가니"],["페라리"],
+ ["포드"],["포톤"],["폰티악"],["푸조"],["피아트"],["험머"],
+ ["대창모터스"],["디피코"],["마스타"],["마이브"],["비바모빌리티"],["스마트솔루션즈"],
+ ["쎄보모빌리티"]
+];
+const snote341ManufacturerKey=value=>String(value).normalize('NFKC').toLowerCase().replace(/[\s·()]/g,'').replaceAll('/','');
+const snote341ManufacturerRanks=new Map(snote341ManufacturerOrder.flatMap((aliases,rank)=>aliases.map(name=>[snote341ManufacturerKey(name),rank])));
+function snote341ManufacturerRank(value){return snote341ManufacturerRanks.get(snote341ManufacturerKey(value))??snote341ManufacturerOrder.length;}
+function snote341CatalogOther(value){return /^(?:기타|기타제조사|기타수입차)$/.test(String(value??'').normalize('NFKC').replace(/\s+/g,''));}
 function snote340CompareCatalogLabels(a,b,manufacturers=false){
  const left=String(a).normalize('NFKC').trim(),right=String(b).normalize('NFKC').trim();
- const other=value=>manufacturers&&/^기타(?:제조사|수입차)$/.test(value.replace(/\s+/g,''));
  const rank=value=>/^[\p{Script=Latin}\p{Number}]/u.test(value)?0:/^[\p{Script=Hangul}]/u.test(value)?1:2;
- return Number(other(left))-Number(other(right))||rank(left)-rank(right)||(rank(left)===1?snote340CatalogKorean:snote340CatalogEnglish).compare(left,right);
+ return Number(snote341CatalogOther(left))-Number(snote341CatalogOther(right))||(manufacturers?snote341ManufacturerRank(left)-snote341ManufacturerRank(right):0)||rank(left)-rank(right)||(rank(left)===1?snote340CatalogKorean:snote340CatalogEnglish).compare(left,right);
 }
 function uniqueSorted(v,manufacturers=false){return [...new Set(v)].filter(Boolean).sort((a,b)=>snote340CompareCatalogLabels(a,b,manufacturers))}
 function selectOptions(element,values,placeholder,old){element.innerHTML='<option value="">'+esc(placeholder)+'</option>'+values.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('')+'<option value="__manual__">＋ 목록에 없는 차량 직접 입력</option>';if(values.includes(old))element.value=old;globalThis.SnoteManufacturerIcons?.refreshSelect?.(element)}
 let newYearTouched=false;
 // v1.23: legacy 5-level catalog subgrades remain in DB but appear together as the 4th "트림" choice.
 function catalogTrim(row){return [row.grade,row.subgrade].filter(Boolean).join(' · ')}
+function snote341CatalogGradeLabel(row){return window.SnoteVehicleCatalog?.choiceLabel(row)||catalogTrim(row)||'트림명 미기재';}
+function snote341CompareCatalogGrades(a,b){
+ const other=row=>snote341CatalogOther(row.grade)||snote341CatalogOther(row.subgrade);
+ return Number(other(a))-Number(other(b))||snote340CompareCatalogLabels(snote341CatalogGradeLabel(a),snote341CatalogGradeLabel(b));
+}
 function snote282GradeRecord(prefix){
  const id=$(prefix+'-grade')?.value;
  if(!id||id==='__manual__'||id==='__existing__')return null;
@@ -751,8 +775,8 @@ function snote282GradeRecord(prefix){
 }
 function fillVerifiedGrades(el,make,group,model,previous=''){
  const rows=domesticTaxonomy().filter(r=>r.make===make&&r.group===group&&r.model===model);
- const label=r=>window.SnoteVehicleCatalog?.choiceLabel(r)||catalogTrim(r)||'트림명 미기재';
- rows.sort((a,b)=>snote340CompareCatalogLabels(label(a),label(b)));
+ const label=snote341CatalogGradeLabel;
+ rows.sort(snote341CompareCatalogGrades);
  el.innerHTML='<option value="">트림 선택 안 함</option>'+rows.map(r=>`<option value="${esc(r.id||r.key)}">${esc(label(r))}</option>`).join('')+'<option value="__manual__">＋ 트림 직접 입력</option>';
  if(previous&&rows.some(r=>(r.id||r.key)===previous))el.value=previous;
  if(!rows.length&&model&&model!=='__manual__')el.value='__manual__';
@@ -966,7 +990,7 @@ function initDetailCatalog(c){
   $('detail-make').value=c.make;fillDetailCatalog('group');$('detail-group').value=c.group;fillDetailCatalog('model');$('detail-generation').value=c.generation;fillDetailCatalog('grade');
   const savedId=c.taxonomyCatalogRef?.researchId,record=savedId&&rows.find(x=>x.id===savedId&&x.make===c.make&&x.group===c.group&&x.model===c.generation&&x.grade===(c.grade||'')&&x.subgrade===(c.subgrade||''));
   if(record)$('detail-grade').value=record.id;
-  else{const option=document.createElement('option');option.value='__existing__';option.textContent=catalogTrim(c)||'트림명 미기재';const select=$('detail-grade'),before=[...select.options].find(item=>item.value==='__manual__'||item.value!==''&&snote340CompareCatalogLabels(option.textContent,item.textContent)<0);select.insertBefore(option,before||null);select.value=option.value;}
+  else{const option=document.createElement('option');option.value='__existing__';option.textContent=catalogTrim(c)||'트림명 미기재';const existing={grade:c.grade,subgrade:c.subgrade},select=$('detail-grade'),before=[...select.options].find(item=>item.value==='__manual__'||item.value!==''&&snote341CompareCatalogGrades(existing,window.SnoteVehicleCatalog?.get(item.value)||{grade:item.textContent})<0);select.insertBefore(option,before||null);select.value=option.value;}
   $('detail-grade-custom').value='';
  }else{
   $('detail-make').value='__manual__';fillDetailCatalog('group');$('detail-model').value=c.model||'';
