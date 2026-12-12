@@ -1,0 +1,50 @@
+'use strict';
+// Execute only the calendar bridge section of the real cloud client with synthetic identities/HTTP replies.
+const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs'),vm=require('node:vm');
+const OWNER='11111111-1111-4111-8111-111111111111',OTHER='22222222-2222-4222-8222-222222222222',COMPANY='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const source=fs.readFileSync(require.resolve('../snote-app-cloud.js'),'utf8'),section=source.slice(source.indexOf('// Personal schedules use their own verified identity'),source.indexOf('// Personal calendars never consume company-wide'));
+const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);return{promise,resolve};};
+function fixture(){
+ const f={calls:[],reply:null,pinned:null},client={},S={client,user:{id:OWNER},company:{id:COMPANY},ready:true,loading:false,members:[{user_id:OWNER,company_id:COMPANY,active:true,role:'dealer'}]},session={user:{id:OWNER},session_id:'synthetic-session',access_token:'synthetic.snote.jwt'},profile={key:'profile-A',client,userId:OWNER,companyId:COMPANY};
+ const sandbox={S,currentUser:{username:'cld_'+OWNER,role:'dealer'},gate:{hidden:true},snoteIdleVerifiedSessions:new Map([[client,{userId:OWNER,sessionId:session.session_id}]]),snoteNavigationSession:1,ownerAlias:id=>'cld_'+id,
+  snoteProfileContext:()=>profile,snoteProfileAssert:p=>{if(p!==profile||profile.userId!==S.user.id||profile.companyId!==S.company.id)throw{code:'SNOTE_PROFILE_CONTEXT'};},
+  snoteProfilePinned:async()=>f.pinned?f.pinned():({user:{id:OWNER},session,token:session.access_token,url:'https://synthetic.supabase.co',key:'synthetic-anon'}),snoteIdleSessionId:value=>value.session_id,
+  URL,AbortController,TextDecoder,Uint8Array,setTimeout,clearTimeout,window:{location:new URL('https://s-note.kr/')},fetch:async(url,init)=>{const call={url:String(url),...init,body:JSON.parse(init.body)};f.calls.push(call);return f.reply?f.reply(call):new Response(JSON.stringify({companyId:COMPANY,userId:OWNER,configured:false,connection:null,availableTopics:[]}),{headers:{'Content-Type':'application/json'}});}};
+ vm.runInNewContext(section,sandbox);Object.assign(f,{sandbox,S,session,profile,google:sandbox.window.snoteGoogleCalendarBridge,scheduler:sandbox.window.snoteDealerSchedulerBridge});return f;
+}
+const response=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
+
+test('Google metadata actions pin the exact S-NOTE JWT/tenant/session and use a same-origin uncached endpoint',async()=>{
+ const f=fixture(),context=f.google.context();assert(context);const result=await f.google.status(context);assert.equal(result.companyId,COMPANY);const call=f.calls[0];
+ assert.equal(call.url,'https://s-note.kr/api/google-calendar');assert.equal(call.headers.Authorization,'Bearer synthetic.snote.jwt');assert.equal(call.credentials,'omit');assert.equal(call.cache,'no-store');assert.equal(call.redirect,'error');assert.deepEqual(call.body,{companyId:COMPANY,action:'status',payload:{}});assert(!('apikey'in call.headers));
+ f.reply=()=>response({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?state=synthetic'});await f.google.connect(context,{replace:true});assert.equal(f.calls[1].credentials,'same-origin','The HttpOnly browser-bound OAuth cookie must be accepted');assert.deepEqual(f.calls[1].body.payload,{replace:true});
+});
+
+test('missing live-session proof, inactive membership and mismatched pinned session never issue Google calls',async()=>{
+ const f=fixture();f.sandbox.snoteIdleVerifiedSessions.clear();assert.equal(f.google.context(),null);await assert.rejects(f.google.status({}),e=>e.code==='CONTEXT_CHANGED');assert.equal(f.calls.length,0);
+ const g=fixture(),context=g.google.context();g.pinned=async()=>({user:{id:OWNER},session:{...g.session,session_id:'other-session'},token:'must-not-be-used',url:'https://synthetic.supabase.co',key:'synthetic'});await assert.rejects(g.google.status(context),e=>e.code==='CONTEXT_CHANGED');assert.equal(g.calls.length,0);
+ const h=fixture(),original=h.google.context();h.S.members[0].active=false;assert.equal(h.google.current(original),false);await assert.rejects(h.google.status(original),e=>e.code==='CONTEXT_CHANGED');assert.equal(h.calls.length,0);
+});
+
+test('company/account changes while auth or body reads are pending invalidate late Google metadata',async()=>{
+ const f=fixture(),gate=deferred(),began=deferred(),context=f.google.context();f.pinned=async()=>{began.resolve();await gate.promise;return{user:{id:OWNER},session:f.session,token:'old.jwt',url:'https://synthetic.supabase.co',key:'synthetic'};};const pending=f.google.status(context);await began.promise;f.S.company={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'};gate.resolve();await assert.rejects(pending,e=>e.code==='CONTEXT_CHANGED');assert.equal(f.calls.length,0);
+ const g=fixture(),read=deferred(),started=deferred(),old=g.google.context();g.reply=()=>({ok:true,status:200,headers:new Headers({'Content-Type':'application/json'}),body:{getReader:()=>({async read(){started.resolve();await read.promise;return{done:true};},cancel:async()=>{}})}});const late=g.google.status(old);await started.promise;g.S.user={id:OTHER};read.resolve();await assert.rejects(late,e=>e.code==='CONTEXT_CHANGED');
+});
+
+test('Google bridge rejects owner mismatches, HTML, oversized JSON and unauthorized OAuth destinations',async()=>{
+ for(const reply of [()=>response({companyId:COMPANY,userId:OTHER}),()=>new Response('<html>Proxy failure</html>',{status:502,headers:{'Content-Type':'text/html'}}),()=>response({companyId:COMPANY,userId:OWNER,padding:'x'.repeat(196608)})]){const f=fixture();f.reply=reply;await assert.rejects(f.google.status(f.google.context()),e=>e.code==='INVALID_RESPONSE');}
+ const f=fixture();f.reply=()=>response({authorizationUrl:'https://attacker.invalid/oauth'});await assert.rejects(f.google.connect(f.google.context()),e=>e.code==='INVALID_RESPONSE');
+ const g=fixture();g.reply=()=>response({ok:false,code:'GOOGLE_CALENDAR_RECONNECT_REQUIRED'},401);await assert.rejects(g.google.sync(g.google.context(),{}),e=>e.code==='GOOGLE_CALENDAR_RECONNECT_REQUIRED');
+});
+
+test('scheduler v3 falls back only for an explicitly missing RPC and retains exact whole-delete/exception contracts',async()=>{
+ const f=fixture(),context=f.scheduler.context();assert.equal(f.scheduler.schemaVersion,3);f.reply=call=>call.url.endsWith('/snote_schedule_list_v3')?response({code:'PGRST202',message:'Synthetic missing RPC'},404):response({synthetic:true});assert.equal((await f.scheduler.listMonth(context,'2026-11')).synthetic,true);assert.equal(f.calls.length,2);assert(f.calls[1].url.endsWith('/snote_schedule_list_v2'));
+ f.calls=[];f.reply=call=>call.url.endsWith('/snote_schedule_save_v3')?response({code:'PGRST202'},404):response({synthetic:true});await f.scheduler.save(context,{id:OWNER,title:'Legacy payload'},1);assert(f.calls[1].url.endsWith('/snote_schedule_save'));
+ f.calls=[];await assert.rejects(f.scheduler.save(context,{id:OWNER,extended:{version:1}},1),e=>e.code==='SCHEDULE_CLIENT_UPDATE_REQUIRED');assert.equal(f.calls.length,1,'A rich schedule must never be flattened through the legacy RPC');
+ f.calls=[];f.reply=call=>call.url.endsWith('/snote_schedule_delete_v3')?response({code:'PGRST202'},404):response({synthetic:true});await f.scheduler.remove(context,OWNER,4);assert.equal(f.calls.length,2);assert(f.calls[1].url.endsWith('/snote_schedule_delete'));assert.deepEqual(f.calls[1].body,{p_expected_company_id:COMPANY,p_event_id:OWNER,p_expected_revision:4});
+ f.calls=[];f.reply=()=>response({synthetic:true});await f.scheduler.exception(context,OWNER,OWNER+'@2026-11-23',null,4,true);assert(f.calls[0].url.endsWith('/snote_schedule_exception_v3'));assert.deepEqual(f.calls[0].body,{p_expected_company_id:COMPANY,p_event_id:OWNER,p_occurrence_id:OWNER+'@2026-11-23',p_event:null,p_expected_revision:4,p_cancelled:true});await f.scheduler.remove(context,OWNER,4);assert(f.calls[1].url.endsWith('/snote_schedule_delete_v3'));
+});
+
+test('scheduler auth, conflict, invalid JSON and generic failures never trigger legacy RPC fallback',async()=>{
+ for(const method of ['listMonth','remove'])for(const reply of [()=>response({code:'42501'},403),()=>response({code:'40001'},409),()=>response({code:'42883'},400),()=>new Response('invalid',{status:502}),()=>response({ok:false,code:'OTHER'})]){const f=fixture();f.reply=reply;await assert.rejects(method==='listMonth'?f.scheduler.listMonth(f.scheduler.context(),'2026-11'):f.scheduler.remove(f.scheduler.context(),OWNER,4));assert.equal(f.calls.length,1);}
+});

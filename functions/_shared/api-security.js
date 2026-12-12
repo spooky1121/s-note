@@ -1,6 +1,10 @@
 // Defense in depth for Pages APIs. These isolate-local counters are a bounded
 // burst brake, NOT a distributed quota or a replacement for Cloudflare WAF.
 export const API_POLICIES = Object.freeze({
+  '/api/google-calendar': { methods: ['POST'], limit: 60, maximum: 32768 },
+  '/api/google-calendar-callback': { methods: ['GET'], limit: 30, maximum: 0, publicNavigationGet: true },
+  '/api/google-calendar-webhook': { methods: ['POST'], limit: 600, maximum: 4096, publicPost: true, contentTypes: ['application/json', 'application/octet-stream', 'text/plain', ''] },
+  '/api/google-calendar-worker': { methods: ['POST'], limit: 60, maximum: 4096, publicPost: true },
   '/api/weather': { methods: ['GET'], limit: 60, maximum: 0 },
   '/api/automotive-columns': { methods: ['GET'], limit: 60, maximum: 0 },
   '/api/ocr': { methods: ['GET', 'POST'], limit: 30, maximum: 6 * 1024 * 1024, image: true },
@@ -30,7 +34,7 @@ export const API_POLICIES = Object.freeze({
 });
 // Public credential recovery and cached news never create observed API events.
 // Keep logging policy separate from request authorization and payload limits.
-export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !['/api/account-recovery', '/api/automotive-columns', '/api/office-documents', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/operator-ocr'].includes(path)));
+export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !path.startsWith('/api/google-calendar')&&!['/api/account-recovery', '/api/automotive-columns', '/api/office-documents', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/operator-ocr'].includes(path)));
 const MESSAGES = {
   FORBIDDEN: [403, '허용되지 않은 요청입니다. S-NOTE에서 다시 시도해 주세요.'],
   UNAUTHORIZED: [401, '로그인이 필요합니다. 다시 로그인해 주세요.'],
