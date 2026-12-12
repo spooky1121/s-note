@@ -62,30 +62,33 @@ async function profile(p){
 async function closeProfile(p){await p.evaluate(()=>snoteProfileEditor.close({force:true,immediate:true}));}
 async function fields(p,kind,value){for(const key of ['bank','number','holder'])await p.locator('#snote-payment-'+kind+'-'+key).fill(value?.[key]||'');}
 async function save(p){await p.locator('#snote-payment-save').click();await p.waitForFunction(()=>document.getElementById('snote-payment-message').dataset.tone==='success');}
-async function quote(p){await p.evaluate(async()=>{if(document.getElementById('contract-overlay').classList.contains('open'))await closeContractPreview({discard:true});if(route==='settings')navigate('buy');openVehicle('encar-car-1');await openQuotePreview();});await p.locator('#quote-overlay.open').waitFor();await p.evaluate(()=>SnotePaymentAccounts.loadDocument(()=>document.getElementById('quote-overlay').classList.contains('open')));}
-async function contract(p){await p.evaluate(async()=>{closeQuotePreview();openVehicle('encar-car-1');openContractPreview({loadCustomer:false});document.getElementById('ct-buyer-name').value='합성 계약 고객';});await p.locator('#contract-overlay.open').waitFor();await p.evaluate(()=>SnotePaymentAccounts.loadDocument(()=>document.getElementById('contract-overlay').classList.contains('open')));}
+async function quote(p){await p.evaluate(async()=>{if(document.getElementById('contract-overlay').classList.contains('open'))await closeContractPreview({discard:true});if(route==='settings')await navigate('buy');openVehicle('encar-car-1');await openQuotePreview();});await p.locator('#quote-overlay.open').waitFor();await p.evaluate(()=>SnotePaymentAccounts.loadDocument(()=>document.getElementById('quote-overlay').classList.contains('open')));}
+async function contract(p){await p.evaluate(async()=>{closeQuotePreview();openVehicle('encar-car-1');await openContractPreview({loadCustomer:false});document.getElementById('ct-buyer-name').value='합성 계약 고객';});await p.locator('#contract-overlay.open').waitFor();await p.evaluate(()=>SnotePaymentAccounts.loadDocument(()=>document.getElementById('contract-overlay').classList.contains('open')));}
 const MISSING_ACCOUNT=/^입금 계좌 먼저 입력 하셔야합니다$/;
 async function directSettings(p){
  await p.waitForFunction(()=>route==='settings'&&!!document.getElementById('snote-settings-payment-body')?.querySelector('#snote-payment-profile'));
  await p.waitForFunction(()=>!document.getElementById('snote-payment-vehicle-bank').disabled);
+ await p.waitForFunction(()=>!window.SnoteRouteTransition?.pending?.()&&!document.querySelector('#snote-app main.content')?.inert);
  assert.equal(await p.locator('#snote-settings-profile-details').evaluate(el=>el.open),false,'Receiving accounts must be directly editable while profile settings are collapsed');
  assert.equal(await p.locator('#snote-profile-dialog').isVisible(),false);
  assert.equal(await p.locator('#snote-settings-payment-body #snote-payment-profile').isVisible(),true);
 }
 async function missingQuote(f){
  const p=f.page,count=f.dialogs.length;f.answerAlert(MISSING_ACCOUNT);
- await p.evaluate(async()=>{if(document.getElementById('contract-overlay').classList.contains('open'))await closeContractPreview({discard:true});if(route==='settings')navigate('buy');openVehicle('encar-car-1');});
+ await p.evaluate(async()=>{if(document.getElementById('contract-overlay').classList.contains('open'))await closeContractPreview({discard:true});if(route==='settings')await navigate('buy');openVehicle('encar-car-1');});
  await p.locator('#vehicle-overlay .quote-launch').click();await directSettings(p);
  assert.equal(f.dialogs.length,count+1);assert.equal(f.dialogs.at(-1).message,'입금 계좌 먼저 입력 하셔야합니다');
  assert.equal(await p.locator('#quote-overlay').evaluate(el=>el.classList.contains('open')),false,'An unregistered account must never open a quotation');
  await p.waitForFunction(()=>document.activeElement?.id==='snote-payment-vehicle-bank');
 }
 async function assertAccounts(p,scope,accounts){
+ const mobile=scope==='#contract-paper'&&p.viewportSize().width<=760&&await p.locator('#contract-overlay').getAttribute('data-mobile-document-editor')==='true';
  for(const kind of ['vehicle','transfer']){
   const node=p.locator(scope+' [data-snote-payment-account="'+kind+'"]'),line=p.locator(scope+' [data-snote-payment-row="'+kind+'"]');
-  const text=await node.textContent();if(!accounts[kind]){assert.equal(text.trim(),'');assert.equal(await line.isVisible(),false);}else{for(const value of Object.values(accounts[kind]))assert(compact(text).includes(compact(value)),'Document must retain the full saved '+kind+' value');assert.equal(await line.isVisible(),true);}
+  const text=await node.textContent();if(!accounts[kind]){assert.equal(text.trim(),'');assert.equal(await line.isVisible(),false);}else{for(const value of Object.values(accounts[kind]))assert(compact(text).includes(compact(value)),'Document must retain the full saved '+kind+' value');if(mobile)assert.equal(await line.evaluate(e=>!e.hidden&&!e.closest('[data-snote-payment-section]').hidden),true,'The mobile print source remains populated and logically shown');else assert.equal(await line.isVisible(),true);}
  }
- assert.equal(await p.locator(scope+' [data-snote-payment-section]').isVisible(),!!(accounts.vehicle||accounts.transfer));
+ if(mobile){const companion=p.locator('#contract-overlay .snote-mobile-doc-accounts');await p.waitForFunction(expected=>{const e=document.querySelector('#contract-overlay .snote-mobile-doc-accounts');return !!e&&e.hidden===!expected;},!!(accounts.vehicle||accounts.transfer));assert.equal(await companion.isVisible(),!!(accounts.vehicle||accounts.transfer));for(const value of ['vehicle','transfer'].flatMap(kind=>accounts[kind]?Object.values(accounts[kind]):[]))assert(compact(await companion.textContent()).includes(compact(value)),'Mobile receiving account companion must show every saved value');}
+ else assert.equal(await p.locator(scope+' [data-snote-payment-section]').isVisible(),!!(accounts.vehicle||accounts.transfer));
 }
 async function pdf(p,kind,label,accounts){
  const before=await p.evaluate(()=>__paymentTest.prints);await p.evaluate(kind=>kind==='quote'?printQuote():printContract(),kind);assert.equal(await p.evaluate(()=>__paymentTest.prints),before+1,'The actual print entry point must complete after the receiving-account read');

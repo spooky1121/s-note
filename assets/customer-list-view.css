@@ -6,10 +6,10 @@
  #snote-app #alt-content #snote-customer-view .zc72-customers > .tablewrap {order:3;flex:0 0 100%;min-width:0;max-width:100%;box-sizing:border-box}
  #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) #snote-customer-view-toolbar {display:flex;align-items:center;justify-content:flex-end;order:2;flex:0 0 auto;min-width:0;margin:0 0 12px auto}
  #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle {display:inline-flex;align-items:center;gap:4px;padding:0;border:0;border-radius:0;background:transparent}
- #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button {display:inline-grid;place-items:center;flex:none;width:36px;min-width:36px;height:36px;min-height:36px;padding:8px;margin:0;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:#9098a7;line-height:1;cursor:pointer;translate:none!important;transform:none!important;transition:color .16s,background .16s}
+ #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button {display:inline-grid;place-items:center;flex:none;width:36px;min-width:36px;height:36px;min-height:36px;padding:8px;margin:0;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:#9098a7!important;line-height:1;cursor:pointer;translate:none!important;transform:none!important;transition:color .16s,background .16s}
  #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button > svg {display:block;width:20px;height:20px;max-width:100%;pointer-events:none}
- #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button:hover {color:#416fe1;background:transparent!important}
- #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button[aria-pressed=true] {color:#3168e9;background:transparent!important;box-shadow:none!important}
+ #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button:hover {color:#416fe1!important;background:transparent!important}
+ #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button[aria-pressed=true] {color:#0096fe!important;background:transparent!important;box-shadow:none!important}
  #snote-app #alt-screen :is(#snote-customer-view,#snote-customer-heading-tools) .snote-customer-view-toggle > button:focus-visible {outline:2px solid #9bbcf4;outline-offset:2px}
  #snote-app #alt-content #snote-customer-view .snote-mobile-sort {order:1;flex:1 1 0;min-width:0;max-width:340px;justify-content:flex-start;flex-wrap:nowrap;gap:6px;margin:0 0 12px}
  #snote-app #alt-content #snote-customer-view[data-customer-view=cards] .snote-mobile-sort {display:flex}
@@ -80,6 +80,77 @@
 }
 @media(prefers-reduced-motion:reduce) {#snote-app #alt-content #snote-customer-view * {transition:none!important}}
 @media print {#snote-customer-view-toolbar {display:none!important}}
+/* Each existing list keeps its own search and controls in an equal column. */
+@media screen {
+ #snote-app #alt-content .snote-customer-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px;min-width:0}
+ #snote-app #alt-content .snote-customer-column{box-sizing:border-box;min-width:0;max-width:100%;padding:18px;border:1px solid #e7edf3;border-radius:12px;background:#fff}
+ #snote-app #alt-content .snote-customer-column-sales>h2{margin:0 0 14px;color:#2e4055;font-size:16px;font-weight:650;line-height:1.5}
+ #snote-app #alt-content .snote-customer-column .pcf-customers{margin:0;padding:0;border:0}
+ #snote-app #alt-content .snote-customer-column .pcf-customer-head{gap:8px;margin-bottom:14px}
+ #snote-app #alt-content .snote-customer-column .pcf-search{flex:1 1 100%;width:100%;max-width:none;margin-left:0}
+ #snote-app #alt-content .snote-customer-column .pcf-tablewrap{overflow:hidden}
+ #snote-app #alt-content .snote-customer-column .pcf-table{table-layout:fixed;min-width:0;width:100%}
+ #snote-app #alt-content .snote-customer-column .pcf-table th,#snote-app #alt-content .snote-customer-column .pcf-table td{padding:11px 7px;white-space:normal;overflow-wrap:anywhere}
+ #snote-app #alt-content .snote-customer-column .pcf-table th:last-child,#snote-app #alt-content .snote-customer-column .pcf-table td:last-child{width:76px;box-sizing:border-box;padding-left:0;padding-right:4px}
+ #snote-app #alt-content .snote-customer-column .pcf-icon{width:30px;height:30px;margin-left:3px;padding:5px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view>.snote-customer-search{display:flex;align-items:center;gap:8px;min-width:0;margin:0 0 12px}
+ #snote-app #alt-content .snote-customer-column .snote-customer-search .search{box-sizing:border-box;flex:1 1 auto;min-width:0;max-width:none;width:100%;margin:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-count{flex:none;color:#8697a8;font-size:12px;white-space:nowrap}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc72-customers>.tablewrap{overflow-x:auto;overscroll-behavior-x:contain}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .snote-mobile-sort{display:flex}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers table{min-width:0}
+ /* Fixed columns keep every customer aligned; narrow panels scroll within the list. */
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] table{display:table;table-layout:fixed;width:100%;min-width:840px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] thead{display:table-header-group}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] tbody{display:table-row-group}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] tr{display:table-row}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] :is(th,td){box-sizing:border-box;padding:11px 7px;vertical-align:middle;white-space:normal;overflow-wrap:anywhere}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th{font-size:11px;line-height:1.5}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(1){width:22%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(2){width:15%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(3){width:15%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(4){width:10%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(5){width:20%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(6){width:18%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] :is(th,td):last-child{position:sticky;right:0;z-index:1;border-left:1px solid #eaf0f5;background:#fff}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:last-child{background:#f8f9fb}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td{display:table-cell;min-width:0;max-width:none;font-size:12px;line-height:1.55}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td::before{display:none}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc75-actions{display:flex;min-width:0;flex-wrap:nowrap;justify-content:flex-end;gap:3px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc75-actions .snote-list-action{flex:none;width:30px;height:30px;min-width:30px;min-height:30px;padding:5px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc75-status{padding:4px 7px;font-size:10px;line-height:1.5}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=cards] tbody{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:1100px){#snote-app #alt-content .snote-customer-columns{grid-template-columns:minmax(0,1fr)}}
+@media screen and (max-width:760px){
+ #snote-app #alt-content .snote-customer-columns{gap:16px}
+ #snote-app #alt-content .snote-customer-column{padding:14px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view>.snote-customer-search{flex-wrap:wrap}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view>.snote-customer-search .search{flex-basis:100%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=cards] tbody{grid-template-columns:minmax(0,1fr)}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc72-customers>.tablewrap{overflow:visible}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] :is(table,tbody){display:block;width:100%;min-width:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] thead{display:none}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0;padding:11px 0;border:0;border-bottom:1px solid #eaf0f5;border-radius:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] tr:last-child{border-bottom:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td{display:block;min-width:0;width:auto;max-width:none;padding:0;border:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td:last-child{position:static;border-left:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label]::before{display:block;margin-bottom:3px;color:#95a2b2;font-size:10px;line-height:1.45;content:attr(data-label)}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="차량"]{grid-column:1;grid-row:1}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="고객"]{grid-column:2;grid-row:1}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="식별번호"]{grid-column:1;grid-row:2}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="상태"]{grid-column:2;grid-row:2}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="주소"]{grid-column:1/-1;grid-row:3}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="주소"]::before{display:inline;margin-right:6px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label="관리"]{grid-column:1/-1;grid-row:4;padding-top:3px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] :is(td[data-label="차량"],td[data-label="관리"])::before{display:none}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .snote-customer-car{grid-template-columns:40px minmax(0,1fr);gap:7px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .snote-customer-thumb{width:40px;height:30px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .snote-customer-car-copy strong{font-size:12px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc75-actions{flex-wrap:wrap;gap:4px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] .zc75-actions .snote-list-action{width:44px;height:44px;min-width:44px;min-height:44px;padding:10px}
+ #snote-app #alt-content .snote-customer-column .pcf-table td:last-child{width:auto;padding-right:0}
+}
 /* Shared panel headings keep their normal flow outside the customer screen. */
 @media screen {
  #snote-app #alt-screen .snote-alt-heading {display:contents}
@@ -103,3 +174,52 @@
  #snote-app #alt-screen #snote-customer-heading-tools .snote-customer-search input {height:26px;min-height:26px;font-size:16px}
  #snote-app #alt-screen #snote-customer-heading-tools #snote-customer-view-toolbar {grid-column:2;grid-row:2;justify-self:end}
 }
+/* Independent customer toolbars and compact five-column sales records. */
+@media screen{
+ #snote-app #alt-content .snote-customer-panel-heading{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+ #snote-app #alt-content .snote-customer-panel-heading h2{margin:0;color:#2e4055;font-size:16px;font-weight:650;line-height:1.5}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) auto;gap:12px 8px;align-items:center}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers>.snote-customer-search{grid-column:1;grid-row:1;display:flex;min-width:0;margin:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers>.snote-customer-search .search{min-width:0;max-width:none;width:100%;margin:0;padding:7px 9px;min-height:36px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .snote-customer-search input{min-width:0;width:100%;font-size:12px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .snote-mobile-sort{grid-column:2;grid-row:1;display:flex;min-width:0;max-width:none;margin:0;gap:4px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .snote-mobile-sort label{font-size:0;gap:0;min-width:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .snote-mobile-sort select{max-width:none;min-width:0;width:100%;font-size:11px;padding:5px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view #snote-customer-view-toolbar{grid-column:3;grid-row:1;min-width:0;margin:0;justify-self:end}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers>.tablewrap{grid-column:1/-1;grid-row:2;width:100%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] table{min-width:600px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(1){width:26%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(2){width:20%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(3){width:14%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(4){width:24%}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] th:nth-child(5){width:16%}
+ #snote-app #alt-content #snote-customer-view[data-customer-view=cards] tr{grid-template-rows:auto auto 1fr auto}
+ #snote-app #alt-content #snote-customer-view[data-customer-view=cards] td[data-label=주소]{grid-row:3}
+ #snote-app #alt-content #snote-customer-view[data-customer-view=cards] td[data-label=관리]{grid-row:4}
+ #snote-app #alt-content #snote-customer-view .zc75-actions .is-danger,#snote-app #alt-content #snote-customer-view .zc75-actions .is-danger svg{color:#dc3945!important;stroke:#dc3945!important}
+ #sale-confirmation-record-dialog{box-sizing:border-box;width:min(540px,calc(100vw - 28px));max-width:calc(100vw - 28px);margin:auto;padding:0;border:1px solid #e3ebf2;border-radius:16px;background:#fff;color:#30475d;font-family:inherit;overflow:hidden}
+ #sale-confirmation-record-dialog::backdrop{background:#22364a42;backdrop-filter:blur(4px)}
+ #sale-confirmation-record-dialog>.snote-popup-close{inset:13px 13px auto auto!important}
+ #sale-confirmation-record-dialog .snote-sale-record-body{box-sizing:border-box;max-height:calc(100dvh - 40px);overflow:auto;padding:24px}
+ #sale-confirmation-record-dialog h2{margin:0 40px 24px 0;font-size:18px;font-weight:650}
+ #sale-confirmation-record-dialog dl{display:grid;grid-template-columns:80px minmax(0,1fr);gap:15px 14px;margin:0;font-size:13px;line-height:1.6}
+ #sale-confirmation-record-dialog dt{color:#8494a5}
+ #sale-confirmation-record-dialog dd{margin:0;overflow-wrap:anywhere}
+ #sale-confirmation-record-dialog .snote-sale-record-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:25px;padding-top:18px;border-top:1px solid #e8eef4}
+ #sale-confirmation-record-dialog .snote-sale-record-document{min-height:38px;padding:8px 17px;border:1px solid #dce8f2;border-radius:8px;background:#fff;color:#1684bf;font:inherit;font-size:12px;cursor:pointer}
+ #sale-confirmation-record-dialog .snote-sale-record-document:disabled{opacity:.45;cursor:default}
+}
+@media screen and (max-width:760px){
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view #snote-customer-view-toolbar{grid-column:1/-1;grid-row:2}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .zc72-customers>.tablewrap{grid-row:3}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view .snote-customer-search input,#snote-app #alt-content .snote-customer-column #snote-customer-view .snote-mobile-sort select{font-size:16px}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] table{min-width:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label=상태]{grid-column:1;grid-row:2}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label=관리]{grid-column:2;grid-row:2;padding:0}
+ #snote-app #alt-content .snote-customer-column #snote-customer-view[data-customer-view=list] td[data-label=주소]{grid-column:1/-1;grid-row:3}
+ #sale-confirmation-record-dialog .snote-sale-record-body{padding:22px 18px}
+ #sale-confirmation-record-dialog .snote-sale-record-document{min-height:44px}
+}
+@media print{#sale-confirmation-record-dialog{display:none!important}}
+@media screen{#snote-app #alt-content .snote-customer-panel-heading .snote-customer-count-pending{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}}

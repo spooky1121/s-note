@@ -33,6 +33,32 @@ test('only a clean fixed HTTPS Supabase base and configured separate keys are ac
     assert.throws(() => fixture({ url }), { code: 'GOOGLE_SETUP_REQUIRED' });
   }
   for (const options of [{ publicKey: '' }, { serviceKey: '' }, { publicKey: null }, { serviceKey: null }]) assert.throws(() => fixture(options), { code: 'GOOGLE_SETUP_REQUIRED' });
+  for (const options of [{ publicKey: 'sb_secret_wrong_role' }, { serviceKey: 'sb_publishable_wrong_role' }, { publicKey: PUBLIC + '\r\nX-Injected: true' }, { serviceKey: SERVICE + ' ' }]) assert.throws(() => fixture(options), { code: 'GOOGLE_SETUP_REQUIRED' });
+});
+
+test('legacy runtime keys stay preferred even if unused named dictionaries are malformed', () => {
+  assert.deepEqual(API.resolveCalendarSupabaseKeys({ SUPABASE_ANON_KEY: PUBLIC, SUPABASE_SERVICE_ROLE_KEY: SERVICE, SUPABASE_PUBLISHABLE_KEYS: '{malformed', SUPABASE_SECRET_KEYS: '{malformed' }), { publicKey: PUBLIC, serviceKey: SERVICE });
+});
+
+test('missing legacy entries use only the explicit default named key and support gradual migration', () => {
+  const named = { SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ web: 'sb_publishable_another', default: 'sb_publishable_synthetic' }), SUPABASE_SECRET_KEYS: JSON.stringify({ billing: 'sb_secret_another', default: 'sb_secret_synthetic' }) };
+  assert.deepEqual(API.resolveCalendarSupabaseKeys(named), { publicKey: 'sb_publishable_synthetic', serviceKey: 'sb_secret_synthetic' });
+  assert.deepEqual(API.resolveCalendarSupabaseKeys({ ...named, SUPABASE_ANON_KEY: PUBLIC }), { publicKey: PUBLIC, serviceKey: 'sb_secret_synthetic' });
+  assert.deepEqual(API.resolveCalendarSupabaseKeys({ ...named, SUPABASE_SERVICE_ROLE_KEY: SERVICE }), { publicKey: 'sb_publishable_synthetic', serviceKey: SERVICE });
+});
+
+test('missing, malformed, duplicate and ambiguous named keysets fail safely without guessing a credential', () => {
+  const valid = { SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_synthetic"}', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_synthetic"}' };
+  const invalid = [undefined, '', '{}', '{private-invalid', 'null', '[]', '{"default":null}', '{"default":17}', '{"worker":"sb_secret_synthetic"}', '{"default":"sb_publishable_wrong_role"}', '{"default":"sb_secret_"}', '{"default":"sb_secret_bad value"}', '{"default":"sb_secret_bad\\nvalue"}', '{"default":"sb_secret_first","default":"sb_secret_second"}', '{"de\\u0066ault":"sb_secret_first","default":"sb_secret_second"}', '{"default":"sb_secret_synthetic","other":{}}', ' '.repeat(65537)];
+  for (const value of invalid) {
+    assert.throws(() => API.resolveCalendarSupabaseKeys({ ...valid, SUPABASE_SECRET_KEYS: value }), error => {
+      assert.equal(error.code, 'GOOGLE_SETUP_REQUIRED');
+      assert.equal(error.status, 503);
+      assert.equal(error.message, 'GOOGLE_SETUP_REQUIRED');
+      return true;
+    });
+  }
+  for (const value of [undefined, '', '{"default":"sb_secret_wrong_role"}', '{"web":"sb_publishable_synthetic"}']) assert.throws(() => API.resolveCalendarSupabaseKeys({ ...valid, SUPABASE_PUBLISHABLE_KEYS: value }), { code: 'GOOGLE_SETUP_REQUIRED' });
 });
 
 test('syntactically bad/oversized/missing bearer credentials never reach Auth', async () => {
@@ -95,6 +121,27 @@ test('user and service RPCs use distinct fixed endpoints and credential headers'
   assert.deepEqual(JSON.parse(user.init.body), { p_expected_company_id: COMPANY, p_action: 'status', p_payload: { nested: { value: 1 } } });
   assert.deepEqual(JSON.parse(worker.init.body), { p_action: 'claim_jobs', p_payload: { limit: 1 } });
   for (const call of f.calls) { assert.equal(call.init.method, 'POST'); assert.equal(call.init.redirect, 'manual'); assert.equal(call.init.cache, 'no-store'); }
+});
+
+test('modern service RPC sends the secret on apikey only while user Auth and RPC keep the exact user JWT', async () => {
+  const keys = API.resolveCalendarSupabaseKeys({ SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_synthetic"}', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_synthetic"}' });
+  const f = fixture({ ...keys, respond: url => json(url.endsWith('/auth/v1/user') ? { id: OWNER } : { ok: true }) });
+  const userToken = token();
+  await f.repo.authenticate(userToken);
+  await f.repo.user(userToken, COMPANY, 'status');
+  await f.repo.rpc('claim_jobs', { limit: 1 });
+  for (const call of f.calls.slice(0, 2)) {
+    const headers = new Headers(call.init.headers);
+    assert.equal(headers.get('Authorization'), 'Bearer ' + userToken);
+    assert.equal(headers.get('apikey'), keys.publicKey);
+    assert(!JSON.stringify(call).includes(keys.serviceKey));
+  }
+  const worker = f.calls[2], headers = new Headers(worker.init.headers);
+  assert.equal(worker.url, BASE + '/rest/v1/rpc/snote_google_calendar_worker_v1');
+  assert.equal(headers.get('apikey'), keys.serviceKey);
+  assert.equal(headers.has('Authorization'), false);
+  assert(!worker.url.includes(keys.serviceKey));
+  assert(!worker.init.body.includes(keys.serviceKey));
 });
 
 test('RPC action stays structured data and cannot redirect the database endpoint', async () => {

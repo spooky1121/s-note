@@ -5,6 +5,7 @@
  #zoom-overlay[data-snote-image-viewer]{box-sizing:border-box;padding:calc(60px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))!important;align-items:center!important;justify-content:center!important;gap:0;overflow:hidden;overscroll-behavior:contain;background:rgba(10,17,29,.86)!important;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
  #zoom-overlay[data-snote-image-viewer][aria-hidden="true"]{display:none!important}
  #zoom-overlay[data-snote-image-viewer].open{display:flex!important}
+ body:has(#zc-auto-reg-overlay:not([hidden])) #zoom-overlay[data-snote-image-viewer].open{z-index:2147483000!important}
  #zoom-overlay[data-snote-image-viewer] .vehicle-image-frame{position:relative;flex:none;min-width:0;min-height:0;transform-origin:0 0;background:transparent;isolation:isolate}
  #zoom-overlay[data-snote-image-viewer] #zoom-image{display:block;width:100%;height:100%;max-width:none!important;max-height:none!important;margin:0;object-fit:contain;border:0;border-radius:0;box-shadow:none;background:transparent;cursor:default}
  #zoom-overlay[data-snote-image-viewer] #zoom-image[hidden]{display:none!important}
@@ -14,7 +15,9 @@
  #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print){background:rgba(15,25,42,.64);color:#fff;box-shadow:0 1px 8px #0003}
  #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print):hover{background:rgba(15,25,42,.84)}
  #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print):disabled{opacity:.4;cursor:default}
- #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print) svg{width:20px;height:20px;fill:none;stroke:#f5f8fc!important;color:#f5f8fc!important}
+ #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share,#zoom-print) svg{width:20px;height:20px;fill:none}
+ #zoom-overlay[data-snote-image-viewer] :is(#zoom-download,#zoom-share) svg{stroke:#f5f8fc!important;color:#f5f8fc!important}
+ #zoom-overlay[data-snote-image-viewer] #zoom-print svg{stroke:#dc3945!important;color:#dc3945!important}
  #zoom-overlay[data-snote-image-viewer] .vehicle-image-actions>button.snote-popup-close{position:static!important;inset:auto!important;width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important}
  #zoom-overlay[data-snote-image-viewer] .vehicle-image-actions>button:focus-visible{outline:2px solid #fff!important;outline-offset:3px!important}
  #zoom-overlay[data-snote-image-viewer] #zoom-status{position:absolute;inset:0;display:grid;place-items:center;padding:45px 15px 20px;text-align:center;color:#f0f4fa;font:400 13px/1.6 system-ui,sans-serif}

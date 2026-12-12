@@ -18,7 +18,7 @@
   <title>S-NOTE | 고객정보 입력</title>
   <link rel="stylesheet" href="assets/customer-intake.css?v=2.227">
   <script src="assets/vehicle-year-label.js?v=2.316" defer></script>
-  <script src="assets/customer-intake.js?v=2.316" defer></script>
+  <script src="assets/customer-intake.js?v=2.346" defer></script>
 <link rel="stylesheet" href="assets/reference-theme.css?v=2.59">
 <script src="assets/icon-feedback.js?v=2.178" defer></script>
 <script src="assets/action-controls.js?v=2.172" defer></script>
@@ -78,8 +78,8 @@
               <label class="field" for="refund-bank"><span>은행명 <small>선택</small></span><input id="refund-bank" name="refundBank" type="text" autocomplete="off" maxlength="35" placeholder="예: 신한은행"></label><label class="field" for="refund-account"><span>계좌번호 <small>선택</small></span><input id="refund-account" name="refundAccount" type="text" inputmode="numeric" autocomplete="off" maxlength="32" placeholder="숫자 또는 하이픈(-)"></label><label class="field" for="refund-holder"><span>예금주 <small>선택</small></span><input id="refund-holder" name="refundHolder" type="text" autocomplete="off" maxlength="50" placeholder="예금주 성함"></label>
               <section class="receipt-details-fields" aria-labelledby="receipt-details-heading">
                 <h3 id="receipt-details-heading">인수증 작성 정보 <small>선택</small></h3>
-                <fieldset class="receipt-choice-group"><legend>다자녀 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-children" value="none"> 없음</label><label><input type="radio" name="receipt-children" value="two"> 2자녀</label><label><input type="radio" name="receipt-children" value="three"> 3자녀</label></div></fieldset>
-                <fieldset class="receipt-choice-group"><legend>사업자 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-business" value="invoice"> 사업자 · 세금계산서</label><label><input type="radio" name="receipt-business" value="cash"> 개인 · 현금영수증</label></div></fieldset>
+                <fieldset class="receipt-choice-group"><legend>다자녀 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-children" value="none" checked> 없음</label><label><input type="radio" name="receipt-children" value="two"> 2자녀</label><label><input type="radio" name="receipt-children" value="three"> 3자녀</label></div></fieldset>
+                <fieldset class="receipt-choice-group"><legend>사업자 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-business" value="invoice"> 사업자 · 세금계산서</label><label><input type="radio" name="receipt-business" value="cash" checked> 개인 · 현금영수증</label></div></fieldset>
               </section>
             </section>
             <section data-wizard-step="consent" aria-labelledby="consent-heading" hidden>
@@ -104,5 +104,6 @@
       <section id="stage-terminal" class="stage terminal" aria-labelledby="terminal-heading" hidden><h2 id="terminal-heading" tabindex="-1">링크를 확인해 주세요</h2><p id="terminal-description"></p><button id="retry-info" class="button secondary" type="button" hidden>다시 확인하기</button></section>
     </article><footer class="page-footer">S-NOTE · 중고차 거래의 모든 기록</footer>
   </main>
+<link rel="stylesheet" href="assets/mobile-button-density.css?v=2.348" data-snote-type-scale>
 </body>
 </html>

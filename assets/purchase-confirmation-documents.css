@@ -1,0 +1,69 @@
+/* Isolated purchase previews reuse the existing contract paper. */
+@media screen{
+ #purchase-confirmation-document-dialog{box-sizing:border-box;width:min(900px,calc(100vw - 32px));max-width:none!important;height:calc(100dvh - 32px);max-height:calc(100dvh - 32px)!important;margin:auto;padding:0;border:1px solid #e1e9f1;border-radius:14px;background:#f1f5f9;color:#26364a;box-shadow:0 20px 65px #18334c26;font-family:inherit;overflow:hidden!important}
+ #purchase-confirmation-document-dialog[open]{display:flex;flex-direction:column}
+ #purchase-confirmation-document-dialog::backdrop{background:#22364a42;backdrop-filter:blur(4px)}
+ #purchase-confirmation-document-dialog .pcd-toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:10px 16px;border-bottom:1px solid #e6edf4;background:#fff}
+ #purchase-confirmation-document-dialog h2{margin:0;font-size:16px;font-weight:650}
+ #purchase-confirmation-document-dialog .pcd-actions{display:flex;align-items:center;justify-content:flex-end;flex:none;gap:8px}
+ #purchase-confirmation-document-dialog .pcd-print{display:grid;place-items:center;box-sizing:border-box;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:8px;border:0;border-radius:8px;background:#fff3f4;color:#dc3945;cursor:pointer}
+ #purchase-confirmation-document-dialog .pcd-print svg{display:block;width:20px;height:20px;color:#dc3945!important;stroke:#dc3945!important}
+ #purchase-confirmation-document-dialog .pcd-download{display:grid;place-items:center;box-sizing:border-box;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:8px;border:0;border-radius:8px;background:#edf8ff;color:#0096fe!important;cursor:pointer}
+ #purchase-confirmation-document-dialog .pcd-download svg{display:block;width:20px;height:20px;color:#0096fe!important;stroke:#0096fe!important}
+ #purchase-confirmation-document-dialog .pcd-download:disabled{opacity:.4;cursor:default}
+ #purchase-confirmation-document-dialog .pcd-download:focus-visible{outline:2px solid #0096fe55;outline-offset:2px}
+ #purchase-confirmation-document-dialog .pcd-print:disabled{opacity:.4;cursor:default}
+ #purchase-confirmation-document-dialog .pcd-print:focus-visible{outline:2px solid #dc394555;outline-offset:2px}
+ #purchase-confirmation-document-dialog .snote-popup-close{position:static!important;inset:auto!important;width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;flex:none!important;transform:none!important;translate:none!important}
+ #purchase-confirmation-document-dialog .pcd-status{flex:none;margin:0;padding:12px 16px;background:#fff9ed;color:#866a32;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+ #purchase-confirmation-document-dialog [hidden]{display:none!important}
+ #purchase-confirmation-document-dialog .pcd-scroller{box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:0;max-height:none;padding:14px;overflow:hidden}
+ #purchase-confirmation-document-dialog .pcd-stage{position:relative;margin:0 auto}
+ #purchase-confirmation-document-dialog .pcd-stage>.contract-paper,#purchase-confirmation-document-dialog .pcd-stage>.pcd-receipt-paper{position:absolute;inset:0 auto auto 0;margin:0;transform-origin:top left;zoom:1!important}
+ #purchase-confirmation-document-dialog .contract-paper input,#purchase-confirmation-document-dialog .contract-paper textarea{pointer-events:none;caret-color:transparent}
+ @media(max-width:600px){#purchase-confirmation-document-dialog{width:calc(100vw - 16px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)!important;border-radius:12px}#purchase-confirmation-document-dialog .pcd-toolbar{padding:8px 12px}#purchase-confirmation-document-dialog :is(.pcd-print,.pcd-download){width:44px;height:44px;min-width:44px;min-height:44px;padding:12px}#purchase-confirmation-document-dialog .pcd-scroller{max-height:none;padding:10px}}
+}
+.pcd-contract-paper .ct-doc-title .contract-toggle{display:none!important}
+.pcd-contract-paper [hidden]{display:none!important}
+.pcd-contract-paper .ct-doc-head{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+.pcd-contract-paper .ct-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pcd-contract-paper .ct-field{height:auto;min-height:8.8mm;border-right:1px solid var(--ctline);border-bottom:1px solid var(--ctline)}
+.pcd-contract-paper .ct-field:nth-child(3),.pcd-contract-paper .ct-field:last-child{border-right:0}
+.pcd-contract-paper .ct-field:nth-child(n+4){border-bottom:0}
+.pcd-contract-paper .pcd-vin-field{grid-column:span 2}
+.pcd-contract-paper .pcd-color-value{font-size:9px;font-weight:650;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+.pcd-contract-paper .ct-doc-meta-line{flex-direction:row!important;align-items:flex-end!important}
+.pcd-contract-paper .ct-legal-section .ct-terms{column-count:2!important}
+.pcd-contract-paper .ct-copy-label{position:static!important}
+.pcd-contract-paper .ct-stamp-line .ct-seal-slot .ct-stamp-image{width:70px!important;height:70px!important;max-width:none;opacity:1}
+.pcd-contract-paper .ct-stamp-line .ct-seal-slot .ct-customer-signature-image{display:block;width:88px;height:33px;object-fit:contain;background:transparent}
+.pcd-contract-paper .ct-stamp-line .ct-seal-slot.has-customer-signature{flex-basis:88px;width:88px}
+.pcd-contract-paper .ct-stamp-line .ct-seal-slot.has-customer-signature .stamp-mark{visibility:hidden}
+.pcd-contract-paper .snote-payment-contract{margin:6px 0;padding:7px 9px;border:1px solid #d9e2ec;border-radius:5px;font-size:9px;line-height:1.4}
+.pcd-contract-paper .snote-payment-contract>div{display:flex;gap:8px;overflow-wrap:anywhere}.pcd-contract-paper .snote-payment-contract strong{flex:none}
+.pcd-contract-paper .ct-party-row.address-row textarea{height:54px!important;min-height:54px!important;font-size:9.5px!important;line-height:1.35!important;padding:3px!important}
+.pcd-contract-paper .ct-stamp-line input{font-size:9px!important}
+.pcd-paper-content{transform-origin:top left}
+.pcd-contract-paper .pcd-party-value{flex:1 1 auto;min-width:0;font-size:10px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.pcd-contract-paper .pcd-address-value{display:block;min-height:54px;font-size:10px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap}
+.pcd-contract-paper .pcd-model-value{flex:1 1 auto;min-width:0;font-size:12.5px;font-weight:650;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+.pcd-receipt-paper{position:relative;box-sizing:border-box;width:210mm;min-width:210mm;max-width:210mm;height:297mm;min-height:297mm;max-height:297mm;padding:16mm 18mm 19mm;background:#fff;color:#243847;font-family:Pretendard,'Malgun Gothic',sans-serif;box-shadow:0 12px 38px #18334c12;line-height:1.6;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.pcd-receipt-paper *{box-sizing:border-box}
+.pcd-receipt-paper>.pcd-paper-content{display:flex;flex-direction:column;min-height:100%}
+.pcd-receipt-paper .pcd-receipt-brand{display:flex;align-items:center;min-height:36px;padding-bottom:14px;border-bottom:1px solid #72c6ee}
+.pcd-receipt-paper .pcd-receipt-brand img{display:block;width:104px;height:auto;max-width:none}
+.pcd-receipt-paper h1{margin:40px 0 36px;text-align:center;font-size:30px;font-weight:650;letter-spacing:3px;color:#1d3446;line-height:1.4}
+.pcd-receipt-paper .pcd-receipt-vehicle{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:1.7}
+.pcd-receipt-paper .pcd-receipt-vehicle tr{border-top:1px solid #91cfee}.pcd-receipt-paper .pcd-receipt-vehicle tr:last-child{border-bottom:1px solid #91cfee}
+.pcd-receipt-paper .pcd-receipt-vehicle th{width:112px;padding:15px 16px;background:#f3faff;color:#467b9d;text-align:left;font-size:13px;font-weight:550;line-height:1.7;vertical-align:middle}
+.pcd-receipt-paper .pcd-receipt-vehicle td{padding:15px 18px;font-size:14px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap;vertical-align:middle}
+.pcd-receipt-paper .pcd-receipt-statement{margin:41px 0 0;font-size:14px;line-height:2.1;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+.pcd-receipt-paper .pcd-receipt-confirmation{margin:26px 0 35px;text-align:center;font-size:16px;font-weight:500;line-height:1.8}
+.pcd-receipt-paper .pcd-receipt-company{margin-top:auto;padding-top:30px;border-top:1px solid #b9e0f3}
+.pcd-receipt-paper .pcd-receipt-seal-line{display:flex;align-items:center;justify-content:flex-start;gap:20px;margin:0 0 21px;font-size:22px;line-height:1.5}
+.pcd-receipt-paper .pcd-receipt-seal-line strong{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.pcd-receipt-paper .pcd-receipt-mark{position:relative;display:inline-grid;place-items:center;flex:0 0 56px;width:56px;height:50px}
+.pcd-receipt-paper .pcd-receipt-mark img{position:absolute;left:50%;top:50%;width:76px;height:76px;object-fit:contain;max-width:none;transform:translate(-50%,-50%) rotate(-8deg)}
+.pcd-receipt-paper .pcd-receipt-facts{display:grid;grid-template-columns:112px minmax(0,1fr);gap:9px 15px;margin:0;font-size:13px;line-height:1.65}
+.pcd-receipt-paper dt{margin:0;color:#7690a2}.pcd-receipt-paper dd{margin:0;overflow-wrap:anywhere}
+@media print{#purchase-confirmation-document-dialog{display:none!important}}

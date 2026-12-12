@@ -55,10 +55,16 @@
  function sync(state){if(!current(state)){discard(state);return;}for(const b of state.bindings)syncBinding(state,b);const accountRows=[...state.paper.querySelectorAll('[data-snote-payment-row]')].filter(e=>!e.hidden&&e.closest('[data-snote-payment-section]')?.hidden!==true),accountText=accountRows.map(e=>e.textContent.trim()).join('\n');if(state.accounts.textContent!==accountText)state.accounts.textContent=accountText;state.accounts.hidden=!accountText;const key=signatureKey(state);if(key!==state.signature){state.signature=key;signature(state);}geometry(state);}
  function refresh(){scheduled=false;for(const spec of specs){const state=states.get(spec.kind),ctx=media.matches?context(spec):null;if(state&&!same(state.context,ctx))discard(state);if(ctx){const live=states.get(spec.kind);if(live)sync(live);else mount(spec,ctx);}}}
  function schedule(){if(!scheduled){scheduled=true;queueMicrotask(refresh);}}
+ function commitAll(kind){
+  const state=states.get(kind);if(!state)return true;if(!current(state)){discard(state);return false;}
+  if(state.bindings.some(b=>b.composing)){window.toast?.('입력 중인 글자를 완료한 뒤 다시 시도해 주세요.');return false;}
+  for(const b of state.bindings){if(!b.edited)continue;if(!b.source.disabled&&!b.source.readOnly){if(!commit(state,b,'input')||!commit(state,b,'change'))return false;}b.edited=false;syncBinding(state,b,true);}
+  return current(state);
+ }
  const observer=new MutationObserver(records=>{if(records.some(r=>!r.target.closest?.('.snote-mobile-doc-editor')))schedule();});for(const spec of specs){const root=document.getElementById(spec.root);if(root)observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','src','readonly','disabled']});}
  document.addEventListener('input',event=>{if(event.target.closest?.('#contract-paper,#zc76-receipt-paper'))schedule();});document.addEventListener('change',event=>{if(event.target.closest?.('#contract-paper,#zc76-receipt-paper'))schedule();});
- document.addEventListener('click',event=>{if(!event.target.closest?.('#contract-overlay [data-document-print],#zc76-receipt-overlay [data-document-print]'))return;for(const state of states.values())if(current(state)){for(const b of state.bindings)if(document.activeElement===b.input&&b.edited)commit(state,b,'input');}},true);
+ document.addEventListener('click',event=>{const root=event.target.closest?.('#contract-overlay [data-document-print],#zc76-receipt-overlay [data-document-print],#contract-overlay [data-document-download],#zc76-receipt-overlay [data-document-download]');if(!root)return;const kind=root.closest('#contract-overlay')?'contract':'receipt';if(!commitAll(kind)){event.preventDefault();event.stopImmediatePropagation();}},true);
  for(const event of['resize','afterprint','snote:route-changed','snote:auth-reset'])window.addEventListener(event,schedule);window.visualViewport?.addEventListener('resize',schedule);window.visualViewport?.addEventListener('scroll',schedule);media.addEventListener('change',()=>{refresh();window.SnoteDocumentViewport?.refresh();});
  // Source customer hydration assigns .value without DOM mutations. Poll only while an editor is open.
- setInterval(()=>{if(states.size)refresh();},200);window.SnoteMobileDocumentEditor=Object.freeze({refresh:schedule,active:kind=>states.has(kind),ready(kind){const spec=specs.find(s=>s.kind===kind),ctx=spec&&rawContext(spec);if(ctx)sources.set(kind,ctx);schedule();}});schedule();
+ setInterval(()=>{if(states.size)refresh();},200);window.SnoteMobileDocumentEditor=Object.freeze({refresh:schedule,active:kind=>states.has(kind),commitAll,ready(kind){const spec=specs.find(s=>s.kind===kind),ctx=spec&&rawContext(spec);if(ctx)sources.set(kind,ctx);schedule();}});schedule();
 })();

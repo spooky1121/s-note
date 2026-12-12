@@ -47,19 +47,25 @@
   for(const section of document.querySelectorAll('[data-snote-payment-section]'))section.hidden=!kinds.some(kind=>value[kind]);
   changed();
  }
- let documentVersion=0,documentReady=false,documentContext=null;
- function documentState(){return {version:documentVersion,ready:documentReady&&(documentContext?isCurrent(documentContext):contextNow()===null)};}
- function clearDocument(){++documentVersion;documentReady=false;documentContext=null;paint(empty());}
+ const workNow=()=>window.SnoteContractWork?.context?.()||null;
+ const workCurrent=work=>!work?workNow()===null:window.SnoteContractWork?.current?.(work)===true;
+ async function documentAccounts(context,work,current){
+  if(work){const value=await window.SnoteContractWork?.readDocumentAccounts?.(work,current);return accounts(value);}
+  return receipt(context,await bridge().read(context)).accounts;
+ }
+ let documentVersion=0,documentReady=false,documentContext=null,documentWork=null;
+ function documentState(){return {version:documentVersion,ready:documentReady&&workCurrent(documentWork)&&(documentContext?isCurrent(documentContext):contextNow()===null)};}
+ function clearDocument(){++documentVersion;documentReady=false;documentContext=null;documentWork=null;paint(empty());}
  async function loadDocument(current=()=>true){
   // Establishing the first authenticated profile scope may reset document state.
-  const context=contextNow();clearDocument();const version=documentVersion;
-  if(!context){documentReady=true;return true;}
-  const live=()=>{try{return version===documentVersion&&isCurrent(context)&&current()===true;}catch{return false;}};
+  const context=contextNow(),work=workNow();clearDocument();const version=documentVersion;
+  if(!context){if(work)return false;documentReady=true;return true;}
+  const live=()=>{try{return version===documentVersion&&isCurrent(context)&&workCurrent(work)&&current()===true;}catch{return false;}};
   if(!live())return false;
   try{
-   const result=receipt(context,await bridge().read(context));
+   const result=await documentAccounts(context,work,live);
    if(!live())return false;
-   documentContext=context;documentReady=true;paint(result.accounts);return true;
+   documentContext=context;documentWork=work;documentReady=true;paint(result);return true;
   }catch{if(live())paint(empty());return false;}
  }
 
@@ -163,15 +169,20 @@
   const host=settingsElement();if(!host)return false;
   const mounted=mountSettings(host);if(mounted===false)return false;
   if(!await mounted||!profileLive(profileVersion)||presentation!=='settings')return false;
+  const version=profileVersion,context=profileContext,focusLive=()=>profileContext===context&&profileLive(version)&&presentation==='settings'&&!document.hidden;
+  // Navigation temporarily makes the workspace inert. A focus attempt before
+  // reveal is discarded by the browser, so wait within this exact editor scope.
+  await new Promise(resolve=>{let frame=null,timer=null,done=false;const finish=()=>{if(done)return;done=true;if(frame!==null)cancelAnimationFrame(frame);if(timer!==null)clearTimeout(timer);resolve();};const check=()=>{if(!focusLive()||!section.closest('[inert]')&&!window.SnoteRouteTransition?.pending?.())finish();else frame=requestAnimationFrame(check);};timer=setTimeout(finish,2000);check();});
+  if(!focusLive()||section.closest('[inert]')||window.SnoteRouteTransition?.pending?.())return false;
   const kind=kinds.find(value=>!baseline.accounts[value])||'vehicle';
   section.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
   fields[kind].bank.focus({preventScroll:true});return true;
  }
  async function ensureQuoteAccounts(current=()=>true){
-  const context=contextNow();if(!context)return 'unavailable';
-  const live=()=>{try{return isCurrent(context)&&current()===true;}catch{return false;}};
+  const context=contextNow(),work=workNow();if(!context)return 'unavailable';
+  const live=()=>{try{return isCurrent(context)&&workCurrent(work)&&current()===true;}catch{return false;}};
   if(!live())return 'stale';
-  try{const result=receipt(context,await bridge().read(context));if(!live())return 'stale';return kinds.some(kind=>result.accounts[kind])?'registered':'missing';}
+  try{const result=await documentAccounts(context,work,live);if(!live())return 'stale';return kinds.some(kind=>result[kind])?'registered':'missing';}
   catch{return live()?'unavailable':'stale';}
  }
  async function saveProfile(event){

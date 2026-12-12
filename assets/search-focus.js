@@ -31,12 +31,14 @@
   function position(state) {
     const view = window.visualViewport, left = view?.offsetLeft || 0, top = view?.offsetTop || 0;
     const width = Math.min(Math.max(state.rect.width, Math.min(520, innerWidth - 24)), (view?.width || innerWidth) - 24);
-    const x = Math.max(left + 12, Math.min(state.rect.left, left + (view?.width || innerWidth) - width - 12));
+    const unified = state.frame.hasAttribute('data-snote-unified-search');
+    const anchorLeft = unified ? state.rect.left + (state.rect.width - width) / 2 : state.rect.left;
+    const x = Math.max(left + 12, Math.min(anchorLeft, left + (view?.width || innerWidth) - width - 12));
     const y = Math.max(top + 12, Math.min(state.rect.top, top + (view?.height || innerHeight) - 74));
     state.frame.style.setProperty('--snote-search-left', x + 'px');
     state.frame.style.setProperty('--snote-search-top', y + 'px');
     state.frame.style.setProperty('--snote-search-width', width + 'px');
-    if (state.frame.hasAttribute('data-snote-unified-search')) {
+    if (unified) {
       state.frame.style.setProperty('--snote-unified-available-height', Math.max(74, (view?.height || innerHeight) - (y - top) - 12) + 'px');
     }
   }

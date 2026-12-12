@@ -13,6 +13,7 @@ export const API_POLICIES = Object.freeze({
   '/api/encar-ad-price': { methods: ['POST'], limit: null, maximum: 2048 },
   '/api/encar-auto-price': { methods: ['GET', 'POST'], limit: 30, maximum: 2048, publicNavigationGet: true },
   '/api/customer-intake': { methods: ['GET', 'POST'], limit: 120, maximum: 64 * 1024, publicPost: true },
+  '/api/purchase-confirmation': { methods: ['GET', 'POST'], limit: 120, maximum: 64 * 1024, publicPost: true },
   '/api/customer-identity': { methods: ['GET', 'POST'], limit: 240, maximum: 32 * 1024 },
   '/api/registration': { methods: ['GET', 'POST'], limit: 120, maximum: 12 * 1024 * 1024, publicPost: true, contentTypes: ['application/json', 'multipart/form-data'] },
   '/api/office-documents': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['application/json', 'multipart/form-data'] },

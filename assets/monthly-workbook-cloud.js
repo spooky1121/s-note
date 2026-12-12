@@ -1,8 +1,8 @@
 // A failed ESM dependency is cached for this browsing context as well as its entry module.
 // Explicit parent retries use a fresh dependency URL; ordinary imports keep the stable cache URL.
 const retry=new URL(import.meta.url).searchParams.get('retry');
-const modelSource='./monthly-workbook-model.js?v=2.135'+(/^\d+$/.test(retry||'')?'&retry='+retry:'');
-const { TYPE, VERSION, validateBook, listBooks, mergeMonth, fingerprint }=await import(modelSource);
+const modelSource='./monthly-workbook-model.js?v=2.337'+(/^\d+$/.test(retry||'')?'&retry='+retry:'');
+const { TYPE, validateBook, listBooks, mergeMonth, fingerprint }=await import(modelSource);
 
 const MAX_ATTEMPTS = 3;
 const MESSAGES = {
@@ -30,7 +30,9 @@ function businessBook(book) {
   delete result.updatedAt; delete result.writeId;
   return result;
 }
-function rawMonth(payload, month) { return payload.find(record => record?.type === TYPE && record.version === VERSION && record.month === month) || null; }
+// readLatest validates all reserved records first. Fingerprint the raw v1/v2 record,
+// not its canonical v2 defaults, so upgrades retain the original CAS baseline.
+function rawMonth(payload, month) { return payload.find(record => record?.type === TYPE && record.month === month) || null; }
 function validatePayload(payload) {
   if (!Array.isArray(payload)) throw error('INVALID_DATA');
   try { listBooks(payload); } catch { throw error('INVALID_DATA'); }
@@ -135,7 +137,7 @@ export function createMonthlyStore(adapter) {
       const remote = await readLatest(key);
       const versions = {};
       for (const record of remote.payload) {
-        if (record?.type === TYPE && record.version === VERSION) versions[record.month] = await fp(key, record);
+        if (record?.type === TYPE) versions[record.month] = await fp(key, record);
       }
       check(key);
       return { ...remote, versions };

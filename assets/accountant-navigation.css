@@ -8,6 +8,7 @@
  #mobile-drawer-nav[data-accountant-navigation=true] button{position:relative;box-sizing:border-box;min-width:0;width:100%;min-height:36px;padding:8px 7px;gap:8px;border-radius:9px;line-height:1.4;white-space:nowrap}
  #snote-app #desktop-nav[data-accountant-navigation=true] button>svg,
  #mobile-drawer-nav[data-accountant-navigation=true] button>svg{flex:0 0 17px;width:17px;height:17px}
+ html body #snote-app :is(#desktop-nav,#mobile-drawer-nav)[data-accountant-navigation=true] button>.snote-menu-icon{flex:0 0 20px!important;width:20px!important;height:20px!important;min-width:20px;min-height:20px;stroke-width:1.5!important;color:inherit!important;transform:none!important;scale:1!important}
  [data-accountant-navigation=true] button>.snote-nav-label{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  [data-accountant-navigation=true] .snote-acct-nav-chevron{margin-left:auto;transition:transform .28s cubic-bezier(.22,.75,.2,1)}
  [data-accountant-navigation=true] button[aria-expanded=true]>.snote-acct-nav-chevron{transform:rotate(180deg)}

@@ -1,3 +1,6 @@
+> **Retired catalog documentation.** Current source, publication status and recovery limits: [Bravi vehicle catalog v2.339](bravi-vehicle-catalog-v2339.md).
+> The body below is historical. After the approved purge, old backups/pointer rollback no longer apply; do not manually rerun `20261107002437_researched_vehicle_catalog_replacement.sql`.
+
 # Research vehicle catalog database switch
 
 The user authorized replacing every old vehicle-selection source with the researched catalog on 2026-11-07. This changes selection data only. Existing vehicles, customers, company memberships and saved registration labels are not rewritten.

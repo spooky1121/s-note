@@ -60,7 +60,7 @@
   set(screen,'data-mobile-purchase-tools',String(toolsOpen));
  }
  function refresh(){
-  queued=false;set(screen,'data-design-purchase',String(purchase()));
+  queued=false;set(screen,'data-design-purchase',String(purchase()));window.SnotePurchaseConfirmationEntry?.refresh?.();
   let key=null,ready=false;try{const context=(purchase()?window.snotePurchaseOverviewBridge:window.snoteSalesOverviewBridge)?.snapshot?.();key=active()&&context?.key?route+':'+context.key:null;ready=!!context&&context.loading===false;}catch{}
   if(identity!==key){identity=key;expanded=false;closeTools();}
   toolbar(ready);

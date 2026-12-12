@@ -55,10 +55,17 @@ create table if not exists snote_google_calendar_private.event_mappings(
 );
 create unique index if not exists google_calendar_mapping_google_id on snote_google_calendar_private.event_mappings(connection_id,calendar_key,google_event_id) where google_event_id is not null;
 create index if not exists google_calendar_mapping_event_idx on snote_google_calendar_private.event_mappings(event_id);
+-- Provenance belongs to this mapping, not merely the schedule: a mirror from
+-- account A can also be exported to account B without becoming B's mirror.
+alter table snote_google_calendar_private.event_mappings add column if not exists imported_from_google boolean not null default false;
+alter table snote_google_calendar_private.event_mappings add column if not exists seen_snapshot uuid;
 create table if not exists snote_google_calendar_private.sync_state(
  connection_id uuid primary key references snote_google_calendar_private.connections(id) on delete cascade,sync_token text,page_token text,full_resync boolean not null default true,
  last_pull_at timestamptz,last_watch_at timestamptz,next_poll_at timestamptz not null default clock_timestamp(),check(sync_token is null or octet_length(sync_token)<=32768),check(page_token is null or octet_length(page_token)<=32768)
 );
+alter table snote_google_calendar_private.sync_state add column if not exists snapshot_id uuid;
+alter table snote_google_calendar_private.sync_state add column if not exists snapshot_calendar_key uuid;
+alter table snote_google_calendar_private.sync_state add column if not exists snapshot_generation bigint;
 create table if not exists snote_google_calendar_private.sync_queue(
  connection_id uuid primary key references snote_google_calendar_private.connections(id) on delete cascade,version bigint not null default 1,pending boolean not null default true,reason text not null default 'sync',
  due_at timestamptz not null default clock_timestamp(),attempts integer not null default 0,lease_token uuid,leased_until timestamptz,claimed_version bigint,claimed_revision integer,last_error_code text,
@@ -118,6 +125,11 @@ declare a uuid:=snote_schedule_private.actor(p_company);c snote_google_calendar_
  if p_action='preferences' then
   if c.revision is distinct from (p_payload->>'expectedRevision')::integer then raise exception 'GCAL_CONFLICT' using errcode='40001';end if;
   if p_payload->>'mode' not in('bidirectional','to_google','from_google') or jsonb_typeof(p_payload->'enabled')<>'boolean' or jsonb_typeof(p_payload->'topics')<>'array' or jsonb_typeof(p_payload->'includeNotes')<>'boolean' or jsonb_typeof(p_payload->'includeLocation')<>'boolean' then raise exception 'GCAL_INVALID_PREFERENCES' using errcode='22023';end if;
+  -- A feed consumed while imports were disabled cannot prove that previously
+  -- ignored Google events do not exist. Re-read it when imports become enabled.
+  if p_payload->>'mode'<>'to_google' and (p_payload->'topics')?'personal' and (c.mode='to_google' or not ('personal'=any(c.topics))) then
+   update snote_google_calendar_private.sync_state set sync_token=null,page_token=null,full_resync=true,snapshot_id=null,snapshot_calendar_key=null,snapshot_generation=null where connection_id=c.id;
+  end if;
   update snote_google_calendar_private.connections set mode=p_payload->>'mode',enabled=(p_payload->>'enabled')::boolean,topics=array(select jsonb_array_elements_text(p_payload->'topics')),include_notes=(p_payload->>'includeNotes')::boolean,include_location=(p_payload->>'includeLocation')::boolean,revision=revision+1,updated_at=clock_timestamp(),status=case when tokens_cipher is null then 'disconnected' when (p_payload->>'enabled')::boolean then 'connected' else 'paused' end where id=c.id returning * into c;
   update snote_google_calendar_private.sync_queue set lease_token=null,leased_until=null where connection_id=c.id;
   update snote_google_calendar_private.event_mappings set status='pending' where connection_id=c.id and calendar_key=c.calendar_key and status<>'conflict';perform snote_google_calendar_private.enqueue(c.id,'preferences');
@@ -241,7 +253,7 @@ create or replace function snote_google_calendar_private.worker_api(p_action tex
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare c snote_google_calendar_private.connections;s snote_google_calendar_private.oauth_states;ac snote_google_calendar_private.account_calendars;
  q snote_google_calendar_private.sync_queue;m snote_google_calendar_private.event_mappings;e snote_schedule_private.events;w snote_google_calendar_private.webhook_channels;
- r record;item jsonb;v jsonb;x jsonb;out jsonb;items jsonb:='[]';n integer;lim integer;sid uuid;token uuid;owner uuid;company uuid;gen bigint;src text;flag text;k text;changed boolean;fields jsonb;ex snote_google_calendar_private.schedule_exceptions;
+ r record;item jsonb;v jsonb;x jsonb;out jsonb;items jsonb:='[]';n integer;lim integer;sid uuid;token uuid;owner uuid;company uuid;gen bigint;src text;flag text;k text;changed boolean;fields jsonb;ex snote_google_calendar_private.schedule_exceptions;snapshot_state snote_google_calendar_private.sync_state;
 begin
  perform snote_google_calendar_private.service_actor();
  if p is null then p:='{}';end if;
@@ -441,10 +453,51 @@ begin
    insert into snote_google_calendar_private.event_details(event_id,company_id,owner_id,details,external_recurrence,origin) values(e.id,c.company_id,c.owner_id,x,(x->>'externalRecurrence')::boolean,'google') on conflict(event_id) do update set details=excluded.details,external_recurrence=excluded.external_recurrence,updated_at=clock_timestamp();
   end if;
   perform set_config('snote.google_calendar_import',coalesce(flag,''),true);
-  insert into snote_google_calendar_private.event_mappings(connection_id,calendar_key,generation,source_key,kind,event_id,google_event_id,etag,google_updated,local_revision,local_hash,google_hash,synced_hash,status,remote_snapshot)
-  values(c.id,c.calendar_key,c.generation,'personal:'||e.id::text,'personal',e.id,p->>'googleEventId',p->>'etag',(p->>'googleUpdated')::timestamptz,e.revision,p->>'localHash',p->'canonical'->>'hash',p->'canonical'->>'hash',case when e.deleted_at is not null then 'deleted' else 'synced' end,p->'remoteSnapshot') on conflict(connection_id,calendar_key,source_key) do update set local_revision=excluded.local_revision,local_hash=coalesce(excluded.local_hash,event_mappings.local_hash),google_hash=excluded.google_hash,synced_hash=excluded.synced_hash,etag=excluded.etag,google_updated=excluded.google_updated,status=excluded.status,remote_snapshot=excluded.remote_snapshot,version=event_mappings.version+1,conflict_resolution=null,updated_at=clock_timestamp() returning * into m;
+  insert into snote_google_calendar_private.event_mappings(connection_id,calendar_key,generation,source_key,kind,event_id,google_event_id,etag,google_updated,local_revision,local_hash,google_hash,synced_hash,status,remote_snapshot,imported_from_google)
+  values(c.id,c.calendar_key,c.generation,'personal:'||e.id::text,'personal',e.id,p->>'googleEventId',p->>'etag',(p->>'googleUpdated')::timestamptz,e.revision,p->>'localHash',p->'canonical'->>'hash',p->'canonical'->>'hash',case when e.deleted_at is not null then 'deleted' else 'synced' end,p->'remoteSnapshot',m.id is null) on conflict(connection_id,calendar_key,source_key) do update set local_revision=excluded.local_revision,local_hash=coalesce(excluded.local_hash,event_mappings.local_hash),google_hash=excluded.google_hash,synced_hash=excluded.synced_hash,etag=excluded.etag,google_updated=excluded.google_updated,status=excluded.status,remote_snapshot=excluded.remote_snapshot,version=event_mappings.version+1,conflict_resolution=null,updated_at=clock_timestamp() returning * into m;
   return jsonb_build_object('event',snote_google_calendar_private.event_value(e),'mapping',snote_google_calendar_private.mapping_value(m));
+ elsif p_action='begin_full_sync' then
+  insert into snote_google_calendar_private.sync_state(connection_id) values(c.id) on conflict do nothing;
+  select * into snapshot_state from snote_google_calendar_private.sync_state where connection_id=c.id for update;
+  if coalesce((p->>'restart')::boolean,false) or not snapshot_state.full_resync or snapshot_state.sync_token is not null or snapshot_state.snapshot_id is null or snapshot_state.snapshot_calendar_key is distinct from c.calendar_key or snapshot_state.snapshot_generation is distinct from c.generation then
+   update snote_google_calendar_private.sync_state set sync_token=null,page_token=null,full_resync=true,snapshot_id=gen_random_uuid(),snapshot_calendar_key=c.calendar_key,snapshot_generation=c.generation where connection_id=c.id returning * into snapshot_state;
+  end if;
+  return jsonb_build_object('snapshotId',snapshot_state.snapshot_id,'pageToken',snapshot_state.page_token);
  elsif p_action='save_cursor' then
+  select * into snapshot_state from snote_google_calendar_private.sync_state where connection_id=c.id for update;
+  if p?'snapshotId' then
+   if snapshot_state.snapshot_id is null or snapshot_state.snapshot_id is distinct from (p->>'snapshotId')::uuid or snapshot_state.snapshot_calendar_key is distinct from c.calendar_key or snapshot_state.snapshot_generation is distinct from c.generation then raise exception 'GCAL_SNAPSHOT_CHANGED' using errcode='40001';end if;
+   -- A lost final-page acknowledgement can be retried without another delete
+   -- or conflict revision. An old snapshot cannot advance a different cursor.
+   if not snapshot_state.full_resync and snapshot_state.sync_token is not distinct from p->>'syncToken' and snapshot_state.page_token is null and p->>'pageToken' is null then return jsonb_build_object('ok',true,'duplicate',true);end if;
+   if not snapshot_state.full_resync or snapshot_state.sync_token is not null or snapshot_state.page_token is distinct from p->>'expectedPageToken' then raise exception 'GCAL_SNAPSHOT_CHANGED' using errcode='40001';end if;
+   if jsonb_typeof(p->'seenEventIds') is distinct from 'array' or jsonb_array_length(p->'seenEventIds')>25 then raise exception 'GCAL_INVALID_CURSOR' using errcode='22023';end if;
+   for item in select value from jsonb_array_elements(p->'seenEventIds') loop
+    if jsonb_typeof(item)<>'string' or length(item#>>'{}') not between 1 and 1024 or (item#>>'{}')~'[[:cntrl:]]' then raise exception 'GCAL_INVALID_CURSOR' using errcode='22023';end if;
+   end loop;
+   if coalesce((p->>'fullResync')::boolean,false) then
+    if p->>'syncToken' is not null or nullif(p->>'pageToken','') is null or p->>'pageToken'=snapshot_state.page_token then raise exception 'GCAL_INVALID_CURSOR' using errcode='22023';end if;
+   elsif nullif(p->>'syncToken','') is null or p->>'pageToken' is not null then raise exception 'GCAL_INVALID_CURSOR' using errcode='22023';end if;
+   update snote_google_calendar_private.event_mappings set seen_snapshot=snapshot_state.snapshot_id where connection_id=c.id and calendar_key=c.calendar_key and google_event_id in(select jsonb_array_elements_text(p->'seenEventIds'));
+   if not coalesce((p->>'fullResync')::boolean,false) and c.mode<>'to_google' and 'personal'=any(c.topics) then
+    -- Only omitted copies originally imported through this exact calendar are
+    -- candidates. Keep originals, business sources, other accounts and edits.
+    flag:=current_setting('snote.google_calendar_import',true);perform set_config('snote.google_calendar_import','1',true);
+    for m in select mm.* from snote_google_calendar_private.event_mappings mm join snote_schedule_private.events ev on ev.id=mm.event_id and ev.company_id=c.company_id and ev.owner_id=c.owner_id join snote_google_calendar_private.event_details dd on dd.event_id=ev.id and dd.company_id=c.company_id and dd.owner_id=c.owner_id and dd.origin='google'
+     where mm.connection_id=c.id and mm.calendar_key=c.calendar_key and mm.kind='personal' and mm.imported_from_google and mm.google_event_id is not null and mm.seen_snapshot is distinct from snapshot_state.snapshot_id and mm.status<>'deleted' order by mm.id for update of mm loop
+     select * into e from snote_schedule_private.events where id=m.event_id and company_id=c.company_id and owner_id=c.owner_id for update;
+     if e.revision<>m.local_revision or m.status in('conflict','pending') or m.conflict_resolution is not null then
+      update snote_google_calendar_private.event_mappings set status='conflict',conflict_resolution=null,remote_snapshot=jsonb_build_object('deleted',true),google_hash=null,version=version+1,updated_at=clock_timestamp() where id=m.id;
+     else
+      update snote_schedule_private.events set deleted_at=coalesce(deleted_at,clock_timestamp()),revision=case when deleted_at is null then revision+1 else revision end,updated_at=clock_timestamp() where id=e.id returning * into e;
+      update snote_google_calendar_private.event_mappings set status='deleted',local_revision=e.revision,local_hash=null,google_hash=null,synced_hash=null,remote_snapshot=jsonb_build_object('deleted',true),calendar_override=null,version=version+1,updated_at=clock_timestamp() where id=m.id;
+      delete from snote_google_calendar_private.instance_cache where connection_id=c.id and calendar_key=c.calendar_key and event_id=e.id;
+      delete from snote_google_calendar_private.instance_ranges where connection_id=c.id and calendar_key=c.calendar_key and event_id=e.id;
+     end if;
+    end loop;
+    perform set_config('snote.google_calendar_import',coalesce(flag,''),true);
+   end if;
+  elsif snapshot_state.full_resync and snapshot_state.snapshot_id is not null then raise exception 'GCAL_SNAPSHOT_REQUIRED' using errcode='40001';end if;
   insert into snote_google_calendar_private.sync_state(connection_id,sync_token,page_token,full_resync,last_pull_at,next_poll_at) values(c.id,p->>'syncToken',p->>'pageToken',coalesce((p->>'fullResync')::boolean,false),clock_timestamp(),clock_timestamp()+interval'5 minutes')
   on conflict(connection_id) do update set sync_token=case when p?'syncToken' then excluded.sync_token else sync_state.sync_token end,page_token=excluded.page_token,full_resync=excluded.full_resync,last_pull_at=excluded.last_pull_at,next_poll_at=excluded.next_poll_at;return jsonb_build_object('ok',true);
  elsif p_action in('range_requests','invalidate_ranges','cache_instances') then

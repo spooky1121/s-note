@@ -1832,7 +1832,7 @@ async function snote220ConfirmVehicle(context,carId,entry=null){
 }
 window.snoteVehicleTaxonomyBridge={context:snote220CatalogContext,hasSession:()=>!!S.user||S.ready||S.busy,
  read:context=>snote220CatalogRpc(context,'snote_vehicle_taxonomy_list'),
- research:context=>snote220CatalogRpc(context,'snote_research_vehicle_catalog_list'),
+ manifest:context=>snote220CatalogRpc(context,'snote_vehicle_catalog_manifest'),
  upsert:(context,entry)=>{snote220CheckCatalog(context);if(!context.canWrite)throw snote220CatalogError('FORBIDDEN','차종을 추가할 권한이 없습니다.');return snote220CatalogRpc(context,'snote_vehicle_taxonomy_upsert',{p_entry:entry,p_expected_company_id:context.company_id});},
  confirmVehicle:snote220ConfirmVehicle};
 
@@ -1959,7 +1959,7 @@ function snoteIdleClearPrivateUi(){
  call(()=>window.SnoteAccessTracker?.stop());call(()=>snote222ResetContractSession());
  call(()=>window.snoteProfileEditor?.close({force:true,immediate:true}));call(()=>snoteProfileResetAssets());
  call(()=>snote221ResetIncome());call(()=>snote220InvalidateCatalog());call(()=>snote216ResetMonthly());
- call(()=>window.snoteResetWorkspaceUi?.());call(()=>window.snoteResetDocumentMms?.());call(()=>window.snoteResetCalculator?.());call(()=>window.snoteResetVehicleTaxonomy?.());
+ call(()=>window.SnoteDocumentImage?.cancel?.());call(()=>window.SnotePurchaseConfirmationEntry?.reset?.());call(()=>window.snoteResetWorkspaceUi?.());call(()=>window.snoteResetDocumentMms?.());call(()=>window.snoteResetCalculator?.());call(()=>window.snoteResetVehicleTaxonomy?.());
  call(()=>window.SnoteTutorial?.close(false,false));call(()=>window.SnoteChatbot?.reset());
  call(()=>closeSaleProgress());call(()=>snoteVehicleCloseNow());call(()=>closeAutoRegistration());call(()=>closeAdd());call(()=>closeQuotePreview());
  call(()=>window.snote250ReceiptSignature?.clear?.());call(()=>window.snote215ReceiptSignature?.(null));
@@ -2818,34 +2818,35 @@ window.addEventListener('snote:workspace-reorder-ready',()=>window.snoteMountWor
 
 // The workbook receives scoped server data only after a verified parent INIT.
 let snote216MonthlyContext=null,snote216MonthlyModules=null,snote216MonthlyModuleAttempt=0,snote216MonthlyRetryAt=0,snote216MonthlyLoad=null;
+let snote344MonthlyDealerModule=null,snote344MonthlyRatesModule=null;
 const snote216MonthlyKey=cloudKey('monthly',NIL);
 function snote216MonthlyError(code,message){return Object.assign(new Error(message),{code});}
 function snote216MonthlyPost(message){byId('monthly-ledger-frame')?.contentWindow?.postMessage(message,location.origin);}
 function snote216MonthlyPermission(){
  if(S.ready&&!S.loading&&S.user&&S.company&&S.client&&currentUser){
   const member=S.members.find(value=>value.user_id===S.user.id&&value.company_id===S.company.id&&value.active===true&&['admin','accountant'].includes(value.role));
-  if(!member||!isFinanceManager())return null;
-  return {mode:'cloud',companyId:S.company.id,userId:S.user.id,companyName:S.company.name||'',username:currentUser.username,client:S.client,actor:currentUser,cloudUser:S.user};
+  if(!member||!isFinanceManager()||currentUser.username!==ownerAlias(S.user.id)||currentUser.role!==member.role)return null;
+  return {mode:'cloud',companyId:S.company.id,userId:S.user.id,companyName:S.company.name||'',username:currentUser.username,role:member.role,client:S.client,actor:currentUser,cloudUser:S.user};
  }
  if(!S.user&&!S.ready&&!S.busy&&currentUser&&!String(currentUser.username).startsWith('cld_')&&isFinanceManager()&&snoteWorkspaceVisible()){
   const company=String(currentUser.company||'체험 상사'),user=String(currentUser.username);
-  return {mode:'demo',companyId:'demo:'+company,userId:user,companyName:company,username:user,client:null,actor:currentUser,cloudUser:null};
+  return {mode:'demo',companyId:'demo:'+company,userId:user,companyName:company,username:user,role:currentUser.role,client:null,actor:currentUser,cloudUser:null};
  }
  return null;
 }
 function snote216MonthlyCurrent(ctx){
  if(snote216MonthlyContext!==ctx)return false;
  const permission=snote216MonthlyPermission();
- return !!permission&&permission.mode===ctx.mode&&permission.companyId===ctx.companyId&&permission.userId===ctx.userId&&permission.username===ctx.username&&permission.client===ctx.client&&permission.actor===ctx.actor&&permission.cloudUser===ctx.cloudUser;
+ return !!permission&&permission.mode===ctx.mode&&permission.companyId===ctx.companyId&&permission.userId===ctx.userId&&permission.username===ctx.username&&permission.role===ctx.role&&permission.client===ctx.client&&permission.actor===ctx.actor&&permission.cloudUser===ctx.cloudUser;
 }
 function snote216MonthlyCheck(ctx){if(!snote216MonthlyCurrent(ctx))throw snote216MonthlyError('CONTEXT_CHANGED','로그인 또는 상사 정보가 변경되었습니다.');}
-function snote216MonthlySameActor(left,right){return !!left&&!!right&&left.mode===right.mode&&left.companyId===right.companyId&&left.userId===right.userId&&left.username===right.username&&left.client===right.client&&left.actor===right.actor&&left.cloudUser===right.cloudUser;}
+function snote216MonthlySameActor(left,right){return !!left&&!!right&&left.mode===right.mode&&left.companyId===right.companyId&&left.userId===right.userId&&left.username===right.username&&left.role===right.role&&left.client===right.client&&left.actor===right.actor&&left.cloudUser===right.cloudUser;}
 function snote216MonthlyStatus(state){
  const status=byId('monthly-frame-status'),frame=byId('monthly-ledger-frame');
  const transition=!state&&route==='monthly'&&frame?.style.display==='none'?window.SnoteRouteTransition?.begin({page:'monthly',root:document.querySelector('#snote-app main.content')}):null;
  if(status)status.hidden=!state;
  if(frame){frame.style.display=state?'none':'block';frame.setAttribute('aria-busy',state==='loading'?'true':'false');}
- const label=isAccountant()?'운영정산':'월정산';
+ const label=isAccountant()?'운영 정산':'월정산';
  if(byId('monthly-frame-message'))byId('monthly-frame-message').textContent=state==='failed'?label+'을 불러오지 못했습니다. 다시 시도해 주세요.':state==='loading'?label+'을 불러오고 있습니다.':'';
  if(byId('monthly-frame-retry'))byId('monthly-frame-retry').hidden=state!=='failed';
  window.SnoteRouteTransition?.settle(transition);
@@ -2858,6 +2859,7 @@ function snote216MonthlyDetach(){
  const status=byId('monthly-frame-status');if(status)status.hidden=true;
 }
 function snote216ResetMonthly(message='',code='CONTEXT_CHANGED',notify=true,keepFrame=false){
+ clearTimeout(snote216MonthlyContext?.dealerRefreshTimer);
  snote216MonthlyContext=null;snote216MonthlyRetryAt=0;
  if(notify)snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_RESET',message,code});
  // Replacing the browsing context also rejects late messages from the previous actor.
@@ -2946,7 +2948,7 @@ function snote216MonthlyAdapter(ctx){
  };
 }
 async function snote216MonthlyModule(){
- if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.185'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
+ if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.337'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
  return snote216MonthlyModules;
 }
 async function snote216InitMonthly(){
@@ -2987,6 +2989,74 @@ function snote216MonthlyResult(ctx,data,fields){
  if(!snote216MonthlyCurrent(ctx)){if(snote216MonthlyContext===ctx)snote216ResetMonthly();return;}
  snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_RESULT',contextKey:ctx.key,requestId:data.requestId,month:data.month,clientSeq:data.clientSeq,...fields});
 }
+// A complete company RPC supplies native source datasets. Received shares and
+// the UI's current dealer filter are never sources for these accounting counts.
+async function snote344MonthlyDealerSource(ctx){
+ snote216MonthlyCheck(ctx);
+ if(ctx.mode!=='cloud')throw snote216MonthlyError('UNAVAILABLE','온라인 상사의 딜러 자료를 확인한 뒤 대수를 불러옵니다.');
+ if(ctx.dealerRead)return ctx.dealerRead;
+ const task=(async()=>{
+  const [directory,inventory]=await Promise.all([
+   snote315BoundedRead(ctx.client.from('zc_members').select('user_id,company_id,role,display_name,active',{count:'exact'}).eq('company_id',ctx.companyId).eq('active',true).in('role',['admin','dealer']).limit(51)),
+   snote315BoundedRead(ctx.client.rpc('snote_company_purchase_rows',{p_company:ctx.companyId}))
+  ]);
+  snote216MonthlyCheck(ctx);
+  if(directory.error||inventory.error)throw snote216MonthlyError('UNAVAILABLE','딜러 이름과 차량 대수를 불러오지 못했습니다. 기존 입력은 유지됩니다.');
+  if(!Array.isArray(directory.data)||!Number.isSafeInteger(directory.count)||directory.count!==directory.data.length||directory.data.length>50
+      ||inventory.data?.companyId!==ctx.companyId||!Array.isArray(inventory.data.datasets)||!Array.isArray(inventory.data.owners))throw snote216MonthlyError('INCOMPLETE','딜러 자료의 전체 범위를 확인하지 못했습니다. 기존 입력은 유지됩니다.');
+  return {members:directory.data,datasets:inventory.data.datasets,owners:inventory.data.owners};
+ })();
+ ctx.dealerRead=task;
+ try{return await task;}finally{if(ctx.dealerRead===task)ctx.dealerRead=null;}
+}
+async function snote344SendMonthlyDealers(ctx,data){
+ if(!snote216MonthlyCurrent(ctx)||route!=='monthly')return;
+ const run=(ctx.dealerRun||0)+1;ctx.dealerRun=run;ctx.dealerRequest={requestId:data.requestId,month:data.month};
+ const key=ctx.key+':dealers:'+run;
+ const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRun===run;
+ try{
+  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.344').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
+  const [module,source]=await Promise.all([snote344MonthlyDealerModule,snote344MonthlyDealerSource(ctx)]);
+  if(!current())return;
+  const dealerActivity=module.buildDealerActivity({companyId:ctx.companyId,month:data.month,key,...source});
+  if(current())snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_DEALERS',contextKey:ctx.key,requestId:data.requestId,dealerActivity});
+ }catch(error){
+  if(current())snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_DEALERS',contextKey:ctx.key,requestId:data.requestId,dealerActivity:{key,companyId:ctx.companyId,month:data.month,ready:false,state:'unavailable',message:error?.code==='INCOMPLETE'?error.message:'딜러 이름과 차량 대수를 확인하지 못했습니다. 기존 입력은 유지됩니다.'}});
+ }
+}
+function snote344RefreshMonthlyDealers(){
+ const ctx=snote216MonthlyContext;
+ if(!ctx?.initialized||!snote216MonthlyCurrent(ctx)||route!=='monthly'||!ctx.dealerRequest)return;
+ clearTimeout(ctx.dealerRefreshTimer);
+ ctx.dealerRefreshTimer=setTimeout(()=>{if(snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRequest)void snote344SendMonthlyDealers(ctx,ctx.dealerRequest);},180);
+}
+async function snote344MonthlyRates(ctx,data){
+ const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly';
+ if(!current())return;
+ let module;
+ try{
+  if(ctx.mode!=='cloud')throw snote216MonthlyError('FORBIDDEN','온라인 상사의 단가 설정만 저장할 수 있습니다.');
+  if((Object.hasOwn(data,'companyId')&&data.companyId!==ctx.companyId)||(Object.hasOwn(data,'userId')&&data.userId!==ctx.userId))throw snote216MonthlyError('INVALID_DATA','단가 설정의 상사와 계정을 확인해 주세요.');
+  if(data.type==='SNOTE_MONTHLY_RATE_SAVE'&&(!Number.isSafeInteger(data.expectedVersion)||data.expectedVersion<0||data.expectedVersion>2147483647))throw snote216MonthlyError('INVALID_DATA','단가 설정 버전을 확인해 주세요.');
+  if(!snote344MonthlyRatesModule)snote344MonthlyRatesModule=import('./assets/monthly-dealer-rates-cloud.js?v=2.344').catch(error=>{snote344MonthlyRatesModule=null;throw error;});
+  module=await snote344MonthlyRatesModule;
+  if(!current())return;
+  if(!ctx.rateStore)ctx.rateStore=module.createDealerRateStore(ctx.client,{companyId:ctx.companyId,userId:ctx.userId},current);
+  // Only this company's explicit selected month and the provider's exact rate
+  // schema reach the RPC; no child-supplied owner/company/snapshot is forwarded.
+  const result=data.type==='SNOTE_MONTHLY_RATE_SAVE'?await ctx.rateStore.save(data.month,module.normalizeDealerRates(data.rates),data.expectedVersion):await ctx.rateStore.load(data.month);
+  if(!current())return;
+  const snapshot=module.normalizeDealerRateSnapshot(result,{companyId:ctx.companyId,userId:ctx.userId,month:data.month});
+  if(current())snote216MonthlyPost({type:'SNOTE_MONTHLY_RATE_RESULT',contextKey:ctx.key,requestId:data.requestId,month:data.month,state:data.type==='SNOTE_MONTHLY_RATE_SAVE'?'saved':'loaded',snapshot});
+ }catch(error){
+  if(!current())return;
+  const code=['CONFLICT','INVALID_DATA','FORBIDDEN','NETWORK','CONTEXT_CHANGED'].includes(error?.code)?error.code:'NETWORK';
+  let snapshot;
+  if(code==='CONFLICT'&&module&&error.snapshot)try{snapshot=module.normalizeDealerRateSnapshot(error.snapshot,{companyId:ctx.companyId,userId:ctx.userId,month:data.month});}catch{}
+  const message=code==='CONFLICT'?'다른 화면에서 이 월의 단가가 변경되었습니다. 최신 단가를 확인해 주세요.':code==='INVALID_DATA'?'단가 입력과 설정 월을 확인해 주세요.':code==='FORBIDDEN'?'현재 상사의 단가 설정 권한을 확인해 주세요.':'단가 설정을 확인하지 못했습니다. 입력 내용은 유지됩니다.';
+  snote216MonthlyPost({type:'SNOTE_MONTHLY_RATE_RESULT',contextKey:ctx.key,requestId:data.requestId,month:data.month,state:code==='CONFLICT'?'conflict':'error',code,message,...(snapshot?{snapshot}:{})});
+ }
+}
 window.addEventListener('message',async event=>{
  if(event.origin!==location.origin||event.source!==byId('monthly-ledger-frame')?.contentWindow||!event.data||typeof event.data!=='object'||Array.isArray(event.data))return;
  const data=event.data;
@@ -2998,12 +3068,20 @@ window.addEventListener('message',async event=>{
   clearTimeout(load.timer);load.state='ready';load.resolve(true);
   await snote216InitMonthly();return;
  }
- if(!['SNOTE_MONTHLY_WORKBOOK_SAVE','SNOTE_MONTHLY_WORKBOOK_LOAD'].includes(data.type))return;
+ if(!['SNOTE_MONTHLY_WORKBOOK_SAVE','SNOTE_MONTHLY_WORKBOOK_LOAD','SNOTE_MONTHLY_WORKBOOK_DEALERS_REQUEST','SNOTE_MONTHLY_RATE_LOAD','SNOTE_MONTHLY_RATE_SAVE'].includes(data.type))return;
  const ctx=snote216MonthlyContext;
  if(!ctx||data.contextKey!==ctx.key)return;
  if(!snote216MonthlyCurrent(ctx)){snote216ResetMonthly();return;}
  if(!ctx.initialized||!ctx.store)return;
  if(typeof data.requestId!=='string'||!data.requestId||data.requestId.length>100)return;
+ if(data.type==='SNOTE_MONTHLY_WORKBOOK_DEALERS_REQUEST'){
+  if(typeof data.month==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(data.month))await snote344SendMonthlyDealers(ctx,data);
+  return;
+ }
+ if(['SNOTE_MONTHLY_RATE_LOAD','SNOTE_MONTHLY_RATE_SAVE'].includes(data.type)){
+  if(typeof data.month==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(data.month))await snote344MonthlyRates(ctx,data);
+  return;
+ }
  if(data.type==='SNOTE_MONTHLY_WORKBOOK_LOAD'){
   try{const loaded=await ctx.store.load();snote216MonthlyCheck(ctx);snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_SYNC',contextKey:ctx.key,requestId:data.requestId,state:'saved',payload:loaded.payload,versions:loaded.versions,inventoryFinance:snote135MonthlyFinance(ctx)});}
   catch(error){if(snote216MonthlyCurrent(ctx))snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_SYNC',contextKey:ctx.key,requestId:data.requestId,state:'error',code:error.code||'NETWORK',message:error.message||'서버 자료를 다시 불러오지 못했습니다.'});else if(snote216MonthlyContext===ctx)snote216ResetMonthly();}
@@ -3037,11 +3115,15 @@ window.addEventListener('snote:sales-data-changed',snote135SendMonthlyFinance);
 window.addEventListener('snote:route-changed',snote135SendMonthlyFinance);
 window.addEventListener('storage',snote135SendMonthlyFinance);
 setInterval(snote135SendMonthlyFinance,5000);
+window.addEventListener('snote:company-cars-ready',snote344RefreshMonthlyDealers);
+window.addEventListener('snote:sales-data-changed',snote344RefreshMonthlyDealers);
+window.addEventListener('storage',snote344RefreshMonthlyDealers);
 
 window.snoteMonthlyWorkbookRefresh=()=>{
  if(route!=='monthly')return Promise.resolve(false);
  snote216MonthlyRetryAt=0;
  if(snote216MonthlyLoad?.state==='failed')snote216ResetMonthly();
+ snote344RefreshMonthlyDealers();
  return snote216InitMonthly();
 };
 window.snoteMonthlyWorkbookReset=snote216ResetMonthly;
@@ -3072,7 +3154,7 @@ window.addEventListener('online',()=>{if(S.ready&&!S.conflict)flush()});
 window.addEventListener('offline',()=>{if(S.ready)showStatus('● 인터넷 연결 끊김 · 저장 불가','bad')});
 
 async function signOut(){const client=S.client,user=S.user,company=S.company?.id,current=snote253MessageCurrent(()=>S.client===client&&S.user===user&&S.company?.id===company);if(!await window.snoteConfirm('온라인 계정에서 로그아웃할까요?',{isCurrent:current})||!current())return;
- await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
+ await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.SnoteDocumentImage?.cancel?.();window.SnotePurchaseConfirmationEntry?.reset?.();window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
  if(currentUser){zc80SensitiveLock();currentUser=null;cars=[];covers={};}
  sessionStorage.removeItem('s-note-office-v12-session');snoteResetWorkspaceNavigation();
  byId('zc86-topbar').hidden=true;status.hidden=true;snoteShowAuth('login',true,true);msg('로그아웃되었습니다.');
@@ -3243,7 +3325,7 @@ function snoteRenderAdminSettings(){
  <div class="snote-company-actions"><button type="submit" class="btn-primary" id="snote90-company-save" disabled>상사정보 저장</button><button type="button" id="snote90-company-retry" hidden>연결 다시 확인</button></div>
  <p id="snote90-company-message" class="snote-company-message" role="status" aria-live="polite" aria-atomic="true">상사정보를 불러오는 중…</p>
  </form>
- <div class="snote203-assets"><div class="snote203-asset"><strong>상사 도장 이미지</strong><small>계약서에 사용할 PNG·JPG·WEBP</small><div id="snote203-stamp-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote203-stamp-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote203-stamp-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote203-stamp-delete">삭제</button></div></div><div class="snote203-asset"><strong>법인직인 이미지</strong><small>매매업자 옆에 날인할 PNG·JPG·WEBP</small><div id="snote203-office-stamp-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote203-office-stamp-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote203-office-stamp-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote203-office-stamp-delete">삭제</button></div></div><div class="snote203-asset"><strong>상사 로고 이미지</strong><small>PNG·JPG·WEBP 이미지 파일</small><div id="snote203-logo-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote203-logo-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote203-logo-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote203-logo-delete">삭제</button></div></div></div>
+ <div class="snote203-assets"><div class="snote203-asset"><strong>법인인감 이미지</strong><small>계약서에 사용할 PNG·JPG·WEBP</small><div id="snote203-stamp-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote203-stamp-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote203-stamp-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote203-stamp-delete">삭제</button></div></div><div class="snote203-asset"><strong>상사명판 이미지</strong><small>PNG·JPG·WEBP 이미지 파일</small><div id="snote2346-nameplate-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote2346-nameplate-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote2346-nameplate-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote2346-nameplate-delete">삭제</button></div></div><div class="snote203-asset"><strong>법인직인 이미지</strong><small>매매업자 옆에 날인할 PNG·JPG·WEBP</small><div id="snote203-office-stamp-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote203-office-stamp-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote203-office-stamp-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote203-office-stamp-delete">삭제</button></div></div><div class="snote203-asset"><strong>상사 로고 이미지</strong><small>PNG·JPG·WEBP 이미지 파일</small><div id="snote203-logo-preview" class="snote203-asset-preview">등록된 이미지 없음</div><input type="file" id="snote203-logo-file" accept="image/png,image/jpeg,image/webp" hidden><div class="snote203-asset-actions"><button type="button" onclick="document.getElementById('snote203-logo-file').click()">이미지 등록 / 변경</button><button type="button" class="snote203-muted" id="snote203-logo-delete">삭제</button></div></div></div>
  </section><section class="snote90-panel"><h3>직원 관리</h3><p>직원의 표시 이름과 역할을 관리합니다. 화면에는 내부 식별자를 표시하지 않습니다.</p>
  <div id="snote90-members">직원 목록 불러오는 중...</div></section>
  <section class="snote90-panel"><h3>직원 초대</h3><p>딜러·경리 권한을 선택해 초대 링크를 만드세요. 생성된 링크를 직원에게 전달하면 초대받은 이메일로 가입할 수 있습니다.</p><div id="snote90-invite-mount"></div></section>
@@ -3299,7 +3381,7 @@ function snote203FillBank(){
 }
 let snote203AssetLoad=0,snote128CompanyAssets=null;
 const snote203AssetBusy=new Set();
-const snote203AssetKinds=Object.freeze({companyStamp:{prefix:'snote203-stamp',label:'상사 도장'},companyLogo:{prefix:'snote203-logo',label:'상사 로고'},companyOfficeStamp:{prefix:'snote203-office-stamp',label:'법인직인'}});
+const snote203AssetKinds=Object.freeze({companyStamp:{prefix:'snote203-stamp',label:'법인인감'},companyLogo:{prefix:'snote203-logo',label:'상사 로고'},companyOfficeStamp:{prefix:'snote203-office-stamp',label:'법인직인'},companyNameplate:{prefix:'snote2346-nameplate',label:'상사명판'}});
 window.snoteCompanyAssetScope=()=>{
  const member=S.members.find(row=>row.user_id===S.user?.id&&row.company_id===S.company?.id&&row.active===true&&['admin','dealer','accountant'].includes(row.role));
  if(!S.ready||!S.client||!S.company?.id||!S.user?.id||!currentUser||!member)return null;
@@ -3983,8 +4065,13 @@ async function snoteRecycleApply(base,data,snapshots,allowAccountant=false,custo
   S.revisions.set(carsKey,carsState.revision);S.revisions.set(coversKey,coversState.revision);
   if(base.role==='admin'&&S.companyOwners instanceof Map&&!S.companyOwners.has(owner)&&!S.members.some(row=>row.user_id===owner&&row.company_id===base.companyId))S.companyOwners.set(owner,{user_id:owner,company_id:base.companyId,display_name:'',active:false,former:true});
  }catch(_){throw snoteRecycleCanonicalConflict();}
- loadCarsForUser();loadCovers();if(isSnoteAdmin())for(const row of cars){const value=parsePayload(localStorage.getItem(storageKey('covers',row.ownerId)));if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,row.id))covers[row.id]=value[row.id];}
- buildStats();renderCars();if(activeCarId&&cars.some(car=>car.id===activeCarId))renderVehicle();
+ // A media receipt usually leaves every vehicle value unchanged. Retain those
+ // exact objects (and their existing draft baseline), as live refresh does.
+ const mediaView=data.kind==='media'?snoteVehicleViewContext():null,mediaDirty=!!mediaView&&snoteVehicleHasChanges(),mediaCars=data.kind==='media'?new Map(cars.map(car=>[String(car.ownerId)+'\u0000'+String(car.id),car])):null;
+ loadCarsForUser();loadCovers();if(mediaCars)cars=cars.map(car=>{const prior=mediaCars.get(String(car.ownerId)+'\u0000'+String(car.id));if(prior&&cloudSamePayload(prior,car)){const scope=S.carScopes.get(car);if(scope)S.carScopes.set(prior,scope);return prior;}return car;});if(isSnoteAdmin())for(const row of cars){const value=parsePayload(localStorage.getItem(storageKey('covers',row.ownerId)));if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,row.id))covers[row.id]=value[row.id];}
+ const mediaNow=mediaView?snoteVehicleViewContext():null,mediaDraftConflict=mediaDirty&&mediaNow&&mediaNow.actor===mediaView.actor&&mediaNow.id===mediaView.id&&mediaNow.opening===mediaView.opening&&mediaNow.car.ownerId===mediaView.car.ownerId&&mediaNow.car!==mediaView.car;
+ if(mediaDraftConflict){snote334MediaDraftConflict={...mediaNow,companyId:base.companyId};S.conflict=true;showStatus('● 서류는 저장됨 · 차량 정보가 변경되어 입력 초안을 유지했습니다. 서버 자료를 다시 확인해 주세요.','bad');}
+ buildStats();renderCars();if(activeCarId&&cars.some(car=>car.id===activeCarId)&&!mediaDraftConflict)renderVehicle();
  if(data.customerChanged){++snote214CustomerView;window.snote222ContractSignature?.invalidate?.();}
  if(data.mediaChanged)try{await serverMediaRefresh({afterPending:true});}catch(_){if(snoteRecycleCurrent(base,allowAccountant))showStatus('● 휴지통 처리 완료 · 첨부파일 새로고침 필요','bad');}
  snoteRecycleCheck(base,allowAccountant);return data;
@@ -4056,12 +4143,13 @@ function snoteRegistrationDuplicateSnapshot(){
  const plate=snoteRegistrationDuplicatePlate($('zc-auto-reg-plate')?.value);if(!plate)return null;
  const matches=cars.filter(car=>car.ownerId===currentUser.username&&car.status!=='판매완료'&&snoteRegistrationDuplicatePlate(car.plate)===plate);
  const scope=snoteRecycleContext();
- return {actor:currentUser,file:zcAutoRegFile,serial:zc77OcrSerial,plate,scopeKey:scope?.key||null,scope,
+ const fields=Object.fromEntries(zc77Fields.map(key=>[key,String($('zc-auto-reg-'+key)?.value||'').trim()]));
+ return {actor:currentUser,file:zcAutoRegFile,serial:zc77OcrSerial,plate,fields,fieldsKey:JSON.stringify(fields),scopeKey:scope?.key||null,scope,
   carId:matches.length===1?String(matches[0].id):null,count:matches.length,
   signature:JSON.stringify(matches.map(car=>[String(car.id),car.ownerId,snoteRegistrationDuplicatePlate(car.plate),car.status]).sort((a,b)=>a[0].localeCompare(b[0])))};
 }
 function snoteRegistrationDuplicateCurrent(snapshot){
- const now=snoteRegistrationDuplicateSnapshot();return !!snapshot&&snapshot.invalidated!==true&&!!now&&now.actor===snapshot.actor&&now.file===snapshot.file&&now.serial===snapshot.serial&&now.plate===snapshot.plate&&now.scopeKey===snapshot.scopeKey&&now.signature===snapshot.signature;
+ const now=snoteRegistrationDuplicateSnapshot();return !!snapshot&&snapshot.invalidated!==true&&!!now&&now.actor===snapshot.actor&&now.file===snapshot.file&&now.serial===snapshot.serial&&now.plate===snapshot.plate&&now.fieldsKey===snapshot.fieldsKey&&now.scopeKey===snapshot.scopeKey&&now.signature===snapshot.signature;
 }
 window.snoteRegistrationDuplicateBridge={snapshot:snoteRegistrationDuplicateSnapshot,current:snoteRegistrationDuplicateCurrent,
  async attach(snapshot){
@@ -4081,11 +4169,12 @@ window.snoteRegistrationDuplicateBridge={snapshot:snoteRegistrationDuplicateSnap
   const previous=carFiles(snapshot.carId).filter(row=>row.group==='registration').map(row=>row.id);
   const row={id:'image-auto-'+crypto.randomUUID(),carId:snapshot.carId,ownerId:snapshot.actor.username,group:'registration',filename:image.name,createdAt:Date.now(),blob:image};
   await snoteRecycleWriteMedia([row],previous,check);
+  snapshot.attachedRecordId=row.id;
   // The transaction may already have committed while this view was closed.
   // Its canonical result remains authoritative, but a stale view gets no success UI.
   return {current:snoteRegistrationDuplicateCurrent(snapshot)};
  },
- complete(snapshot){if(!snoteRegistrationDuplicateCurrent(snapshot))return false;closeAutoRegistration();toast('자동차 등록증을 저장했습니다.');return true;},
+ complete(snapshot){if(!snoteRegistrationDuplicateCurrent(snapshot))return false;const analysis={actor:snapshot.actor,carId:snapshot.carId,recordId:snapshot.attachedRecordId,fields:snapshot.fields,file:snapshot.file};closeAutoRegistration();toast('자동차 등록증을 저장했습니다.');if(analysis.recordId)void snote334ReceiveRegistrationAnalysis(analysis).catch(()=>{});return true;},
  notify(message){if($('zc-auto-reg-overlay')?.hidden===false)$('zc-auto-reg-status').textContent=message;}
 };
 window.snoteRecycleBinBridge={

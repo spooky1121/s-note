@@ -346,8 +346,10 @@
     return allowed.includes(value) ? value : null;
   }
   function receiptDetails() {
-    return {children:receiptChoice('receipt-children',['none','two','three']),business:receiptChoice('receipt-business',['invoice','cash']),
-      privacyConsent:$('receipt-privacy-consent').checked,insuranceConfirmed:$('receipt-insurance-confirmed').checked,
+    return {children:receiptChoice('receipt-children',['none','two','three'])||'none',business:receiptChoice('receipt-business',['invoice','cash'])||'cash',
+      // The first receipt checkbox is a check-all convenience control. The
+      // required checkbox records the customer's actual privacy consent.
+      privacyConsent:$('required-consent').checked,insuranceConfirmed:$('receipt-insurance-confirmed').checked,
       delegationConfirmed:$('receipt-delegation-confirmed').checked,cashConfirmed:$('receipt-cash-confirmed').checked,consentVersion:'receipt-v1'};
   }
   function receiptLowerConsentIds() { return ['required-consent', ...(hasRefund()?['refund-consent']:[]), ...receiptConsentIds.slice(1)]; }

@@ -1,0 +1,116 @@
+/* Compact text actions on phones. Keep field, icon and document sizing separate. */
+@media screen and (max-width: 760px) {
+  :is(.content :is(.btn-primary, .btn-ghost, .section-button, .zc-btn, .zc72-btn),
+  .overlay :is(.btn-primary, .btn-ghost, .section-button, .zc-btn, .zc72-btn),
+  #snote-intake-panel .snote-intake-button,
+  #snote-friends-messages .sm-button,
+  #snote-message-dialog .snote-message-actions button,
+  .snote-settings-sections button,
+  :is(.snote90-settings, .zc157-settings) button,
+  .snote-design-settings-nav button,
+  .snote-company-actions button,
+  .snote203-bank-actions button,
+  .snote203-asset-actions button,
+  .ps-money-editor button,
+  .ps-action-pop button,
+  .ps-list-controls button,
+  .ps-fields .ps-add,
+  .fin-mobile-actions .btn-ghost,
+  .acc58-chart-toggle,
+  .acc58-prestock-open,
+  .snote-home-unlock,
+  .snote-info-button,
+  .df-button,
+  .snote-mobile-doc-modes button):not(:is(.snote-flat-icon-control, .snote-popup-close,
+    .snote-list-action, .snote-info-icon-button, .df-action,
+    :where(.snote-info-pagination .snote-info-button),
+    [data-document-print], [data-document-download], [data-snote-icon-sizing="static"])) {
+    min-height: 32px;
+    height: auto;
+    padding-block: 4px;
+    align-self: center;
+  }
+
+  #sale-confirmation-record-dialog .snote-sale-record-document {
+    min-height: 32px;
+    height: auto;
+    padding-block: 4px;
+    align-self: center;
+  }
+
+  /* These buttons sit beside taller search fields or have earlier strong rules. */
+  #snote-app #list-screen[data-mobile-purchase-tools] .snote-vehicle-add-slot > #snote92-buy-manual,
+  #overlay.snote-registration-wizard .modal-actions button,
+  #zc72-sale-modal #zc72-sale-form .snote-sale-addresses .zc73-address-line button,
+  #vehicle-overlay .vehicle-vin-autofill,
+  #vehicle-overlay .vehicle-header-action:not(.snote-flat-icon-control),
+  #snote-app #prestock-card .ps-money-editor button {
+    min-height: 32px !important;
+    height: auto !important;
+    padding-block: 4px !important;
+    align-self: center;
+  }
+
+  #snote-app .snote-workflow-status button.snote-status-trigger {
+    min-height: 32px !important;
+    height: auto !important;
+    padding-block: 4px !important;
+    align-self: center;
+  }
+
+  .snote-status-menu .snote-status-option {
+    min-height: 36px;
+    height: auto;
+    padding-block: 6px;
+  }
+
+  #mobile-drawer .mobile-drawer-nav button {
+    min-height: 36px;
+    height: auto;
+    padding-block: 6px;
+  }
+
+  #mobile-drawer #snote-profile-menu button {
+    min-height: 32px;
+    height: auto;
+    padding-block: 4px;
+  }
+
+  #zc-cloud-gate .snote-login-panel .zc-btn,
+  #vehicle-overlay #design-vehicle-primary {
+    min-height: 36px;
+    height: auto;
+    padding-block: 6px;
+    align-self: center;
+  }
+
+  button:is(#auth-shell :is(.auth-primary, .snote-auth-secondary),
+  .content .btn-primary,
+  .overlay .btn-primary):not(:is(.snote-flat-icon-control, .snote-popup-close,
+    [data-document-print], [data-document-download], [data-snote-icon-sizing="static"])) {
+    min-height: 36px;
+    height: auto;
+    padding-block: 6px;
+    align-self: center;
+  }
+
+  /* Standalone settlement and customer link pages share the same density. */
+  #monthly-shell .button,
+  #template-dialog .button,
+  #main-content :is(.address-search-button, .address-search-actions button),
+  #pc-main :is(.pc-address-button, .pc-text-button) {
+    min-height: 32px;
+    height: auto;
+    padding-block: 4px;
+    align-self: center;
+  }
+
+  #main-content .button,
+  #pc-main .pc-button {
+    min-height: 36px;
+    height: auto;
+    padding-block: 6px;
+    align-self: center;
+  }
+
+}

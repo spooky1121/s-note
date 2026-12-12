@@ -87,6 +87,8 @@ openssl rand -hex 32
 
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`는 Edge Functions 런타임에서 제공한다. 서버 키를 프런트엔드에 추가하지 않는다. Pages 프록시는 기존 Supabase 연결 구성을 유지하며 새 Google Client Secret·토큰 암호화 키를 Pages나 브라우저에 넣지 않는다.
 
+기존 단일 키 변수가 있으면 우선 사용한다. 기존 키 변수가 없는 런타임에서는 `SUPABASE_SECRET_KEYS`와 `SUPABASE_PUBLISHABLE_KEYS` JSON 사전의 `default` 키를 사용한다. 형식이 잘못됐거나 `default`가 없으면 설정 오류로 중단하며 임의의 이름을 선택하지 않는다. `sb_secret_...` 서버 REST 요청은 `apikey` 헤더만 사용하고, 로그인 사용자 요청은 사용자 JWT를 `Authorization`에 유지한다. 이 기능을 위해 프로젝트의 기존 키를 폐기하거나 교체할 필요는 없다.
+
 ## 5. 서버 주소와 백그라운드 작업
 
 서버 모듈의 원본은 `functions/_shared/google-calendar-*.mjs`다. 배포 자료를 만들 때 먼저 아래 명령을 실행한다. 외부 런타임 패키지를 설치하지 않는다.

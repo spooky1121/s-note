@@ -130,27 +130,38 @@ async function receiveEvent(context, raw) {
 }
 async function pull(context) {
   const connection = context.connection;
-  let syncToken = connection.syncToken || null, pageToken = connection.pageToken || null, reset = false;
+  let syncToken = connection.syncToken || null, pageToken = connection.pageToken || null, reset = false, snapshotId = null;
+  const beginFullSync = async (restart = false) => {
+    const snapshot = await connectionRPC(context, 'begin_full_sync', { restart });
+    if (!UUID.test(snapshot?.snapshotId || '') || snapshot.pageToken != null && (typeof snapshot.pageToken !== 'string' || !snapshot.pageToken || snapshot.pageToken.length > 32768)) fail('GCAL_INVALID_CURSOR');
+    snapshotId = snapshot.snapshotId; syncToken = null; pageToken = snapshot.pageToken || null;
+  };
+  if (!syncToken) await beginFullSync();
   while (true) {
     bounded(context);
     let page;
     try { page = await context.client.listEvents(connection.calendarId, { syncToken, pageToken }); }
     catch (error) {
       if (error?.code === 'GOOGLE_GONE' && !reset) {
-        await connectionRPC(context, 'save_cursor', { syncToken: null, pageToken: null, fullResync: true });
-        syncToken = null; pageToken = null; reset = true; continue;
+        await beginFullSync(true);
+        reset = true; continue;
       }
       if (error?.code === 'GOOGLE_NOT_FOUND') fail('GOOGLE_CALENDAR_NOT_FOUND');
       throw error;
     }
     if (!plain(page) || !Array.isArray(page.items) || page.items.length > 25 || page.nextPageToken !== undefined && (typeof page.nextPageToken !== 'string' || !page.nextPageToken || page.nextPageToken.length > 32768) || page.nextSyncToken !== undefined && (typeof page.nextSyncToken !== 'string' || !page.nextSyncToken || page.nextSyncToken.length > 32768) || !page.nextPageToken && !page.nextSyncToken) fail('GOOGLE_INVALID_RESPONSE', { retryable: true });
     for (const event of page.items) { bounded(context, 250); await receiveEvent(context, event); context.counts.received++; }
+    // Record presence only after the whole page has applied. A crash or import
+    // failure replays this page; no absence is inferred from a partial feed.
+    const snapshot = snapshotId ? { snapshotId, expectedPageToken: pageToken, seenEventIds: page.items.map(event => event.id) } : {};
     if (page.nextPageToken) {
       if (page.nextPageToken === pageToken) fail('GOOGLE_INVALID_RESPONSE', { retryable: true });
       pageToken = page.nextPageToken;
-      await connectionRPC(context, 'save_cursor', { syncToken, pageToken, fullResync: !syncToken });
+      await connectionRPC(context, 'save_cursor', { syncToken, pageToken, fullResync: !syncToken, ...snapshot });
     } else {
-      await connectionRPC(context, 'save_cursor', { syncToken: page.nextSyncToken, pageToken: null, fullResync: false });
+      // The database reconciles missing Google mirrors and installs this token
+      // in the same transaction, fenced by snapshot, calendar and work lease.
+      await connectionRPC(context, 'save_cursor', { syncToken: page.nextSyncToken, pageToken: null, fullResync: false, ...snapshot });
       return;
     }
   }
@@ -442,7 +453,7 @@ export async function runGoogleCalendarWorker({ repo, config, fetchImpl = fetch,
       if (!context.pending) { disposition = 'finish_job'; payload.lastSyncAt = new Date(now()).toISOString(); outcome = 'completed'; }
     } catch (error) {
       const code = safeCode(error);
-      if (['GOOGLE_BUDGET_EXHAUSTED', 'GCAL_LEASE_CHANGED', 'GCAL_CONTEXT_CHANGED', 'GCAL_CREDENTIAL_CHANGED', 'GCAL_MAPPING_CHANGED', 'GCAL_MAPPING_CONFLICT', 'GCAL_QUEUE_CHANGED', 'GCAL_DISABLED', 'GCAL_PARENT_PENDING'].includes(code)) outcome = 'deferred';
+      if (['GOOGLE_BUDGET_EXHAUSTED', 'GCAL_LEASE_CHANGED', 'GCAL_CONTEXT_CHANGED', 'GCAL_CREDENTIAL_CHANGED', 'GCAL_MAPPING_CHANGED', 'GCAL_MAPPING_CONFLICT', 'GCAL_QUEUE_CHANGED', 'GCAL_DISABLED', 'GCAL_PARENT_PENDING', 'GCAL_SNAPSHOT_CHANGED', 'GCAL_SNAPSHOT_REQUIRED'].includes(code)) outcome = 'deferred';
       else {
         disposition = 'retry_job'; payload = { errorCode: code, retryAfterSeconds: Math.ceil(retryDelay(job.attempts || 0, error?.retryAfterMs) / 1000), terminal: terminalCodes.has(code) || code === 'GOOGLE_EVENT_ID_CONFLICT' }; outcome = 'failed';
       }

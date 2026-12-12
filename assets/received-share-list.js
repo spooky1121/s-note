@@ -12,7 +12,7 @@
  const idFor=item=>'snote-shared:'+item.companyId+':'+item.ownerId+':'+encodeURIComponent(item.carId).replaceAll("'",'%27');
  function access(value){const p=permissions[value?.permission],native=value?.nativeAccess===true&&value.permission==='all'&&value.invitationId===null&&value.version===null;
   if(value?.apiVersion!==2||value.canRead!==true||!p||value.canEdit!==p.edit||value.canDelete!==p.delete||!native&&!(value.nativeAccess===false&&UUID.test(value.invitationId||'')&&Number.isSafeInteger(value.version)&&value.version>0))return null;
-  return{permission:value.permission,label:p.label,grant:native?null:{invitationId:value.invitationId,version:value.version}};
+  return{permission:value.permission,label:p.label,edit:p.edit,nativeAccess:native,grant:native?null:{invitationId:value.invitationId,version:value.version}};
  }
  function itemAllowed(item){return item?.state==='accepted'&&item.nativeAccess===false&&UUID.test(item.companyId||'')&&UUID.test(item.ownerId||'')&&typeof item.carId==='string'&&item.carId.length>0&&item.carId.length<=200&&!!access(item)&&!(leftGrants.get(item.invitationId)>=item.version);}
  function revoke(entry){if(entry?.url)URL.revokeObjectURL(entry.url);if(entry){entry.url=null;for(const[url,source]of photoCandidates)if(source.car.id===entry.car.id){URL.revokeObjectURL(url);photoCandidates.delete(url);}}}
@@ -53,7 +53,7 @@
   const converted=window.SnoteMoney?.car(raw);if(!converted||typeof converted!=='object')return null;
   const id=idFor(item),previous=entries.get(id);const clean={...converted};delete clean.car;delete clean.entry;delete clean.carId;
   const car=Object.freeze({...clean,id,ownerId:'cld_'+item.ownerId.replaceAll('-','').slice(0,18),km:clean.km??clean.mileage??'',model:raw.model.slice(0,200),plate:typeof raw.plate==='string'?raw.plate.slice(0,30):''});
-  return{item:{...item},car,access:cap,url:previous?.url||null,photoAt:previous?.photoAt||0,readAt:Date.now(),photoJob:null,documentGroups:null};
+  return{item:{...item},car,revision:value.revision,moneyUnit:raw.moneyUnit,access:cap,url:previous?.url||null,photoAt:previous?.photoAt||0,readAt:Date.now(),photoJob:null,documentGroups:null};
  }
  function incomingItems(result){
   if(!Array.isArray(result)||result.length>1000)throw Error('INVALID_RESPONSE');
@@ -165,7 +165,12 @@
   leftGrants.set(grant.invitationId,Math.max(grant.version,leftGrants.get(grant.invitationId)||0));if(matches(job?.accepted?.get(id)))job.accepted.delete(id);
   const entry=entries.get(id);if(!matches(entry?.item))return false;revoke(entry);entries.delete(id);visible.delete(id);repaint();return true;
  }
- window.SnoteReceivedVehicleList=Object.freeze({prepare,rows,has,car:id=>live()&&visible.has(String(id))?entries.get(String(id))?.car||null:null,ownerLabel:car=>has(car)?String(entries.get(car.id).item.ownerName||'공유 딜러'):'',permission:car=>has(car)?entries.get(car.id).access.label:'',documentGroups:car=>has(car)?entries.get(car.id).documentGroups?.slice()??null:null,documentCount:car=>has(car)?entries.get(car.id).documentGroups?.length??null:null,thumbnail,open,forget,searchRows,searchOpen,refresh:()=>refresh(true)});
+ // A status command pins this verified grant and source tuple, then performs
+ // its own fresh read. The projection never enters the recipient's cars cache.
+ function statusSource(id){const c=context(),entry=entries.get(String(id));if(!live()||!sameAccount(c)||!visible.has(String(id))||!entry?.access.edit||!Number.isSafeInteger(entry.revision)||entry.revision<0)return null;
+  return Object.freeze({id:entry.car.id,context:c,actor:actor(),role:actor()?.role,item:Object.freeze({companyId:entry.item.companyId,ownerId:entry.item.ownerId,carId:entry.item.carId}),car:entry.car,revision:entry.revision,moneyUnit:entry.moneyUnit,permission:entry.access.permission,nativeAccess:entry.access.nativeAccess,access:entry.access.grant===null?null:Object.freeze({...entry.access.grant})});
+ }
+ window.SnoteReceivedVehicleList=Object.freeze({prepare,rows,has,car:id=>live()&&visible.has(String(id))?entries.get(String(id))?.car||null:null,ownerLabel:car=>has(car)?String(entries.get(car.id).item.ownerName||'공유 딜러'):'',permission:car=>has(car)?entries.get(car.id).access.label:'',documentGroups:car=>has(car)?entries.get(car.id).documentGroups?.slice()??null:null,documentCount:car=>has(car)?entries.get(car.id).documentGroups?.length??null:null,thumbnail,open,forget,statusSource,searchRows,searchOpen,refresh:()=>refresh(true)});
  new MutationObserver(scan).observe(document.getElementById('list-screen')||document.body,{subtree:true,childList:true});
  window.addEventListener('snote:route-changed',()=>{visible.clear();presentationReady=false;prepare();repaint();if(listRoute())void refresh(false,{urgent:true});else ready();});
  window.addEventListener('snote:sales-data-changed',ready);

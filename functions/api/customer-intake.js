@@ -546,3 +546,9 @@ export function onRequest(context) {
   if (context.request.method === 'POST') return onRequestPost(context);
   return errorResponse(new IntakeError('METHOD_NOT_ALLOWED'));
 }
+
+// Server-only primitives reused by the separate purchase confirmation flow.
+// Exporting these does not change the sales intake actions or their schemas.
+export { inspectConfiguration, configuration, invitationOrigin, publicOriginMatches, sameOrigin, json, errorResponse,
+  fail, object, whitelist, text, phone, token, uuid, signature, boundedJson,
+  randomToken, sha, hmac, randomCode, rpc, fetchJson, auth, sendMessage };

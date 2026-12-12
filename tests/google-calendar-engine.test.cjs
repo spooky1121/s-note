@@ -25,6 +25,7 @@ async function fixture(options = {}) {
       const row = { ...previous, ...payload, id: previous?.id || crypto.randomUUID(), version: version + 1, resolution: ['synced', 'deleted', 'conflict'].includes(payload.status) ? null : previous?.resolution }; mappings.set(row.sourceKey, row); writes.push(row); return { mapping: row };
     }
     if (action === 'source_page') return { items: sources.filter(source => !payload.kind || source.kind === payload.kind).filter(source => !payload.after || source.sourceKey > payload.after).filter(source => { const previous = mappings.get(source.sourceKey); return !previous || previous.localRevision !== source.revision || ['pending', 'conflict'].includes(previous.status); }).slice(0, payload.limit).map(source => ({ ...source, mapping: mappings.get(source.sourceKey) || null })), hasMore: false, nextCursor: null };
+    if (action === 'begin_full_sync') { if (payload.restart || !connection.snapshotId) { connection.snapshotId = crypto.randomUUID(); connection.pageToken = null; } connection.syncToken = null; connection.fullResync = true; return { snapshotId: connection.snapshotId, pageToken: connection.pageToken }; }
     if (action === 'save_cursor') { cursor.push(payload); Object.assign(connection, { syncToken: payload.syncToken, pageToken: payload.pageToken, fullResync: payload.fullResync }); return { saved: true }; }
     if (action === 'range_requests') return { ranges: [] };
     if (action === 'invalidate_ranges') return { invalidated: true };
@@ -73,12 +74,34 @@ test('feed pagination commits each page cursor, resumes after call budget, and o
   const second = await state.run(); assert.equal(second.completed, 1); assert.equal(state.connection.syncToken, 'sync-final'); assert.equal(state.connection.pageToken, null); assert.equal(state.http[11].url.searchParams.get('pageToken'), 'p11');
   assert(state.http.slice(0, 16).every(call => call.url.searchParams.get('syncToken') === 'sync-old'));
 });
-test('HTTP 410 resets only cursor and replays full feed without clearing local data or mappings', async () => {
+test('HTTP 410 starts a persisted full snapshot and supplies presence receipts at final cursor commit', async () => {
   const previous = await baseline(); let first = true;
   const state = await fixture({ mappings: [[previous.sourceKey, previous]], fetch: call => {
     if (call.url.pathname.endsWith('/events') && first) { first = false; return json({ error: {} }, 410); }
   } });
-  assert.equal((await state.run()).completed, 1); assert.equal(state.cursor[0].syncToken, null); assert.equal(state.cursor[0].fullResync, true); assert.equal(state.mappings.size, 1); assert.equal(state.imports.length, 0); assert(!state.calls.some(call => /delete|truncate|clear/i.test(call.action)));
+  assert.equal((await state.run()).completed, 1); assert.equal(state.calls.find(call => call.action === 'begin_full_sync').payload.restart, true); assert.match(state.cursor[0].snapshotId, /^[0-9a-f-]{36}$/); assert.equal(state.cursor[0].expectedPageToken, null); assert.deepEqual(state.cursor[0].seenEventIds, []); assert.equal(state.cursor[0].syncToken, 'sync-new'); assert.equal(state.mappings.size, 1); assert.equal(state.imports.length, 0);
+});
+test('full snapshot resumes the saved page and epoch after call budget without restarting the feed', async () => {
+  const remote = { id: 'kept-remote', etag: '"keep"', summary: 'Keep', start: { date: '2026-12-10' }, end: { date: '2026-12-11' } };
+  const state = await fixture({ connection: { syncToken: null }, fetch: call => {
+    if (!call.url.pathname.endsWith('/events')) return;
+    const index = Number((call.url.searchParams.get('pageToken') || 'p0').slice(1));
+    return json({ items: index === 0 ? [remote] : [], ...(index < 12 ? { nextPageToken: 'p' + (index + 1) } : { nextSyncToken: 'full-final' }) });
+  } });
+  assert.equal((await state.run()).deferred, 1); const snapshot = state.cursor[0].snapshotId;
+  assert.equal(state.connection.pageToken, 'p11'); assert.equal(state.connection.syncToken, null); assert.deepEqual(state.cursor[0].seenEventIds, ['kept-remote']);
+  assert.equal((await state.run()).completed, 1); assert(state.cursor.every(row => row.snapshotId === snapshot)); assert.equal(state.http[11].url.searchParams.get('pageToken'), 'p11'); assert.equal(state.connection.syncToken, 'full-final');
+});
+test('full snapshot never advances a page after an import or final commit failure', async () => {
+  let failImport = true, failCommit = true;
+  const remote = { id: 'new-remote', etag: '"new"', summary: 'New', start: { date: '2026-12-10' }, end: { date: '2026-12-11' } };
+  const state = await fixture({ connection: { syncToken: null }, rpc: (action) => {
+    if (action === 'import_event' && failImport) { failImport = false; throw Object.assign(Error('import unavailable'), { code: 'GCAL_UNAVAILABLE' }); }
+    if (action === 'save_cursor' && failCommit) { failCommit = false; throw Object.assign(Error('commit unavailable'), { code: 'GCAL_UNAVAILABLE' }); }
+  }, fetch: call => call.url.pathname.endsWith('/events') ? json({ items: [remote], nextSyncToken: 'full-final' }) : undefined });
+  assert.equal((await state.run()).failed, 1); assert.equal(state.cursor.length, 0); const epoch = state.connection.snapshotId;
+  assert.equal((await state.run()).failed, 1); assert.equal(state.cursor.length, 0); assert.equal(state.connection.syncToken, null);
+  assert.equal((await state.run()).completed, 1); assert.equal(state.cursor[0].snapshotId, epoch); assert.equal(state.http.length, 3);
 });
 test('Google echo updates metadata without importing and destroying private S-NOTE notes', async () => {
   const previous = await baseline(event({ notes: '공개하지 않을 원본 메모' }));

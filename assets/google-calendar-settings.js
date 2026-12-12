@@ -100,7 +100,7 @@
   if(!host)return null;if(mounted.has(host)){paint();void refresh();return mounted.get(host);}
   host.classList.add('snote-gcal-panel');host.setAttribute('aria-label','Google 캘린더 연동');host.replaceChildren();
   const p={host,dirty:false,valuesKey:'',inDialog},header=node('header',undefined,'snote-gcal-header'),title=node('h3',inDialog?'연동 상태':'Google 캘린더 연동'),badge=node('span','연동 상태 확인','snote-gcal-state');p.badge=badge;header.append(title,badge);host.append(header);
-  const explanation=node('p','S-NOTE 로그인과 별도로 Google 계정을 연결합니다.','snote-gcal-description'),identity=node('div',undefined,'snote-gcal-identity'),email=node('strong','연결된 계정 없음'),calendar=node('span','S-NOTE 업무 일정');p.email=email;p.calendar=calendar;identity.append(email,calendar);
+  const explanation=node('p','S-NOTE 로그인과 별도로 본인의 Google 계정을 연결합니다. 다른 직원의 연결과 일정은 공유되지 않습니다.','snote-gcal-description'),identity=node('div',undefined,'snote-gcal-identity'),email=node('strong','연결된 계정 없음'),calendar=node('span','S-NOTE 업무 일정');p.email=email;p.calendar=calendar;identity.append(email,calendar);
   const setup=node('p',undefined,'snote-gcal-setup');p.setup=setup;setup.hidden=true;
   const controls=node('div',undefined,'snote-gcal-account-actions'),connect=button('Google 계정 연결','is-primary'),change=button('계정 변경'),disconnect=button('연동 해제','is-danger');p.connect=connect;p.change=change;p.disconnect=disconnect;controls.append(connect,change,disconnect);
   const form=node('form',undefined,'snote-gcal-form'),enabled=checkbox('연동 사용');p.enabled=enabled.input;
@@ -125,7 +125,7 @@
   const valid=current(s),m=valid?s.metadata:null,c=m?.connection,busy=valid&&(!!s.busy||!!s.pending),stateText=presentation(m);
   p.host.setAttribute('aria-busy',String(busy));p.badge.textContent=stateText.label;p.badge.dataset.tone=stateText.tone;p.email.textContent=c?.email||'연결된 계정 없음';p.calendar.textContent=c?.calendarName||'연결하면 S-NOTE 업무 일정 캘린더가 생성됩니다.';
   if(p.scopeKey!==(s?.context.key||'')){p.scopeKey=s?.context.key||'';p.dirty=false;p.valuesKey='';p.recoveryInput.value='';p.conflictList.replaceChildren();p.conflicts.open=false;}
-  setValues(p,m);p.setup.hidden=!m||m.configured;p.setup.textContent='Google 캘린더 연결 설정을 준비하고 있습니다.';
+  setValues(p,m);p.setup.hidden=!m||m.configured;p.setup.textContent='관리자가 Google 캘린더 연결 설정을 준비하고 있습니다. 준비가 끝나면 본인의 Google 계정을 연결해 주세요. 현재 동기화는 사용할 수 없습니다.';
   p.connect.hidden=!!c&&!reconnect(c);p.connect.textContent=reconnect(c)?'Google 계정 재연결':'Google 계정 연결';p.connect.disabled=!valid||!m?.configured||busy||uncertain(c)||p.dirty;p.change.hidden=!c;p.change.disabled=!valid||!m?.configured||busy||p.dirty;p.disconnect.hidden=!c;p.disconnect.disabled=!valid||busy;
   for(const input of [p.enabled,p.direction,p.notes,p.location])input.disabled=!c||busy;
   for(const input of p.topics.querySelectorAll('input'))input.disabled=!c||busy||input.dataset.available!=='true';

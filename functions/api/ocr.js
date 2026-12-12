@@ -415,6 +415,119 @@ function rawFollowingLine(lines, pattern) {
   return '';
 }
 
+// The registration's "형식" is its printed type/code cell, not the vehicle's
+// 승용/화물 category. Its manufacture month is a separate field and must never
+// be inferred from the model year or the first registration date.
+const REGISTRATION_FORMAT_KEY = /^형식(?:(?:및|과|[\/ㆍ&])?(?:제작(?:연|년)월(?:일)?|모델연도|연식))?$/;
+const REGISTRATION_FORMAT_LABEL = /(?:^|[\s:：|·,;①-⑳⑴-⒇⓵-⓾❶-❿)(\]])(?:[0-9０-９]{1,2})?\s*형\s*식(?:\s*(?:및|과|[\/ㆍ·&])?\s*(?:제\s*작\s*(?:연|년)\s*월(?:\s*일)?|모\s*델\s*연\s*도|연\s*식))?/i;
+const ENGINE_PREFIX = /(?:원\s*동\s*기|엔\s*진)(?:\s*의)?\s*$/i;
+const REGISTRATION_DATE_LINE = /^(?:19[7-9]\d|20\d{2})(?:\s*[.\/년-]\s*\d{1,2}(?:\s*[.\/월-]\s*\d{1,2})?\s*[월일.]*)?$/;
+const REGISTRATION_FORMAT_BOUNDARY = new RegExp(OTHER_FIELDS.source + '|(?:성\\s*명|주\\s*소|주\\s*민\\s*등\\s*록\\s*번\\s*호|사\\s*업\\s*자\\s*등\\s*록\\s*번\\s*호|검\\s*사\\s*유\\s*효\\s*기\\s*간|배\\s*기\\s*량)', 'i');
+const REGISTRATION_FORMAT_NONVALUE = /^(?:(?:변\s*경|개\s*조)\s*)?(?:승\s*인|인\s*증)|^(?:변\s*경|개\s*조)\s*(?:내\s*(?:용|역)|일(?:\s*자)?|사\s*항)/i;
+
+function registrationFormatRawLabel(source) {
+  for (const label of source.matchAll(new RegExp(REGISTRATION_FORMAT_LABEL.source, 'gi'))) {
+    if (ENGINE_PREFIX.test(source.slice(0, label.index)) || REGISTRATION_FORMAT_NONVALUE.test(source.slice(label.index + label[0].length).trim())) continue;
+    return label;
+  }
+  return null;
+}
+
+function registrationFormatLabel(row) {
+  for (let i = 0; i < row.words.length; i++) {
+    if (ENGINE_PREFIX.test(row.words.slice(Math.max(0, i - 4), i).map(word => word.text).join(' '))) continue;
+    let result = null;
+    for (let n = 1; n <= 12 && i + n <= row.words.length; n++) {
+      const words = row.words.slice(i, i + n), key = labelKey(words.map(word => word.text).join('')).replace(/^\d{1,2}(?=형식)/, '');
+      if (!REGISTRATION_FORMAT_KEY.test(key)) continue;
+      result = { index: i, count: n, x1: Math.max(...words.map(word => word.x1)), x0: words[0].x0,
+        y: row.cy, h: row.h, combined: key !== '형식' };
+    }
+    if (result) return result;
+  }
+  return null;
+}
+
+function registrationFormatValue(source) {
+  let value = String(source || '').replace(NUMBERED_NEXT_FIELD, ' ').replace(TRAILING_CIRCLED_FIELD, '');
+  const boundary = REGISTRATION_FORMAT_BOUNDARY.exec(value);
+  if (boundary) value = value.slice(0, boundary.index).replace(new RegExp(`\\s*${FIELD_NUMBER}\\s*$`), '');
+  value = value.replace(/^[\s:：|]+|[\s:：|]+$/g, '').normalize('NFC').trim();
+  if (!value || value.length > 200 || /[\u0000-\u001f\u007f]/.test(value) || /^\d{6}[- ]?\d{7}$/.test(value) || !/[\p{L}\p{N}]/u.test(value) || /^(?:및|과)(?:\s|$)/.test(value) || REGISTRATION_FORMAT_NONVALUE.test(value)) return '';
+  return value;
+}
+
+function extractRegistrationFormat(rows, lines) {
+  const candidates = [];
+  for (const row of rows) {
+    const label = registrationFormatLabel(row);
+    if (!label) continue;
+    const right = row.words.slice(label.index + label.count), cellWords = modelColumnText(right, row.h);
+    let value = registrationFormatValue(adjacentText(rows, row, label, true));
+    // A date may wrap beneath its code within the same right-hand cell. Only
+    // append an aligned date row; never borrow another labeled vehicle field.
+    if (value && right.length && cellWords) {
+      const continuation = rows.find(next => next.page === row.page && next.cy > row.cy + row.h * 0.35 && next.cy <= row.cy + row.h * 2.1 &&
+        next.x0 >= right[0].x0 - Math.max(8, row.h * 0.5) && next.x0 <= right[0].x0 + Math.max(50, row.h * 4) &&
+        REGISTRATION_DATE_LINE.test(next.text) && !OTHER_FIELDS.test(next.text));
+      if (continuation) value = registrationFormatValue(value + ' ' + continuation.text);
+    }
+    if (value) candidates.push({ value, score: label.combined ? 120 : 100 });
+  }
+  if (!candidates.length) {
+    for (let i = 0; i < lines.length; i++) {
+      // Split label words may occupy separate OCR lines. Joining a bounded
+      // label span preserves their order without scanning arbitrary text.
+      for (let span = 1; span <= 4 && i + span <= lines.length; span++) {
+        const source = lines.slice(i, i + span).join(' '), label = registrationFormatRawLabel(source);
+        if (!label) continue;
+        const after = source.slice(label.index + label[0].length).trim();
+        let value = registrationFormatValue(after || lines[i + span] || '');
+        const continuation = lines[i + span + (after ? 0 : 1)] || '';
+        if (value && REGISTRATION_DATE_LINE.test(continuation)) value = registrationFormatValue(value + ' ' + continuation);
+        if (value) { candidates.push({ value, score: /제\s*작|모\s*델|연\s*식/.test(label[0]) ? 70 : 50 }); break; }
+        // Only extend an unfinished label. An invalid complete cell must not
+        // become valid by appending an unrelated following line.
+        const partial = labelKey(after || lines[i + span] || '');
+        if (!partial || !['제작연월', '제작년월일', '제작연월일', '제작년월', '모델연도', '연식', '및제작연월일', '및제작년월일', '및모델연도', '및연식', '과제작연월일', '과제작년월일', '과모델연도', '과연식'].some(suffix => suffix.startsWith(partial))) break;
+      }
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  if (!candidates.length) return '';
+  const best = candidates[0];
+  // Conflicting equally strong cells are a review case, not an auto-fill guess.
+  return candidates.some(candidate => candidate.score === best.score && candidate.value !== best.value) ? '' : best.value;
+}
+
+const MANUFACTURE_DATE = /(^|[\s/|,;([（])((?:19|20)\d{2})\s*(?:년\s*|[./-]\s*)(\d{1,2})(?=$|[\s월일./|,;)\]）-])/;
+function registrationCellParts(value) {
+  const normalized = String(value || '').replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10)).replace(/[．／－　]/g,mark=>({'．':'.','／':'/','－':'-','　':' '})[mark]);
+  const date = MANUFACTURE_DATE.exec(normalized), modelYear = /(^|[\s/|,;([（])(?:19|20)\d{2}\s*년\s*형/.exec(normalized);
+  const first = [date, modelYear].filter(Boolean).sort((a, b) => a.index - b.index)[0];
+  const registrationFormat = first ? registrationFormatValue(String(value).slice(0, first.index).replace(/[\s/|,;([（-]+$/, '')) : value;
+  const month = date ? Number(date[3]) : 0;
+  return { registrationFormat, manufactureYearMonth: date && month >= 1 && month <= 12 ? date[2] + '-' + String(month).padStart(2, '0') : '' };
+}
+function extractManufactureYearMonth(rows, lines, cell) {
+  const values = new Set();
+  if (cell.manufactureYearMonth) values.add(cell.manufactureYearMonth);
+  for (const row of rows) {
+    const label = rowLabel(row, 'made');
+    if (!label) continue;
+    const value = registrationCellParts(adjacentText(rows, row, label, true)).manufactureYearMonth;
+    if (value) values.add(value);
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const label = /제\s*작\s*(?:연|년)\s*월(?:\s*일)?\s*[:：]?/.exec(lines[i]);
+    if (!label) continue;
+    const after = lines[i].slice(label.index + label[0].length).trim();
+    const value = registrationCellParts(registrationFormatValue(after || lines[i + 1] || '')).manufactureYearMonth;
+    if (value) values.add(value);
+  }
+  return values.size === 1 ? [...values][0] : '';
+}
+
 export function parseDocument(annotation) {
   const raw = clean(annotation?.text || '');
   const modelLines = String(annotation?.text || '').trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -573,11 +686,15 @@ export function parseDocument(annotation) {
 
   if (!plate) plate = plateIn(raw);
 
+  const registrationLines = [...rows.map(row => row.text), ...modelLines];
+  const cell = registrationCellParts(extractRegistrationFormat(rows, registrationLines));
   return {
     plate,
     model,
     year,
-    vin
+    vin,
+    registrationFormat: cell.registrationFormat,
+    manufactureYearMonth: extractManufactureYearMonth(rows, registrationLines, cell)
   };
 }
 

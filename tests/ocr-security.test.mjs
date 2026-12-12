@@ -55,3 +55,26 @@ test('OCR upload and provider deadlines preserve the existing 60s browser budget
   assert(OCR_UPLOAD_TIMEOUT_MS > 6 * 1024 * 1024 * 8 / 1000000 * 1000, 'A 6 MiB upload at 1 Mbps fits the upload budget');
   assert(OCR_REQUEST_TIMEOUT_MS < 60000); assert(delays.includes(OCR_UPLOAD_TIMEOUT_MS)); assert(delays.includes(OCR_REQUEST_TIMEOUT_MS));
 });
+
+test('one authorized Vision request returns exactly five registration fields and discards personal document text', async t => {
+  const annotation = { text: '차명 쏘나타\n형식 및 제작연월 DN8N-J35 / 2020.03\n최초등록일 2021-04-05\n자동차등록번호 123가4567\n차대번호 KNALK412BFA123456\n소유자 PRIVATE_OWNER_TEXT\n주소 PRIVATE_ADDRESS_TEXT\n주민등록번호 PRIVATE_IDENTITY_TEXT' };
+  const calls = fixture(t, url => url.origin === 'https://vision.googleapis.com' && Response.json({ responses: [{ fullTextAnnotation: annotation }] }));
+  const response = await onRequestPost({ request: request(), env: ENV }), data = await response.json();
+  assert.equal(response.status, 200); assert.equal(data.engine, 'google-vision');
+  assert.deepEqual(data.fields, { plate: '123가4567', model: '쏘나타', year: '2021', vin: 'KNALK412BFA123456', registrationFormat: 'DN8N-J35 / 2020.03' });
+  assert.deepEqual(Object.keys(data).sort(), ['engine', 'fields', 'ok']);
+  for (const secret of ['PRIVATE_OWNER_TEXT', 'PRIVATE_ADDRESS_TEXT', 'PRIVATE_IDENTITY_TEXT', ENV.GOOGLE_VISION_API_KEY]) assert(!JSON.stringify(data).includes(secret));
+  const provider = calls.filter(call => call.target.origin === 'https://vision.googleapis.com');
+  assert.equal(calls.length, 3); assert.equal(provider.length, 1, 'All five fields share one billed provider request');
+  const body = JSON.parse(provider[0].options.body); assert.equal(body.requests.length, 1); assert.deepEqual(body.requests[0].features, [{ type: 'DOCUMENT_TEXT_DETECTION' }]);
+});
+
+test('missing or conflicting registration formats stay empty while other recognized fields remain usable', async t => {
+  let text = '차명 K5\n최초등록일 2024-01-01\n원동기 형식 G4KJ';
+  fixture(t, url => url.origin === 'https://vision.googleapis.com' && Response.json({ responses: [{ fullTextAnnotation: { text } }] }));
+  for (const suffix of ['', '\n형식 DL3\n형식 DN8', '\n형식 및 제작연월\n성명 PRIVATE_OWNER_TEXT', '\n형식 및 제작연월 900101-1234567']) {
+    const original = text; text += suffix;
+    const response = await onRequestPost({ request: request(), env: ENV }), data = await response.json();
+    assert.equal(response.status, 200); assert.equal(data.fields.registrationFormat, ''); assert.equal(data.fields.model, 'K5'); assert.equal(data.fields.year, '2024'); assert(!JSON.stringify(data).includes('PRIVATE_OWNER_TEXT')); text = original;
+  }
+});
