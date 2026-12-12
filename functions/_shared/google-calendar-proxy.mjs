@@ -1,9 +1,43 @@
 // Same-origin Pages gateway. OAuth secrets and Google tokens live only in Edge.
 const ROUTES = new Set(['api', 'callback', 'webhook', 'worker']);
 const MAX_RESPONSE = 192 * 1024;
+const BINDING_COOKIE = '__Secure-snote_gcal';
+const BROWSER_PROOF = /^[A-Za-z0-9_-]{43,128}$/;
 const responseHeaders = () => ({'Cache-Control':'no-store, private, max-age=0','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
 const failed = (code, status=503) => new Response(JSON.stringify({ok:false,code,error:'Google 캘린더 연결 설정을 확인해 주세요.'}),{status,headers:{...responseHeaders(),'Content-Type':'application/json; charset=utf-8'}});
 const callbackFailure = (origin, code) => new Response(null,{status:303,headers:{...responseHeaders(),Location:origin+'/?google_calendar=unavailable&google_calendar_error='+(['GOOGLE_SETUP_REQUIRED','GOOGLE_OAUTH_RESPONSE_INVALID'].includes(code)?code:'GOOGLE_CALENDAR_UNAVAILABLE')+'#page=settings','Set-Cookie':'__Secure-snote_gcal=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'}});
+function splitResponseCookies(value) {
+  if(typeof value!=='string'||value.length>16384)throw Error('INVALID_COOKIE');
+  const cookies=[];let start=0,quoted=false,escaped=false;
+  for(let index=0;index<value.length;index++){
+    const character=value[index];
+    if(escaped){escaped=false;continue;}
+    if(quoted&&character==='\\'){escaped=true;continue;}
+    if(character==='"'){quoted=!quoted;continue;}
+    // An Expires date has a comma but no following cookie-name=. Quoted cookie
+    // values may contain both, so only split outside a quoted value.
+    if(character===','&&!quoted&&/^\s*[^\s;,=]+=/.test(value.slice(index+1))){cookies.push(value.slice(start,index).trim());start=index+1;}
+  }
+  if(quoted)throw Error('INVALID_COOKIE');
+  cookies.push(value.slice(start).trim());return cookies.filter(Boolean);
+}
+function responseBindingCookie(headers) {
+  let values;
+  // Supabase's gateway may add its own __cf_bm cookie. Headers.get() combines
+  // repeated Set-Cookie fields; copying that string can apply its foreign
+  // Domain/Expires attributes to our browser proof and make browsers reject it.
+  try{if(typeof headers.getSetCookie==='function')values=headers.getSetCookie();}catch{}
+  if(!Array.isArray(values)||!values.length)try{if(typeof headers.getAll==='function')values=headers.getAll('Set-Cookie');}catch{}
+  if(!Array.isArray(values)||!values.length){const value=headers.get('Set-Cookie');values=value?[value]:[];}
+  const cookies=values.flatMap(splitResponseCookies).filter(value=>value.slice(0,value.indexOf('=')).trim()===BINDING_COOKIE);
+  if(cookies.length>1)throw Error('AMBIGUOUS_COOKIE');
+  if(!cookies.length)return null;
+  const pair=cookies[0].split(';',1)[0],value=pair.slice(pair.indexOf('=')+1);
+  if(value!==''&&!BROWSER_PROOF.test(value))throw Error('INVALID_COOKIE');
+  // Only the proof crosses the gateway. Third-party cookies and every source
+  // attribute are discarded; the public site always owns one canonical cookie.
+  return {kind:value?'set':'clear',header:BINDING_COOKIE+'='+value+'; Path=/api/; Max-Age='+(value?'600':'0')+'; HttpOnly; Secure; SameSite=Lax'};
+}
 async function bounded(body, maximum, wait, registerReader) {
   if (!body) return new Uint8Array();
   const reader=body.getReader(), chunks=[];let size=0;
@@ -36,9 +70,14 @@ export async function proxyGoogleCalendar(context, route, fetchImpl=fetch, {time
   try {
     // Keep the authorization code out of the Edge URL/access-log metadata.
     const payload=route==='callback'?new TextEncoder().encode(JSON.stringify(callback)):request.method==='POST'?await bounded(request.body,route==='api'?32768:4096,wait,registerReader):undefined;
+    let connecting=false;
+    if(route==='api'&&payload)try{connecting=JSON.parse(new TextDecoder().decode(payload))?.action==='connect';}catch{}
     const result=await wait(fetchImpl(upstream,{method:route==='callback'?'POST':request.method,headers,body:payload,redirect:'manual',cache:'no-store',signal:controller.signal}));
     const output=new Headers(responseHeaders());
-    for(const key of ['Content-Type','Retry-After','Set-Cookie']){const value=result.headers.get(key);if(value)output.set(key,value);}
+    for(const key of ['Content-Type','Retry-After']){const value=result.headers.get(key);if(value)output.set(key,value);}
+    const binding=responseBindingCookie(result.headers);
+    if(connecting&&result.status>=200&&result.status<300&&binding?.kind!=='set')return failed('GOOGLE_CALENDAR_UPSTREAM',502);
+    if(binding)output.set('Set-Cookie',binding.header);
     if(result.status>=300&&result.status<400){
       if(route!=='callback')return failed('GOOGLE_CALENDAR_UPSTREAM',502);
       const location=new URL(result.headers.get('Location')||'',incoming.origin);
