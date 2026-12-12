@@ -3,7 +3,7 @@ const ROUTES = new Set(['api', 'callback', 'webhook', 'worker']);
 const MAX_RESPONSE = 192 * 1024;
 const responseHeaders = () => ({'Cache-Control':'no-store, private, max-age=0','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
 const failed = (code, status=503) => new Response(JSON.stringify({ok:false,code,error:'Google 캘린더 연결 설정을 확인해 주세요.'}),{status,headers:{...responseHeaders(),'Content-Type':'application/json; charset=utf-8'}});
-const callbackFailure = origin => new Response(null,{status:303,headers:{...responseHeaders(),Location:origin+'/?google_calendar=unavailable#page=settings','Set-Cookie':'__Secure-snote_gcal=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'}});
+const callbackFailure = (origin, code) => new Response(null,{status:303,headers:{...responseHeaders(),Location:origin+'/?google_calendar=unavailable&google_calendar_error='+(['GOOGLE_SETUP_REQUIRED','GOOGLE_OAUTH_RESPONSE_INVALID'].includes(code)?code:'GOOGLE_CALENDAR_UNAVAILABLE')+'#page=settings','Set-Cookie':'__Secure-snote_gcal=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'}});
 async function bounded(body, maximum, wait, registerReader) {
   if (!body) return new Uint8Array();
   const reader=body.getReader(), chunks=[];let size=0;
@@ -17,11 +17,11 @@ export async function proxyGoogleCalendar(context, route, fetchImpl=fetch, {time
   const {request,env}=context, incoming=new URL(request.url);
   let upstream;
   try {const base=new URL(env.SUPABASE_URL);if(base.protocol!=='https:'||!base.hostname.endsWith('.supabase.co')||base.username||base.password||base.port||base.pathname!=='/'||base.search||base.hash)throw Error();upstream=new URL('/functions/v1/google-calendar-sync/'+route,base);}
-  catch{return route==='callback'?callbackFailure(incoming.origin):failed('GOOGLE_CALENDAR_SETUP_REQUIRED');}
+  catch{return route==='callback'?callbackFailure(incoming.origin,'GOOGLE_SETUP_REQUIRED'):failed('GOOGLE_CALENDAR_SETUP_REQUIRED');}
   const callback={};
   if(route==='callback') {
     // Only OAuth response parameters are forwarded, never arbitrary query data.
-    for(const key of ['code','state','error']){const values=incoming.searchParams.getAll(key);if(values.length>1||values.some(value=>value.length>2048))return callbackFailure(incoming.origin);if(values.length)callback[key]=values[0];}
+    for(const key of ['code','state','error']){const values=incoming.searchParams.getAll(key);if(values.length>1||values.some(value=>value.length>2048))return callbackFailure(incoming.origin,'GOOGLE_OAUTH_RESPONSE_INVALID');if(values.length)callback[key]=values[0];}
   }
   const headers=new Headers({'Accept':'application/json','X-Snote-Public-Origin':incoming.origin});
   for(const key of ['Authorization','Origin','Content-Type','X-Snote-Calendar-Worker','X-Goog-Channel-Id','X-Goog-Channel-Token','X-Goog-Resource-Id','X-Goog-Resource-State','X-Goog-Message-Number']){const value=request.headers.get(key);if(value)headers.set(key,value);}

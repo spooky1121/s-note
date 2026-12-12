@@ -102,7 +102,7 @@ test('OAuth start binds one state/nonce/PKCE/browser proof to the verified activ
   assert.equal(JSON.stringify(body).includes(proof.verifier), false);
 });
 
-async function oauthFixture({ invalidIdentity = false, omittedRefresh = false } = {}) {
+async function oauthFixture({ invalidIdentity = false, omittedRefresh = false, omittedCalendarScope = false, consumeErrorCode = '' } = {}) {
   const state = 's'.repeat(43), browser = 'b'.repeat(43), nonce = 'n'.repeat(43), verifier = 'v'.repeat(64), stateHash = await G.sha256(state);
   const key = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const jwk = { ...await crypto.subtle.exportKey('jwk', key.publicKey), kid: 'synthetic-calendar-key', alg: 'RS256' };
@@ -115,7 +115,7 @@ async function oauthFixture({ invalidIdentity = false, omittedRefresh = false } 
   const calls = []; let used = false, connected;
   const repo = repository({ rpc: async (action, payload) => {
     calls.push([action, payload]);
-    if (action === 'oauth_consume') { if (used || payload.stateHash !== stateHash || payload.browserHash !== await G.sha256(browser)) throw Object.assign(Error('state rejected'), { code: 'GCAL_INVALID_STATE', status: 403 }); used = true; return consumed; }
+    if (action === 'oauth_consume') { if (consumeErrorCode) throw Object.assign(Error('synthetic private database detail'), { code: consumeErrorCode, status: 403 }); if (used || payload.stateHash !== stateHash || payload.browserHash !== await G.sha256(browser)) throw Object.assign(Error('state rejected'), { code: 'GCAL_INVALID_STATE', status: 403 }); used = true; return consumed; }
     if (action === 'oauth_target') return { generation: 2, calendarKey: CALENDAR_KEY };
     if (action === 'connect') { connected = payload; return connection(); }
     if (action === 'oauth_fail') return { ok: true };
@@ -128,7 +128,7 @@ async function oauthFixture({ invalidIdentity = false, omittedRefresh = false } 
       const data = new URLSearchParams(init.body);
       assert.equal(data.get('code_verifier'), verifier);
       assert.equal(data.get('client_secret'), ENV.GOOGLE_CALENDAR_CLIENT_SECRET);
-      return Response.json({ access_token: 'synthetic-new-access', ...(omittedRefresh ? {} : { refresh_token: 'synthetic-new-refresh' }), token_type: 'Bearer', expires_in: 3600, id_token: idToken, scope: G.GOOGLE_SCOPES.join(' ') });
+      return Response.json({ access_token: 'synthetic-new-access', ...(omittedRefresh ? {} : { refresh_token: 'synthetic-new-refresh' }), token_type: 'Bearer', expires_in: 3600, id_token: idToken, scope: omittedCalendarScope ? 'openid email' : G.GOOGLE_SCOPES.join(' ') });
     }
     if (String(url) === 'https://www.googleapis.com/oauth2/v3/certs') return Response.json({ keys: [jwk] });
     throw Error('unexpected synthetic Google request');
@@ -185,6 +185,41 @@ test('cancelled or unbound OAuth attempts never exchange a code', async () => {
   const rejected = await run(unbound, repo);
   assert.match(rejected.headers.get('Location'), /google_calendar=unavailable/);
   assert.equal(repo.calls.length, 0);
+});
+
+test('OAuth return distinguishes setup, missing browser proof and rejected state without weakening the checks', async () => {
+  const setup = await run(req('callback', {}), repository(), {}, {});
+  assert.equal(new URL(setup.headers.get('Location')).searchParams.get('google_calendar_error'), 'GOOGLE_SETUP_REQUIRED');
+  const repo = repository();
+  const unbound = await run(req('callback', { state: 's'.repeat(43), code: 'synthetic-code' }, { Cookie: '', Origin: '', Authorization: '' }), repo);
+  assert.equal(new URL(unbound.headers.get('Location')).searchParams.get('google_calendar_error'), 'GOOGLE_OAUTH_BROWSER_REQUIRED');
+  assert.equal(repo.calls.length, 0);
+  const stale = await oauthFixture({ consumeErrorCode: 'GCAL_INVALID_STATE' });
+  const rejected = await run(stale.request(), stale.repo, { fetchImpl: stale.fetchImpl });
+  assert.equal(new URL(rejected.headers.get('Location')).searchParams.get('google_calendar_error'), 'GCAL_INVALID_STATE');
+  assert.equal(stale.fetchCalls.length, 0);
+  assert.equal(stale.connected(), undefined);
+});
+
+test('unchecked Calendar permission returns a safe actionable error and never connects the account', async () => {
+  const fixture = await oauthFixture({ omittedCalendarScope: true });
+  const response = await run(fixture.request(), fixture.repo, { fetchImpl: fixture.fetchImpl });
+  const destination = new URL(response.headers.get('Location'));
+  assert.equal(destination.searchParams.get('google_calendar'), 'unavailable');
+  assert.equal(destination.searchParams.get('google_calendar_error'), 'GOOGLE_PERMISSION_REQUIRED');
+  assert.equal(fixture.connected(), undefined);
+  assert.equal(fixture.calls.some(call => call[0] === 'oauth_target'), false);
+  assert.ok(fixture.calls.some(call => call[0] === 'oauth_fail' && call[1].errorCode === 'GOOGLE_PERMISSION_REQUIRED'));
+});
+
+test('OAuth return exposes no arbitrary error code, provider payload or proof material in its URL', async () => {
+  const fixture = await oauthFixture({ consumeErrorCode: 'GCAL_PRIVATE_SYNTHETIC_TOKEN' });
+  const response = await run(fixture.request(), fixture.repo, { fetchImpl: fixture.fetchImpl });
+  const destination = new URL(response.headers.get('Location'));
+  assert.deepEqual([...destination.searchParams.keys()], ['google_calendar', 'google_calendar_error']);
+  assert.equal(destination.searchParams.get('google_calendar_error'), 'GOOGLE_CALENDAR_UNAVAILABLE');
+  for (const forbidden of ['GCAL_PRIVATE_SYNTHETIC_TOKEN', 'synthetic private database detail', 'synthetic-code', 's'.repeat(43), 'b'.repeat(43), 'synthetic-new-access', 'synthetic-new-refresh']) assert.equal(destination.href.includes(forbidden), false);
+  assert.equal(fixture.fetchCalls.length, 0);
 });
 
 test('role-aware preferences enforce topic selection and CAS while conflict metadata stays minimal', async () => {

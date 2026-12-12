@@ -19,19 +19,19 @@ function autoHarness(f,{saved=session(),verified=USER,onGetUser,helper=true}={})
   async getSession(){calls.push('session');return{data:{session:saved},error:null};},
   async getUser(token){calls.push(['user',token]);await onGetUser?.();return{data:{user:verified?{id:verified}:null},error:null};}
  }};
- const run=new Function('S','window','config','snote95Remember','snote95RememberRestore','requireAuthClient','hydrateWorkspace','msg','console',autoSource+';return snote95AutoRestore;')(
-  S,{}, {url:PROJECT},()=>true,()=>helper?f.api:null,async()=>{calls.push('client');return client;},async password=>{calls.push(['hydrate',password,S.user.id]);},value=>messages.push(value),{warn:()=>{}}
+ const run=new Function('S','window','config','snote95Remember','snote95RememberRestore','snote352OAuthReturn','snote352RememberGoogleNotice','requireAuthClient','hydrateWorkspace','msg','console',autoSource+';return snote95AutoRestore;')(
+  S,{location:{href:'https://s-note.kr/'}}, {url:PROJECT},()=>true,()=>helper?f.api:null,()=>null,()=>{},async()=>{calls.push('client');return client;},async password=>{calls.push(['hydrate',password,S.user.id]);},value=>messages.push(value),{warn:()=>{}}
  );
  return{run,calls,messages,S,client,setSession:value=>{saved=value;}};
 }
 function loginHarness(f,{remember=true,helper=true,authError=null,authSession=session(),clientGate=null}={}){
- const S={busy:false,rpcConfig:{url:PROJECT},company:{id:'fixture-company'}},calls=[],messages=[];
+ let oauthClears=0;const S={busy:false,rpcConfig:{url:PROJECT},company:{id:'fixture-company'}},calls=[],messages=[];
  const elements={'zc-cloud-email':{value:'fixture@example.test'},'zc-cloud-password':{value:'synthetic-password'},'snote95-remember':{checked:remember},'zc-cloud-submit':{disabled:false}};
  const client={auth:{async signInWithPassword(){calls.push('signin');return{data:{user:authSession.user,session:authSession},error:authError};}}};
- const run=new Function('S','window','byId','localStorage','snote95RememberKey','snote95RememberRestore','requireAuthClient','hydrateWorkspace','msg','fail','errMsg','snoteSetPasswordVisibility','snote312LoginAutofill',loginSource+';return doSignIn;')(
-  S,{},id=>elements[id],f.storage,'snote95-remember-login',()=>helper?f.api:null,async()=>{if(clientGate)await clientGate;return client;},async()=>{calls.push('hydrate');},value=>messages.push(value),()=>calls.push('failure'),()=>'',()=>{},null
+ const run=new Function('S','window','byId','localStorage','snote95RememberKey','snote95RememberRestore','snote352OAuthReturn','snote352RememberGoogleNotice','snote352ClearOAuthReturn','requireAuthClient','hydrateWorkspace','msg','fail','errMsg','snoteSetPasswordVisibility','snote312LoginAutofill',loginSource+';return doSignIn;')(
+  S,{},id=>elements[id],f.storage,'snote95-remember-login',()=>helper?f.api:null,()=>null,()=>{},()=>{oauthClears++;},async()=>{if(clientGate)await clientGate;return client;},async()=>{calls.push('hydrate');},value=>messages.push(value),()=>calls.push('failure'),()=>'',()=>{},null
  );
- return{run,S,calls,messages,elements};
+ return{run,S,calls,messages,elements,get oauthClears(){return oauthClears;}};
 }
 
 test('an explicit checked sign-in creates only a project/user/session bound one-hour marker',()=>{
@@ -92,7 +92,7 @@ test('manual login remains usable without the optional restore helper and withou
  const blocked=loginHarness(f);await blocked.run();assert.deepEqual(blocked.calls,['signin','hydrate']);assert.equal(f.api.capture(),null);
 });
 test('actual unchecked explicit login removes only the restore marker and keeps manual login working',async()=>{
- const f=fixture();f.issue();f.storage.setItem('sb-restore-fixture-auth-token','sdk');const h=loginHarness(f,{remember:false});await h.run();assert.deepEqual(h.calls,['signin','hydrate']);assert.equal(f.api.capture(),null);assert.equal(f.storage.getItem('snote95-remember-login'),'0');assert.equal(f.storage.getItem('sb-restore-fixture-auth-token'),'sdk');
+ const f=fixture();f.issue();f.storage.setItem('sb-restore-fixture-auth-token','sdk');const h=loginHarness(f,{remember:false});await h.run();assert.deepEqual(h.calls,['signin','hydrate']);assert.equal(h.oauthClears,1);assert.equal(f.api.capture(),null);assert.equal(f.storage.getItem('snote95-remember-login'),'0');assert.equal(f.storage.getItem('sb-restore-fixture-auth-token'),'sdk');
 });
 test('an older submit with delayed client initialization cannot replace a newer completed restore marker',async()=>{
  const f=fixture();let release;const delayed=new Promise(resolve=>{release=resolve;});
