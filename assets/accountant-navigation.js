@@ -78,6 +78,13 @@
  function node(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e;}
  function icon(name){const e=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(e.namespaceURI,'path');e.setAttribute('viewBox','0 0 24 24');e.setAttribute('aria-hidden','true');e.setAttribute('fill','none');e.setAttribute('stroke','currentColor');e.setAttribute('stroke-width','1.7');e.setAttribute('stroke-linecap','round');e.setAttribute('stroke-linejoin','round');p.setAttribute('d',paths[name]||paths.form);e.append(p);return e;}
  function label(page){return definitions[page]?.label||'';}
+ function menuIcon(page,name){
+  if(typeof window.snoteMenuIcon==='function'){
+   const template=document.createElement('template');template.innerHTML=window.snoteMenuIcon(page,'home');const svg=template.content.firstElementChild;
+   if(svg){if(!['dashboard','buy','sell','finance','users','inventoryFinance','monthly','companyBuy','prestock','dealerForms','settings'].includes(page)){svg.replaceChildren(...icon(name).childNodes);}return svg;}
+  }
+  const svg=icon(name);svg.classList.add('snote-menu-icon');svg.dataset.snoteMenuIcon=page;svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('stroke-width','1.5');svg.setAttribute('focusable','false');return svg;
+ }
  function selected(item,route){return item.page===route||item.aliases?.includes(route);}
  function renderMenu(host,{route,navigate}={}){
   if(!(host instanceof Element))return false;
@@ -88,19 +95,19 @@
   const fragment=document.createDocumentFragment();
   function button(item,child=false){
    const info=definitions[item.page],e=node('button','snote-acct-nav-button'+(selected(item,route)?' active':''));
-   e.type='button';e.dataset.page=item.page;e.dataset.navLabel=info.label;e.setAttribute('aria-label',info.label);e.title=info.label;
+   e.type='button';e.dataset.snoteIconSizing='static';e.dataset.page=item.page;e.dataset.navLabel=info.label;e.setAttribute('aria-label',info.label);e.title=info.label;
    if(selected(item,route))e.setAttribute('aria-current','page');
    if(child)e.dataset.accountantChild='true';
-   e.append(icon(info.icon),node('span','snote-nav-label',info.label));e.addEventListener('click',()=>go(item.page));return e;
+   e.append(menuIcon(item.page,info.icon),node('span','snote-nav-label',info.label));e.addEventListener('click',()=>go(item.page));return e;
   }
   for(const item of menu){
    if(!item.group){const wrap=node('div','snote-acct-nav-entry');wrap.append(button(item));fragment.append(wrap);continue;}
    const active=item.children.some(child=>selected(child,route));if(!first&&changed&&active)state.closed.delete(item.group);
    const wrap=node('div','snote-acct-nav-group'),trigger=node('button','snote-acct-nav-group-trigger'+(active?' contains-current':'')),children=node('div','snote-acct-nav-children');
-   wrap.dataset.accountantGroup=item.group;trigger.type='button';trigger.dataset.accountantGroupToggle=item.group;trigger.dataset.navLabel=item.label;trigger.title=item.label;trigger.setAttribute('aria-label',item.label);
+   wrap.dataset.accountantGroup=item.group;trigger.type='button';trigger.dataset.snoteIconSizing='static';trigger.dataset.accountantGroupToggle=item.group;trigger.dataset.navLabel=item.label;trigger.title=item.label;trigger.setAttribute('aria-label',item.label);
    children.id='snote-acct-nav-'+state.id+'-'+item.group;trigger.setAttribute('aria-controls',children.id);
    const expanded=!state.closed.has(item.group);trigger.setAttribute('aria-expanded',String(expanded));children.hidden=!expanded;children.inert=!expanded;children.setAttribute('aria-hidden',String(!expanded));
-   const chevron=icon('chevron');chevron.classList.add('snote-acct-nav-chevron');trigger.append(icon(item.icon),node('span','snote-nav-label',item.label),chevron);
+   const chevron=icon('chevron');chevron.classList.add('snote-acct-nav-chevron');trigger.append(menuIcon(item.group,item.icon),node('span','snote-nav-label',item.label),chevron);
    trigger.addEventListener('click',()=>{const open=trigger.getAttribute('aria-expanded')!=='true';if(open)state.closed.delete(item.group);else state.closed.add(item.group);disclose(trigger,children,open);});
    for(const child of item.children)children.append(button(child,true));wrap.append(trigger,children);fragment.append(wrap);
   }

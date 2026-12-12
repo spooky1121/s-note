@@ -1,3 +1,7 @@
+/* Menu-only geometry leaves lock badges, chevrons and action icons unchanged. */
+@media screen {
+ html body #snote-app :is(#desktop-nav,#bottom-nav) button .snote-menu-icon,html body #mobile-drawer #mobile-drawer-nav button .snote-menu-icon {flex:0 0 20px!important;width:20px!important;height:20px!important;min-width:20px;min-height:20px;stroke-width:1.5!important;color:inherit!important;transform:none!important;scale:1!important}
+}
 /* The workspace sidebar alone becomes a rail; mobile drawers and paper layouts retain their rules. */
 @media screen and (min-width:761px) {
  #snote-app {--snote-workspace-gutter:clamp(14px,1.5vw,28px);--snote-sidebar-width:clamp(156px,calc(10.4vw + 30px),190px)}

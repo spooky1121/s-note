@@ -25,6 +25,24 @@ paths.bank='<path d="m3 8 9-5 9 5M4 9h16M6 10v8M12 10v8M18 10v8M5 20h14M3 22h18"
 paths.dollar='<path d="M12 3v18M17 7.5c0-2-2-3-5-3S7 5.5 7 8s2 3 5 4 5 1 5 4-2 3.5-5 3.5S7 18 7 16"/>';
 paths.inspection='<path d="M9 4H6a2 2 0 0 0-2 2v14h10M9 4V2h6v4H9V4M15 4h3a2 2 0 0 1 2 2v5M8 10h6M8 14h3"/><circle cx="17" cy="16" r="3"/><path d="m19.2 18.2 2.8 2.8"/>';
 function ico(n){return `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[n]||paths.home}</svg>`}
+/* Menu-only Lucide drawings; see assets/licenses/lucide-menu-icons.txt. */
+const snote247MenuDrawings=Object.freeze({
+ dashboard:"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" />",
+ buy:"<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" /> <path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" /> <path d=\"M12 11h4\" /> <path d=\"M12 16h4\" /> <path d=\"M8 11h.01\" /> <path d=\"M8 16h.01\" />",
+ sell:"<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m16 9-5.5 5.5L8 12\" />",
+ finance:"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /> <path d=\"m19 9-5 5-4-4-3 3\" />",
+ users:"<path d=\"M18 21a8 8 0 0 0-16 0\" /> <circle cx=\"10\" cy=\"8\" r=\"5\" /> <path d=\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\" />",
+ inventoryFinance:"<path d=\"M10 18v-7\" /> <path d=\"M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z\" /> <path d=\"M14 18v-7\" /> <path d=\"M18 18v-7\" /> <path d=\"M3 22h18\" /> <path d=\"M6 18v-7\" />",
+ monthly:"<path d=\"M8 2v3\" /> <path d=\"M16 2v3\" /> <rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" /> <path d=\"M3 9h18\" /> <path d=\"M8 13h.01\" /> <path d=\"M12 13h.01\" /> <path d=\"M16 13h.01\" /> <path d=\"M8 17h.01\" /> <path d=\"M12 17h.01\" /> <path d=\"M16 17h.01\" />",
+ companyBuy:"<path d=\"M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z\" /> <path d=\"M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2\" /> <path d=\"M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2\" /> <path d=\"M10 6h4\" /> <path d=\"M10 10h4\" /> <path d=\"M10 14h4\" /> <path d=\"M10 18h4\" />",
+ prestock:"<path d=\"M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17\" /> <path d=\"m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9\" /> <path d=\"m2 16 6 6\" /> <circle cx=\"16\" cy=\"9\" r=\"2.9\" /> <circle cx=\"6\" cy=\"5\" r=\"3\" />",
+ dealerForms:"<path d=\"M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8\" /> <path d=\"M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z\" /> <path d=\"M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1\" />",
+ settings:"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />"
+});
+function snoteMenuIcon(page,fallback='home'){
+ const drawing=Object.hasOwn(snote247MenuDrawings,page)?snote247MenuDrawings[page]:Object.hasOwn(paths,fallback)?paths[fallback]:paths.home;
+ return `<svg class="snote-menu-icon" data-snote-menu-icon="${esc(page)}" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${drawing}</svg>`;
+}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let cars=[
  {model:'현대 더 뉴 그랜저 2.5',plate:'123가4567',year:2022,km:'43,200',buy:2190,sell:2490,inventoryLoan:1400,status:'판매중',emoji:'🚘'},
@@ -1252,15 +1270,15 @@ function buildMenus(){
  delete nav.dataset.accountantNavigation;
  nav.innerHTML=Object.entries(pages).filter(([id])=>allowed.includes(id)&&(id!=='companyBuy'||snoteCanCompanyPurchase())).map(([id,p])=>{
   const active=route===id||id==='settings'&&route==='recycle',label=acct&&id==='finance'?'매입금액 현황':p.title,lock=zc81DashboardLockMark(id),state=lock?(lock.includes('is-unlocked')?' · 잠금 해제':' · 잠김'):'';
-  return `<button type="button" class="${active?'active':''}" data-page="${id}" data-nav-label="${label}" aria-label="${label+state}" title="${label}"${active?' aria-current="page"':''} onclick="navigate('${id}')">${ico(p.icon)}<span class="snote-nav-label">${label}</span>${lock}</button>`;
+  return `<button type="button" data-snote-icon-sizing="static" class="${active?'active':''}" data-page="${id}" data-nav-label="${label}" aria-label="${label+state}" title="${label}"${active?' aria-current="page"':''} onclick="navigate('${id}')">${snoteMenuIcon(id,p.icon)}<span class="snote-nav-label">${label}</span>${lock}</button>`;
  }).join('');
  }
  const items=acct?[['dashboard','홈','home'],['contractArchive','서류','document'],['buy','매입·매도','buy'],['inventoryFinance','재고금융','loan'],['monthly','운영 정산','calendar']]:
  [['dashboard','홈','home'],['buy','매입','buy'],['sell','판매','sold'],['finance','정산','profit'],['add','등록','plus']];
- $('bottom-nav').innerHTML=items.map(([id,label,icon])=>`<button aria-label="${label}" class="${id==='add'?'plus-tab ':''}${id===route||acct&&(id==='buy'&&['sell','acctCustomers'].includes(route)||id==='inventoryFinance'&&route==='prestock'||id==='contractArchive'&&['contractOffice','acctOperations'].includes(route))?'active':''}" onclick="${id==='add'?'openAdd()':`navigate('${id}')`}">${id==='add'?`<span class="mobile-plus">${ico(icon)}</span>`:ico(icon)}<span>${label}</span>${id==='finance'?zc81DashboardLockMark(id):''}</button>`).join('');
+ $('bottom-nav').innerHTML=items.map(([id,label,icon])=>`<button data-snote-icon-sizing="static" aria-label="${label}" class="${id==='add'?'plus-tab ':''}${id===route||acct&&(id==='buy'&&['sell','acctCustomers'].includes(route)||id==='inventoryFinance'&&route==='prestock'||id==='contractArchive'&&['contractOffice','acctOperations'].includes(route))?'active':''}" onclick="${id==='add'?'openAdd()':`navigate('${id}')`}">${id==='add'?`<span class="mobile-plus">${snoteMenuIcon(id,icon)}</span>`:snoteMenuIcon(id,icon)}<span>${label}</span>${id==='finance'?zc81DashboardLockMark(id):''}</button>`).join('');
  const drawer=$('mobile-drawer-nav');if(drawer){
   if(acct){drawer.dataset.accountantNavigation='true';if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.renderMenu(drawer,{route,navigate:page=>navigate(page)});else drawer.replaceChildren();}
-  else{delete drawer.dataset.accountantNavigation;drawer.innerHTML=nav.innerHTML+`<button class="mobile-new-car" onclick="closeMobileDrawer();openAdd()">${ico('plus')}<span>차량 신규 등록</span></button>`;}
+  else{delete drawer.dataset.accountantNavigation;drawer.innerHTML=nav.innerHTML+`<button class="mobile-new-car" data-snote-icon-sizing="static" onclick="closeMobileDrawer();openAdd()">${snoteMenuIcon('add','plus')}<span>차량 신규 등록</span></button>`;}
   $('mobile-drawer-name').textContent=currentUser?.name||'사용자';
   $('mobile-drawer-role').textContent=adm?'관리자 · 모든 업무 권한':acct?'경리 · 상사 업무 관리':'딜러 · 내 차량 관리';
   $('mobile-drawer-avatar').textContent=(currentUser?.name||'S').slice(0,1);
