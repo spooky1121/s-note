@@ -42,7 +42,7 @@ function fixture(t,hook){if(!Object.hasOwn(t,'purchaseOriginalFetch')){t.purchas
  if(name==='snote_purchase_verify')return response({ok:true,sessionExpiresAt:EXPIRES,snapshot:state.snapshot});
  if(name==='snote_purchase_context')return response({ok:true,id:ID,snapshot:state.snapshot,sessionExpiresAt:EXPIRES});
  if(name==='snote_purchase_submit')return response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:false});
- if(name==='snote_purchase_list')return response({ok:true,records:[completed()],nextCursor:null});
+ if(name==='snote_purchase_list_archive')return response({ok:true,records:[completed()],nextCursor:null});
  if(name==='snote_purchase_read_v2')return response({ok:true,record:completed()});
  if(name==='snote_purchase_revoke')return response({ok:true});
  throw Error('Unexpected synthetic RPC '+name);
@@ -236,4 +236,23 @@ test('staff document dealer phone accepts only canonical or explicit blank and n
  await call(submitV2(),{auth:false});for(const number of ['01099998888','0111234567','']){dealer={phone:number};const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.documentContext.dealer,dealer);}
  for(dealer of [{phone:'02-123-4567'},{phone:'010-9999-8888'},{phone:123},{phone:null},{phone:'01099998888',other:'PRIVATE'}]){const read=await call({action:'read',id:RID});assert.equal(read.status,502);assert(!JSON.stringify(read.body).includes('01099998888'));}
  const publicInfo=await call({action:'info',token:TOKEN},{auth:false}),list=await call({action:'list',status:'completed'});assert(!JSON.stringify(publicInfo.body).includes('dealer'));assert(!JSON.stringify(list.body).includes('documentContext'));assert.equal(smsCalls(s).length,0);
+});
+
+test('owner archive/list API forwards scoped metadata and bearer authority without paid calls or document leakage',async t=>{
+ const s=fixture(t,e=>{if(e.target.pathname.endsWith('/snote_purchase_list_archive'))return response({ok:true,records:[{...completed(),archivedAt:e.body.p_archived?STAMP:null,archiveVersion:e.body.p_archived?1:0}],nextCursor:null});if(e.target.pathname.endsWith('/snote_purchase_archive'))return response({ok:true,id:e.body.p_id,archived:e.body.p_archived,archivedAt:e.body.p_archived?STAMP:null,archiveVersion:e.body.p_expected_version+1,tokenHash:TOKEN,signature:SIGNATURE});});
+ for(const archived of [false,true]){const r=await call({action:'list',status:'all',archived});assert.equal(r.status,200);assert.equal(r.body.archived,archived);assert.equal(r.body.records[0].archivedAt,archived?STAMP:null);assert.equal(rpcCalls(s).at(-1).body.p_archived,archived);assert(!r.body.records[0].signature);}
+ for(const action of ['trash','restore']){const r=await call({action,id:RID,expectedVersion:1});assert.equal(r.status,200);assert.deepEqual(r.body,{ok:true,id:RID,archived:action==='trash',archivedAt:action==='trash'?STAMP:null,archiveVersion:2});const upstream=rpcCalls(s).at(-1);assert.deepEqual(upstream.body,{p_id:RID,p_archived:action==='trash',p_expected_version:1});assert.equal(upstream.options.headers.Authorization,'Bearer '+JWT);assert.equal(upstream.options.headers.apikey,ENV.SUPABASE_PUBLISHABLE_KEY);}
+ assert.equal(smsCalls(s).length,0);assert(s.calls.every(e=>!e.target.pathname.includes('revoke')&&!e.target.pathname.includes('submit')));
+});
+test('archive actions reject unauthenticated, cross-origin, injected scope and malformed state before upstream',async t=>{
+ const s=fixture(t);for(const action of ['trash','restore']){assert.equal((await call({action,id:RID,expectedVersion:0},{auth:false})).status,401);assert.equal((await call({action,id:RID,expectedVersion:0},{origin:'https://evil.example',requestOrigin:ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN})).status,403);for(const patch of [{expectedVersion:null},{expectedVersion:-1},{expectedVersion:'0'},{expectedVersion:1.5},{expectedVersion:2147483648},{companyId:ID},{ownerId:ID},{id:'bad'},{id:RID}]){const payload={action,id:RID,expectedVersion:0,...patch};if(Object.keys(patch).length===1&&Object.hasOwn(patch,'id')&&patch.id===RID)delete payload.expectedVersion;assert.equal((await call(payload)).status,400);}}
+ for(const archived of [null,0,'true',{},[]])assert.equal((await call({action:'list',archived})).status,400);assert.equal(s.calls.length,0);
+});
+test('archive compare-and-swap conflicts are explicit409 and never expose SQL diagnostics',async t=>{
+ const s=fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_archive')&&response({ok:false,code:'CONFLICT',message:'PRIVATE_SQL_CUSTOMER_DETAIL'}));const r=await call({action:'trash',id:RID,expectedVersion:0});assert.equal(r.status,409);assert.equal(r.body.code,'CONFLICT');assert(!JSON.stringify(r.body).includes('PRIVATE_SQL_CUSTOMER_DETAIL'));assert.equal(s.calls.length,1);assert.equal(smsCalls(s).length,0);
+});
+test('archive APIs fail closed for mismatched IDs, selected archive partition and malformed upstream state',async t=>{
+ for(const bad of [{id:ID},{archived:false},{archivedAt:null},{archiveVersion:null},{archiveVersion:-1},{archiveVersion:'1'}]){fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_archive')&&response({ok:true,id:RID,archived:true,archivedAt:STAMP,archiveVersion:1,...bad}));assert.equal((await call({action:'trash',id:RID,expectedVersion:0})).status,502);}
+ for(const archivedAt of [null,undefined]){fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_list_archive')&&response({ok:true,records:[{...completed(),archivedAt,archiveVersion:1}],nextCursor:null}));assert.equal((await call({action:'list',archived:true})).status,502);}
+ fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_list_archive')&&response({ok:true,records:[{...completed(),archivedAt:STAMP,archiveVersion:1}],nextCursor:null}));assert.equal((await call({action:'list',archived:false})).status,502);
 });

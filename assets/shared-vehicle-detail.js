@@ -3,7 +3,7 @@
  const byId=id=>document.getElementById(id),bridge=()=>window.snoteVehicleShareBridge,root=()=>byId('vehicle-overlay');
  const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const presets={read:{edit:false,delete:false,label:'읽기'},edit:{edit:true,delete:false,label:'수정'},delete:{edit:false,delete:true,label:'삭제'},all:{edit:true,delete:true,label:'모든 권한'}};
- const editable=new Set(['detail-make','detail-model','detail-year','detail-vin','detail-registration-format','detail-km','detail-purchase-date','detail-color','detail-buy','detail-sell','detail-memo','detail-parking-location']);
+ const editable=new Set(['detail-make','detail-model','detail-year','detail-vin','detail-registration-format','detail-manufacture-year-month','detail-km','detail-purchase-date','detail-color','detail-buy','detail-sell','detail-memo','detail-parking-location']);
  let session=null,serial=0,statusSerial=0,statusJob=null;const statusFrameLocks=new WeakMap(),statusTargets=['판매중','계약중','판매완료'];
  const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const projection=item=>'snote-shared:'+item.companyId+':'+item.ownerId+':'+encodeURIComponent(item.carId).replaceAll("'",'%27');
@@ -138,9 +138,10 @@
   const memo=String(byId('detail-memo').value||'').replace(/\r\n?/g,'\n');if(memo.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(memo))throw Error('메모는 제어문자 없이 2,000자 이내로 입력해 주세요.');
   const parkingValue=byId('detail-parking-location')?.value??(typeof s.car.parkingLocation==='string'?s.car.parkingLocation:'');if(parkingValue.length>60||/[\u0000-\u001f\u007f]/.test(parkingValue))throw Error('주차위치는 제어문자 없이 60자 이내로 입력해 주세요.');const parkingLocation=parkingValue.trim();
   const registrationFormat=snote334RegistrationFormat(byId('detail-registration-format')?.value??s.car.registrationFormat??'');
+  const manufactureYearMonth=snote346ManufactureYearMonth(byId('detail-manufacture-year-month')?.value??s.car.manufactureYearMonth??'');
   const purchaseAt=string('detail-purchase-date');if(purchaseAt&&!/^\d{4}-\d{2}-\d{2}$/.test(purchaseAt))throw Error('매입 날짜를 확인해 주세요.');const make=byId('detail-make').value==='__manual__'?'':string('detail-make');
   const yearChange=typeof readDetailYearPatch==='function'?readDetailYearPatch(s.car):{},yearPatch={...(Object.hasOwn(yearChange,'year')?{year:yearChange.year===null?'':String(yearChange.year)}:{}),...(Object.hasOwn(yearChange,'yearMonth')?{yearMonth:yearChange.yearMonth===null?'':String(yearChange.yearMonth)}:{})};
-  return{model,make,...yearPatch,vin:string('detail-vin',25).toUpperCase(),registrationFormat,mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,parkingLocation,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
+  return{model,make,...yearPatch,vin:string('detail-vin',25).toUpperCase(),registrationFormat,manufactureYearMonth,mileage,color:string('detail-color',50),purchaseAt,vehicleMemo:memo,parkingLocation,buy:s.raw.moneyUnit==='KRW'?buy:SnoteMoney.legacy(buy),sell:s.raw.moneyUnit==='KRW'?sell:SnoteMoney.legacy(sell)};
  }
  function save({closeAfterSave=true,notifySuccess=true}={}){const s=session;if(!current(s)||!s.cap.edit||s.deleting||s.leaving||s.leaveRequest||s.statusSaving)return Promise.resolve(false);if(s.saving)return s.saving;
   let body;try{body=patch(s);}catch(error){note(s,error.message,true);return Promise.resolve(false);}const submitted=values(),grant=s.cap.access,revision=s.revision;

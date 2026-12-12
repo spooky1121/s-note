@@ -394,7 +394,7 @@
     if (!isCurrent(s)) return;
     s.list.replaceChildren();
     if (!s.requests.length) {
-      s.list.append(node('p', 'snote-intake-empty', s.loaded ? '이 차량의 고객 입력 요청이 없습니다.' : '요청 내역을 아직 확인하지 못했습니다.'));
+      s.list.append(node('p', 'snote-intake-empty', s.loaded ? '고객 작성 완료시 자동 입력 됩니다.' : '요청 내역을 아직 확인하지 못했습니다.'));
       return;
     }
     for (const item of s.requests.slice(0, 5)) {

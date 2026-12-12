@@ -54,7 +54,7 @@
    host.querySelector('[data-purchase-list-loading]')?.remove();
    host.querySelector('#snote-purchase-customers-load-error')?.remove();
    const box=document.createElement('div'),copy=document.createElement('p'),retry=document.createElement('button');box.id='snote-purchase-customers-load-error';box.className='empty';
-   copy.textContent='매입 확인 고객을 불러오지 못했습니다.';copy.setAttribute('role','status');retry.type='button';retry.className='btn-ghost';retry.textContent='다시 시도';retry.onclick=()=>{if(active())void mountCustomers(options);};box.append(copy,retry);host.append(box);return false;
+   copy.textContent='매입 고객을 불러오지 못했습니다.';copy.setAttribute('role','status');retry.type='button';retry.className='btn-ghost';retry.textContent='다시 시도';retry.onclick=()=>{if(active())void mountCustomers(options);};box.append(copy,retry);host.append(box);return false;
   }finally{marker.inflight=false;}})();return marker.promise;
  }
  function reset(){epoch++;loadingJob=null;window.SnotePurchaseConfirmation?.reset?.();refresh();}

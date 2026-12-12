@@ -416,8 +416,8 @@ function rawFollowingLine(lines, pattern) {
 }
 
 // The registration's "형식" is its printed type/code cell, not the vehicle's
-// 승용/화물 category. Keep the full cell (including its manufacture date) and
-// leave the existing independent year selection unchanged.
+// 승용/화물 category. Its manufacture month is a separate field and must never
+// be inferred from the model year or the first registration date.
 const REGISTRATION_FORMAT_KEY = /^형식(?:(?:및|과|[\/ㆍ&])?(?:제작(?:연|년)월(?:일)?|모델연도|연식))?$/;
 const REGISTRATION_FORMAT_LABEL = /(?:^|[\s:：|·,;①-⑳⑴-⒇⓵-⓾❶-❿)(\]])(?:[0-9０-９]{1,2})?\s*형\s*식(?:\s*(?:및|과|[\/ㆍ·&])?\s*(?:제\s*작\s*(?:연|년)\s*월(?:\s*일)?|모\s*델\s*연\s*도|연\s*식))?/i;
 const ENGINE_PREFIX = /(?:원\s*동\s*기|엔\s*진)(?:\s*의)?\s*$/i;
@@ -498,6 +498,34 @@ function extractRegistrationFormat(rows, lines) {
   const best = candidates[0];
   // Conflicting equally strong cells are a review case, not an auto-fill guess.
   return candidates.some(candidate => candidate.score === best.score && candidate.value !== best.value) ? '' : best.value;
+}
+
+const MANUFACTURE_DATE = /(^|[\s/|,;([（])((?:19|20)\d{2})\s*(?:년\s*|[./-]\s*)(\d{1,2})(?=$|[\s월일./|,;)\]）-])/;
+function registrationCellParts(value) {
+  const normalized = String(value || '').replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10)).replace(/[．／－　]/g,mark=>({'．':'.','／':'/','－':'-','　':' '})[mark]);
+  const date = MANUFACTURE_DATE.exec(normalized), modelYear = /(^|[\s/|,;([（])(?:19|20)\d{2}\s*년\s*형/.exec(normalized);
+  const first = [date, modelYear].filter(Boolean).sort((a, b) => a.index - b.index)[0];
+  const registrationFormat = first ? registrationFormatValue(String(value).slice(0, first.index).replace(/[\s/|,;([（-]+$/, '')) : value;
+  const month = date ? Number(date[3]) : 0;
+  return { registrationFormat, manufactureYearMonth: date && month >= 1 && month <= 12 ? date[2] + '-' + String(month).padStart(2, '0') : '' };
+}
+function extractManufactureYearMonth(rows, lines, cell) {
+  const values = new Set();
+  if (cell.manufactureYearMonth) values.add(cell.manufactureYearMonth);
+  for (const row of rows) {
+    const label = rowLabel(row, 'made');
+    if (!label) continue;
+    const value = registrationCellParts(adjacentText(rows, row, label, true)).manufactureYearMonth;
+    if (value) values.add(value);
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const label = /제\s*작\s*(?:연|년)\s*월(?:\s*일)?\s*[:：]?/.exec(lines[i]);
+    if (!label) continue;
+    const after = lines[i].slice(label.index + label[0].length).trim();
+    const value = registrationCellParts(registrationFormatValue(after || lines[i + 1] || '')).manufactureYearMonth;
+    if (value) values.add(value);
+  }
+  return values.size === 1 ? [...values][0] : '';
 }
 
 export function parseDocument(annotation) {
@@ -658,12 +686,15 @@ export function parseDocument(annotation) {
 
   if (!plate) plate = plateIn(raw);
 
+  const registrationLines = [...rows.map(row => row.text), ...modelLines];
+  const cell = registrationCellParts(extractRegistrationFormat(rows, registrationLines));
   return {
     plate,
     model,
     year,
     vin,
-    registrationFormat: extractRegistrationFormat(rows, [...rows.map(row => row.text), ...modelLines])
+    registrationFormat: cell.registrationFormat,
+    manufactureYearMonth: extractManufactureYearMonth(rows, registrationLines, cell)
   };
 }
 

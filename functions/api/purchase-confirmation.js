@@ -16,7 +16,8 @@ const STATUSES = new Set(['pending', 'completed', 'revoked', 'expired']);
 const DELIVERIES = new Set(['pending', 'sent', 'failed', 'unknown']);
 const ACTIONS = Object.freeze({
   create: ['requestId', 'customerName', 'plate', 'amountWon', 'phone'],
-  list: ['status', 'cursor'], read: ['id'], revoke: ['id'],
+  list: ['status', 'cursor', 'archived'], read: ['id'], revoke: ['id'],
+  trash: ['id', 'expectedVersion'], restore: ['id', 'expectedVersion'],
   info: ['token'], 'send-code': ['token', 'phone'], verify: ['token', 'challengeId', 'code'],
   submit: ['token', 'session', 'submissionId', 'vehicleConfirmed', 'amountConfirmed', 'consent', 'signature', 'identityConsent', 'customer']
 });
@@ -25,6 +26,7 @@ function origin(request, config) {
   sameOrigin(request, config);
 }
 function failure(error) {
+  if (error?.code === 'ARCHIVE_CONFLICT') return json({ code: 'CONFLICT', error: '자료 상태가 변경되었습니다. 목록을 새로 확인해 주세요.' }, 409);
   if (error?.code === 'CUSTOMER_FORM_UPDATED') return json({ code: 'CUSTOMER_FORM_UPDATED', error: '고객 입력 양식이 변경되었습니다. 새로고침한 뒤 차명과 고객 입력정보를 다시 확인해 주세요.' }, 409);
   if (error?.code === 'BANK_HOLDER_MISMATCH') return json({ code: 'BANK_HOLDER_MISMATCH', error: '차량 소유주와 동일한 명의의 수령 계좌를 입력해 주세요.' }, 400);
   if (error?.code === 'CUSTOMER_DATA_UNAVAILABLE') return json({ code: 'CUSTOMER_DATA_UNAVAILABLE', error: '고객정보 암호화 설정을 확인해 주세요. 담당자에게 문의해 주세요.' }, 503);
@@ -198,7 +200,8 @@ function record(value, detail = false) {
     companyName: label(value.companyName), ownerName: label(value.ownerName), createdAt: date(value.createdAt),
     expiresAt: date(value.expiresAt), submittedAt: date(value.submittedAt, true), revokedAt: date(value.revokedAt, true),
     flowVersion: flow(value.flowVersion ?? value.consentVersion),
-    consentVersion: value.consentVersion == null ? null : FLOWS.has(value.consentVersion) ? value.consentVersion : fail('UPSTREAM_ERROR') };
+    consentVersion: value.consentVersion == null ? null : FLOWS.has(value.consentVersion) ? value.consentVersion : fail('UPSTREAM_ERROR'),
+    archivedAt: date(value.archivedAt, true), archiveVersion: archiveVersion(value.archiveVersion === undefined ? 0 : value.archiveVersion, true) };
   if (safe.status === 'completed' && (!safe.submittedAt || !FLOWS.has(safe.consentVersion) || safe.consentVersion !== safe.flowVersion)) fail('UPSTREAM_ERROR');
   if (detail) {
     try { safe.signature = signature(value.signature); } catch { fail('UPSTREAM_ERROR'); }
@@ -236,6 +239,28 @@ function info(value) {
   return safe;
 }
 function requireOk(value) { if (!object(value) || value.ok !== true) fail('UPSTREAM_ERROR'); return value; }
+function archiveVersion(value, upstream = false) {
+  if (!Number.isInteger(value) || value < 0 || value > 2147483647) fail(upstream ? 'UPSTREAM_ERROR' : 'VALIDATION_ERROR');
+  return value;
+}
+async function archiveRequest(config, args, jwt) {
+  let result;
+  try { result = await fetchJson(`${config.supabase}/rest/v1/rpc/snote_purchase_archive`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: config.publishable, Authorization: `Bearer ${jwt}` }, body: JSON.stringify(args)
+  }, 15000); } catch { fail('UPSTREAM_ERROR'); }
+  const { response, data } = result;
+  if (!response.ok) {
+    if (['PGRST202', 'PGRST204', '42P01', '42703', '42883'].includes(data?.code)) fail('DB_SETUP_REQUIRED');
+    if (response.status === 401) fail('UNAUTHORIZED');
+    if (response.status === 403) fail('FORBIDDEN');
+    fail('UPSTREAM_ERROR');
+  }
+  if (data?.ok === false) {
+    if (data.code === 'CONFLICT') fail('ARCHIVE_CONFLICT');
+    fail(['FORBIDDEN', 'VALIDATION_ERROR'].includes(data.code) ? data.code : 'UPSTREAM_ERROR');
+  }
+  return requireOk(data);
+}
 async function markDelivery(config, requestId, kind, challengeId, next) {
   requireOk(await rpc(config, 'snote_purchase_delivery', { p_id: requestId, p_kind: kind, p_challenge_id: challengeId, p_status: next }));
 }
@@ -244,7 +269,7 @@ async function perform(request, config, body, env) {
   if (body.flowVersion !== undefined && !FLOWS.has(body.flowVersion)) fail('INVALID_REQUEST');
   const action = body.action;
   whitelist(body, ['action', 'flowVersion', ...ACTIONS[action]]);
-  const jwt = ['create', 'list', 'read', 'revoke'].includes(action) ? auth(request) : undefined;
+  const jwt = ['create', 'list', 'read', 'revoke', 'trash', 'restore'].includes(action) ? auth(request) : undefined;
   if (action === 'create') {
     const version = body.flowVersion ?? LEGACY_FLOW;
     if (version === FLOW && !(await getResidentEncryptionKeys(env)).key) fail('CUSTOMER_DATA_UNAVAILABLE');
@@ -269,9 +294,13 @@ async function perform(request, config, body, env) {
     const requested = body.status === undefined ? 'completed' : body.status;
     if (!['all', 'completed', 'pending'].includes(requested)) fail('VALIDATION_ERROR');
     const cursor = body.cursor == null ? null : uuid(body.cursor);
-    const data = requireOk(await rpc(config, 'snote_purchase_list', { p_status: requested, p_cursor: cursor }, jwt));
+    const archived = body.archived === undefined ? false : body.archived;
+    if (typeof archived !== 'boolean') fail('VALIDATION_ERROR');
+    const data = requireOk(await rpc(config, 'snote_purchase_list_archive', { p_status: requested, p_cursor: cursor, p_archived: archived }, jwt));
     if (!Array.isArray(data.records) || data.records.length > 50) fail('UPSTREAM_ERROR');
-    return { ok: true, records: data.records.map(value => record(value)), nextCursor: data.nextCursor == null ? null : id(data.nextCursor) };
+    const records = data.records.map(value => record(value));
+    if (records.some(value => (value.archivedAt !== null) !== archived)) fail('UPSTREAM_ERROR');
+    return { ok: true, archived, records, nextCursor: data.nextCursor == null ? null : id(data.nextCursor) };
   }
   if (action === 'read') {
     const requested = uuid(body.id), data = requireOk(await rpc(config, 'snote_purchase_read_v2', { p_id: requested }, jwt));
@@ -284,6 +313,13 @@ async function perform(request, config, body, env) {
     return { ok: true, record: safe };
   }
   if (action === 'revoke') { requireOk(await rpc(config, 'snote_purchase_revoke', { p_id: uuid(body.id) }, jwt)); return { ok: true }; }
+  if (action === 'trash' || action === 'restore') {
+    const requested = uuid(body.id), archived = action === 'trash';
+    const data = await archiveRequest(config, { p_id: requested, p_archived: archived, p_expected_version: archiveVersion(body.expectedVersion) }, jwt);
+    const archivedAt = date(data.archivedAt, true), version = archiveVersion(data.archiveVersion, true);
+    if (id(data.id) !== requested || data.archived !== archived || (archivedAt !== null) !== archived) fail('UPSTREAM_ERROR');
+    return { ok: true, id: requested, archived, archivedAt, archiveVersion: version };
+  }
   const tokenHash = await sha(token(body.token));
   if (action === 'info') return info(await rpc(config, 'snote_purchase_info', { p_token_hash: tokenHash }));
   if (action === 'send-code') {

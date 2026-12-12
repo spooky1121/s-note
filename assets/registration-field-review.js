@@ -1,9 +1,9 @@
 /* Explicit comparison only. OCR never writes business data or browser storage. */
 (()=>{'use strict';if(window.SnoteRegistrationFieldReview)return;
- const LABELS=Object.freeze({plate:'차량번호',model:'차명',year:'연식',vin:'차대번호',registrationFormat:'형식'});let active=null;
+ const LABELS=Object.freeze({plate:'차량번호',model:'차명',year:'연식',vin:'차대번호',registrationFormat:'형식',manufactureYearMonth:'제작연월'});let active=null;
  const node=(tag,cls,value)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=value;return e;};
  function close(value=null){const s=active;if(!s)return;const restore=s.current();active=null;clearInterval(s.guard);s.signal?.removeEventListener('abort',s.abort);if(s.dialog.open)s.dialog.close();s.dialog.remove();s.resolve(value);if(restore&&s.origin?.isConnected)s.origin.focus({preventScroll:true});}
- function choose({rows,isCurrent,plateMismatch=false,signal}={}){close();if(typeof isCurrent!=='function'||!isCurrent()||signal?.aborted||!Array.isArray(rows)||!rows.length||rows.length>5)return Promise.resolve(null);
+ function choose({rows,isCurrent,plateMismatch=false,signal}={}){close();if(typeof isCurrent!=='function'||!isCurrent()||signal?.aborted||!Array.isArray(rows)||!rows.length||rows.length>6)return Promise.resolve(null);
   const keys=new Set();for(const row of rows)if(!row||!Object.hasOwn(LABELS,row.key)||keys.has(row.key)||typeof row.before!=='string'||typeof row.after!=='string'||row.before.length>1000||row.after.length>200){return Promise.resolve(null);}else keys.add(row.key);
   return new Promise(resolve=>{const dialog=node('dialog','snote-registration-review snote-popup-native'),body=node('div','snote-registration-review-body'),title=node('h2',null,'등록증 정보 확인');dialog.id='snote-registration-field-review';title.id='snote-registration-field-review-title';dialog.setAttribute('aria-labelledby',title.id);const intro=node('p','snote-registration-review-intro',plateMismatch?'등록증 차량번호가 현재 차량과 다릅니다. 변경할 항목을 확인해 주세요.':'기존 정보와 다른 항목입니다. 변경할 항목을 선택해 주세요.');intro.dataset.tone=plateMismatch?'warning':'info';
    const table=node('table','snote-registration-review-table'),head=node('thead'),headRow=node('tr');for(const label of ['선택','항목','현재 정보','등록증 인식'])headRow.append(node('th',null,label));head.append(headRow);const tbody=node('tbody'),checks=[];

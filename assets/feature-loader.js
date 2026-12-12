@@ -11,16 +11,16 @@
   calculatorModel:['quick-calculator-model.js?v=2.17'],
   tutorial:['snote-tutorial.js?v=2.255'],
   taxonomyProbe:['vehicle-taxonomy-probe.js?v=2.269'],
-  companyAssets:['company-assets.js?v=2.192'],
+  companyAssets:['company-assets.js?v=2.346'],
   information:['accountant-information-store.js?v=2.246','accountant-information.js?v=2.246'],
   accountantBusiness:['office-document-client.js?v=2.306','accountant-business-pages.js?v=2.306'],
   salesOverview:['sales-overview.js?v=2.255'],
   purchaseOverview:['purchase-overview.js?v=2.255'],
-  customerList:['customer-list.js?v=2.249'],
-  purchaseConfirmation:['purchase-confirmation-dealer.js?v=2.336'],
-  purchaseDocuments:['purchase-confirmation-documents.js?v=2.336'],
+  customerList:['customer-list.js?v=2.346'],
+  purchaseConfirmation:['purchase-confirmation-dealer.js?v=2.346'],
+  purchaseDocuments:['purchase-confirmation-documents.js?v=2.346'],
   documentImage:['document-image.js?v=2.334'],
-  registrationReview:['registration-field-review.js?v=2.334'],
+  registrationReview:['registration-field-review.js?v=2.346'],
   dealerLookup:['dealer-lookup.js?v=2.316'],
   friendsMessages:['friends-messages.js?v=2.345'],
   dealerForms:['image-print.js?v=2.319','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.315'],
@@ -30,7 +30,7 @@
   listWorkflow:['vehicle-list-workflow.js?v=2.262'],
   scanner:['scanner-image.js?v=2.260','scanner-client.js?v=2.280','scanner-session.js?v=2.256','scanner-analysis.js?v=2.302','scanner-draft-client.js?v=2.302','scanner.js?v=2.302'],
   mobileDocument:['mobile-document-editor.js?v=2.334'],
-  office:['transfer-document-layout.js?v=2.194','transfer-name-seal.js?v=2.192','transfer-company-seal.js?v=2.194','company-assets.js?v=2.192','contract-registration-store.js?v=2.244','contract-office.js?v=2.334']
+  office:['transfer-document-layout.js?v=2.194','transfer-name-seal.js?v=2.192','transfer-company-seal.js?v=2.194','company-assets.js?v=2.346','contract-registration-store.js?v=2.244','contract-office.js?v=2.346']
  });
  const styles=Object.freeze({
   calculator:['quick-calculator.css?v=2.318'],
@@ -38,16 +38,16 @@
   taxonomyProbe:['vehicle-taxonomy-probe.css?v=2.80'],
   information:['accountant-information.css?v=2.246'],
   accountantBusiness:['accountant-business-pages.css?v=2.246'],
-  customerList:['customer-list-view.css?v=2.344'],
-  purchaseConfirmation:['purchase-confirmation-dealer.css?v=2.330'],
-  purchaseDocuments:['purchase-confirmation-documents.css?v=2.336'],
+  customerList:['customer-list-view.css?v=2.346'],
+  purchaseConfirmation:['purchase-confirmation-dealer.css?v=2.346'],
+  purchaseDocuments:['purchase-confirmation-documents.css?v=2.346'],
   registrationReview:['registration-field-review.css?v=2.334'],
   dealerLookup:['dealer-lookup.css?v=2.315'],
   friendsMessages:['friends-messages.css?v=2.345'],
   dealerForms:['dealer-forms.css?v=2.327'],
   recycle:['recycle-bin.css?v=2.77'],
   scanner:['scanner.css?v=2.280'],
-  office:['contract-office.css?v=2.334']
+  office:['contract-office.css?v=2.346']
  });
  function loadStyle(file){
   const url=new URL(file,base),key=url.href;if(styleFiles.has(key))return styleFiles.get(key);
