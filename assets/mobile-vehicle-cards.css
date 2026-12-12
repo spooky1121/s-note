@@ -55,31 +55,43 @@
 @media screen and (max-width:360px){
  #snote-app #list-screen[data-vehicle-view=cards]{margin-inline:-6px}
 }
-/* Buy/sold mobile projections keep the same row callbacks and native status control. */
+/* One quiet mobile list: identity first, then plate and the complete amount.
+   Native callbacks, status controls, permissions and column choices stay intact. */
 @media screen and (max-width:760px){
  #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards]>.panel{overflow:visible}
- #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote-workflow-card{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto;align-items:center;gap:10px;width:100%;min-width:0;max-width:100%;min-height:86px;padding:11px;border-radius:11px}
- #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote-workflow-card>.car-thumb{grid-column:1;grid-row:1;width:52px;height:58px;min-width:0;margin:0;align-self:center}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-card-content{grid-column:2;display:grid;gap:7px;min-width:0;max-width:100%}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-row-primary{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-model{display:block;flex:1 1 0;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#263d52;font-size:12px;font-weight:600;line-height:1.5}
+ #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile{gap:0;padding-bottom:0;border:1px solid #dce6ef;border-radius:13px;background:#fff}
+ /* These three surface properties also have legacy !important card rules. */
+ #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote209-vehicle-card.snote-workflow-card{position:relative;display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto;align-items:center;gap:10px;width:100%;min-width:0;max-width:100%;min-height:88px;padding:9px 10px;border:0!important;border-bottom:1px solid #e5edf4!important;border-radius:0!important;box-shadow:none}
+ #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote209-vehicle-card.snote-workflow-card:first-child{border-top-left-radius:12px!important;border-top-right-radius:12px!important}
+ #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote209-vehicle-card.snote-workflow-card:last-child{border-bottom:0!important;border-bottom-left-radius:12px!important;border-bottom-right-radius:12px!important}
+ #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote-workflow-card:focus-visible{outline:2px solid #0aa8e7;outline-offset:-2px}
+ #snote-app #list-screen[data-list-workflow][data-vehicle-view=cards] #list-mobile>.snote-workflow-card>.car-thumb{grid-column:1;grid-row:1;width:48px;height:54px;min-width:0;margin:0;align-self:center;border-radius:9px}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-card-content{grid-column:2;display:grid;gap:4px;min-width:0;max-width:100%}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-row-primary{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-model{display:block;flex:1 1 0;min-width:0;margin:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;word-break:keep-all;color:#21384c;font-size:13px;font-weight:700;line-height:1.5}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-identity>.snote-list-manufacturer{min-height:17px;margin-top:1px;font-size:10px;line-height:17px}
+ /* The status control and thumbnail already identify contracted stock. */
+ #snote-app #list-screen[data-list-workflow]:not([data-purchase-hidden-columns~=status]) .snote-workflow-model::before{display:none!important}
  #snote-app #list-screen[data-list-workflow]:not([data-purchase-hidden-columns~=status]) .snote-workflow-status{display:inline-flex!important;align-items:center;flex:none;min-width:0;max-width:110px}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-status :is(.status-select,.snote-status-trigger){width:78px!important;min-width:78px!important;min-height:32px;height:32px;padding:5px 7px!important;gap:4px;font-size:11px}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-status :is(.status-select,.snote-status-trigger){width:68px!important;min-width:68px!important;min-height:44px;height:44px;padding:7px 5px!important;gap:3px;font-size:11px;border-radius:9px}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-status .status{padding:4px 6px;font-size:10px;line-height:1.3;white-space:nowrap}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-status .snote-received-permission{font-size:9px;line-height:1.3}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-row-secondary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:6px;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-plate{min-width:0;color:#5d6f80;font-size:10.5px;line-height:1.5;white-space:nowrap}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-row-secondary{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0;max-width:100%;font-variant-numeric:tabular-nums}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-plate{flex:0 0 auto;min-width:0;max-width:100%;color:#536a7c;font-size:11.5px;font-weight:600;line-height:1.5;white-space:nowrap}
  #snote-app #list-screen[data-list-workflow=buy]:not([data-purchase-hidden-columns~=buyPrice]) .snote-workflow-amount,
- #snote-app #list-screen[data-list-workflow=sell] .snote-workflow-amount{display:block!important;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:right;white-space:nowrap;color:#234c6c;font-size:11.5px;font-weight:600;line-height:1.5}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-date{min-width:0;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#84909c;font-size:9px;line-height:1.5}
+ #snote-app #list-screen[data-list-workflow=sell] .snote-workflow-amount{display:block!important;flex:1 0 auto;min-width:0;max-width:100%;margin-left:auto;text-align:right;white-space:nowrap;color:#176b9c;font-size:13px;font-weight:700;line-height:1.5}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-date{flex:1 0 100%;min-width:0;max-width:100%;text-align:right;white-space:nowrap;color:#8a98a6;font-size:10.5px;line-height:1.5}
+ #snote-app #list-screen[data-list-workflow=buy] .snote-workflow-date::before{content:'매입 ';color:#a0acb7}
+ #snote-app #list-screen[data-list-workflow=sell] .snote-workflow-date::before{content:'판매 ';color:#a0acb7}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-actions{position:relative;flex:none;min-width:22px;margin:0;color:#667c8e}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-actions>summary{display:grid;place-items:center;min-width:24px;min-height:32px;margin:0;padding:0 3px;border:1px solid #e5edf3;border-radius:7px;background:#fff;list-style:none;font-size:14px;cursor:pointer}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-actions>summary{box-sizing:border-box;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;margin:0;padding:0;border:0;border-radius:8px;background:transparent;list-style:none;font-size:17px;cursor:pointer}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-actions>summary:is(:hover,:focus-visible){background:#edf7fc;color:#087eb5;outline:0}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-actions>summary::-webkit-details-marker{display:none}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-card:has(.snote-workflow-actions[open]){z-index:3}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-action-menu{position:absolute;right:0;top:calc(100% + 5px);z-index:4;display:flex;align-items:center;gap:5px;min-width:110px;max-width:min(240px,calc(100vw - 38px));padding:7px;border:1px solid #dfe8ef;border-radius:10px;background:#fff;box-shadow:0 8px 25px #243e551f}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-action-menu :is(.snote-list-encar,.snote-purchase-quote){display:inline-grid;place-items:center;flex:none;width:36px;height:36px;min-width:36px;margin:0;padding:8px}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-action-menu :is(.snote-list-encar,.snote-purchase-quote){display:inline-grid;place-items:center;flex:none;width:44px;height:44px;min-width:44px;margin:0;padding:10px}
  #snote-app #list-screen[data-list-workflow] .snote-workflow-action-menu :is(.snote-list-encar,.snote-purchase-quote)>svg{width:20px;height:20px}
- #snote-app #list-screen[data-list-workflow] .snote-workflow-action-menu .snote221-income-button{display:inline-flex;align-items:center;min-height:36px;margin:0;padding:5px 8px;white-space:nowrap;font-size:11px}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-action-menu .snote221-income-button{display:inline-flex;align-items:center;min-height:44px;margin:0;padding:7px 8px;white-space:nowrap;font-size:11px}
  #snote-app #list-screen[data-list-workflow]:not([data-purchase-hidden-columns~=advertising]) #list-mobile .snote-workflow-action-menu [data-purchase-column=advertising]{display:inline-grid!important}
  #snote-app #list-screen[data-list-workflow][data-purchase-hidden-columns~=quote] .snote-workflow-action-menu .snote-purchase-quote{display:none!important}
  #snote-app #list-screen[data-list-workflow=buy][data-purchase-hidden-columns~=quote][data-purchase-hidden-columns~=advertising] .snote-workflow-actions{display:none}

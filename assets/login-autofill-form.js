@@ -22,7 +22,7 @@
   };
   function cancel(attempt){if(attempt&&typeof attempt==='object')attempts.delete(attempt);if(currentAttempt===attempt)currentAttempt=null;}
   function invalidate(){epoch++;readSerial++;cancel(currentAttempt);}
-  function notice(text){if(note?.isConnected)note.textContent=text||baseNote;}
+  function notice(text){if(note?.isConnected){note.textContent=text||baseNote;note.toggleAttribute?.('data-default-note',!text);}}
   function clearFilled(optionalEmail){
    if(filled&&(!optionalEmail||emailKey(optionalEmail)===emailKey(filled.email))){if(password.value===filled.password&&emailKey(email.value)===emailKey(filled.email))password.value='';filled=null;}
   }
