@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.344">
+<html lang="ko" data-snote-release="2.345">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.344" />
+<meta name="snote-deployment" content="2.345" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -3162,7 +3162,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/idle-recovery.js?v=2.201"></script>
 <script src="assets/idle-session.js?v=2.172"></script>
 <link rel="stylesheet" href="assets/profile-settings.css?v=2.102">
-<script src="assets/feature-loader.js?v=2.344"></script>
+<script src="assets/feature-loader.js?v=2.345"></script>
 <script src="assets/vehicle-colors.js?v=2.23"></script>
 <link rel="stylesheet" href="assets/customer-contract-signature.css?v=2.165">
 <script src="assets/customer-contract-signature.js?v=2.165"></script>
@@ -3298,6 +3298,7 @@ button, input, select, textarea { font-family: inherit; }
   #zc-cloud-gate .snote-login-panel input:not([type=checkbox]):not([type=file]){font-size:16px}
   #zc-cloud-gate .snote-login-panel .zc-field{margin-bottom:17px}
   #zc-cloud-gate .snote-login-panel .snote-login-options{margin-bottom:21px}
+  #zc-cloud-gate .snote-login-panel :is(.snote-login-remember-detail,.snote-login-shared-hint,#zc-login-remember-note[data-default-note]){display:none}
   #zc-cloud-gate .snote-login-panel .snote95-security{margin-top:18px}
   #zc-cloud-gate .snote-login-panel .snote-login-footer{margin-top:10px;padding-top:18px}
   #zc-cloud-gate .snote-login-shell .snote-login-visual{display:flex;order:1;min-height:480px;margin:0 10px 10px;padding:30px 26px;border-radius:18px}
@@ -4580,7 +4581,7 @@ document.addEventListener('click',async event=>{
     <form id="zc-cloud-login" autocomplete="on" hidden>
      <label class="zc-field">이메일<input type="email" id="zc-cloud-email" name="username" required autocomplete="username" placeholder="이메일 주소를 입력해 주세요" autocapitalize="none" spellcheck="false"></label>
      <div class="zc-field"><label for="zc-cloud-password">비밀번호</label><div class="snote-login-password"><input type="password" id="zc-cloud-password" name="password" required autocomplete="current-password" minlength="8" placeholder="비밀번호를 입력해 주세요"><button type="button" id="snote-login-password-toggle" aria-label="비밀번호 표시" aria-controls="zc-cloud-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="snote-login-eye-slash" d="m3 3 18 18"/></svg></button></div></div>
-     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인 · 입력 정보 기억</span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span><small id="zc-login-remember-note" class="snote-login-remember-note" role="status" aria-live="polite">자동 로그인 1시간 · 입력 정보는 체크 해제 전까지 기억</small></div>
+     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인<span class="snote-login-remember-detail"> · 입력 정보 기억</span></span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span><small id="zc-login-remember-note" class="snote-login-remember-note" data-default-note role="status" aria-live="polite">자동 로그인 1시간 · 입력 정보는 체크 해제 전까지 기억</small></div>
      <button type="submit" class="zc-btn" id="zc-cloud-submit">로그인</button>
      <div class="snote-login-recovery"><button type="button" data-account-recovery="id">아이디 찾기</button><span aria-hidden="true">·</span><button type="button" data-account-recovery="password">비밀번호 찾기</button></div>
      <div class="snote-registration-choices"><button type="button" class="zc-btn snote-auth-secondary" id="zc86-register">상사대표 가입</button><button type="button" class="zc-btn snote-auth-secondary" id="snote-dealer-register">일반딜러 가입</button></div>
@@ -4670,7 +4671,7 @@ document.addEventListener('click',async event=>{
 
 <script src="assets/remember-login.js?v=2.301"></script>
 <script src="assets/login-autofill.js?v=2.312"></script>
-<script src="assets/login-autofill-form.js?v=2.312"></script>
+<script src="assets/login-autofill-form.js?v=2.345"></script>
 <script src="snote-app-cloud.js?v=2.344" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.284" defer></script>
@@ -4683,7 +4684,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.344" defer></script>
+<script src="assets/release-info.js?v=2.345" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 
@@ -4750,7 +4751,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/workspace-soft-theme.css?v=2.243" data-snote-type-scale>
 <link rel="stylesheet" href="assets/workspace-responsive-shell.css?v=2.237" data-snote-type-scale>
 <script src="assets/workspace-responsive-shell.js?v=2.207" defer></script>
-<link rel="stylesheet" href="assets/mobile-vehicle-cards.css?v=2.262" data-snote-type-scale>
+<link rel="stylesheet" href="assets/mobile-vehicle-cards.css?v=2.345" data-snote-type-scale>
 <link rel="stylesheet" href="assets/status-menu.css?v=2.224" data-snote-type-scale>
 <script src="assets/status-menu.js?v=2.234" defer></script>
 <link rel="stylesheet" href="assets/search-focus.css?v=2.225" data-snote-type-scale>

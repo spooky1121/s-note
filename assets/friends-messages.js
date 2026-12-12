@@ -3,6 +3,7 @@
  'use strict';
  if(window.SnoteFriendsMessages)return;
  let active=null,serial=0;
+ const mobile=matchMedia('(max-width:760px)');
  const limit=4000;
  const node=(tag,copy,cls)=>{const e=document.createElement(tag);if(copy!=null)e.textContent=copy;if(cls)e.className=cls;return e;};
  const button=(copy,cls)=>{const e=node('button',copy,cls);e.type='button';return e;};
@@ -29,13 +30,35 @@
  }
  function close(options={}){reset({restoreFocus:options.restoreFocus!==false});return true;}
  function rememberDraft(s){if(s.peerId)s.drafts.set(s.peerId,s.composer.value);}
+ function navigation(s){
+  const page=mobile.matches&&s.mode==='messages';
+  if(page)s.dialog.dataset.mobilePage='true';else delete s.dialog.dataset.mobilePage;
+  // The shared close renderer owns red X buttons. A page Back control must
+  // leave that selector so its arrow is not replaced by a close drawing.
+  s.closeButton.classList.toggle('snote-popup-close',!page);s.closeButton.classList.toggle('sm-page-back',page);
+  if(page){s.closeButton.dataset.snoteIconSizing='static';if(s.closeButton.dataset.back!=='true'){s.closeButton.removeAttribute('style');s.closeButton.classList.remove('snote-flat-icon-control');}}
+  else delete s.closeButton.dataset.snoteIconSizing;
+  s.closeButton.setAttribute('aria-label',page?(s.peerId?'대화 목록으로 돌아가기':'이전 화면으로 돌아가기'):'친구와 메세지 닫기');
+  if(page&&s.closeButton.dataset.back!=='true'){
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d','M19 12H5m7-7-7 7 7 7');svg.append(path);s.closeButton.replaceChildren(svg);s.closeButton.dataset.back='true';
+  }else if(!page&&s.closeButton.dataset.back==='true'){s.closeButton.textContent='×';delete s.closeButton.dataset.back;}
+ }
+ function leaveThread(s){
+  ++s.openIntent;status(s);rememberDraft(s);s.peerId=null;s.messages=[];s.historyLoaded=false;s.threadTicket++;s.historyTask=null;s.historyAgain=false;
+  renderContacts(s);renderConversation(s);(mobile.matches?s.closeButton:s.contactQuery).focus({preventScroll:true});
+ }
+ function navigateBack(s){
+  if(!current(s))return;
+  if(mobile.matches&&s.mode==='messages'&&s.peerId)leaveThread(s);else close();
+ }
  function setMode(s,mode){
   if(!current(s))return;
   ++s.openIntent;rememberDraft(s);s.mode=mode==='messages'?'messages':'friends';s.dialog.dataset.mode=s.mode;
   s.title.textContent=s.mode==='friends'?'친구':'메세지';s.subtitle.textContent=s.mode==='friends'?'아이디로 친구를 추가하고 메세지를 주고받으세요.':'추가한 친구와 나누는 일대일 대화';
   s.friendsPanel.hidden=s.mode!=='friends';s.messagesPanel.hidden=s.mode!=='messages';status(s);
   if(s.mode==='friends'){renderFriends(s);s.login.focus({preventScroll:true});}
-  else{renderContacts(s);if(s.peerId)void loadHistory(s,{quiet:true});else renderConversation(s);}
+  else{renderContacts(s);if(s.peerId)void loadHistory(s,{quiet:true});else renderConversation(s);}navigation(s);
  }
  function validateSnapshot(data){
   if(!data||typeof data.self?.id!=='string'||!['friends','incoming','outgoing','conversations'].every(key=>Array.isArray(data[key])&&data[key].length<=2000))throw Error('INVALID_SNAPSHOT');
@@ -129,10 +152,10 @@
  function selectPeer(s,peerId){
   if(!current(s)||!s.snapshot?.friends.some(peer=>peer.id===peerId))return;
   ++s.openIntent;status(s);rememberDraft(s);s.peerId=peerId;s.messages=[];s.historyLoaded=false;s.before=null;s.hasMore=false;s.lastReadSeq='0';s.threadTicket++;s.historyTask=null;s.historyAgain=false;s.dialog.dataset.conversation='true';s.composer.value=s.drafts.get(peerId)||'';s.chatStatus.textContent='';s.chatStatus.hidden=true;
-  renderContacts(s);renderConversation(s);void loadHistory(s);if(matchMedia('(min-width:761px)').matches)s.composer.focus({preventScroll:true});else s.back.focus({preventScroll:true});
+  renderContacts(s);renderConversation(s);void loadHistory(s);if(!mobile.matches)s.composer.focus({preventScroll:true});else s.closeButton.focus({preventScroll:true});
  }
  function renderConversation(s,{paintOnly=false,older=false,stick=false}={}){
-  const peer=s.snapshot?.friends.find(row=>row.id===s.peerId);s.chat.hidden=!peer;s.noChat.hidden=!!peer;
+  const peer=s.snapshot?.friends.find(row=>row.id===s.peerId);s.chat.hidden=!peer;s.noChat.hidden=!!peer;navigation(s);
   if(!peer){delete s.dialog.dataset.conversation;s.historyLoaded=false;s.chatName.textContent='';s.chatId.textContent='';s.messageList.replaceChildren();controls(s);return;}
   if(s.chatName.textContent!==name(peer))s.chatName.textContent=name(peer);if(s.chatId.textContent!==clean(peer.loginId,254))s.chatId.textContent=clean(peer.loginId,254);controls(s);if(paintOnly)return;
   const top=s.messageList.scrollTop,height=s.messageList.scrollHeight,nearBottom=height-top-s.messageList.clientHeight<90,fragment=document.createDocumentFragment();let previousDay='';
@@ -192,7 +215,7 @@
  }
  function build(bridge,context,mode,friendId){
   const dialog=node('dialog',null,'snote-popup-native sm-dialog');dialog.id='snote-friends-messages';dialog.dataset.mode=mode;dialog.setAttribute('aria-labelledby','snote-social-title');
-  const closeButton=button('×','snote-popup-close');closeButton.setAttribute('aria-label','친구와 메세지 닫기');
+  const closeButton=button('×','snote-popup-close sm-navigation');closeButton.setAttribute('aria-label','친구와 메세지 닫기');
   const header=node('header',null,'sm-header'),title=node('h2','친구'),subtitle=node('p','');title.id='snote-social-title';header.append(title,subtitle);
   const statusLine=node('p','', 'sm-status');statusLine.setAttribute('role','status');statusLine.setAttribute('aria-live','polite');statusLine.hidden=true;
   const friendsPanel=node('section',null,'sm-friends-panel'),addPanel=node('div',null,'sm-add-panel'),form=node('form',null,'sm-add-form'),label=node('label','아이디(이메일)'),login=node('input'),add=node('button','친구 요청','sm-button sm-button-primary');
@@ -208,11 +231,11 @@
   const chatStatus=node('p','', 'sm-chat-status');chatStatus.setAttribute('role','status');chatStatus.hidden=true;
   const composerForm=node('form',null,'sm-composer'),composer=node('textarea'),sendButton=node('button','전송','sm-button sm-button-primary'),counter=node('span','0 / 4,000','sm-counter');composer.rows=2;composer.maxLength=limit;composer.placeholder='메세지를 입력하세요';composer.setAttribute('aria-label','메세지 입력');composer.setAttribute('aria-describedby','snote-social-compose-hint');sendButton.type='submit';const composeHint=node('span','Enter 전송 · Shift+Enter 줄바꿈','sm-compose-hint');composeHint.id='snote-social-compose-hint';composerForm.append(composer,sendButton,composeHint,counter);chat.append(chatHeader,older,messageList,newMessages,chatStatus,composerForm);messagesPanel.append(sidebar,noChat,chat);
   dialog.append(closeButton,header,statusLine,friendsPanel,messagesPanel);document.body.append(dialog);
-  const s={dialog,bridge,context,mode,friendId,focus:document.activeElement,title,subtitle,status:statusLine,friendsPanel,messagesPanel,form,login,add,self,tabs,tab:'friends',friendList,contacts,contactQuery,chat,noChat,chatName,chatId,chatStatus,older,messageList,newMessages,composer,send:sendButton,counter,back,snapshot:null,peerId:null,messages:[],drafts:new Map(),attempts:new Map(),sending:new Set(),lastReadSeq:'0',before:null,hasMore:false,threadTicket:0,openIntent:0,historyTask:null,historyLoaded:false,historyAgain:false,reading:false,mutating:false,refreshTask:null,refreshAgain:false,refreshTimer:null,guard:null,unsubscribe:null};
-  closeButton.onclick=()=>close();dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopImmediatePropagation();close();});dialog.addEventListener('close',()=>{if(active===s&&!dialog.open)reset();});
+  const s={dialog,closeButton,bridge,context,mode,friendId,focus:document.activeElement,title,subtitle,status:statusLine,friendsPanel,messagesPanel,form,login,add,self,tabs,tab:'friends',friendList,contacts,contactQuery,chat,noChat,chatName,chatId,chatStatus,older,messageList,newMessages,composer,send:sendButton,counter,back,snapshot:null,peerId:null,messages:[],drafts:new Map(),attempts:new Map(),sending:new Set(),lastReadSeq:'0',before:null,hasMore:false,threadTicket:0,openIntent:0,historyTask:null,historyLoaded:false,historyAgain:false,reading:false,mutating:false,refreshTask:null,refreshAgain:false,refreshTimer:null,guard:null,unsubscribe:null};
+  closeButton.onclick=()=>navigateBack(s);dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopImmediatePropagation();navigateBack(s);});dialog.addEventListener('close',()=>{if(active===s&&!dialog.open)reset();});
   form.onsubmit=event=>{event.preventDefault();const loginId=login.value.trim();if(!loginId){status(s,'추가할 친구의 아이디를 입력해 주세요.','error');login.focus();return;}if(loginId.length>254||/[\u0000-\u0020]/.test(loginId)){status(s,'로그인 아이디(이메일)를 확인해 주세요.','error');return;}void mutate(s,async()=>{const result=await bridge.request(context,{loginId});if(current(s))login.value='';return result;},result=>result?.state==='accepted'?'이미 친구로 등록된 사용자입니다.':result?.alreadyProcessed?'기존 친구 요청이 있습니다. 받은 요청과 보낸 요청 목록을 확인해 주세요.':'친구 요청을 보냈습니다. 상대방이 수락하면 친구로 등록됩니다.');};
   for(const[key,tab]of tabs)tab.onclick=()=>{s.tab=key;renderFriends(s);};
-  addFriend.onclick=()=>setMode(s,'friends');contactQuery.oninput=()=>renderContacts(s);back.onclick=()=>{++s.openIntent;status(s);rememberDraft(s);s.peerId=null;s.messages=[];s.historyLoaded=false;s.threadTicket++;s.historyTask=null;s.historyAgain=false;renderContacts(s);renderConversation(s);};
+  addFriend.onclick=()=>setMode(s,'friends');contactQuery.oninput=()=>renderContacts(s);back.onclick=()=>leaveThread(s);
   older.onclick=()=>void loadHistory(s,{older:true});newMessages.onclick=()=>{messageList.scrollTop=messageList.scrollHeight;messageList.focus({preventScroll:true});newMessages.hidden=true;void markRead(s);};messageList.onscroll=()=>{if(messageList.scrollHeight-messageList.scrollTop-messageList.clientHeight<90){if(document.activeElement===newMessages)messageList.focus({preventScroll:true});newMessages.hidden=true;void markRead(s);}};
   composer.oninput=()=>{rememberDraft(s);controls(s);};composer.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.keyCode!==229){event.preventDefault();void send(s);}});composerForm.onsubmit=event=>void send(s,event);
   return s;
@@ -248,6 +271,7 @@
   if(friendId)return openPeer(s,friendId);void refresh(s);return true;
  }
  addEventListener('snote:auth-reset',()=>reset());addEventListener('pagehide',()=>reset());
+ mobile.addEventListener('change',()=>{if(active)navigation(active);});
  document.addEventListener('visibilitychange',()=>{const s=active;if(s&&!document.hidden){if(current(s)){queueRefresh(s);void markRead(s);}else reset();}});
  addEventListener('focus',()=>{const s=active;if(s&&current(s)){queueRefresh(s);void markRead(s);}});
  window.SnoteFriendsMessages=Object.freeze({open,close,reset,isViewing,active:()=>!!active});
