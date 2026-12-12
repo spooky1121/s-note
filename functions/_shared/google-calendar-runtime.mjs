@@ -7,6 +7,16 @@ import { runGoogleCalendarWorker } from './google-calendar-engine.mjs';
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const PROOF = /^[A-Za-z0-9_-]{43,128}$/;
 const ORIGINS = new Set(['https://s-note.kr', 'https://s-note.pages.dev']);
+// Return only documented failure identifiers. Provider responses, OAuth codes,
+// state/browser proofs and database details never enter the browser URL.
+const CALLBACK_ERRORS = new Set([
+  'GOOGLE_SETUP_REQUIRED', 'GOOGLE_OAUTH_STATE_INVALID', 'GOOGLE_OAUTH_BROWSER_REQUIRED',
+  'GOOGLE_OAUTH_RESPONSE_INVALID', 'GCAL_INVALID_STATE', 'GCAL_CONTEXT_CHANGED',
+  'GCAL_AUTH_REQUIRED', 'GCAL_FORBIDDEN', 'GCAL_DATABASE_UNAVAILABLE',
+  'GCAL_DATABASE_TIMEOUT', 'GCAL_DATABASE_RESPONSE', 'GOOGLE_PERMISSION_REQUIRED',
+  'GOOGLE_RECONNECT_REQUIRED', 'GOOGLE_IDENTITY_INVALID', 'GOOGLE_CREDENTIAL_ERROR',
+  'GOOGLE_RATE_LIMIT', 'GOOGLE_UNAVAILABLE', 'GOOGLE_TIMEOUT'
+]);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const noCache = { 'Cache-Control': 'no-store, private, max-age=0', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
 const cookie = value => '__Secure-snote_gcal=' + value + '; Path=/api/; Max-Age=' + (value ? '600' : '0') + '; HttpOnly; Secure; SameSite=Lax';
@@ -31,7 +41,11 @@ function publicOrigin(request) {
   if (!ORIGINS.has(value)) fail('GCAL_ORIGIN_REJECTED', 403);
   return value;
 }
-function redirect(config, result) { return new Response(null, { status: 303, headers: { ...noCache, 'Set-Cookie': cookie(''), Location: config.publicOrigin + '/?google_calendar=' + result + '#page=dashboard' } }); }
+function redirect(config, result, errorCode) {
+  const location = new URL('/?google_calendar=' + result + '#page=dashboard', config.publicOrigin);
+  if (result === 'unavailable') location.searchParams.set('google_calendar_error', CALLBACK_ERRORS.has(errorCode) ? errorCode : 'GOOGLE_CALENDAR_UNAVAILABLE');
+  return new Response(null, { status: 303, headers: { ...noCache, 'Set-Cookie': cookie(''), Location: location.href } });
+}
 async function bodyJSON(request, maximum = 32768, { now = Date.now, deadline = now() + 5000 } = {}) {
   if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) fail('GCAL_JSON_REQUIRED', 415);
   const declared = request.headers.get('Content-Length'); if (declared && (!/^\d+$/.test(declared) || +declared > maximum)) fail('GCAL_PAYLOAD_TOO_LARGE', 413);
@@ -72,12 +86,12 @@ function safeConflicts(raw, actor, companyId) {
 async function callback(request, { repo, config, fetchImpl, now, deadline, kick }) {
   let consumed;
   try {
-    if (publicOrigin(request) !== config.publicOrigin || !config.configured) return redirect(config, 'unavailable');
+    if (publicOrigin(request) !== config.publicOrigin || !config.configured) return redirect(config, 'unavailable', 'GOOGLE_SETUP_REQUIRED');
     const value = await bodyJSON(request, 8192, { now, deadline }); onlyKeys(value, ['code', 'state', 'error']);
     if (!PROOF.test(value.state || '')) fail('GOOGLE_OAUTH_STATE_INVALID');
     const bindings = (request.headers.get('Cookie') || '').split(';').map(s => s.trim()).filter(s => s.startsWith('__Secure-snote_gcal='));
     const browser = bindings.length === 1 ? bindings[0].slice('__Secure-snote_gcal='.length) : '';
-    if (!PROOF.test(browser)) fail('GOOGLE_OAUTH_STATE_INVALID');
+    if (!PROOF.test(browser)) fail('GOOGLE_OAUTH_BROWSER_REQUIRED');
     const stateHash = await sha256(value.state);
     consumed = await repo.rpc('oauth_consume', { stateHash, browserHash: await sha256(browser) });
     if (!UUID.test(consumed.companyId || '') || !UUID.test(consumed.ownerId || '') || !UUID.test(consumed.connectionId || '') || !UUID.test(consumed.completionToken || '') || consumed.redirectUri !== config.redirectUri || consumed.stateHash !== stateHash) fail('GOOGLE_OAUTH_STATE_INVALID');
@@ -97,7 +111,7 @@ async function callback(request, { repo, config, fetchImpl, now, deadline, kick 
     kick(); return redirect(config, 'connected');
   } catch (error) {
     if (consumed?.stateHash && consumed.completionToken) { try { await repo.rpc('oauth_fail', { stateHash: consumed.stateHash, completionToken: consumed.completionToken, errorCode: safeCode(error) }); } catch { /* A stale attempt cannot overwrite a later connection. */ } }
-    return redirect(config, 'unavailable');
+    return redirect(config, 'unavailable', safeCode(error));
   }
 }
 async function disconnect(repo, actor, companyId, expectedRevision, config, { fetchImpl, now, deadline }) {

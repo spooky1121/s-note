@@ -3,21 +3,24 @@
 const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs'),vm=require('node:vm');
 const OWNER='11111111-1111-4111-8111-111111111111',OTHER='22222222-2222-4222-8222-222222222222',COMPANY='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const source=fs.readFileSync(require.resolve('../snote-app-cloud.js'),'utf8'),section=source.slice(source.indexOf('// Personal schedules use their own verified identity'),source.indexOf('// Personal calendars never consume company-wide'));
+const ReturnLogin=require('../assets/remember-login.js'),SID='33333333-3333-4333-8333-333333333333';
+const AUTH_URL='https://accounts.google.com/o/oauth2/v2/auth?response_type=code&redirect_uri='+encodeURIComponent('https://s-note.kr/api/google-calendar-callback')+'&state='+'A'.repeat(43);
 const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);return{promise,resolve};};
 function fixture(){
- const f={calls:[],reply:null,pinned:null},client={},S={client,user:{id:OWNER},company:{id:COMPANY},ready:true,loading:false,members:[{user_id:OWNER,company_id:COMPANY,active:true,role:'dealer'}]},session={user:{id:OWNER},session_id:'synthetic-session',access_token:'synthetic.snote.jwt'},profile={key:'profile-A',client,userId:OWNER,companyId:COMPANY};
- const sandbox={S,currentUser:{username:'cld_'+OWNER,role:'dealer'},gate:{hidden:true},snoteIdleVerifiedSessions:new Map([[client,{userId:OWNER,sessionId:session.session_id}]]),snoteNavigationSession:1,ownerAlias:id=>'cld_'+id,
+ const f={calls:[],reply:null,pinned:null},client={},S={client,user:{id:OWNER},company:{id:COMPANY},ready:true,loading:false,members:[{user_id:OWNER,company_id:COMPANY,active:true,role:'dealer'}]},session={user:{id:OWNER},session_id:SID,access_token:'header.'+Buffer.from(JSON.stringify({sub:OWNER,session_id:SID})).toString('base64url')+'.signature'},profile={key:'profile-A',client,userId:OWNER,companyId:COMPANY};
+ const values=new Map(),returns=ReturnLogin.createOAuthReturn({project:'https://synthetic.supabase.co',storage:{getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}});
+ const sandbox={snote352OAuthReturn:()=>returns,snote352TakeGoogleNotice:()=>null,S,currentUser:{username:'cld_'+OWNER,role:'dealer'},gate:{hidden:true},snoteIdleVerifiedSessions:new Map([[client,{userId:OWNER,sessionId:session.session_id}]]),snoteNavigationSession:1,ownerAlias:id=>'cld_'+id,
   snoteProfileContext:()=>profile,snoteProfileAssert:p=>{if(p!==profile||profile.userId!==S.user.id||profile.companyId!==S.company.id)throw{code:'SNOTE_PROFILE_CONTEXT'};},
   snoteProfilePinned:async()=>f.pinned?f.pinned():({user:{id:OWNER},session,token:session.access_token,url:'https://synthetic.supabase.co',key:'synthetic-anon'}),snoteIdleSessionId:value=>value.session_id,
-  URL,AbortController,TextDecoder,Uint8Array,setTimeout,clearTimeout,window:{location:new URL('https://s-note.kr/')},fetch:async(url,init)=>{const call={url:String(url),...init,body:JSON.parse(init.body)};f.calls.push(call);return f.reply?f.reply(call):new Response(JSON.stringify({companyId:COMPANY,userId:OWNER,configured:false,connection:null,availableTopics:[]}),{headers:{'Content-Type':'application/json'}});}};
+  URL,AbortController,TextDecoder,Uint8Array,setTimeout,clearTimeout,window:{location:new URL('https://s-note.kr/'),SnoteIdleSession:{inspect:()=>({armed:true,expired:false,sessionId:SID,deadline:Date.now()+300000})}},fetch:async(url,init)=>{const call={url:String(url),...init,body:JSON.parse(init.body)};f.calls.push(call);return f.reply?f.reply(call):new Response(JSON.stringify({companyId:COMPANY,userId:OWNER,configured:false,connection:null,availableTopics:[]}),{headers:{'Content-Type':'application/json'}});}};
  vm.runInNewContext(section,sandbox);Object.assign(f,{sandbox,S,session,profile,google:sandbox.window.snoteGoogleCalendarBridge,scheduler:sandbox.window.snoteDealerSchedulerBridge});return f;
 }
 const response=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
 
 test('Google metadata actions pin the exact S-NOTE JWT/tenant/session and use a same-origin uncached endpoint',async()=>{
  const f=fixture(),context=f.google.context();assert(context);const result=await f.google.status(context);assert.equal(result.companyId,COMPANY);const call=f.calls[0];
- assert.equal(call.url,'https://s-note.kr/api/google-calendar');assert.equal(call.headers.Authorization,'Bearer synthetic.snote.jwt');assert.equal(call.credentials,'omit');assert.equal(call.cache,'no-store');assert.equal(call.redirect,'error');assert.deepEqual(call.body,{companyId:COMPANY,action:'status',payload:{}});assert(!('apikey'in call.headers));
- f.reply=()=>response({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?state=synthetic'});await f.google.connect(context,{replace:true});assert.equal(f.calls[1].credentials,'same-origin','The HttpOnly browser-bound OAuth cookie must be accepted');assert.deepEqual(f.calls[1].body.payload,{replace:true});
+ assert.equal(call.url,'https://s-note.kr/api/google-calendar');assert.equal(call.headers.Authorization,'Bearer '+f.session.access_token);assert.equal(call.credentials,'omit');assert.equal(call.cache,'no-store');assert.equal(call.redirect,'error');assert.deepEqual(call.body,{companyId:COMPANY,action:'status',payload:{}});assert(!('apikey'in call.headers));
+ f.reply=()=>response({authorizationUrl:AUTH_URL});await f.google.connect(context,{replace:true});assert.equal(f.calls[1].credentials,'same-origin','The HttpOnly browser-bound OAuth cookie must be accepted');assert.deepEqual(f.calls[1].body.payload,{replace:true});
 });
 
 test('missing live-session proof, inactive membership and mismatched pinned session never issue Google calls',async()=>{

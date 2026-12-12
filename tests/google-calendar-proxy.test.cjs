@@ -28,6 +28,7 @@ test('the gateway permits only configured HTTPS Supabase roots and known routes'
   const failure = await proxyGoogleCalendar(context(request('-callback?code=synthetic'), {}), 'callback', noFetch);
   assert.equal(failure.status, 303);
   assert.equal(new URL(failure.headers.get('Location')).origin, ORIGIN);
+  assert.equal(new URL(failure.headers.get('Location')).searchParams.get('google_calendar_error'), 'GOOGLE_SETUP_REQUIRED');
   assert.match(failure.headers.get('Set-Cookie'), /Max-Age=0/);
 });
 
@@ -84,6 +85,7 @@ test('duplicated or oversized OAuth response parameters fail before code exchang
     const response = await proxyGoogleCalendar(context(request('-callback' + query)), 'callback', noFetch);
     assert.equal(response.status, 303);
     assert.match(response.headers.get('Location'), /google_calendar=unavailable/);
+    assert.equal(new URL(response.headers.get('Location')).searchParams.get('google_calendar_error'), 'GOOGLE_OAUTH_RESPONSE_INVALID');
     assert.equal(new URL(response.headers.get('Location')).searchParams.has('code'), false);
   }
 });

@@ -17,6 +17,20 @@ let snote312LoginAutofill=null;
 const snote95RememberKey='snote95-remember-login';
 const snote95Remember=()=>{try{return localStorage.getItem(snote95RememberKey)==='1';}catch{return false;}};
 function snote95RememberRestore(project){try{return window.SnoteRememberLogin?.create({project:new URL(project).origin,storage:localStorage})||null;}catch{return null;}}
+let snote352OAuthReturnState=null,snote352GoogleReturnNotice=null;
+function snote352OAuthReturn(project){
+ try{const origin=new URL(project).origin;if(snote352OAuthReturnState?.project!==origin){snote352OAuthReturnState?.api.clear();snote352GoogleReturnNotice=null;const api=window.SnoteRememberLogin?.createOAuthReturn?.({project:origin,storage:sessionStorage});snote352OAuthReturnState=api?{project:origin,api}:null;}return snote352OAuthReturnState?.api||null;}catch{return null;}
+}
+function snote352ClearOAuthReturn(){snote352OAuthReturnState?.api.clear();snote352GoogleReturnNotice=null;}
+function snote352RememberGoogleNotice(captured,notice){
+ const context=snote321CalendarContext();if(!notice||!context||context.actorId!==captured.userId||context.companyId!==captured.companyId)return;
+ snote352GoogleReturnNotice=Object.freeze({key:context.key,actorId:context.actorId,companyId:context.companyId,sessionId:captured.sessionId,result:notice.result,errorCode:notice.errorCode});
+}
+function snote352TakeGoogleNotice(expected){
+ snote321CalendarAssert(expected);const notice=snote352GoogleReturnNotice;snote352GoogleReturnNotice=null;
+ return notice&&notice.key===expected.key&&notice.actorId===expected.actorId&&notice.companyId===expected.companyId&&notice.sessionId===snoteIdleVerifiedSessions.get(S.client)?.sessionId?{result:notice.result,errorCode:notice.errorCode}:null;
+}
+
 window.snoteRecoveryAvailable=()=>!window.SnoteRecoveryRedirecting&&!S.user&&!S.ready&&!S.busy&&!gate.hidden&&gate.dataset.authMode==='login'&&!currentUser;
 const snote95AuthStore={
  getItem:key=>(snote95Remember()?localStorage:sessionStorage).getItem(key),
@@ -871,6 +885,7 @@ async function ensureConnection(conf){
  // Keep client unset on a failed connection; do not leave a half-initialized client.
  S.client=client;S.rpcConfig={client,url:conf.url,key:conf.key};snoteIdleAuthAdapters.set(client,authStorage);
  client.auth.onAuthStateChange?.((event,session)=>{
+  if(event!=='INITIAL_SESSION'&&S.client===client){snote352OAuthReturnState?.api.observe(session);const note=snote352GoogleReturnNotice,id=window.SnoteRememberLogin?.identity(session);if(event==='SIGNED_OUT'||note&&(!id||id.userId!==note.actorId||id.sessionId!==note.sessionId))snote352GoogleReturnNotice=null;}
   if(event!=='INITIAL_SESSION'&&S.client===client&&S.ready){
    const previous=snoteIdleVerifiedSessions.get(client),sid=snoteIdleSessionId(session);
    if(event==='SIGNED_OUT'||session?.user?.id!==S.user?.id||(previous?.sessionId&&sid&&previous.sessionId!==sid)){
@@ -1231,7 +1246,7 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
  snote315StartLiveSync();window.dispatchEvent(new CustomEvent('snote:social-context-changed',{detail:{reason:'ready'}}));
  void refreshMedia();
 }
-async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecoveryRedirecting)return;window.SnoteAccountRecovery?.close?.({restoreFocus:false});S.busy=true;const button=byId('zc-cloud-submit');button.disabled=true;
+async function doSignIn(e){e?.preventDefault?.();if(S.busy||window.SnoteRecoveryRedirecting)return;snote352OAuthReturn(S.rpcConfig?.url||config?.url);snote352ClearOAuthReturn();window.SnoteAccountRecovery?.close?.({restoreFocus:false});S.busy=true;const button=byId('zc-cloud-submit');button.disabled=true;
  const email=byId('zc-cloud-email').value.trim(),pass=byId('zc-cloud-password').value,remember=byId('snote95-remember').checked;
  const autofillAttempt=snote312LoginAutofill?.begin();
  let restore=null,restoreAttempt=null;
@@ -1975,6 +1990,7 @@ function snoteIdleClearPrivateUi(){
 async function snoteIdleExpire(context,{sessionId,reason,preserveNewSession=false}={}){
  if(!context){if(!currentUser)return;const shield=snoteIdleVeil(null);window.SnoteMessages?.clear();currentUser=null;snoteIdleClearPrivateUi();sessionStorage.removeItem('snote-idle:v1:local-session:'+encodeURIComponent(window.SnoteIdleSession?.inspect()?.contextKey?.replace(/^local:/,'')||''));sessionStorage.removeItem('s-note-office-v12-session');window.SnoteIdleSession?.reset();byId('auth-shell')?.classList.remove('hidden');byId('login-id').value='';byId('login-pw').value='';showAuthMode('login');if(shield.app){shield.app.inert=true;shield.app.setAttribute('aria-hidden','true');}shield.veil.remove();document.body.classList.remove('snote-idle-locking');return;}
  if(!snoteIdleCurrent(context)||!S.ready||snoteIdleExpiring)return;
+ snote352ClearOAuthReturn();
  const cached=snoteIdleVerifiedSessions.get(context.client);if(!cached||cached.userId!==context.userId||cached.sessionId!==sessionId)return;
  const adapter=snoteIdleAuthAdapters.get(context.client)||window.SnoteIdleAuthStorage.create({project:context.project,base:snote95AuthStore,local:localStorage,session:sessionStorage});adapter.beginExpiry?.({userId:context.userId,sessionId});
  const operation={context,sessionId};snoteIdleExpiring=operation;const shield=snoteIdleVeil(context),scope={client:S.client,user:S.user,company:S.company.id,epoch:cloudWriteEpoch};
@@ -2752,14 +2768,19 @@ async function snote321CalendarRequest(expected,action,payload={}){
   let result;try{result=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch(_){throw snote321CalendarError('INVALID_RESPONSE');}
   if(!response.ok||result?.ok===false){const code=typeof result?.code==='string'&&/^[A-Z][A-Z0-9_]{0,99}$/.test(result.code)?result.code:[401,403].includes(response.status)?'FORBIDDEN':'GOOGLE_CALENDAR_UNAVAILABLE';throw snote321CalendarError(code);}
   if(!result||typeof result!=='object'||Array.isArray(result))throw snote321CalendarError('INVALID_RESPONSE');
-  if(action==='connect'){const url=new URL(result.authorizationUrl||'');if(url.protocol!=='https:'||url.hostname!=='accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password)throw snote321CalendarError('INVALID_RESPONSE');}
+  if(action==='connect'){
+   const url=new URL(result.authorizationUrl||'');if(url.protocol!=='https:'||url.hostname!=='accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth'||url.username||url.password||url.hash||url.searchParams.get('redirect_uri')!=='https://s-note.kr/api/google-calendar-callback'||url.searchParams.get('response_type')!=='code'||!/^[A-Za-z0-9_-]{43,128}$/.test(url.searchParams.get('state')||''))throw snote321CalendarError('INVALID_RESPONSE');
+   const idle=window.SnoteIdleSession?.inspect?.();
+   if(window.location.origin!=='https://s-note.kr'||!idle?.armed||idle.expired||idle.sessionId!==sessionId)throw snote321CalendarError('CONTEXT_CHANGED');
+   if(!snote352OAuthReturn(bound.url)?.issue(bound.session,url.href,{companyId:expected.companyId,idleDeadline:idle.deadline}))throw snote321CalendarError('GOOGLE_RETURN_STORAGE_REQUIRED');
+  }
   else if(result.companyId!==expected.companyId||(result.userId??result.ownerId)!==expected.actorId)throw snote321CalendarError('INVALID_RESPONSE');
   return result;
  }catch(error){current();if(typeof error?.code==='string'&&/^[A-Z][A-Z0-9_]{0,99}$/.test(error.code))throw error;throw snote321CalendarError();}
  finally{clearTimeout(timer);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
 }
 window.snoteGoogleCalendarBridge=Object.freeze({
- context:snote321CalendarContext,current:snote321CalendarCurrent,
+ context:snote321CalendarContext,current:snote321CalendarCurrent,takeReturnNotice:snote352TakeGoogleNotice,
  status:expected=>snote321CalendarRequest(expected,'status'),
  configure:(expected,payload)=>snote321CalendarRequest(expected,'configure',payload),
  connect:(expected,payload)=>snote321CalendarRequest(expected,'connect',payload),
@@ -3154,7 +3175,7 @@ window.addEventListener('online',()=>{if(S.ready&&!S.conflict)flush()});
 window.addEventListener('offline',()=>{if(S.ready)showStatus('● 인터넷 연결 끊김 · 저장 불가','bad')});
 
 async function signOut(){const client=S.client,user=S.user,company=S.company?.id,current=snote253MessageCurrent(()=>S.client===client&&S.user===user&&S.company?.id===company);if(!await window.snoteConfirm('온라인 계정에서 로그아웃할까요?',{isCurrent:current})||!current())return;
- await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.SnoteDocumentImage?.cancel?.();window.SnotePurchaseConfirmationEntry?.reset?.();window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
+ await flush();if(!current())return;if(S.queue.size||S.saving||S.conflict){void window.snoteAlert('서버에 아직 저장하지 못한 변경사항이 있어 로그아웃을 중단했습니다. 연결 상태를 확인하세요.',{isCurrent:current});return;}const confirmSignOut=await window.SnoteAccessTracker?.prepareSignOut?.({client,url:S.rpcConfig?.url||config?.url,anonKey:S.rpcConfig?.key||config?.key,userId:user?.id,current});if(!current())return;window.SnoteDocumentImage?.cancel?.();window.SnotePurchaseConfirmationEntry?.reset?.();window.snoteResetDealerScheduler?.();window.SnoteMessages?.clear();window.SnoteIdleSession?.reset();window.SnoteAccessTracker?.stop();snote221ResetIncome();snote216ResetMonthly();snote220InvalidateCatalog();window.snoteResetCalculator?.();S.ready=false;snoteResetLoginMedia();snoteRefreshSalesOverview();snoteFinanceLockEpoch++;closeDashboardGate();zcDashboardGateGranted=false;zcDashboardUnlocked=false;window.SnoteFinanceLock?.reset();window.SnoteDashboardDisplay?.reset();window.SnoteVehicleCostSettings?.reset?.();snoteResetDealerRates();window.snoteProfileEditor?.close({force:true});snoteProfileResetAssets();S.authPassword=null;snote352ClearOAuthReturn();const logoutResult=await client.auth.signOut({scope:'local'});if(!logoutResult?.error&&confirmSignOut)void confirmSignOut();localStorage.removeItem(snote95RememberKey);byId('snote95-remember').checked=false;S.user=null;S.company=null;S.members=[];
  if(currentUser){zc80SensitiveLock();currentUser=null;cars=[];covers={};}
  sessionStorage.removeItem('s-note-office-v12-session');snoteResetWorkspaceNavigation();
  byId('zc86-topbar').hidden=true;status.hidden=true;snoteShowAuth('login',true,true);msg('로그아웃되었습니다.');
@@ -3650,26 +3671,28 @@ byId('zc-cloud-connect').addEventListener('click',async()=>{
  try{await ensureConnection(conf);originalSet.call(localStorage,keyConfig,JSON.stringify(conf));setup.hidden=true;login.hidden=false;msg('연결 정보 저장됨. 온라인 계정으로 로그인하면 서버 인증을 확인합니다.');}
  catch(e){msg('서버 연결 오류: '+errMsg(e))}
 });
-byId('zc-cloud-config-change').addEventListener('click',()=>{S.client=null;setup.hidden=false;login.hidden=true;byId('zc86-onboard').hidden=true;msg('')});
+byId('zc-cloud-config-change').addEventListener('click',()=>{snote352ClearOAuthReturn();S.client=null;setup.hidden=false;login.hidden=true;byId('zc86-onboard').hidden=true;msg('')});
 async function snote95AutoRestore(){
- if(window.SnoteRecoveryRedirecting)return;
- if(!snote95Remember()||!config||S.ready||S.busy)return;
- const restore=snote95RememberRestore(config.url),captured=restore?.capture();
- if(!captured){msg('자동 로그인 유지 기간이 끝났거나 확인되지 않아 다시 로그인이 필요합니다.');return;}
+ if(window.SnoteRecoveryRedirecting||!config||S.ready||S.busy)return;
+ const oauth=snote352OAuthReturn(config.url),returned=oauth?.consume(window.location.href),returnNotice=returned?oauth.notice(window.location.href):null;
+ const restore=returned?oauth:snote95Remember()?snote95RememberRestore(config.url):null,captured=returned||restore?.capture();
+ if(!captured){if(snote95Remember())msg('자동 로그인 유지 기간이 끝났거나 확인되지 않아 다시 로그인이 필요합니다.');return;}
  S.busy=true;
  try{
   msg('저장된 계정 확인 중…');
   const client=await requireAuthClient();
   const saved=await client.auth.getSession();
   if(saved.error||!restore.matches(captured,saved.data?.session)){msg('자동 로그인 유지 기간이 끝났거나 로그인 계정이 변경되었습니다. 다시 로그인하세요.');return;}
-  const {data,error}=await client.auth.getUser(saved.data.session.access_token); // Verified by Supabase Auth, not by the local marker alone.
+  const {data,error}=await client.auth.getUser(saved.data.session.access_token);
   const latest=await client.auth.getSession();
   if(error||data?.user?.id!==captured.userId||latest.error||!restore.matches(captured,latest.data?.session)){msg('로그인이 만료되었거나 계정이 변경되었습니다. 다시 로그인하세요.');return;}
-  S.user=data.user;
-  await hydrateWorkspace(''); // no saved password: sensitive data stays locked until reauthentication
+  const verifiedUser=data.user;S.user=verifiedUser;
+  const still=()=>S.client===client&&S.user===verifiedUser&&restore.matches(captured,latest.data.session)&&(!returned||!S.company||S.company.id===captured.companyId);
+  await hydrateWorkspace('',returned?still:null); // Existing server membership/session checks and sensitive lock stay in force.
+  if(returned&&still()&&S.ready){snote352RememberGoogleNotice(captured,returnNotice);void window.snoteOpenGoogleCalendarSettings?.();}
   msg('');
  }catch(e){console.warn('자동 로그인 확인 실패:',e?.message||e);msg('자동 로그인 확인에 실패했습니다. 계정으로 다시 로그인하세요.');}
- finally{S.busy=false;}
+ finally{if(returned)oauth.clear();S.busy=false;}
 }
 const config=publicDefault||validConfig(parsePayload(localStorage.getItem(keyConfig))||{});
 if(config){setup.hidden=true;login.hidden=false;byId('zc-cloud-url').value=config.url;byId('zc-cloud-key').value=config.key;}

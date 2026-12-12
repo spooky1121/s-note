@@ -29,6 +29,9 @@ test('code exchange uses confidential POST plus PKCE and requires granted app-cr
  const config={clientId:'client.test',clientSecret:'secret-test-only',redirectUri:'https://s-note.kr/api/google-calendar-callback',code:'synthetic-code',verifier:p.verifier,fetchImpl:async(url,init)=>{seen={url,init};return json({access_token:'access-test',refresh_token:'refresh-test',expires_in:3600,token_type:'Bearer',id_token:'identity-test',scope:a.GOOGLE_SCOPES.join(' ')});}};
  const result=await a.exchangeAuthorizationCode(config);assert.equal(result.refreshToken,'refresh-test');assert.equal(seen.url,'https://oauth2.googleapis.com/token');assert.equal(seen.init.redirect,'manual');assert.equal(seen.init.cache,'no-store');const form=new URLSearchParams(seen.init.body);assert.equal(form.get('client_secret'),config.clientSecret);assert.equal(form.get('code_verifier'),p.verifier);assert.equal(form.get('grant_type'),'authorization_code');assert(!seen.url.includes(config.clientSecret));
  await assert.rejects(()=>a.exchangeAuthorizationCode({...config,fetchImpl:async()=>json({access_token:'a',expires_in:3600,token_type:'Bearer',id_token:'id',scope:'openid email'})}),e=>e.code==='GOOGLE_PERMISSION_REQUIRED');
+ const canonicalScope='openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.app.created';
+ const canonical=await a.exchangeAuthorizationCode({...config,fetchImpl:async()=>json({access_token:'a',expires_in:3600,token_type:'Bearer',id_token:'id',scope:canonicalScope})});
+ assert.deepEqual(canonical.scope,canonicalScope.split(' '));
 });
 test('refresh accepts omitted replacement refresh token; invalid grant is sanitized and revocation accepts an empty success',async()=>{
  const a=await api,config={clientId:'client',clientSecret:'synthetic-secret',refreshToken:'synthetic-refresh'};
