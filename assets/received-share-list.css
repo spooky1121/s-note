@@ -14,6 +14,10 @@
  #snote-app #list-screen[data-vehicle-view] :is(#list-mobile,#list-table) .car-thumb>.snote-shared-vehicle-marker--photo{left:0!important;right:auto!important;top:0!important;width:66.6667%!important;height:auto;aspect-ratio:1}
  #snote-app #list-screen[data-vehicle-view] :is(#list-mobile,#list-table) .car-thumb:has(>.snote-shared-vehicle-marker--photo)>.snote-contract-stamp{left:auto;right:6%;top:auto;bottom:10%;z-index:5}
 }
+@media screen and (max-width:760px){
+ /* Keep shared controls on the same right edge as an owned vehicle's status. */
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-status>.snote-received-status{flex-direction:column;flex-wrap:nowrap;align-items:flex-end;gap:4px}
+}
 @media screen and (min-width:761px){
  /* Reserve the existing completed counter's line box (12px × 1.65, or
     13px × 1.65 with readable type). Its label can keep its smaller type. */
