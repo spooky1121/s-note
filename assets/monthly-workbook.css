@@ -80,3 +80,26 @@
   #print-snapshot .print-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
   #print-snapshot .print-expanded .print-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* v2.344: lower settlement statement and compact dealer settings control. */
+[data-operating-settlement] .dealer-title{display:flex;align-items:center;gap:7px;min-width:0}
+[data-operating-settlement] .dealer-settings{display:grid;place-items:center;width:27px;height:27px;padding:4px;border:0;border-radius:7px;background:#eaf6fc;color:#338cb7;cursor:pointer}
+[data-operating-settlement] .dealer-settings svg{width:18px;height:18px}
+[data-operating-settlement] .dealer-settings:disabled{opacity:.45;cursor:default}
+[data-operating-settlement] .settlement-breakdown{margin:18px 0 0 auto;padding:18px 22px;width:min(100%,620px);box-sizing:border-box;border:1px solid #dcebf5;border-radius:12px;background:#fff}
+[data-operating-settlement] .settlement-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+[data-operating-settlement] .settlement-heading h2{margin:0;font-size:15px;color:#294969}
+[data-operating-settlement] .settlement-heading>span{font-size:11px;color:#8194aa}
+[data-operating-settlement] .settlement-breakdown dl{margin:0}
+[data-operating-settlement] .settlement-breakdown dl>div{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;color:#526a83;font-size:13px}
+[data-operating-settlement] .settlement-breakdown dd{margin:0;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:#294969}
+[data-operating-settlement] .settlement-breakdown .subtotal{border-top:1px solid #e4edf4}
+[data-operating-settlement] .settlement-breakdown .net{border-top:1px solid #cde8f5;margin-top:4px;padding-top:15px;color:#2589b7;font-weight:700}
+[data-operating-settlement] .settlement-breakdown .net dd{font-size:23px;color:#2589b7}
+[data-operating-settlement] .settlement-breakdown dd.negative{color:#d14a59}
+[data-operating-settlement] .settlement-breakdown>p{margin:7px 0 0;text-align:right;font-size:11px;color:#8194aa}
+[data-operating-settlement] .dealer-source-status{font-size:11px;color:#9b6b2c;line-height:1.6;margin:10px 0}
+[data-operating-settlement] .cell-input[readonly]{background:#f5f9fc;color:#486783;cursor:default}
+@media(max-width:480px){[data-operating-settlement] .settlement-breakdown{padding:15px;margin-top:13px}[data-operating-settlement] .settlement-breakdown dl>div{font-size:12px}[data-operating-settlement] .settlement-breakdown dd{font-size:15px}}
+
+[data-operating-settlement] .settlement-breakdown dl>div{flex-wrap:wrap}[data-operating-settlement] .settlement-breakdown dd{max-width:100%;margin-left:auto}

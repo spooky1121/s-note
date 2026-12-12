@@ -2766,28 +2766,29 @@ window.addEventListener('snote:workspace-reorder-ready',()=>window.snoteMountWor
 
 // The workbook receives scoped server data only after a verified parent INIT.
 let snote216MonthlyContext=null,snote216MonthlyModules=null,snote216MonthlyModuleAttempt=0,snote216MonthlyRetryAt=0,snote216MonthlyLoad=null;
+let snote344MonthlyDealerModule=null,snote344MonthlyRatesModule=null;
 const snote216MonthlyKey=cloudKey('monthly',NIL);
 function snote216MonthlyError(code,message){return Object.assign(new Error(message),{code});}
 function snote216MonthlyPost(message){byId('monthly-ledger-frame')?.contentWindow?.postMessage(message,location.origin);}
 function snote216MonthlyPermission(){
  if(S.ready&&!S.loading&&S.user&&S.company&&S.client&&currentUser){
   const member=S.members.find(value=>value.user_id===S.user.id&&value.company_id===S.company.id&&value.active===true&&['admin','accountant'].includes(value.role));
-  if(!member||!isFinanceManager())return null;
-  return {mode:'cloud',companyId:S.company.id,userId:S.user.id,companyName:S.company.name||'',username:currentUser.username,client:S.client,actor:currentUser,cloudUser:S.user};
+  if(!member||!isFinanceManager()||currentUser.username!==ownerAlias(S.user.id)||currentUser.role!==member.role)return null;
+  return {mode:'cloud',companyId:S.company.id,userId:S.user.id,companyName:S.company.name||'',username:currentUser.username,role:member.role,client:S.client,actor:currentUser,cloudUser:S.user};
  }
  if(!S.user&&!S.ready&&!S.busy&&currentUser&&!String(currentUser.username).startsWith('cld_')&&isFinanceManager()&&snoteWorkspaceVisible()){
   const company=String(currentUser.company||'체험 상사'),user=String(currentUser.username);
-  return {mode:'demo',companyId:'demo:'+company,userId:user,companyName:company,username:user,client:null,actor:currentUser,cloudUser:null};
+  return {mode:'demo',companyId:'demo:'+company,userId:user,companyName:company,username:user,role:currentUser.role,client:null,actor:currentUser,cloudUser:null};
  }
  return null;
 }
 function snote216MonthlyCurrent(ctx){
  if(snote216MonthlyContext!==ctx)return false;
  const permission=snote216MonthlyPermission();
- return !!permission&&permission.mode===ctx.mode&&permission.companyId===ctx.companyId&&permission.userId===ctx.userId&&permission.username===ctx.username&&permission.client===ctx.client&&permission.actor===ctx.actor&&permission.cloudUser===ctx.cloudUser;
+ return !!permission&&permission.mode===ctx.mode&&permission.companyId===ctx.companyId&&permission.userId===ctx.userId&&permission.username===ctx.username&&permission.role===ctx.role&&permission.client===ctx.client&&permission.actor===ctx.actor&&permission.cloudUser===ctx.cloudUser;
 }
 function snote216MonthlyCheck(ctx){if(!snote216MonthlyCurrent(ctx))throw snote216MonthlyError('CONTEXT_CHANGED','로그인 또는 상사 정보가 변경되었습니다.');}
-function snote216MonthlySameActor(left,right){return !!left&&!!right&&left.mode===right.mode&&left.companyId===right.companyId&&left.userId===right.userId&&left.username===right.username&&left.client===right.client&&left.actor===right.actor&&left.cloudUser===right.cloudUser;}
+function snote216MonthlySameActor(left,right){return !!left&&!!right&&left.mode===right.mode&&left.companyId===right.companyId&&left.userId===right.userId&&left.username===right.username&&left.role===right.role&&left.client===right.client&&left.actor===right.actor&&left.cloudUser===right.cloudUser;}
 function snote216MonthlyStatus(state){
  const status=byId('monthly-frame-status'),frame=byId('monthly-ledger-frame');
  const transition=!state&&route==='monthly'&&frame?.style.display==='none'?window.SnoteRouteTransition?.begin({page:'monthly',root:document.querySelector('#snote-app main.content')}):null;
@@ -2806,6 +2807,7 @@ function snote216MonthlyDetach(){
  const status=byId('monthly-frame-status');if(status)status.hidden=true;
 }
 function snote216ResetMonthly(message='',code='CONTEXT_CHANGED',notify=true,keepFrame=false){
+ clearTimeout(snote216MonthlyContext?.dealerRefreshTimer);
  snote216MonthlyContext=null;snote216MonthlyRetryAt=0;
  if(notify)snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_RESET',message,code});
  // Replacing the browsing context also rejects late messages from the previous actor.
@@ -2935,6 +2937,74 @@ function snote216MonthlyResult(ctx,data,fields){
  if(!snote216MonthlyCurrent(ctx)){if(snote216MonthlyContext===ctx)snote216ResetMonthly();return;}
  snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_RESULT',contextKey:ctx.key,requestId:data.requestId,month:data.month,clientSeq:data.clientSeq,...fields});
 }
+// A complete company RPC supplies native source datasets. Received shares and
+// the UI's current dealer filter are never sources for these accounting counts.
+async function snote344MonthlyDealerSource(ctx){
+ snote216MonthlyCheck(ctx);
+ if(ctx.mode!=='cloud')throw snote216MonthlyError('UNAVAILABLE','온라인 상사의 딜러 자료를 확인한 뒤 대수를 불러옵니다.');
+ if(ctx.dealerRead)return ctx.dealerRead;
+ const task=(async()=>{
+  const [directory,inventory]=await Promise.all([
+   snote315BoundedRead(ctx.client.from('zc_members').select('user_id,company_id,role,display_name,active',{count:'exact'}).eq('company_id',ctx.companyId).eq('active',true).in('role',['admin','dealer']).limit(51)),
+   snote315BoundedRead(ctx.client.rpc('snote_company_purchase_rows',{p_company:ctx.companyId}))
+  ]);
+  snote216MonthlyCheck(ctx);
+  if(directory.error||inventory.error)throw snote216MonthlyError('UNAVAILABLE','딜러 이름과 차량 대수를 불러오지 못했습니다. 기존 입력은 유지됩니다.');
+  if(!Array.isArray(directory.data)||!Number.isSafeInteger(directory.count)||directory.count!==directory.data.length||directory.data.length>50
+      ||inventory.data?.companyId!==ctx.companyId||!Array.isArray(inventory.data.datasets)||!Array.isArray(inventory.data.owners))throw snote216MonthlyError('INCOMPLETE','딜러 자료의 전체 범위를 확인하지 못했습니다. 기존 입력은 유지됩니다.');
+  return {members:directory.data,datasets:inventory.data.datasets,owners:inventory.data.owners};
+ })();
+ ctx.dealerRead=task;
+ try{return await task;}finally{if(ctx.dealerRead===task)ctx.dealerRead=null;}
+}
+async function snote344SendMonthlyDealers(ctx,data){
+ if(!snote216MonthlyCurrent(ctx)||route!=='monthly')return;
+ const run=(ctx.dealerRun||0)+1;ctx.dealerRun=run;ctx.dealerRequest={requestId:data.requestId,month:data.month};
+ const key=ctx.key+':dealers:'+run;
+ const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRun===run;
+ try{
+  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.344').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
+  const [module,source]=await Promise.all([snote344MonthlyDealerModule,snote344MonthlyDealerSource(ctx)]);
+  if(!current())return;
+  const dealerActivity=module.buildDealerActivity({companyId:ctx.companyId,month:data.month,key,...source});
+  if(current())snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_DEALERS',contextKey:ctx.key,requestId:data.requestId,dealerActivity});
+ }catch(error){
+  if(current())snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_DEALERS',contextKey:ctx.key,requestId:data.requestId,dealerActivity:{key,companyId:ctx.companyId,month:data.month,ready:false,state:'unavailable',message:error?.code==='INCOMPLETE'?error.message:'딜러 이름과 차량 대수를 확인하지 못했습니다. 기존 입력은 유지됩니다.'}});
+ }
+}
+function snote344RefreshMonthlyDealers(){
+ const ctx=snote216MonthlyContext;
+ if(!ctx?.initialized||!snote216MonthlyCurrent(ctx)||route!=='monthly'||!ctx.dealerRequest)return;
+ clearTimeout(ctx.dealerRefreshTimer);
+ ctx.dealerRefreshTimer=setTimeout(()=>{if(snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRequest)void snote344SendMonthlyDealers(ctx,ctx.dealerRequest);},180);
+}
+async function snote344MonthlyRates(ctx,data){
+ const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly';
+ if(!current())return;
+ let module;
+ try{
+  if(ctx.mode!=='cloud')throw snote216MonthlyError('FORBIDDEN','온라인 상사의 단가 설정만 저장할 수 있습니다.');
+  if((Object.hasOwn(data,'companyId')&&data.companyId!==ctx.companyId)||(Object.hasOwn(data,'userId')&&data.userId!==ctx.userId))throw snote216MonthlyError('INVALID_DATA','단가 설정의 상사와 계정을 확인해 주세요.');
+  if(data.type==='SNOTE_MONTHLY_RATE_SAVE'&&(!Number.isSafeInteger(data.expectedVersion)||data.expectedVersion<0||data.expectedVersion>2147483647))throw snote216MonthlyError('INVALID_DATA','단가 설정 버전을 확인해 주세요.');
+  if(!snote344MonthlyRatesModule)snote344MonthlyRatesModule=import('./assets/monthly-dealer-rates-cloud.js?v=2.344').catch(error=>{snote344MonthlyRatesModule=null;throw error;});
+  module=await snote344MonthlyRatesModule;
+  if(!current())return;
+  if(!ctx.rateStore)ctx.rateStore=module.createDealerRateStore(ctx.client,{companyId:ctx.companyId,userId:ctx.userId},current);
+  // Only this company's explicit selected month and the provider's exact rate
+  // schema reach the RPC; no child-supplied owner/company/snapshot is forwarded.
+  const result=data.type==='SNOTE_MONTHLY_RATE_SAVE'?await ctx.rateStore.save(data.month,module.normalizeDealerRates(data.rates),data.expectedVersion):await ctx.rateStore.load(data.month);
+  if(!current())return;
+  const snapshot=module.normalizeDealerRateSnapshot(result,{companyId:ctx.companyId,userId:ctx.userId,month:data.month});
+  if(current())snote216MonthlyPost({type:'SNOTE_MONTHLY_RATE_RESULT',contextKey:ctx.key,requestId:data.requestId,month:data.month,state:data.type==='SNOTE_MONTHLY_RATE_SAVE'?'saved':'loaded',snapshot});
+ }catch(error){
+  if(!current())return;
+  const code=['CONFLICT','INVALID_DATA','FORBIDDEN','NETWORK','CONTEXT_CHANGED'].includes(error?.code)?error.code:'NETWORK';
+  let snapshot;
+  if(code==='CONFLICT'&&module&&error.snapshot)try{snapshot=module.normalizeDealerRateSnapshot(error.snapshot,{companyId:ctx.companyId,userId:ctx.userId,month:data.month});}catch{}
+  const message=code==='CONFLICT'?'다른 화면에서 이 월의 단가가 변경되었습니다. 최신 단가를 확인해 주세요.':code==='INVALID_DATA'?'단가 입력과 설정 월을 확인해 주세요.':code==='FORBIDDEN'?'현재 상사의 단가 설정 권한을 확인해 주세요.':'단가 설정을 확인하지 못했습니다. 입력 내용은 유지됩니다.';
+  snote216MonthlyPost({type:'SNOTE_MONTHLY_RATE_RESULT',contextKey:ctx.key,requestId:data.requestId,month:data.month,state:code==='CONFLICT'?'conflict':'error',code,message,...(snapshot?{snapshot}:{})});
+ }
+}
 window.addEventListener('message',async event=>{
  if(event.origin!==location.origin||event.source!==byId('monthly-ledger-frame')?.contentWindow||!event.data||typeof event.data!=='object'||Array.isArray(event.data))return;
  const data=event.data;
@@ -2946,12 +3016,20 @@ window.addEventListener('message',async event=>{
   clearTimeout(load.timer);load.state='ready';load.resolve(true);
   await snote216InitMonthly();return;
  }
- if(!['SNOTE_MONTHLY_WORKBOOK_SAVE','SNOTE_MONTHLY_WORKBOOK_LOAD'].includes(data.type))return;
+ if(!['SNOTE_MONTHLY_WORKBOOK_SAVE','SNOTE_MONTHLY_WORKBOOK_LOAD','SNOTE_MONTHLY_WORKBOOK_DEALERS_REQUEST','SNOTE_MONTHLY_RATE_LOAD','SNOTE_MONTHLY_RATE_SAVE'].includes(data.type))return;
  const ctx=snote216MonthlyContext;
  if(!ctx||data.contextKey!==ctx.key)return;
  if(!snote216MonthlyCurrent(ctx)){snote216ResetMonthly();return;}
  if(!ctx.initialized||!ctx.store)return;
  if(typeof data.requestId!=='string'||!data.requestId||data.requestId.length>100)return;
+ if(data.type==='SNOTE_MONTHLY_WORKBOOK_DEALERS_REQUEST'){
+  if(typeof data.month==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(data.month))await snote344SendMonthlyDealers(ctx,data);
+  return;
+ }
+ if(['SNOTE_MONTHLY_RATE_LOAD','SNOTE_MONTHLY_RATE_SAVE'].includes(data.type)){
+  if(typeof data.month==='string'&&/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(data.month))await snote344MonthlyRates(ctx,data);
+  return;
+ }
  if(data.type==='SNOTE_MONTHLY_WORKBOOK_LOAD'){
   try{const loaded=await ctx.store.load();snote216MonthlyCheck(ctx);snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_SYNC',contextKey:ctx.key,requestId:data.requestId,state:'saved',payload:loaded.payload,versions:loaded.versions,inventoryFinance:snote135MonthlyFinance(ctx)});}
   catch(error){if(snote216MonthlyCurrent(ctx))snote216MonthlyPost({type:'SNOTE_MONTHLY_WORKBOOK_SYNC',contextKey:ctx.key,requestId:data.requestId,state:'error',code:error.code||'NETWORK',message:error.message||'서버 자료를 다시 불러오지 못했습니다.'});else if(snote216MonthlyContext===ctx)snote216ResetMonthly();}
@@ -2985,11 +3063,15 @@ window.addEventListener('snote:sales-data-changed',snote135SendMonthlyFinance);
 window.addEventListener('snote:route-changed',snote135SendMonthlyFinance);
 window.addEventListener('storage',snote135SendMonthlyFinance);
 setInterval(snote135SendMonthlyFinance,5000);
+window.addEventListener('snote:company-cars-ready',snote344RefreshMonthlyDealers);
+window.addEventListener('snote:sales-data-changed',snote344RefreshMonthlyDealers);
+window.addEventListener('storage',snote344RefreshMonthlyDealers);
 
 window.snoteMonthlyWorkbookRefresh=()=>{
  if(route!=='monthly')return Promise.resolve(false);
  snote216MonthlyRetryAt=0;
  if(snote216MonthlyLoad?.state==='failed')snote216ResetMonthly();
+ snote344RefreshMonthlyDealers();
  return snote216InitMonthly();
 };
 window.snoteMonthlyWorkbookReset=snote216ResetMonthly;

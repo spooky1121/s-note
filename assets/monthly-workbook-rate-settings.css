@@ -1,0 +1,29 @@
+.monthly-rate-dialog{box-sizing:border-box;width:min(760px,calc(100% - 30px));max-height:min(760px,calc(100dvh - 32px));padding:22px;border:1px solid #d6e2f1;border-radius:13px;background:#fff;color:#506f97;box-shadow:0 20px 70px #14263d24;overflow:auto;font-family:var(--snote-font-family,system-ui,sans-serif)}
+.monthly-rate-dialog::backdrop{background:#13294270}
+.monthly-rate-dialog *{box-sizing:border-box}
+.monthly-rate-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.monthly-rate-heading h2{margin:0;font-size:var(--snote-text-subheading,18px);color:#294969;line-height:1.6}
+.monthly-rate-heading p{margin:5px 0 0;font-size:var(--snote-text-meta,12px);color:#8194ae;line-height:1.8}
+.monthly-rate-close{display:grid;place-items:center;flex:none;min-width:38px;min-height:38px;padding:0;border:0;border-radius:7px;background:#f2f6fc;color:#7188a6;font-size:26px;line-height:1;cursor:pointer}
+.monthly-rate-description{margin:18px 0;color:#7d91ac;font-size:var(--snote-text-label,12px);line-height:1.9;word-break:keep-all}
+.monthly-rate-rows{display:grid;gap:14px}
+.monthly-rate-row{min-width:0;margin:0;padding:13px;border:1px solid #e0e8f2;border-radius:9px}
+.monthly-rate-row legend{max-width:100%;padding:0 6px;color:#3d5d80;font-size:var(--snote-text-label,13px);font-weight:650;overflow-wrap:anywhere;line-height:1.7}
+.monthly-rate-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.monthly-rate-field{display:grid;min-width:0;gap:7px;color:#6a819e;font-size:var(--snote-text-meta,12px);line-height:1.7}
+.monthly-rate-input{min-width:0;width:100%;min-height:42px;padding:9px 10px;border:1px solid #dce6f2;border-radius:7px;background:white;color:#365679;font:inherit;font-size:var(--snote-text-control,14px);font-variant-numeric:tabular-nums;text-align:right}
+.monthly-rate-input::placeholder{color:#a6b4c6}
+.monthly-rate-input:focus-visible,.monthly-rate-dialog button:focus-visible{outline:2px solid #619af2;outline-offset:2px}
+.monthly-rate-input[aria-invalid=true]{border-color:#c97f72;background:#fff8f6}
+.monthly-rate-input:disabled{background:#f6f8fb;opacity:.8}
+.monthly-rate-remote{font-size:var(--snote-text-meta,11px);color:#8d7669;overflow-wrap:anywhere}
+.monthly-rate-status{min-height:24px;margin:17px 0 0;color:#7890ad;font-size:var(--snote-text-label,12px);line-height:1.9;word-break:keep-all}
+.monthly-rate-status[data-state=error]{color:#ac655b}
+.monthly-rate-empty{margin:10px 0;color:#8396ad;font-size:var(--snote-text-label,12px);line-height:1.9}
+.monthly-rate-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:15px}
+.monthly-rate-dialog .button{min-height:40px;padding:9px 15px;border:1px solid #d7e3f1;border-radius:7px;background:#fff;color:#607d9f;font-family:inherit;font-size:var(--snote-text-button,12px);cursor:pointer}
+.monthly-rate-dialog .primary{border-color:#3978da;background:#3978da;color:white}
+.monthly-rate-dialog button:disabled{opacity:.5;cursor:default}
+.monthly-rate-dialog [hidden]{display:none!important}
+@media(max-width:500px){.monthly-rate-dialog{width:calc(100% - 22px);padding:18px 15px;border-radius:11px}.monthly-rate-fields{grid-template-columns:1fr;gap:11px}.monthly-rate-field{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:7px 10px}.monthly-rate-input{font-size:16px;min-height:44px}.monthly-rate-remote{grid-column:2}.monthly-rate-row{padding:11px}.monthly-rate-heading h2{font-size:17px}.monthly-rate-actions .button{min-height:42px}.monthly-rate-description,.monthly-rate-status{font-size:12px}}
+@media print{.monthly-rate-dialog{display:none!important}}
