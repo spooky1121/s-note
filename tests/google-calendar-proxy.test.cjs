@@ -65,6 +65,51 @@ test('ambiguous browser-proof cookies are not forwarded', async () => {
   }
 });
 
+const browserProof = 'b'.repeat(43);
+const ownCookie = '__Secure-snote_gcal=' + browserProof + '; Path=/api/; Max-Age=600; HttpOnly; Secure; SameSite=Lax';
+const clearCookie = '__Secure-snote_gcal=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Lax';
+const gatewayCookie = '__cf_bm=synthetic-gateway-value; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=supabase.co; Expires=Sat, 12 Dec 2026 16:08:56 GMT';
+function cookieResponse(cookies, mode='native', callback=false) {
+  const headers=new Headers(callback?{Location:ORIGIN+'/?google_calendar=connected#page=dashboard'}:{'Content-Type':'application/json'});
+  for(const value of cookies)headers.append('Set-Cookie',value);
+  const response=new Response(callback?null:JSON.stringify({authorizationUrl:'https://accounts.google.com/o/oauth2/v2/auth?state=synthetic'}),{status:callback?303:200,headers});
+  if(mode==='native')return response;
+  const shim={get:key=>headers.get(key)};
+  if(mode==='getAll')shim.getAll=key=>{assert.equal(key,'Set-Cookie');return cookies;};
+  return {status:response.status,body:response.body,headers:shim};
+}
+test('real gateway cookie combinations forward only the canonical host-owned binding in every Headers API', async()=>{
+  for(const mode of ['native','getAll','combined'])for(const reversed of [false,true]){
+    const cookies=reversed?[gatewayCookie,ownCookie]:[ownCookie,gatewayCookie];
+    const response=await proxyGoogleCalendar(context(post('',{},JSON.stringify({action:'connect'}))),'api',async()=>cookieResponse(cookies,mode));
+    assert.equal(response.status,200,mode);
+    assert.equal(response.headers.get('Set-Cookie'),ownCookie,mode);
+    assert.equal(response.headers.get('Set-Cookie').includes('__cf_bm'),false);
+    assert.equal(response.headers.get('Set-Cookie').includes('Domain='),false);
+    assert.equal(response.headers.get('Set-Cookie').includes('Expires='),false);
+    const cleared=await proxyGoogleCalendar(context(request('-callback?state='+browserProof+'&code=synthetic')),'callback',async()=>cookieResponse(reversed?[gatewayCookie,clearCookie]:[clearCookie,gatewayCookie],mode,true));
+    assert.equal(cleared.status,303);assert.equal(cleared.headers.get('Set-Cookie'),clearCookie);
+  }
+});
+test('upstream cookie attributes and quoted unrelated cookies cannot change the public binding policy', async()=>{
+  const unusual='__Secure-snote_gcal='+browserProof+'; Domain=supabase.co; Path=/foreign; Max-Age=86400; SameSite=None; Partitioned';
+  const quoted='foreign="synthetic,__Secure-snote_gcal=untrusted"; Path=/';
+  for(const mode of ['native','getAll','combined']){
+    const response=await proxyGoogleCalendar(context(post('',{},JSON.stringify({action:'connect'}))),'api',async()=>cookieResponse([quoted,unusual,gatewayCookie],mode));
+    assert.equal(response.status,200);assert.equal(response.headers.get('Set-Cookie'),ownCookie);
+  }
+});
+test('missing, clearing, malformed or duplicate binding cookies fail before returning a connect URL', async()=>{
+  const invalid=[[],[gatewayCookie],[clearCookie,gatewayCookie],[ownCookie,ownCookie],[ownCookie,clearCookie],['__Secure-snote_gcal=short; Secure'],['__Secure-snote_gcal="'+browserProof+'"; Secure'],['__Secure-snote_gcal='+'b'.repeat(129)+'; Secure']];
+  for(const mode of ['native','getAll','combined'])for(const cookies of invalid){
+    const response=await proxyGoogleCalendar(context(post('',{},JSON.stringify({action:'connect'}))),'api',async()=>cookieResponse(cookies,mode));
+    assert.equal(response.status,502);assert.equal(response.headers.get('Set-Cookie'),null);
+    assert.equal((await response.text()).includes('authorizationUrl'),false);
+  }
+  const normal=await proxyGoogleCalendar(context(post('',{},JSON.stringify({action:'status'}))),'api',async()=>cookieResponse([gatewayCookie],'combined'));
+  assert.equal(normal.status,200);assert.equal(normal.headers.get('Set-Cookie'),null);
+});
+
 test('OAuth codes go in a server POST body and never an Edge URL or unrelated query', async () => {
   const req = request('-callback?code=synthetic-code&state=synthetic-state&error=synthetic-error&returnUrl=https%3A%2F%2Fattacker.invalid&access_token=do-not-forward', { headers: { Cookie: '__Secure-snote_gcal=synthetic-browser-proof' } });
   const response = await proxyGoogleCalendar(context(req), 'callback', async (url, init) => {
