@@ -84,7 +84,7 @@
     align-self: center;
   }
 
-  :is(#auth-shell :is(.auth-primary, .snote-auth-secondary),
+  button:is(#auth-shell :is(.auth-primary, .snote-auth-secondary),
   .content .btn-primary,
   .overlay .btn-primary):not(:is(.snote-flat-icon-control, .snote-popup-close,
     [data-document-print], [data-document-download], [data-snote-icon-sizing="static"])) {
