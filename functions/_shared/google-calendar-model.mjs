@@ -303,7 +303,9 @@ export function scheduleToGoogleEvent(value, { includeNotes = false, includeLoca
   }
   if (schedule.recurrenceRules.length) result.recurrence = [...schedule.recurrenceRules];
   if (schedule.colorId) result.colorId = schedule.colorId;
-  if (schedule.reminders) result.reminders = clone(schedule.reminders);
+  // Omitted reminders let Google choose a provider default. S-NOTE's empty
+  // reminder setting means no reminders, including generated business dates.
+  result.reminders = schedule.reminders ? clone(schedule.reminders) : { useDefault: false, overrides: [] };
   // originalStartTime/recurringEventId identify remote instances; both are
   // read-only Google fields and intentionally never appear in a mutation body.
   return result;

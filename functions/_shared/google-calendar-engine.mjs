@@ -189,11 +189,45 @@ async function resolutionChanged(context, previous, source, remote, localHash) {
   if (sourceChanged || remoteHash !== previous.googleHash) { await conflict(context, previous, remote || { id: previous.googleEventId, status: 'cancelled' }, localHash); return true; }
   return false;
 }
+async function recoverInitialBusinessReminderEcho(context, source, previous) {
+  // The first insert used to omit reminders while its hash assumed Google's
+  // calendar default. Recover only that exact receipt, never a general conflict.
+  if (previous.kind !== 'business' || !['car_purchase', 'car_contract', 'car_sale', 'customer_handover'].includes(source.kind) || source.deleted || previous.sourceKey !== source.sourceKey || previous.eventId != null || previous.version !== 2 || previous.syncedHash != null || previous.resolution || previous.calendarOverride != null || previous.localRevision !== 0 || previous.localRevision !== source.revision || !plain(previous.remoteSnapshot)) return;
+  const body = await outgoing(context, source, ''), legacyBody = { ...body };
+  if (body.reminders?.useDefault !== false || body.reminders.overrides?.length !== 0) return;
+  delete legacyBody.reminders;
+  const mask = privacy(context.connection, 'business');
+  const legacyHash = await eventSemanticHash(legacyBody, mask);
+  if (legacyHash !== previous.localHash) return;
+  const expectedHash = await eventSemanticHash(body, FULL_FIELDS);
+  let snapshotHash;
+  try { snapshotHash = await eventSemanticHash(previous.remoteSnapshot, FULL_FIELDS); }
+  catch { return; /* An incomplete receipt cannot authorize automatic recovery. */ }
+  if (previous.googleHash !== snapshotHash || snapshotHash !== expectedHash) return;
+  const id = await deterministicEventId(context.connection.id, context.connection.calendarKey, source.sourceKey);
+  if (previous.googleEventId !== id) return;
+  bounded(context);
+  const remote = await getRemote(context, id);
+  if (!remote || remote.id !== id || remote.status === 'cancelled' || remote.recurringEventId || !await isManaged(remote, context, source.sourceKey) || remote.extendedProperties?.private?.snoteHash !== legacyHash || await eventSemanticHash(remote, FULL_FIELDS) !== expectedHash) return;
+  // Business revisions are not a source CAS: the projection currently uses 0.
+  // Re-read after Google I/O so an intervening business edit retains conflict.
+  bounded(context);
+  const latest = await connectionRPC(context, 'business_snapshot');
+  const current = projectBusinessEvents(latest, { ...latest.actor, topics: context.connection.topics }).find(item => item.sourceKey === source.sourceKey);
+  if (!current || current.kind !== source.kind || current.revision !== source.revision) return;
+  const currentBody = await outgoing(context, current, ''), currentLegacy = { ...currentBody };
+  delete currentLegacy.reminders;
+  if (await eventSemanticHash(currentLegacy, mask) !== legacyHash || await eventSemanticHash(currentBody, FULL_FIELDS) !== expectedHash) return;
+  bounded(context);
+  // This only acknowledges the existing event. The mapping version and lease
+  // fence the commit; a later source edit remains in the durable queue version.
+  await acknowledge(context, current, previous, remote, await eventSemanticHash(currentBody, mask));
+}
 async function sendSource(context, source) {
   bounded(context);
   if (!source || typeof source.sourceKey !== 'string' || !source.sourceKey || !Number.isSafeInteger(source.revision) || source.revision < 0) fail('GCAL_INVALID_SOURCE');
   let previous = source.mapping || await mapping(context, { sourceKey: source.sourceKey });
-  if (previous?.status === 'conflict' && !previous.resolution) return;
+  if (previous?.status === 'conflict' && !previous.resolution) { await recoverInitialBusinessReminderEcho(context, source, previous); return; }
   if (previous?.calendarOverride && previous.resolution !== 'local') return;
   const id = previous?.googleEventId || await deterministicEventId(context.connection.id, context.connection.calendarKey, source.sourceKey);
   if (source.deleted) {

@@ -293,7 +293,86 @@ test('realistic Google timed-event defaults do not cause an inferred-hour write 
   let remote, echoed = false;
   const state = await fixture({ sources: [{ sourceKey: 'personal:' + E, kind: 'personal', id: E, revision: 1, event: event({ time: '09:00' }) }], fetch: call => {
     if (call.url.pathname.endsWith('/events') && call.init.method === 'GET') return json({ items: echoed ? [remote] : [], nextSyncToken: echoed ? 'sync-echo' : 'sync-insert' });
-    if (call.init.method === 'POST') { assert(!Object.hasOwn(call.body, 'endTimeUnspecified')); remote = { ...call.body, etag: '"google-defaults"', status: 'confirmed', endTimeUnspecified: false, reminders: { useDefault: true } }; return json(remote); }
+    if (call.init.method === 'POST') { assert(!Object.hasOwn(call.body, 'endTimeUnspecified')); assert.deepEqual(call.body.reminders, { useDefault: false, overrides: [] }); remote = { ...call.body, etag: '"google-defaults"', status: 'confirmed', endTimeUnspecified: false, reminders: { useDefault: false } }; return json(remote); }
   } });
   assert.equal((await state.run()).completed, 1); assert.equal(state.writes.at(-1).status, 'synced'); assert.equal(remote.extendedProperties.private.snoteEndInferred, '1'); echoed = true; assert.equal((await state.run()).completed, 1); assert.equal(state.imports.length, 0); assert.equal(state.http.filter(call => call.init.method === 'POST').length, 1);
+});
+
+async function initialBusinessConflict() {
+  const [, google, model] = await modules;
+  const snapshot = { actor: { userId: U, companyId: C, role: 'dealer' }, companyId: C, ownerId: U, cars: [{ id: E, ownerId: U, companyId: C, model: 'Synthetic model', purchaseAt: '2026-12-10' }], customers: [] };
+  const source = model.projectBusinessEvents(snapshot, { ...snapshot.actor, topics: ['car_purchase'] })[0];
+  const legacy = model.scheduleToGoogleEvent(source.event, { appOrigin: 'https://s-note.kr' }); delete legacy.reminders;
+  const legacyHash = await model.eventSemanticHash(legacy);
+  const id = await google.deterministicEventId(I, K, source.sourceKey);
+  const remote = { ...legacy, id, etag: '"business-receipt"', status: 'confirmed', reminders: { useDefault: false }, extendedProperties: { private: { snoteEndInferred: '0', snoteConnection: await google.sha256(I), snoteCalendarKey: await google.sha256(K), snoteSource: await google.sha256(source.sourceKey), snoteHash: legacyHash } } };
+  const previous = { id: L, sourceKey: source.sourceKey, kind: 'business', version: 2, googleEventId: id, localRevision: 0, localHash: legacyHash, googleHash: await model.eventSemanticHash(remote, full), syncedHash: null, status: 'conflict', etag: remote.etag, remoteSnapshot: model.canonicalEventFields(remote, full), calendarOverride: null, resolution: null };
+  return { snapshot, source, remote, previous };
+}
+
+test('fresh business dates explicitly disable reminders and acknowledge the Google false-default response without conflict or duplicate', async () => {
+  const setup = await initialBusinessConflict(); let remote, echo = false;
+  const state = await fixture({ connection: { topics: ['car_purchase'] }, rpc: action => action === 'business_snapshot' ? setup.snapshot : undefined, fetch: call => {
+    if (call.url.pathname.endsWith('/events') && call.init.method === 'GET') return json({ items: echo ? [remote] : [], nextSyncToken: 'business-echo' });
+    if (call.init.method === 'POST') { assert.deepEqual(call.body.reminders, { useDefault: false, overrides: [] }); remote = { ...call.body, etag: '"created"', status: 'confirmed', reminders: { useDefault: false } }; return json(remote); }
+  } });
+  assert.equal((await state.run()).completed, 1); assert.equal(state.writes.at(-1).status, 'synced');
+  echo = true; assert.equal((await state.run()).completed, 1); assert.equal(state.imports.length, 0); assert.equal(state.http.filter(call => call.init.method === 'POST').length, 1);
+});
+
+test('an exact initial business reminder conflict recovers through fresh managed-event read and a source re-read with mapping ACK only', async () => {
+  const setup = await initialBusinessConflict(); let snapshots = 0;
+  const state = await fixture({ connection: { topics: ['car_purchase'], includeNotes: true }, mappings: [[setup.source.sourceKey, setup.previous]], rpc: action => {
+    if (action === 'business_snapshot') { snapshots++; return setup.snapshot; }
+  }, fetch: call => !call.url.pathname.endsWith('/events') ? json(setup.remote) : undefined });
+  const result = await state.run(); assert.equal(result.completed, 1); assert.equal(result.sent, 0); assert.equal(snapshots, 2);
+  const m = state.mappings.get(setup.source.sourceKey); assert.equal(m.status, 'synced'); assert.equal(m.version, 3); assert.equal(m.googleHash, m.syncedHash); assert.notEqual(m.localHash, setup.previous.localHash);
+  assert.equal(state.http.filter(call => call.init.method !== 'GET').length, 0); assert.equal(state.imports.length, 0);
+  const gets = state.http.length; await state.run(); assert.equal(state.http.length, gets + 1, 'A recovered row needs only the ordinary incremental list on replay');
+});
+
+const rejectedBusinessReceipts = [
+  ['a changed local business projection', setup => { setup.snapshot.cars[0].purchaseAt = '2026-12-11'; }],
+  ['a source changed during the provider read', (setup, hooks) => { hooks.onGet = () => { setup.snapshot.cars[0].model = 'Changed model'; }; }],
+  ['a source removed during the provider read', (setup, hooks) => { hooks.onGet = () => { setup.snapshot.cars = []; }; }],
+  ['a changed remote title', setup => { setup.remote.summary = 'Changed remotely'; }],
+  ['a changed remote date', setup => { setup.remote.start.date = '2026-12-09'; }],
+  ['a remote description added after the receipt', setup => { setup.remote.description = 'Keep this annotation'; }],
+  ['a remote location added after the receipt', setup => { setup.remote.location = 'Keep this location'; }],
+  ['a changed remote reminder', setup => { setup.remote.reminders = { useDefault: true }; }],
+  ['a custom remote reminder', setup => { setup.remote.reminders = { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] }; }],
+  ['a changed remote color', setup => { setup.remote.colorId = '5'; }],
+  ['a cancelled remote event', setup => { setup.remote.status = 'cancelled'; }],
+  ['a missing remote event', (setup, hooks) => { hooks.status = 404; }],
+  ['a recurring child instead of the original event', setup => { setup.remote.recurringEventId = 'another-master'; }],
+  ['a wrong remote event ID', setup => { setup.remote.id = 'different-id'; }],
+  ['a wrong mapped event ID', setup => { setup.previous.googleEventId = 'different-id'; }],
+  ['another connection marker', setup => { setup.remote.extendedProperties.private.snoteConnection = '0'.repeat(64); }],
+  ['another calendar marker', setup => { setup.remote.extendedProperties.private.snoteCalendarKey = '0'.repeat(64); }],
+  ['another source marker', setup => { setup.remote.extendedProperties.private.snoteSource = '0'.repeat(64); }],
+  ['a missing legacy hash marker', setup => { delete setup.remote.extendedProperties.private.snoteHash; }],
+  ['an existing calendar override', setup => { setup.previous.calendarOverride = { deleted: false }; }],
+  ['an anomalous native schedule reference', setup => { setup.previous.eventId = E; }],
+  ['a later conflict version', setup => { setup.previous.version = 3; }],
+  ['a prior successful baseline', setup => { setup.previous.syncedHash = '0'.repeat(64); }],
+  ['an inconsistent legacy local hash', setup => { setup.previous.localHash = '0'.repeat(64); }],
+  ['an inconsistent stored remote hash', setup => { setup.previous.googleHash = '0'.repeat(64); }],
+  ['an incomplete stored snapshot', setup => { setup.previous.remoteSnapshot = {}; }],
+  ['a different local revision', setup => { setup.previous.localRevision = 1; }],
+];
+for (const [label, change] of rejectedBusinessReceipts) test('initial business recovery preserves conflict for ' + label, async () => {
+  const setup = await initialBusinessConflict(), hooks = {}; await change(setup, hooks);
+  const state = await fixture({ connection: { topics: ['car_purchase'] }, mappings: [[setup.source.sourceKey, setup.previous]], rpc: action => action === 'business_snapshot' ? setup.snapshot : undefined, fetch: call => {
+    if (!call.url.pathname.endsWith('/events')) { hooks.onGet?.(); return json(setup.remote, hooks.status || 200); }
+  } });
+  await state.run(); assert.equal(state.writes.length, 0); assert.equal(state.mappings.get(setup.source.sourceKey).status, 'conflict'); assert.equal(state.imports.length, 0); assert(state.http.every(call => call.init.method === 'GET'));
+});
+
+test('a mapping version changed during recovery defers without clearing conflict or writing Google', async () => {
+  const setup = await initialBusinessConflict();
+  const state = await fixture({ connection: { topics: ['car_purchase'] }, mappings: [[setup.source.sourceKey, setup.previous]], rpc: (action, payload, state) => {
+    if (action === 'business_snapshot') return setup.snapshot;
+    if (action === 'upsert_mapping') { state.mappings.set(setup.source.sourceKey, { ...setup.previous, version: 3 }); }
+  }, fetch: call => !call.url.pathname.endsWith('/events') ? json(setup.remote) : undefined });
+  assert.equal((await state.run()).deferred, 1); assert.equal(state.writes.length, 0); assert.equal(state.mappings.get(setup.source.sourceKey).status, 'conflict'); assert(state.http.every(call => call.init.method === 'GET'));
 });
