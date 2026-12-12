@@ -1459,7 +1459,7 @@ function snote174DocumentCountHtml(c){
 }
 function statusClass(s){return s==='판매완료'?'done':s==='계약중'?'contract':s==='수리중'?'pending':'onsale'}
 function statusSelect(c){
- if(window.SnoteReceivedVehicleList?.has?.(c))return `<span class="snote-received-status"><span class="status ${statusClass(c.status)}">${esc(c.status)}</span><small class="snote-received-permission">공유 · ${esc(window.SnoteReceivedVehicleList.permission(c))}</small></span>`;
+ if(window.SnoteReceivedVehicleList?.has?.(c))return window.SnoteSharedVehicleDetail?.statusSelect?.(c)||`<span class="snote-received-status"><span class="status ${statusClass(c.status)}">${esc(c.status)}</span><small class="snote-received-permission">공유 · ${esc(window.SnoteReceivedVehicleList.permission(c))}</small></span>`;
  if(isAccountant())return `<span class="status ${statusClass(c.status)}" title="경리 계정은 판매·삭제 권한이 없습니다">${esc(c.status)}</span>`;
  // 매입관리와 판매완료 목록에서만 취소 메뉴를 보여줍니다.
  const active=['판매중','계약중','판매완료'];
@@ -1476,6 +1476,7 @@ function snote237DeleteVehicle(){
  changeVehicleStatus({stopPropagation(){},target:{value:'매입취소'}},c.id,{fromDetail:true});
 }
 function changeVehicleStatus(event,id,options={}){event?.stopPropagation();if(!currentUser)return;if(isAccountant()){toast('경리 계정은 차량 판매·판매취소·삭제를 할 수 없습니다.');return;}
+ if(window.SnoteSharedVehicleDetail?.handlesStatus?.(id))return window.SnoteSharedVehicleDetail.beginStatusChange(event,id,options);
  const c=cars.find(x=>x.id===id&&canManageCar(x));if(!c)return;
  const next=event.target.value,old=c.status;event.target.value=old;
  if(!['판매중','계약중','판매완료','매입취소','판매취소'].includes(next)||next===old)return;
@@ -1483,7 +1484,10 @@ function changeVehicleStatus(event,id,options={}){event?.stopPropagation();if(!c
  // 화면별 허용 작업을 재검증해, 임의 이벤트로 다른 메뉴에서 삭제하지 못하도록 합니다.
  if(next==='매입취소'&&!(options.fromDetail&&activeCarId===id&&$('vehicle-overlay').classList.contains('open'))&&(!isPurchaseListRoute()||old==='판매완료'))return;
  if(next==='판매취소'&&(route!=='sell'||old!=='판매완료'))return;
- pendingStatusChange={id,old,next,ownerId:c.ownerId,actor:currentUser,fromDetail:options.fromDetail===true};
+ return snote343OpenStatusDialog(c,{id,old,next,ownerId:c.ownerId,actor:currentUser,fromDetail:options.fromDetail===true});
+}
+function snote343OpenStatusDialog(c,request){
+ pendingStatusChange=request;const {old,next}=request;
  const cancel=next==='매입취소'||next==='판매취소';
  $('status-overlay').querySelector('.status-confirm-card').classList.toggle('cancel-mode',cancel);
  $('status-dialog-title').textContent=next==='매입취소'?'매입 취소 하시겠습니까?':next==='판매취소'?'판매 취소 하시겠습니까?':'차량 상태를 변경할까요?';
@@ -1497,6 +1501,7 @@ function changeVehicleStatus(event,id,options={}){event?.stopPropagation();if(!c
  const suggested=Number(c.sell)>0?c.sell:c.soldPrice;$('confirm-sold-price').placeholder=Number(suggested)>0?'참고 '+num(suggested)+'원':'실제 판매금액';
  $('status-confirm-copy').textContent=next==='매입취소'?'선택한 차량을 휴지통으로 이동합니다. 계속하시겠습니까?':next==='판매취소'?'판매완료 처리를 취소하고 이 차량을 매입 관리로 되돌리시겠습니까?':sale?'판매를 완료하려면 판매 날짜와 실제 판매 금액을 입력한 뒤 확인해주세요.':next==='계약중'?'계약중으로 표시하고 매입관리 목록에 그대로 유지합니다.':'차량 상태를 변경하시겠습니까?';
  $('status-confirm-warning').textContent=next==='매입취소'?'차량 정보, 비용, 사진·서류와 연결된 고객정보를 휴지통에 보관합니다. 휴지통에서 복원할 수 있습니다.':next==='판매취소'?'차량과 첨부 사진·서류는 유지됩니다. 판매완료 날짜와 실제 판매가 기록은 삭제되고, 재고 및 매입관리 목록으로 이동합니다.':sale?'확인하면 차량이 판매 완료 페이지로 이동하고, 재고 및 매입관리 목록에서는 제외됩니다.':old==='판매완료'?'확인하면 차량이 재고 관리와 매입관리 목록으로 돌아갑니다. 기존 판매 날짜·금액은 기록으로 남지만 활성 재고의 수익 계산에는 사용되지 않습니다.':'상태 변경 후에도 차량정보와 등록한 사진·비용 내역은 유지됩니다.';
+ if(request.shared===true)$('status-confirm-warning').textContent=sale?'차량 등록 딜러의 판매완료 목록에 반영되고, 공유받은 매입관리 목록에서는 제외됩니다.':'변경한 상태는 차량 등록 딜러와 공유받은 계정에 함께 반영됩니다.';
  if(isAccountant()){
    if(next==='매입취소')$('status-confirm-warning').textContent='차량과 연결된 자료를 휴지통에 보관하며, 휴지통에서 복원할 수 있습니다.';
    else if(next==='판매취소')$('status-confirm-warning').textContent='차량 기본정보는 유지되고 판매완료 날짜와 금액 기록만 초기화됩니다.';
@@ -1525,6 +1530,7 @@ async function confirmStatusChange(){
  if(isAccountant()){toast('경리 계정에는 차량 상태 변경 권한이 없습니다.');return;}
  const req=pendingStatusChange;if(!req||!currentUser||$('status-confirm-submit').disabled)return;
  if(req.actor&&req.actor!==currentUser){closeStatusModal();return;}
+ if(req.shared===true)return window.SnoteSharedVehicleDetail?.confirmStatusChange?.(req);
  const c=cars.find(x=>x.id===req.id&&canManageCar(x)&&x.ownerId===req.ownerId&&(x.status===req.old||(req.attempt&&x.status===(req.next==='판매취소'?'판매중':req.next))));
  if(!c){closeStatusModal();toast('차량 상태가 변경되었습니다. 다시 확인해주세요.');return}
  if(req.next==='매입취소'){
