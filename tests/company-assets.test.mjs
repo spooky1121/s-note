@@ -11,7 +11,7 @@ function harness(){
  const world={};vm.runInNewContext(source,world);let active={companyId:'company-A',userId:'user-A',client:{},actor:{}},number=0;
  const rows=new Map(),events=[],calls={records:0,download:0,decode:0};
  const row=(kind='companyStamp',path='first.png',extra={})=>({company_id:active.companyId,owner_id:'owner-A',group_name:kind,file_path:active.companyId+'/owner-A/branding/'+path,mime_type:'image/png',file_size:12,...extra});
- rows.set('companyStamp',[row()]);rows.set('companyLogo',[row('companyLogo')]);rows.set('companyOfficeStamp',[row('companyOfficeStamp','office.png')]);
+ rows.set('companyStamp',[row()]);rows.set('companyLogo',[row('companyLogo')]);rows.set('companyOfficeStamp',[row('companyOfficeStamp','office.png')]);rows.set('companyNameplate',[row('companyNameplate','nameplate.png')]);
  const hooks={records:async kind=>{calls.records++;return rows.get(kind);},download:async record=>{calls.download++;return blob(record.mime_type,record.file_size);},decode:async url=>{calls.decode++;events.push(['decode',url]);}};
  const api=world.SnoteCompanyAssets.create({context:()=>active,records:(...args)=>hooks.records(...args),download:(...args)=>hooks.download(...args),decode:(...args)=>hooks.decode(...args),createURL:value=>{const url='blob:test-'+(++number);events.push(['create',url,value.type]);return url;},revokeURL:url=>events.push(['revoke',url]),onClear:(kind,url)=>events.push(['clear',kind,url])});
  return {api,hooks,rows,row,events,calls,get active(){return active;},set active(value){active=value;}};
@@ -79,8 +79,8 @@ test('late decode after scope change revokes its unpublished URL without publish
 test('invalidating one kind cancels only that pending kind and leaves the other decoded URL alive',async()=>{
  const h=harness(),logo=await h.api.load('companyLogo'),hold=deferred();h.hooks.decode=()=>hold.promise;const pending=h.api.load('companyStamp');await tick();h.api.invalidate('companyStamp');hold.resolve();assert.equal(await pending,null);assert.equal(h.api.snapshot('companyStamp').status,'idle');assert.equal(h.api.snapshot('companyLogo').url,logo);assert.equal(h.events.some(x=>x[0]==='revoke'&&x[1]===logo),false);
 });
-test('reset clears all three kinds before revocation and an old promise cannot overwrite a new load',async()=>{
- const h=harness(),stamp=await h.api.load('companyStamp'),logo=await h.api.load('companyLogo'),office=await h.api.load('companyOfficeStamp');h.events.length=0;h.api.reset();assert.deepEqual(h.events,[['clear','companyStamp',stamp],['revoke',stamp],['clear','companyLogo',logo],['revoke',logo],['clear','companyOfficeStamp',office],['revoke',office]]);
+test('reset clears all four kinds before revocation and an old promise cannot overwrite a new load',async()=>{
+ const h=harness(),stamp=await h.api.load('companyStamp'),logo=await h.api.load('companyLogo'),office=await h.api.load('companyOfficeStamp'),nameplate=await h.api.load('companyNameplate');h.events.length=0;h.api.reset();assert.deepEqual(h.events,[['clear','companyStamp',stamp],['revoke',stamp],['clear','companyLogo',logo],['revoke',logo],['clear','companyOfficeStamp',office],['revoke',office],['clear','companyNameplate',nameplate],['revoke',nameplate]]);
  const hold=deferred();h.hooks.decode=()=>hold.promise;const old=h.api.load('companyLogo');await tick();const unpublished=h.events.filter(event=>event[0]==='create').at(-1)[1];h.api.reset();h.hooks.decode=async()=>{};const fresh=await h.api.load('companyLogo');hold.resolve();assert.equal(await old,null);assert.equal(h.api.snapshot('companyLogo').url,fresh);assert.notEqual(fresh,unpublished);
 });
 test('a stale request rejection cannot clear or fail a newly loaded company image',async()=>{
@@ -100,4 +100,14 @@ test('office stamp rejects another company and another branding kind before down
 });
 test('office stamp late decode is revoked after switching company without exposing its image',async()=>{
  const h=harness(),hold=deferred();h.hooks.decode=()=>hold.promise;const pending=h.api.load('companyOfficeStamp');await tick();h.active={...h.active,companyId:'company-B'};hold.resolve();assert.equal(await pending,null);assert.equal(h.api.snapshot('companyOfficeStamp').companyId,'company-B');assert.equal(h.api.snapshot('companyOfficeStamp').url,null);assert.deepEqual(h.events.filter(event=>event[0]==='revoke'),[['revoke','blob:test-1']]);
+});
+test('nameplate loads and replaces independently from the corporate seal, office stamp and logo',async()=>{
+ const h=harness(),original=Object.fromEntries(await Promise.all(['companyStamp','companyLogo','companyOfficeStamp','companyNameplate'].map(async kind=>[kind,await h.api.load(kind)])));
+ assert.equal(new Set(Object.values(original)).size,4);h.events.length=0;h.rows.set('companyNameplate',[h.row('companyNameplate','new-nameplate.png')]);h.api.invalidate('companyNameplate');
+ assert.notEqual(await h.api.load('companyNameplate'),original.companyNameplate);for(const kind of ['companyStamp','companyLogo','companyOfficeStamp'])assert.equal(h.api.snapshot(kind).url,original[kind]);
+ assert.deepEqual(h.events.filter(event=>event[0]==='revoke'),[['revoke',original.companyNameplate]]);
+ h.rows.set('companyNameplate',[]);assert.equal(await h.api.load('companyNameplate'),null);for(const kind of ['companyStamp','companyLogo','companyOfficeStamp'])assert.equal(h.api.snapshot(kind).url,original[kind]);
+});
+test('nameplate rejects foreign company or other stamp metadata before download',async()=>{
+ for(const extra of [{company_id:'foreign-company'},{group_name:'companyStamp'},{group_name:'companyOfficeStamp'}]){const h=harness();h.rows.set('companyNameplate',[h.row('companyNameplate','nameplate.png',extra)]);await assert.rejects(h.api.load('companyNameplate'),/ASSET_METADATA_INVALID/);assert.equal(h.calls.download,0);}
 });

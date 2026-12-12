@@ -19,7 +19,7 @@ async function scenario(script,kind){
  try{
   const response=await runtime.dispatchFetch(ORIGIN+'/api/ocr'+(kind==='encar-price'?'?purpose=encar-price':''),{method:'POST',headers:{Origin:ORIGIN,Authorization:'Bearer '+JWT,'Content-Type':'image/png'},body:PNG}),data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(data.engine,'google-vision');assert(!JSON.stringify(data).includes('PRIVATE_OWNER_TEXT'));assert.equal(calls.length,3);assert.equal(calls.filter(url=>url.startsWith('https://vision.googleapis.com')).length,1);
   if(kind==='encar-price'){assert.equal(data.purpose,'encar-price');assert(!Object.hasOwn(data,'fields'));assert.equal(data.candidates[0].priceWon,12340000);}
-  else{assert.deepEqual(Object.keys(data.fields).sort(),['model','plate','registrationFormat','vin','year']);assert.equal(data.fields.registrationFormat,kind==='engine-only'?'':'DN8N-J35 / 2020.03');assert.equal(data.fields.year,kind==='engine-only'?'2024':'2021');}
+  else{assert.deepEqual(Object.keys(data.fields).sort(),['manufactureYearMonth','model','plate','registrationFormat','vin','year']);assert.equal(data.fields.registrationFormat,kind==='engine-only'?'':'DN8N-J35');assert.equal(data.fields.year,kind==='engine-only'?'2024':'2021');assert.equal(data.fields.manufactureYearMonth,kind==='engine-only'?'':'2020-03');}
   results.push({kind,passed:true,mockedUpstreamCalls:calls.length});console.log('PASS actual workerd OCR '+kind);
  }finally{await runtime.dispose();}
 }

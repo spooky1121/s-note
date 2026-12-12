@@ -95,4 +95,7 @@
  #snote-app #list-screen[data-list-workflow]:not([data-purchase-hidden-columns~=advertising]) #list-mobile .snote-workflow-action-menu [data-purchase-column=advertising]{display:inline-grid!important}
  #snote-app #list-screen[data-list-workflow][data-purchase-hidden-columns~=quote] .snote-workflow-action-menu .snote-purchase-quote{display:none!important}
  #snote-app #list-screen[data-list-workflow=buy][data-purchase-hidden-columns~=quote][data-purchase-hidden-columns~=advertising] .snote-workflow-actions{display:none}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-actions{display:none!important}
+ #snote-app #list-screen[data-list-workflow] .snote-workflow-status{margin-left:auto}
+ #snote-app #list-screen[data-list-workflow=buy] .snote-workflow-date{display:none!important}
 }

@@ -5,7 +5,7 @@
  #purchase-confirmation-document-dialog::backdrop{background:#22364a42;backdrop-filter:blur(4px)}
  #purchase-confirmation-document-dialog .pcd-toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:10px 16px;border-bottom:1px solid #e6edf4;background:#fff}
  #purchase-confirmation-document-dialog h2{margin:0;font-size:16px;font-weight:650}
- #purchase-confirmation-document-dialog .pcd-actions{display:flex;align-items:center;gap:10px}
+ #purchase-confirmation-document-dialog .pcd-actions{display:flex;align-items:center;justify-content:flex-end;flex:none;gap:8px}
  #purchase-confirmation-document-dialog .pcd-print{display:grid;place-items:center;box-sizing:border-box;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:8px;border:0;border-radius:8px;background:#fff3f4;color:#dc3945;cursor:pointer}
  #purchase-confirmation-document-dialog .pcd-print svg{display:block;width:20px;height:20px;color:#dc3945!important;stroke:#dc3945!important}
  #purchase-confirmation-document-dialog .pcd-download{display:grid;place-items:center;box-sizing:border-box;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:8px;border:0;border-radius:8px;background:#edf8ff;color:#0096fe!important;cursor:pointer}

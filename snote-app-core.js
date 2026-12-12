@@ -234,7 +234,7 @@ function formatMileageInput(input){
 function todayLocal(){let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 function salePrice(c){return c.status==='판매완료'&&Number.isFinite(Number(c.soldPrice))&&c.soldPrice!==undefined&&c.soldPrice!==null&&c.soldPrice!==''?Number(c.soldPrice):Number(c.sell||0)}
 function formatKm(value){return num(Number(String(value??0).replaceAll(',',''))||0)}
-const pages={dashboard:{title:'대시보드',head:'대시보드',sub:'',eyebrow:'OVERVIEW',icon:'home'},contractOffice:{title:'업무',head:'업무',sub:'',eyebrow:'DOCUMENT OFFICE',icon:'document'},contractArchive:{title:'서류함',head:'서류함',sub:'',eyebrow:'DOCUMENT ARCHIVE',icon:'document'},buy:{title:'매입 관리',head:'차량 매입 관리',sub:'',eyebrow:'PURCHASE',icon:'purchase'},sell:{title:'판매 완료',head:'판매 완료 차량',sub:'',eyebrow:'SOLD VEHICLES',icon:'sold'},companyBuy:{title:'상사 매입',head:'상사 매입 관리',sub:'',eyebrow:'COMPANY PURCHASE',icon:'purchase'},prestock:{title:'선재고 관리',head:'선재고 관리',sub:'선재고 지급·상환 내역과 잔액을 관리합니다.',eyebrow:'PRESTOCK LEDGER',icon:'wallet'},inventoryFinance:{title:'재고금융 관리',head:'재고금융 관리',sub:'보유 차량의 재고대출금과 금융사를 통합 조회합니다.',eyebrow:'INVENTORY FINANCE',icon:'loan'},monthly:{title:'월정산',head:'월별 결산표',sub:'딜러별 수수료와 운영비, 통장 잔액·재고금융·미수금을 월별로 정리합니다.',eyebrow:'MONTHLY ACCOUNTING',icon:'calendar'},finance:{title:'수익 · 정산',head:'수익 및 정산',sub:'재고 및 판매 실적, 이번달 수익 리포트와 차량별 손익을 확인합니다.',eyebrow:'FINANCE',icon:'profit'},users:{title:'고객 관리',head:'고객 관리',sub:'매입·판매 고객 이력을 관리합니다.',eyebrow:'CUSTOMERS',icon:'customers'},dealerLookup:{title:'통합 조회',head:'통합 조회',sub:'',eyebrow:'VEHICLE LOOKUP',icon:'search'},dealerForms:{title:'양식지함',head:'양식지함',sub:'상사 공용 양식을 확인하고 다운로드·인쇄하세요.',eyebrow:'FORMS',icon:'document'},recycle:{title:'휴지통',head:'휴지통',sub:'',eyebrow:'RECYCLE BIN',icon:'recycle'},vehicleInspection:{title:'차량 검수 도우미',head:'차량 검수 도우미',sub:'',eyebrow:'VEHICLE INSPECTION',icon:'inspection'},settings:{title:'설정',head:'설정',sub:'직원 계정, 차량 모델 데이터, 업무 접근 권한을 관리합니다.',eyebrow:'SETTINGS',icon:'settings'}};
+const pages={dashboard:{title:'대시보드',head:'대시보드',sub:'',eyebrow:'OVERVIEW',icon:'home'},contractOffice:{title:'업무',head:'업무',sub:'',eyebrow:'DOCUMENT OFFICE',icon:'document'},contractArchive:{title:'서류함',head:'서류함',sub:'',eyebrow:'DOCUMENT ARCHIVE',icon:'document'},buy:{title:'매입 관리',head:'차량 매입 관리',sub:'',eyebrow:'PURCHASE',icon:'purchase'},sell:{title:'판매 완료',head:'판매 완료 차량',sub:'',eyebrow:'SOLD VEHICLES',icon:'sold'},companyBuy:{title:'상사 매입',head:'상사 매입 관리',sub:'',eyebrow:'COMPANY PURCHASE',icon:'purchase'},prestock:{title:'선재고 관리',head:'선재고 관리',sub:'선재고 지급·상환 내역과 잔액을 관리합니다.',eyebrow:'PRESTOCK LEDGER',icon:'wallet'},inventoryFinance:{title:'재고금융 관리',head:'재고금융 관리',sub:'보유 차량의 재고대출금과 금융사를 통합 조회합니다.',eyebrow:'INVENTORY FINANCE',icon:'loan'},monthly:{title:'월정산',head:'월별 결산표',sub:'딜러별 수수료와 운영비, 통장 잔액·재고금융·미수금을 월별로 정리합니다.',eyebrow:'MONTHLY ACCOUNTING',icon:'calendar'},finance:{title:'수익 · 정산',head:'수익 및 정산',sub:'재고 및 판매 실적, 이번달 수익 리포트와 차량별 손익을 확인합니다.',eyebrow:'FINANCE',icon:'profit'},users:{title:'고객 관리',head:'고객 관리',sub:'매입·판매 고객 이력을 관리합니다.',eyebrow:'CUSTOMERS',icon:'customers'},dealerLookup:{title:'통합 조회',head:'통합 조회',sub:'',eyebrow:'VEHICLE LOOKUP',icon:'search'},dealerForms:{title:'양식지함',head:'양식지함',sub:'상사 공용 양식을 확인하고 다운로드·인쇄하세요.',eyebrow:'FORMS',icon:'document'},recycle:{title:'휴지통',head:'휴지통',sub:'',eyebrow:'RECYCLE BIN',icon:'recycle'},vehicleInspection:{title:'차량 검수 도우미',head:'차량 검수 도우미',sub:'',eyebrow:'VEHICLE INSPECTION',icon:'inspection'},settings:{title:'설정.휴지통',head:'설정',sub:'직원 계정, 차량 모델 데이터, 업무 접근 권한을 관리합니다.',eyebrow:'SETTINGS',icon:'settings'}};
 pages.acctFinance={title:'매입금액 현황',head:'매입금액 현황',sub:'상사 전체 차량의 매입·대출 현황을 조회합니다.',eyebrow:'ACCOUNTING',icon:'loan'};
 const snote239AccountantPages=Object.freeze({acctOperations:['운영 서류함','document'],acctScanner:['스캐너','document'],acctBank:['은행','wallet'],acctTax:['세금','document'],acctLookup:['조회','search'],acctDealerIncome:['직원 사업소득','profit'],acctCustomers:['고객','customers'],acctInfo:['정보','customers'],acctAccounts:['계좌','wallet'],acctPhones:['전화번호','customers'],acctStaff:['직원','customers']});
 for(const [id,[title,icon]] of Object.entries(snote239AccountantPages))pages[id]={title,head:title,sub:'',eyebrow:'ACCOUNTING',icon};
@@ -1014,6 +1014,13 @@ function getDetailModel(){
 
 /* v1.37 — 차량 상세: 0원은 대시로, 입력 중에는 숫자만 허용 */
 function snote334RegistrationFormat(value){if(typeof value!=='string'||/[\u0000-\u001f\u007f]/.test(value))throw Error('형식은 제어문자 없이 200자 이내로 입력해 주세요.');const text=value.normalize('NFC').trim();if(text.length>200)throw Error('형식은 200자 이내로 입력해 주세요.');if(/^\d{6}[- ]?\d{7}$/.test(text))throw Error('형식이 개인식별번호 형식과 같아 저장할 수 없습니다. 등록증의 형식 및 제작연월을 확인해 주세요.');return text;}
+function snote346ManufactureYearMonth(value){if(typeof value!=='string')throw Error('제작연월을 확인해 주세요.');const text=value.trim();if(text&&!/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(text))throw Error('제작연월은 연도와 월로 입력해 주세요.');return text;}
+function snote346RegistrationCellParts(value){
+ const original=String(value||''),normalized=original.replace(/[０-９]/g,digit=>String(digit.charCodeAt(0)-0xff10)).replace(/[．／－　]/g,mark=>({'．':'.','／':'/','－':'-','　':' '})[mark]);
+ const date=/(^|[\s/|,;([（])((?:19|20)\d{2})\s*(?:년\s*|[./-]\s*)(\d{1,2})(?=$|[\s월일./|,;)\]）-])/.exec(normalized),modelYear=/(^|[\s/|,;([（])(?:19|20)\d{2}\s*년\s*형/.exec(normalized),first=[date,modelYear].filter(Boolean).sort((a,b)=>a.index-b.index)[0],month=date?Number(date[3]):0;
+ return{registrationFormat:first?original.slice(0,first.index).replace(/[\s/|,;([（-]+$/,'').trim():original,manufactureYearMonth:date&&month>=1&&month<=12?date[2]+'-'+String(month).padStart(2,'0'):''};
+}
+function snote346RegistrationResult(fields){const cell=snote346RegistrationCellParts(fields.registrationFormat);return{...fields,registrationFormat:cell.registrationFormat,manufactureYearMonth:fields.manufactureYearMonth||cell.manufactureYearMonth};}
 function snote334PlateKey(value){return String(value||'').normalize('NFKC').replace(/[\s.·-]/g,'');}
 function snote334RebindPlateContext(context){const next=snoteVehicleContext();if(!next||next.actor!==context.actor||next.car!==context.car||next.id!==context.id||next.opening!==context.opening||next.cloud!==context.cloud)return false;if(next.scopeKey===context.scopeKey)return true;let prior,fresh;try{prior=JSON.parse(context.scopeKey);fresh=JSON.parse(next.scopeKey);}catch{return false;}if(!Array.isArray(prior)||!Array.isArray(fresh)||prior.length!==7||fresh.length!==7||!prior.every((value,index)=>index===4||value===fresh[index]))return false;context.scopeKey=next.scopeKey;return true;}
 function readDetailMoney(value){return Number(String(value??'').replaceAll(',',''));}
@@ -1096,7 +1103,7 @@ function readDetailYearPatch(car){
  const month=match[2];if(month&&(Number(month)<1||Number(month)>12))throw Error('연식의 월은 01월부터 12월 사이로 입력해 주세요.');
  return {year,...(month?{yearMonth:match[1]+'-'+month}:Object.hasOwn(car||{},'yearMonth')?{yearMonth:null}:{})};
 }
-function renderDetailIdentity(c){for(const[id,key]of[['detail-plate','plate'],['detail-registration-format','registrationFormat']]){const field=$(id);if(field){field.value=typeof c[key]==='string'?c[key]:'';field.readOnly=false;field.disabled=false;}}const parking=$('detail-parking-location');if(parking){parking.value=typeof c.parkingLocation==='string'?c.parkingLocation:'';parking.readOnly=false;parking.disabled=false;}initDetailCatalog(c);const year=$('detail-year');if(year){year.value=detailYearValue(c);year.readOnly=false;year.disabled=false;}$('detail-vin').value=c.vin||'';$('detail-km').value=c.km==null||String(c.km).trim()===''?'':formatKm(c.km);$('detail-purchase-date').value=c.purchaseAt||'';$('detail-extra').value=c.extra||'';$('detail-memo').value=typeof c.vehicleMemo==='string'?c.vehicleMemo:'';$('detail-memo').readOnly=false;setupColorSelect('detail',c.color||'');const sold=c.status==='판매완료';$('sold-info-section').style.display=sold?'block':'none';$('detail-sold-date').value=c.soldAt||'';$('detail-sold-price').value=sold&&c.soldPrice!=null&&c.soldPrice!==''?detailMoneyValue(c.soldPrice):'';}
+function renderDetailIdentity(c){for(const[id,key]of[['detail-plate','plate'],['detail-registration-format','registrationFormat'],['detail-manufacture-year-month','manufactureYearMonth']]){const field=$(id);if(field){field.value=typeof c[key]==='string'?c[key]:'';field.readOnly=false;field.disabled=false;}}const parking=$('detail-parking-location');if(parking){parking.value=typeof c.parkingLocation==='string'?c.parkingLocation:'';parking.readOnly=false;parking.disabled=false;}initDetailCatalog(c);const year=$('detail-year');if(year){year.value=detailYearValue(c);year.readOnly=false;year.disabled=false;}$('detail-vin').value=c.vin||'';$('detail-km').value=c.km==null||String(c.km).trim()===''?'':formatKm(c.km);$('detail-purchase-date').value=c.purchaseAt||'';$('detail-extra').value=c.extra||'';$('detail-memo').value=typeof c.vehicleMemo==='string'?c.vehicleMemo:'';$('detail-memo').readOnly=false;setupColorSelect('detail',c.color||'');const sold=c.status==='판매완료';$('sold-info-section').style.display=sold?'block':'none';$('detail-sold-date').value=c.soldAt||'';$('detail-sold-price').value=sold&&c.soldPrice!=null&&c.soldPrice!==''?detailMoneyValue(c.soldPrice):'';}
 function renderDetailCosts(c){syncLenderPicker(c.inventoryLender);for(const key of ['buy','sell']){const field=$('detail-'+key);field.value=detailMoneyValue(c[key]);field.placeholder='0';field.readOnly=false;field.disabled=false;} $('detail-inventory-loan').value=detailMoneyValue(inventoryLoanOf(c));const costs=normalizeCosts(c);$('detail-inventory-interest').value=detailMoneyValue(costs.inventoryInterest);delete $('detail-inventory-interest').dataset.snoteInterestAutomatic;$('detail-cost-fields').innerHTML=COST_FIELDS.map(([key,label])=>`<label>${label}<input class="detail-money-input" type="text" id="detail-${key}" value="${detailMoneyValue(costs[key])}" placeholder="-" autocomplete="off" spellcheck="false" inputmode="decimal" oninput="updateDetailSummary()" /></label>`).join('');renderRepairRows('detail',normalizeRepairItems(c));window.SnoteVehicleCostSettings?.renderCustomCostFields(c,{preserveDraft:false});void window.SnoteVehicleCostSettings?.refresh();updateDetailSummary()}
 for(const id of ['detail-inventory-loan','detail-inventory-lender','detail-purchase-date','detail-sold-date'])for(const type of ['input','change'])document.getElementById(id)?.addEventListener(type,()=>{if(activeCarId)updateDetailSummary();});
 function updateDetailSummary(){if(window.SnoteSharedVehicleDetail?.active())return window.SnoteSharedVehicleDetail.summary();try{snote239DetailInterest();const costs=costInputs('detail');costs.additionalIncomeWon=globalThis.SnoteSaleRegistrationModel?.incomeWon(cars.find(car=>car.id===activeCarId))||0;const buy=readDetailMoney($('detail-buy').value);$('detail-cost-summary').innerHTML=summaryHTML(buy,readDetailMoney($('sold-info-section').style.display==='block'&&$('detail-sold-price').value?$('detail-sold-price').value:$('detail-sell').value),costs);const invested=buy+totals(buy,0,costs).direct-Number(costs.incomeTax||0),loan=cleanLoanInput('detail-inventory-loan'),cash=invested-loan;const metric=$('vehicle-cash-investment');if(metric){metric.textContent=num(cash)+'원';metric.classList.toggle('equity-negative',cash<0);}}catch(e){$('detail-cost-summary').textContent=e.message;const metric=$('vehicle-cash-investment');if(metric)metric.textContent='입력 확인';}finally{snoteRefreshVehiclePresentation();}}
@@ -1136,6 +1143,7 @@ function saveVehicleCosts({closeAfterSave=true}={}){
  const vehicleMemo=$('detail-memo').value.replace(/\r\n?/g,'\n');if(vehicleMemo.length>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(vehicleMemo))throw Error('메모는 2,000자 이내로 입력해 주세요.');
  const parkingValue=$('detail-parking-location')?.value??(typeof c.parkingLocation==='string'?c.parkingLocation:'');if(parkingValue.length>60||/[\u0000-\u001f\u007f]/.test(parkingValue))throw Error('주차위치는 제어문자 없이 60자 이내로 입력해 주세요.');const parkingLocation=parkingValue.trim();
  const registrationFormat=snote334RegistrationFormat($('detail-registration-format')?.value??c.registrationFormat??'');
+ const manufactureYearMonth=snote346ManufactureYearMonth($('detail-manufacture-year-month')?.value??c.manufactureYearMonth??'');
  const plate=String($('detail-plate')?.value??c.plate??'').normalize('NFKC').trim();if(plate!==String(c.plate||'')&&plate&&!zc77Valid('plate',plate))throw Error('차량번호를 확인해 주세요.');if(plate!==String(c.plate||'')&&plate&&cars.some(other=>other!==c&&other.ownerId===c.ownerId&&snote334PlateKey(other.plate)===snote334PlateKey(plate)))throw Error('같은 차량번호가 이미 등록되어 있습니다.');
  const identity=getDetailModel(),yearPatch=readDetailYearPatch(c),kmRaw=$('detail-km').value,km=parseMileage(kmRaw),color=$('detail-color').value,purchaseDateInput=$('detail-purchase-date').value;
  const purchaseAt=purchaseDateInput===''&&c.purchaseAt&&!SnoteSaleValidation.date(c.purchaseAt)?c.purchaseAt:purchaseDateInput;
@@ -1155,7 +1163,7 @@ function saveVehicleCosts({closeAfterSave=true}={}){
    if(soldPrice!==c.soldPrice){const stamp=snoteVehicleDraftSignature();if(!await window.snoteConfirm('실제 판매가 '+num(soldPrice)+'원으로 저장하시겠습니까?',{isCurrent:()=>snoteVehicleCurrent(context)&&snoteVehicleDraftSignature()===stamp})||!snoteVehicleCurrent(context)||snoteVehicleDraftSignature()!==stamp)return false;}
   }
  }
- const customCosts=globalThis.SnoteCustomCosts.normalize(costs.customCosts,{strict:true});delete costs.customCosts;const customCostLabels={...globalThis.SnoteCustomCosts.labels(c.customCostLabels),...Object.fromEntries((window.SnoteVehicleCostSettings?.getConfig()?.customFields||[]).map(f=>[f.id,f.label]))};const inventoryLender=$('detail-inventory-lender').value;if(!snote169LenderAllowed(inventoryLender,c.inventoryLender))throw Error('재고금융사를 확인해주세요.');const submitted=snoteVehicleDraftSignature(),backup={...c},patch={...identity,...yearPatch,plate,registrationFormat,km:keepMileageBlank?'':formatKm(km),color,purchaseAt,vehicleMemo,parkingLocation,extra:$('detail-extra').value.trim(),vin:$('detail-vin').value.trim().toUpperCase(),buy,sell,costs,customCosts,customCostLabels,repairItems,inventoryLoan,inventoryLender,soldAt,soldPrice};const interestSnapshot=globalThis.SnoteInventoryInterest?.snapshot({...c,...patch},snoteInventoryLendersFor({...c,...patch}));if(interestSnapshot)patch.inventoryInterestSnapshot=interestSnapshot;Object.assign(c,patch);
+ const customCosts=globalThis.SnoteCustomCosts.normalize(costs.customCosts,{strict:true});delete costs.customCosts;const customCostLabels={...globalThis.SnoteCustomCosts.labels(c.customCostLabels),...Object.fromEntries((window.SnoteVehicleCostSettings?.getConfig()?.customFields||[]).map(f=>[f.id,f.label]))};const inventoryLender=$('detail-inventory-lender').value;if(!snote169LenderAllowed(inventoryLender,c.inventoryLender))throw Error('재고금융사를 확인해주세요.');const submitted=snoteVehicleDraftSignature(),backup={...c},patch={...identity,...yearPatch,plate,registrationFormat,manufactureYearMonth,km:keepMileageBlank?'':formatKm(km),color,purchaseAt,vehicleMemo,parkingLocation,extra:$('detail-extra').value.trim(),vin:$('detail-vin').value.trim().toUpperCase(),buy,sell,costs,customCosts,customCostLabels,repairItems,inventoryLoan,inventoryLender,soldAt,soldPrice};const interestSnapshot=globalThis.SnoteInventoryInterest?.snapshot({...c,...patch},snoteInventoryLendersFor({...c,...patch}));if(interestSnapshot)patch.inventoryInterestSnapshot=interestSnapshot;Object.assign(c,patch);
  if(!snote334RebindPlateContext(context)){Object.assign(c,backup);throw Error('차량 연결 상태가 변경되었습니다. 다시 확인해 주세요.');}
  if(!persistCars(c.ownerId)){for(const key of Object.keys(patch))if(!Object.hasOwn(backup,key))delete c[key];Object.assign(c,backup);snote334RebindPlateContext(context);throw Error('브라우저 저장에 실패했습니다.')}
  zc182SyncFinanceFromCar(c);
@@ -2693,7 +2701,7 @@ let zcAutoRegFile=null,zcAutoRegObjectUrl=null,zcAutoRegPendingFile=null;
 function openAutoRegistration(){window.snoteDrawerMotion?.cancel($('zc-auto-reg-overlay'));delete $('zc-auto-reg-overlay').dataset.snoteHistoryDirty;
  if(!currentUser||isAccountant())return toast('딜러 계정에서 이용할 수 있습니다.');
  closeAutoRegistration();
- for(const id of ['zc-auto-reg-plate','zc-auto-reg-model','zc-auto-reg-year','zc-auto-reg-vin','zc-auto-reg-registrationFormat'])$(id).value='';
+ for(const id of ['zc-auto-reg-plate','zc-auto-reg-model','zc-auto-reg-year','zc-auto-reg-vin','zc-auto-reg-registrationFormat','zc-auto-reg-manufactureYearMonth'])$(id).value='';
  $('zc-auto-reg-file').value='';
  $('zc-auto-reg-fileline').textContent='선택된 이미지가 없습니다.';
  $('snote201-file-tools').hidden=true;
@@ -2742,12 +2750,21 @@ function snote201UploadSurfaceClick(event){
 function snote201UploadSurfaceKey(event){
  if(event.key==='Enter'||event.key===' '){event.preventDefault();snote201UploadSurfaceClick({target:null})}
 }
+let snote346RegistrationZoom=null;
 function snote201OpenImageZoom(){
  if(!zcAutoRegFile||!zcAutoRegObjectUrl)return;
+ const viewer=window.SnoteVehicleImageViewer;
+ if(viewer){
+  const ticket={file:zcAutoRegFile,src:zcAutoRegObjectUrl,user:currentUser,navigation:snoteNavigationSession};snote346RegistrationZoom=ticket;
+  const isCurrent=()=>snote346RegistrationZoom===ticket&&zcAutoRegFile===ticket.file&&zcAutoRegObjectUrl===ticket.src&&currentUser===ticket.user&&snoteNavigationSession===ticket.navigation&&!$('zc-auto-reg-overlay').hidden;
+  void viewer.open({src:ticket.src,origin:$('zc-auto-reg-drop'),isCurrent,printable:true,alt:'자동차등록증 원본 확대',download(){if(!isCurrent())return;const link=document.createElement('a');link.href=ticket.src;link.download=ticket.file.name||'자동차등록증';link.hidden=true;document.body.append(link);try{link.click();}finally{link.remove();}}});return;
+ }
  $('snote201-zoom-image').src=zcAutoRegObjectUrl;
  $('snote201-image-zoom').hidden=false;
 }
 function snote201CloseImageZoom(){
+ const ticket=snote346RegistrationZoom;snote346RegistrationZoom=null;
+ if(ticket&&$('zoom-image')?.getAttribute('src')===ticket.src)void window.SnoteVehicleImageViewer?.close({restoreFocus:false});
  const zoom=$('snote201-image-zoom');if(!zoom)return;
  zoom.hidden=true;$('snote201-zoom-image').removeAttribute('src');
 }
@@ -2807,12 +2824,13 @@ async function snote201OcrImage(file,active){
    fields are transferred to the vehicle form. Raw OCR text and image analysis are not persisted. */
 let zc77OcrSerial=0,zc77Busy=false,zc77GoogleAbort=null;
 const zc77Touched=new Set();
-const zc77Fields=['plate','model','year','vin','registrationFormat'];
+const zc77Fields=['plate','model','year','vin','registrationFormat','manufactureYearMonth'];
 const zc77Labels={plate:/(?:자동차\s*등록\s*번호|차량\s*번호|자동차\s*번호|등록\s*번호)/i,
  model:/(?:차\s*명|자동차\s*명|자동차\s*명칭)/i,
  year:/(?:연\s*식|제작\s*연월(?:일)?|최초\s*등록\s*일(?:자)?)/i,
  vin:/(?:차\s*대\s*번\s*호|VIN|CHASSIS\s*(?:NUMBER|NO)?)/i,
- registrationFormat:/^(?:[①-⑳⑴-⒇⓪⓫-⓴⓵-⓾❶-❿]\s*|\(?\d{1,2}\)?[.)]?\s*)?형\s*식\s*(?:및|과)\s*제\s*작\s*연\s*월(?:일)?/i};
+ registrationFormat:/^(?:[①-⑳⑴-⒇⓪⓫-⓴⓵-⓾❶-❿]\s*|\(?\d{1,2}\)?[.)]?\s*)?형\s*식\s*(?:및|과)\s*제\s*작\s*연\s*월(?:일)?/i,
+ manufactureYearMonth:/제\s*작\s*(?:연|년)\s*월(?:\s*일)?/i};
 function zc77NormalizeText(s){return String(s||'').normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'').trim()}
 function zc77Plate(s){const t=zc77NormalizeText(s).replace(/[\s.\-·]/g,'');
  const matches=[...t.matchAll(/(?:[가-힣]{2})?[0-9]{2,3}[가-힣][0-9]{4}/g)];
@@ -2838,11 +2856,12 @@ function zc77Model(s){
  return v;
 }
 function zc77Vin(s){const candidates=vinCandidates(zc77NormalizeText(s),true);return candidates[0]||null}
-function zc77Sanitize(k,raw){if(k==='plate')return zc77Plate(raw);if(k==='model')return zc77Model(raw);if(k==='year')return zc77Year(raw);if(k==='registrationFormat'){try{return snote334RegistrationFormat(String(raw||'').replace(/^[\s:：|]+/,''));}catch{return '';}}return zc77Vin(raw)?.vin||''}
+function zc77Sanitize(k,raw){if(k==='plate')return zc77Plate(raw);if(k==='model')return zc77Model(raw);if(k==='year')return zc77Year(raw);if(k==='manufactureYearMonth'){const text=String(raw||'');if(/(?:최초\s*등록|연\s*식|모\s*델\s*연\s*도|차\s*대\s*번\s*호|등록\s*번호|주\s*소|성\s*명|소\s*유\s*자|주\s*민|사\s*업\s*자)/.test(text))return '';return snote346RegistrationCellParts(text).manufactureYearMonth;}if(k==='registrationFormat'){try{return snote346RegistrationCellParts(snote334RegistrationFormat(String(raw||'').replace(/^[\s:：|]+/,''))).registrationFormat;}catch{return '';}}return zc77Vin(raw)?.vin||''}
 function zc77Valid(k,value){const text=String(value||'').trim();
  if(k==='plate')return !!zc77Plate(text)&&zc77Plate(text)===text.replace(/\s/g,'');
  if(k==='model')return zc77Model(text)===text&&text.length>=2;
  if(k==='year')return /^\d{4}$/.test(text)&&Number(text)>=1970&&Number(text)<=new Date().getFullYear()+1;
+ if(k==='manufactureYearMonth'){try{return !!text&&snote346ManufactureYearMonth(text)===text;}catch{return false;}}
  if(k==='registrationFormat'){try{return !!text&&snote334RegistrationFormat(text)===text;}catch{return false;}}
  return vinIsValid(text.toUpperCase());
 }
@@ -3091,7 +3110,7 @@ async function zc77RunAutoRegistrationOCR(file){const job=++zc77OcrSerial,userna
   zc77Busy=false;
   const found=zc77ApplyCandidates(results);
   $('zc-reg-ocr-note').dataset.state='done';$('zc-reg-ocr-chip').textContent='분석 완료';
-  $('zc-reg-ocr-help').textContent=found===zc77Fields.length?'5개 항목을 찾았습니다. 차명과 형식은 등록증 표기대로 유지하고, VIN 17자리까지 원본과 대조하세요.':`${found}/${zc77Fields.length}개 항목을 찾았습니다. 누락된 항목은 등록증과 대조해 직접 입력해 주세요.`;
+  $('zc-reg-ocr-help').textContent=found===zc77Fields.length?'6개 항목을 찾았습니다. 차명과 형식은 등록증 표기대로 유지하고, VIN 17자리까지 원본과 대조하세요.':`${found}/${zc77Fields.length}개 항목을 찾았습니다. 누락된 항목은 등록증과 대조해 직접 입력해 주세요.`;
   $('zc-auto-reg-status').textContent=`분석 완료 · ${found}/${zc77Fields.length}개 항목 인식 · 검토 후 등록`;
   $('zc-reg-ocr-note').dataset.state='done';$('zc-reg-ocr-chip').textContent='분석 완료';
   // Keep the completed progress bar visible for the user.
@@ -3214,6 +3233,7 @@ async function continueAutoRegistration(){
  const year=zc77Valid('year',raw.year)?raw.year:'';
  const vin=zc77Valid('vin',raw.vin)?raw.vin.toUpperCase():'';
  const registrationFormat=zc77Valid('registrationFormat',raw.registrationFormat)?snote334RegistrationFormat(raw.registrationFormat):'';
+ const manufactureYearMonth=zc77Valid('manufactureYearMonth',raw.manufactureYearMonth)?snote346ManufactureYearMonth(raw.manufactureYearMonth):'';
  const actor=currentUser,targetRoute=route,registration=snote220RegistrationSession,file=zcAutoRegFile;
  const closing=closeAutoRegistration({animate:true}),serial=zc77OcrSerial;
  if(!await closing||currentUser!==actor||route!==targetRoute||snote220RegistrationSession!==registration||zc77OcrSerial!==serial||isAccountant())return;
@@ -3222,6 +3242,7 @@ async function continueAutoRegistration(){
  if(year){$('new-year').value=year;newYearTouched=true}
  if(vin)$('new-vin').value=vin;
  if(registrationFormat)$('new-registration-format').value=registrationFormat;
+ if(manufactureYearMonth)$('new-manufacture-year-month').value=manufactureYearMonth;
  const matched=snote201ApplyCatalogMatch(model);
  if(!plate)toast('등록증 번호가 미인식되었습니다. 차량번호를 직접 입력해 주세요.');
  else if(!matched)toast('차종이 일치하지 않아 선택창을 유지했습니다. 제조사·차명·등급을 직접 선택해 주세요.');
@@ -3279,7 +3300,7 @@ function openAdd(options={}){
  newYearTouched=false;delete $('new-model').dataset.snote98OcrFallback;
  SNOTE98_FIELDS.forEach(field=>{$('snote98-'+field+'-input').value='';});fillVehicleSelect('make');setupColorSelect('new');
  const hint=document.createElement('div');hint.id='snote201-model-match-hint';$('new-visual-preview')?.before(hint);
- $('new-year').value='';$('new-registration-format').value='';$('new-purchase-date').value=todayLocal();$('new-km').value='';renderRepairRows('new',[]);root.scrollLeft=0;
+ $('new-year').value='';$('new-registration-format').value='';$('new-manufacture-year-month').value='';$('new-purchase-date').value=todayLocal();$('new-km').value='';renderRepairRows('new',[]);root.scrollLeft=0;
  window.SnotePurchaseRegistration?.start({mode:registrationMode});$('new-make').focus({preventScroll:true});updateNewCarPreview();updateAddSummary();return true;
 }
 function closeAdd({animate=false}={}){
@@ -3313,6 +3334,7 @@ async function saveCar(e){
    if(!Number.isSafeInteger(buy)||!Number.isSafeInteger(sell)||buy<0||sell<0||buy>1000000000000||sell>1000000000000)throw Error('금액은 원 단위 정수로 입력해주세요.');
    const plate=$('new-plate').value.trim(),yearRaw=$('new-year').value.trim(),year=yearRaw===''?null:Number(yearRaw);
    const registrationFormat=snote334RegistrationFormat($('new-registration-format')?.value||'');
+   const manufactureYearMonth=snote346ManufactureYearMonth($('new-manufacture-year-month')?.value||'');
    if(year!==null&&(!Number.isInteger(year)||year<1970||year>2035))throw Error('연식을 확인해주세요.');
    if(plate&&cars.some(car=>car.plate===plate))throw Error('이미 등록된 차량번호입니다.');
    const kmRaw=$('new-km').value.trim(),km=parseMileage(kmRaw),color=$('new-color').value,purchaseAt=$('new-purchase-date').value;
@@ -3322,7 +3344,7 @@ async function saveCar(e){
    const {draft,saleIncomeItems}=snoteNewCarFinancialDraft(),cloud=!!window.snoteVehicleTaxonomyBridge?.hasSession(),cloudContext=window.snoteVehicleTaxonomyBridge?.context();
    if(cloud&&!cloudContext)throw Error('서버 연결을 확인한 뒤 차량을 등록해 주세요.');
    const id='vehicle-'+actor.username+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
-   const row={...draft,id,ownerId:actor.username,model,make,group,generation,grade,subgrade,taxonomyCatalogRef:!ocr&&selectedCatalog?.researchId?window.SnoteVehicleCatalog.reference(selectedCatalog):null,plate,registrationFormat,year,vin:($('new-vin')?.value||'').trim().toUpperCase(),buy,sell,km:kmRaw?formatKm(km):'',color,purchaseAt,emoji:'🚘'};
+   const row={...draft,id,ownerId:actor.username,model,make,group,generation,grade,subgrade,taxonomyCatalogRef:!ocr&&selectedCatalog?.researchId?window.SnoteVehicleCatalog.reference(selectedCatalog):null,plate,registrationFormat,manufactureYearMonth,year,vin:($('new-vin')?.value||'').trim().toUpperCase(),buy,sell,km:kmRaw?formatKm(km):'',color,purchaseAt,emoji:'🚘'};
    if(mode==='sale'){SnoteSaleValidation.validate(row);if(!globalThis.SnoteSaleRegistrationModel)throw Error('판매 정산 기능을 불러오지 못했습니다. 다시 시도해 주세요.');row.saleRegistrationIncome=SnoteSaleRegistrationModel.create(row,saleIncomeItems);}
    const catalogEligible=!ocr&&!!generation&&SNOTE98_FIELDS.some(field=>snote98RawChoice(field)==='__manual__');
    attempt=snotePurchaseRegistrationAttempt={row,mode,actor,cloud,cloudContext,catalogEligible,staged:false,inflight:false,completed:false,session:registrationSession,attachment:zcAutoRegPendingFile};
@@ -4189,7 +4211,7 @@ function snote325FinishVinAutofill(job=vinAutofillTask,cancel=true){
 function vinOcrReset(){snote334FinishRegistrationAnalysis();snote325FinishVinAutofill();vinOcrRequest++;vinOcrRunning=false;vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};const input=$('detail-vin');if(input)input.classList.remove('vin-ocr-filled');const registrationStatus=$('detail-registration-analysis');if(registrationStatus){registrationStatus.textContent='';registrationStatus.hidden=true;}showVinOcrState('info',vinOcrState.message);updateVehicleVINAction();}
 function updateVehicleVINAction(){
  const button=$('detail-vin-autofill'),analysis=$('detail-vin-analysis');if(!button){if(analysis)analysis.hidden=true;return;}
- const view=snoteVehicleViewContext(),input=$('detail-vin'),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath)),missing=['detail-plate','detail-registration-format','detail-vin','detail-year'].some(id=>!$(id)?.value.trim()),busy=vinOcrRunning===true||!!snote334RegistrationJob;
+ const view=snoteVehicleViewContext(),input=$('detail-vin'),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath)),missing=['detail-plate','detail-registration-format','detail-manufacture-year-month','detail-vin','detail-year'].some(id=>!$(id)?.value.trim()),busy=vinOcrRunning===true||!!snote334RegistrationJob;
  button.hidden=!allowed;button.disabled=!allowed||!missing||busy||!!input?.readOnly||!!input?.disabled;button.setAttribute('aria-disabled',String(button.disabled||!present));button.setAttribute('aria-busy',String(busy));
  if(analysis)analysis.hidden=!allowed||!busy;
 }
@@ -4210,16 +4232,16 @@ async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=
  const payload=await response.json();if(!active()||signal.aborted)return null;
  if(!response.ok)throw Error(response.status===401||response.status===403?'로그인과 차량 접근 권한을 확인한 뒤 다시 시도해 주세요.':'등록증 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.');
  if(payload?.ok!==true||payload.engine!=='google-vision'||!payload.fields||typeof payload.fields!=='object'||Array.isArray(payload.fields))throw Error('Google Vision 분석 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
- return Object.fromEntries(zc77Fields.map(key=>[key,typeof payload.fields[key]==='string'?payload.fields[key].normalize('NFC').trim():'']));
+ return snote346RegistrationResult(Object.fromEntries(zc77Fields.map(key=>[key,typeof payload.fields[key]==='string'?payload.fields[key].normalize('NFC').trim():''])));
 }
 async function snote325RecognizeVisionVIN(imageBlob,active,signal){const fields=await snote334RecognizeVisionFields(imageBlob,active,signal);return fields?{...fields,vision:true,vin:fields.vin.toUpperCase()}:null;}
 let snote334RegistrationJob=null;
 function snote334RegistrationStatus(job,copy,tone=''){if(job&&!snoteVehicleSameView(job.view))return;const node=$('detail-registration-analysis');if(node){node.textContent=copy;node.dataset.tone=tone;node.hidden=!copy;}}
 function snote334FinishRegistrationAnalysis(job=snote334RegistrationJob){if(!job||snote334RegistrationJob!==job)return;snote334RegistrationJob=null;clearInterval(job.guard);clearTimeout(job.timer);job.controller.abort();window.SnoteRegistrationFieldReview?.reset();updateVehicleVINAction();}
-function snote334RegistrationCanonical(car){return JSON.stringify(['id','ownerId','plate','model','make','group','generation','grade','subgrade','year','yearMonth','vin','registrationFormat'].map(key=>[key,car[key]??null]));}
-function snote334RegistrationDraftValues(){let model;try{model=getDetailModel().model;}catch{model=$('detail-model')?.value||'';}return{plate:$('detail-plate')?.value||'',model,year:$('detail-year')?.value||'',vin:$('detail-vin')?.value||'',registrationFormat:$('detail-registration-format')?.value||''};}
+function snote334RegistrationCanonical(car){return JSON.stringify(['id','ownerId','plate','model','make','group','generation','grade','subgrade','year','yearMonth','vin','registrationFormat','manufactureYearMonth'].map(key=>[key,car[key]??null]));}
+function snote334RegistrationDraftValues(){let model;try{model=getDetailModel().model;}catch{model=$('detail-model')?.value||'';}return{plate:$('detail-plate')?.value||'',model,year:$('detail-year')?.value||'',vin:$('detail-vin')?.value||'',registrationFormat:$('detail-registration-format')?.value||'',manufactureYearMonth:$('detail-manufacture-year-month')?.value||''};}
 function snote334RegistrationComparable(key,value){const text=String(value||'').normalize('NFC').trim();if(key==='year')return /^\d{4}(?:-\d{2})?$/.test(text)?text.slice(0,4):text;if(key==='plate')return snote334PlateKey(text);if(key==='vin')return text.replace(/\s/g,'').toUpperCase();return text;}
-function snote334ApplyRegistrationDraft(job,rows){if(!job.current())return 0;const controls={plate:'detail-plate',year:'detail-year',vin:'detail-vin',registrationFormat:'detail-registration-format'};let identity=null;if(rows.some(row=>row.key==='model')){try{identity=getDetailModel();}catch{return 0;}}let count=0;for(const row of rows){if(row.key==='model'){$('detail-model').dataset.snote334OcrIdentity=JSON.stringify(identity);$('detail-model').value=row.after;$('detail-model-wrapper').style.display='flex';$('detail-model').dispatchEvent(new Event('input',{bubbles:true}));count++;}else{const field=$(controls[row.key]);if(!field||field.disabled||field.readOnly)continue;field.value=row.after;if(row.key==='vin')field.classList.add('vin-ocr-filled');field.dispatchEvent(new Event('input',{bubbles:true}));count++;}}job.expected=snoteVehicleDraftSignature();snoteRefreshVehiclePresentation();return count;}
+function snote334ApplyRegistrationDraft(job,rows){if(!job.current())return 0;const controls={plate:'detail-plate',year:'detail-year',vin:'detail-vin',registrationFormat:'detail-registration-format',manufactureYearMonth:'detail-manufacture-year-month'};let identity=null;if(rows.some(row=>row.key==='model')){try{identity=getDetailModel();}catch{return 0;}}let count=0;for(const row of rows){if(row.key==='model'){$('detail-model').dataset.snote334OcrIdentity=JSON.stringify(identity);$('detail-model').value=row.after;$('detail-model-wrapper').style.display='flex';$('detail-model').dispatchEvent(new Event('input',{bubbles:true}));count++;}else{const field=$(controls[row.key]);if(!field||field.disabled||field.readOnly)continue;field.value=row.after;if(row.key==='vin')field.classList.add('vin-ocr-filled');field.dispatchEvent(new Event('input',{bubbles:true}));count++;}}job.expected=snoteVehicleDraftSignature();snoteRefreshVehiclePresentation();return count;}
 async function snote334AnalyzeSavedRegistration(){const view=snoteVehicleViewContext();if(!view||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car))return false;const record=carFiles(view.id).find(row=>row.group==='registration'&&row.ownerId===view.car.ownerId&&(row.blob||row.filePath));if(!record){toast('자동차 등록증을 먼저 등록하세요');return false;}return snote334RegistrationUploadOCR(null,view.id,{recordId:record.id});}
 async function snote334ReceiveRegistrationAnalysis({actor,carId,recordId,fields,file}){if(currentUser!==actor||isAccountant()||!['buy','companyBuy'].includes(route))return false;const car=cars.find(row=>row.id===carId&&row.ownerId===actor.username);if(!car)return false;if(!await closeVehicle())return false;if(currentUser!==actor||isAccountant()||!['buy','companyBuy'].includes(route)||!cars.includes(car))return false;openVehicle(carId);if(!snoteVehicleViewContext()||activeCarId!==carId)return false;return snote334RegistrationUploadOCR(file,carId,{recordId,fields});}
 async function snote334RegistrationUploadOCR(file,carId,options={}){
@@ -4276,7 +4298,7 @@ async function autofillVehicleVIN(){
  };
  try{return await Promise.race([work(),cancelled]);}finally{snote325FinishVinAutofill(job,false);}
 }
-for(const type of ['input','change'])document.addEventListener(type,event=>{if(!['detail-plate','detail-registration-format','detail-vin','detail-year'].includes(event.target?.id))return;if(event.target.id==='detail-vin'&&!vinAutofillTask?.applying)snote325FinishVinAutofill();updateVehicleVINAction();});
+for(const type of ['input','change'])document.addEventListener(type,event=>{if(!['detail-plate','detail-registration-format','detail-manufacture-year-month','detail-vin','detail-year'].includes(event.target?.id))return;if(event.target.id==='detail-vin'&&!vinAutofillTask?.applying)snote325FinishVinAutofill();updateVehicleVINAction();});
 for(const type of ['snote:auth-reset','pagehide'])window.addEventListener(type,()=>snote325FinishVinAutofill());
 async function vinImageCanvas(blob,limit=2600){
  let bitmap=null,img=null,url=null;
@@ -4622,7 +4644,7 @@ function placeFinanceLenderAtTop(accountant){
  }
 }
 function renderAccountantVehicle(c){
- for(const[id,key]of[['detail-plate','plate'],['detail-registration-format','registrationFormat']]){const field=$(id);if(field){field.value=typeof c[key]==='string'?c[key]:'';field.readOnly=true;field.disabled=false;}}
+ for(const[id,key]of[['detail-plate','plate'],['detail-registration-format','registrationFormat'],['detail-manufacture-year-month','manufactureYearMonth']]){const field=$(id);if(field){field.value=typeof c[key]==='string'?c[key]:'';field.readOnly=true;field.disabled=false;}}
  const parking=$('detail-parking-location');if(parking){parking.value=typeof c.parkingLocation==='string'?c.parkingLocation:'';parking.readOnly=true;parking.disabled=false;}
  const year=$('detail-year');if(year){year.value=detailYearValue(c);year.readOnly=true;year.disabled=false;}
  for(const key of ['buy','sell']){const field=$('detail-'+key);field.value=detailMoneyValue(c[key]);field.readOnly=true;}const vinAction=$('detail-vin-autofill');if(vinAction)vinAction.hidden=true;
@@ -4636,7 +4658,7 @@ function renderAccountantVehicle(c){
  const rows=[
   ['담당 딜러',dealerLabel(c),''],['차명',c.model||'-',''],['차량번호',c.plate||'-',''],
   ['제조사',c.make||'-',''],['연식',detailYearLabel(c),''],['주행거리',formatKm(c.km||0)+' km',''],
-  ['형식',typeof c.registrationFormat==='string'&&c.registrationFormat?c.registrationFormat:'-',''],['색상',c.color||'-',''],['매입일자',c.purchaseAt||'-',''],['차대번호',c.vin||'-',''],
+  ['형식',typeof c.registrationFormat==='string'&&c.registrationFormat?c.registrationFormat:'-',''],['제작연월',typeof c.manufactureYearMonth==='string'&&c.manufactureYearMonth?c.manufactureYearMonth:'-',''],['색상',c.color||'-',''],['매입일자',c.purchaseAt||'-',''],['차대번호',c.vin||'-',''],
   ['매입가격',num(c.buy)+'원','acct-money-buy'],['차량 상태',c.status||'-',''],
   ['주차위치',typeof c.parkingLocation==='string'&&c.parkingLocation?c.parkingLocation:'-','']
  ];

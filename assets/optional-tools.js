@@ -2,7 +2,7 @@
 (()=>{'use strict';
  if(window.SnoteOptionalTools)return;
  const trigger=document.getElementById('snote-calculator-trigger');
- let calculatorIntent=0,calculatorPending=false,tutorialIntent=0,tutorialPending=false,probeScheduled=false;
+ let calculatorIntent=0,calculatorPending=false,tutorialIntent=0,tutorialPending=false;
  function scope(){try{const actor=typeof currentUser==='object'?currentUser:null;return[actor,actor?.username,actor?.role,actor?.companyId,actor?.company_id,actor?.company,typeof route==='string'?route:null,window.snoteWorkspaceVisible?.()===true];}catch{return[];}}
  const same=expected=>{const now=scope();return now.length===expected.length&&now.every((value,i)=>value===expected[i]);};
  function visible(node){if(!node||node.hidden||node.closest('[hidden],[inert]'))return false;const style=getComputedStyle(node);return node.getClientRects().length>0&&style.display!=='none'&&style.visibility!=='hidden';}
@@ -28,21 +28,16 @@
   void window.SnoteFeatures.load('tutorial').then(()=>{if(canOpen())window.SnoteTutorialView?.open(options);}).catch(()=>{if(intent===tutorialIntent)tutorialPending=false;if(canOpen())notify('사용 튜토리얼을 불러오지 못했습니다. 다시 눌러 주세요.',current);}).finally(()=>{if(intent===tutorialIntent)tutorialPending=false;});
   return true;
  }
- function probe(){probeScheduled=false;if(window.SnoteTaxonomyProbeUI){window.SnoteTaxonomyProbeUI.refresh();return;}let context=null;try{if(typeof route==='string'&&route!=='settings')return;context=window.snoteTaxonomyProbeBridge?.context();}catch{}if(!context||!document.querySelector('#alt-content .snote90-settings'))return;void window.SnoteFeatures.load('taxonomyProbe').catch(()=>{});}
- function scheduleProbe(){if(!probeScheduled){probeScheduled=true;requestAnimationFrame(probe);}}
  window.snoteCloseCalculator=()=>closeCalculator();window.snoteResetCalculator=()=>closeCalculator(true);
  window.SnoteTutorial=Object.freeze({open:openTutorial,close:closeTutorial});
- window.SnoteOptionalTools=Object.freeze({refresh:scheduleProbe});
+ window.SnoteOptionalTools=Object.freeze({});
  if(trigger){trigger.addEventListener('click',calculatorClick);trigger.disabled=false;}
  document.addEventListener('pointerdown',event=>{if(calculatorPending&&!trigger?.contains(event.target))closeCalculator();if(tutorialPending&&!event.target.closest?.('#snote-chatbot'))closeTutorial(false);},true);
  document.addEventListener('focusin',event=>{if(calculatorPending&&event.target!==trigger&&!document.getElementById('snote-calculator-panel')?.contains(event.target))closeCalculator();});
  window.addEventListener('blur',()=>setTimeout(()=>{if(calculatorPending&&document.activeElement?.tagName==='IFRAME')closeCalculator();},0));
  document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(calculatorPending)closeCalculator();if(tutorialPending)closeTutorial(false);}},true);
- window.addEventListener('snote:route-changed',()=>{if(calculatorPending)closeCalculator();if(tutorialPending)closeTutorial(false);scheduleProbe();});
- window.addEventListener('snote:scheduler-context-changed',scheduleProbe);
+ window.addEventListener('snote:route-changed',()=>{if(calculatorPending)closeCalculator();if(tutorialPending)closeTutorial(false);});
  window.addEventListener('snote:auth-reset',()=>{closeCalculator(true);closeTutorial(false);});
  window.addEventListener('pagehide',()=>{closeCalculator(true);closeTutorial(false,false);});
  matchMedia('(max-width:760px)').addEventListener('change',event=>{if(event.matches){closeCalculator();closeTutorial(false);}});
- const host=document.getElementById('alt-content');if(host)new MutationObserver(records=>{if(records.some(record=>!record.target.closest?.('#snote-encar-taxonomy-probe')))scheduleProbe();}).observe(host,{childList:true,subtree:true});
- scheduleProbe();
 })();
