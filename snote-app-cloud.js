@@ -2697,7 +2697,7 @@ window.snoteResetDealerScheduler=()=>{
  window.SnoteDealerSchedulerUI?.reset?.();
  window.SnoteGoogleCalendarSettings?.reset?.();
 };
-async function snote205SchedulerRpc(expected,name,args){
+async function snote205SchedulerRpc(expected,name,args,{signal}={}){
  snote205SchedulerAssert(expected);
  const profile=snoteProfileContext();if(!profile||profile.userId!==expected.actorId||profile.companyId!==expected.companyId)throw snote205SchedulerError('CONTEXT_CHANGED');
  let authTimer,bound;
@@ -2708,7 +2708,7 @@ async function snote205SchedulerRpc(expected,name,args){
  if(bound.user?.id!==expected.actorId)throw snote205SchedulerError('FORBIDDEN');
  if(snote205SchedulerIdentity?.session&&snoteIdleSessionId(bound.session)!==snote205SchedulerIdentity.session)throw snote205SchedulerError('CONTEXT_CHANGED');
  const origin=new URL(bound.url);if(origin.protocol!=='https:'||!origin.hostname.endsWith('.supabase.co')||origin.username||origin.password||origin.port)throw snote205SchedulerError('FORBIDDEN');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000),cancel=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener('abort',cancel,{once:true});
  let reader;
  try{
   // Pin the checked token: a shared Auth client's later account cannot become the writer.
@@ -2728,11 +2728,31 @@ async function snote205SchedulerRpc(expected,name,args){
   }
   return data;
  }catch(error){snote205SchedulerAssert(expected);if(['CONTEXT_CHANGED','FORBIDDEN','SCHEDULE_EVENT_UNAVAILABLE','SCHEDULE_CLIENT_UPDATE_REQUIRED','CONFLICT','INVALID_DATA','INVALID_RESPONSE','SETUP_REQUIRED','NETWORK'].includes(error?.code))throw error;throw snote205SchedulerError('NETWORK');}
- finally{clearTimeout(timer);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
+}
+let snote355ScheduleLive=null;
+function snote355ScheduleWatch(expected,onWake,onStatus){
+  snote321CalendarAssert(expected);const client=S.client,session=snoteIdleVerifiedSessions.get(client)?.sessionId;
+  let live=snote355ScheduleLive;
+  if(live&&(live.client!==client||live.context.key!==expected.key||live.session!==session)){live.active=false;try{void live.client.removeChannel(live.channel);}catch{}snote355ScheduleLive=live=null;}
+  const listener={onWake,onStatus};
+  if(!live){
+   live={client,context:expected,session,active:true,channel:null,listeners:new Set([listener])};snote355ScheduleLive=live;
+   const current=()=>live.active&&snote355ScheduleLive===live&&S.client===client&&snote321CalendarCurrent(expected)&&snoteIdleVerifiedSessions.get(client)?.userId===expected.actorId&&snoteIdleVerifiedSessions.get(client)?.sessionId===session;
+   const notify=(kind,value)=>{if(current())for(const item of [...live.listeners])try{item[kind]?.(value);}catch{/* A view callback cannot control another subscriber. */}};
+  // The shared client's Auth callback supplies its current JWT. Installing a
+  // captured token here could overwrite other channels after an account change.
+   try{live.channel=client.channel('snote:schedule:'+expected.companyId+':'+expected.actorId,{config:{private:true,broadcast:{self:false,ack:false}}})
+    .on('broadcast',{event:'changed'},message=>{const value=message?.payload;if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===1&&typeof value.revision==='string'&&/^(?:0|[1-9]\d{0,18})$/.test(value.revision))notify('onWake',value.revision);})
+    .on('broadcast',{event:'status'},message=>{const value=message?.payload;if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===0)notify('onStatus','CHANGED');})
+    .subscribe(status=>notify('onStatus',status));}catch(error){live.active=false;if(snote355ScheduleLive===live)snote355ScheduleLive=null;throw error;}
+  }
+  live.listeners.add(listener);let active=true;return()=>{if(!active)return;active=false;live.listeners.delete(listener);if(!live.listeners.size&&live.active){live.active=false;try{void live.client.removeChannel(live.channel);}catch{}if(snote355ScheduleLive===live)snote355ScheduleLive=null;}};
 }
 window.snoteDealerSchedulerBridge=Object.freeze({
- schemaVersion:3,context:snote205SchedulerContext,current:snote205SchedulerCurrent,
- async listMonth(expected,month){const args={p_expected_company_id:expected.companyId,p_month:month};try{return await snote205SchedulerRpc(expected,'snote_schedule_list_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_list_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_list_v2',args);}},
+ schemaVersion:3,context:snote205SchedulerContext,current:snote205SchedulerCurrent,watch:snote355ScheduleWatch,
+ async revision(expected,settings){snote321CalendarAssert(expected);const value=await snote205SchedulerRpc(expected,'snote_schedule_live_status_v1',{p_expected_company_id:expected.companyId},settings);snote321CalendarAssert(expected);if(value?.ok!==true||value.companyId!==expected.companyId||value.ownerId!==expected.actorId||typeof value.revision!=='string'||!/^(?:0|[1-9]\d{0,18})$/.test(value.revision))throw snote205SchedulerError('INVALID_RESPONSE');return value;},
+ async listMonth(expected,month,settings){const args={p_expected_company_id:expected.companyId,p_month:month};try{return await snote205SchedulerRpc(expected,'snote_schedule_list_v3',args,settings);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_list_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_list_v2',args,settings);}},
  async save(expected,event,revision){const args={p_expected_company_id:expected.companyId,p_event:event,p_expected_revision:revision};try{return await snote205SchedulerRpc(expected,'snote_schedule_save_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_save_v3')throw error;snote205SchedulerAssert(expected);if(event?.extended)throw snote205SchedulerError('SCHEDULE_CLIENT_UPDATE_REQUIRED');return snote205SchedulerRpc(expected,'snote_schedule_save',args);}},
  exception(expected,id,occurrenceId,event,revision,cancelled=false){return snote205SchedulerRpc(expected,'snote_schedule_exception_v3',{p_expected_company_id:expected.companyId,p_event_id:id,p_occurrence_id:occurrenceId,p_event:event,p_expected_revision:revision,p_cancelled:cancelled});},
  async remove(expected,id,revision){const args={p_expected_company_id:expected.companyId,p_event_id:id,p_expected_revision:revision};try{return await snote205SchedulerRpc(expected,'snote_schedule_delete_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_delete_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_delete',args);}}
@@ -2780,7 +2800,7 @@ async function snote321CalendarRequest(expected,action,payload={}){
  finally{clearTimeout(timer);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
 }
 window.snoteGoogleCalendarBridge=Object.freeze({
- context:snote321CalendarContext,current:snote321CalendarCurrent,takeReturnNotice:snote352TakeGoogleNotice,
+ context:snote321CalendarContext,current:snote321CalendarCurrent,takeReturnNotice:snote352TakeGoogleNotice,watch:snote355ScheduleWatch,
  status:expected=>snote321CalendarRequest(expected,'status'),
  configure:(expected,payload)=>snote321CalendarRequest(expected,'configure',payload),
  connect:(expected,payload)=>snote321CalendarRequest(expected,'connect',payload),

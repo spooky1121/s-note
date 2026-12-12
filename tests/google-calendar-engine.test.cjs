@@ -32,9 +32,9 @@ async function fixture(options = {}) {
     if (action === 'watch_prepare') return { channelId: payload.channelId };
     if (action === 'watch_commit') return { watch: payload };
     if (action === 'update_tokens') { assert.equal(payload.expectedCredentialVersion, connection.credentialVersion); connection.tokensCipher = payload.tokensCipher; connection.accessExpiresAt = payload.accessExpiresAt; return { credentialVersion: ++connection.credentialVersion }; }
-    if (action === 'import_event') { imports.push(payload); return { applied: true, mapping: null }; }
+    if (action === 'import_event') { imports.push(payload); const previous = [...mappings.values()].find(row => row.googleEventId === payload.googleEventId); if (previous?.kind === 'business') mappings.set(previous.sourceKey, { ...previous, calendarOverride: { deleted: payload.deleted === true }, version: previous.version + 1 }); return { applied: true, mapping: null }; }
     if (action === 'business_snapshot') return { actor: { companyId: C, userId: U, role: 'accountant' }, companyId: C, ownerId: U, cars: [], customers: [] };
-    if (action === 'mapping_page') return { items: payload.resolution ? [...mappings.values()].filter(row => row.resolution === payload.resolution) : [], hasMore: false };
+    if (action === 'mapping_page') { const rows = [...mappings.values()].filter(row => (!payload.kind || row.kind === payload.kind) && (!payload.resolution || row.resolution === payload.resolution) && (!payload.after || row.id > payload.after)).sort((a, b) => a.id.localeCompare(b.id)).slice(0, payload.limit); return { items: rows, hasMore: rows.length === payload.limit, nextCursor: rows.length === payload.limit ? rows.at(-1).id : null }; }
     throw Error('Unexpected RPC ' + action);
   } };
   const fetchImpl = async (url, init) => {
@@ -53,6 +53,12 @@ async function baseline(local = event(), changes = {}) {
 }
 test('empty queue makes no Google requests', async () => {
   const state = await fixture({ empty: true }); assert.deepEqual(await state.run(), { claimed: 0, completed: 0, deferred: 0, failed: 0, received: 0, sent: 0 }); assert.equal(state.http.length, 0);
+});
+test('a null personal source mapping retains the fresh lookup and lease fence before creating a Google event', async () => {
+  const state = await fixture({ sources: [{ sourceKey: 'personal:' + E, kind: 'personal', id: E, revision: 1, event: event() }], rpc: action => {
+    if (action === 'get_mapping') throw Object.assign(Error('lease changed'), { code: 'GCAL_LEASE_CHANGED' });
+  } });
+  assert.equal((await state.run()).deferred, 1); assert.equal(state.calls.filter(call => call.action === 'get_mapping').length, 1); assert(state.http.every(call => call.init.method === 'GET')); assert.equal(state.writes.length, 0);
 });
 test('new schedule uses stable account calendar ID and recovers a lost insert response without duplicate import', async () => {
   let inserted;

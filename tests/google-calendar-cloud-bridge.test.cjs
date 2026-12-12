@@ -51,3 +51,23 @@ test('scheduler v3 falls back only for an explicitly missing RPC and retains exa
 test('scheduler auth, conflict, invalid JSON and generic failures never trigger legacy RPC fallback',async()=>{
  for(const method of ['listMonth','remove'])for(const reply of [()=>response({code:'42501'},403),()=>response({code:'40001'},409),()=>response({code:'42883'},400),()=>new Response('invalid',{status:502}),()=>response({ok:false,code:'OTHER'})]){const f=fixture();f.reply=reply;await assert.rejects(method==='listMonth'?f.scheduler.listMonth(f.scheduler.context(),'2026-11'):f.scheduler.remove(f.scheduler.context(),OWNER,4));assert.equal(f.calls.length,1);}
 });
+
+test('calendar revision checks are scoped, uncached read-only RPCs and reject malformed or foreign authority',async()=>{
+ const f=fixture(),context=f.scheduler.context();f.reply=()=>response({ok:true,companyId:COMPANY,ownerId:OWNER,revision:'9007199254740993'});
+ assert.equal((await f.scheduler.revision(context)).revision,'9007199254740993');assert(f.calls[0].url.endsWith('/snote_schedule_live_status_v1'));assert.deepEqual(f.calls[0].body,{p_expected_company_id:COMPANY});assert.equal(f.calls[0].cache,'no-store');
+ for(const change of[{ownerId:OTHER},{companyId:OTHER},{revision:1},{revision:'01'},{revision:'-1'},{revision:'1e3'}]){f.reply=()=>response({ok:true,companyId:COMPANY,ownerId:OWNER,revision:'1',...change});await assert.rejects(f.scheduler.revision(context),e=>e.code==='INVALID_RESPONSE');}
+ f.reply=()=>response({code:'PGRST202'},404);const before=f.calls.length;await assert.rejects(f.scheduler.revision(context),e=>e.code==='SETUP_REQUIRED');assert.equal(f.calls.length,before+1,'A missing revision RPC must never fall back to full schedule reads');
+});
+
+test('private calendar watch receives only revision invalidations for the exact live owner session',()=>{
+ const f=fixture(),context=f.scheduler.context(),received=[],statuses=[],removed=[];let channel;
+ let channels=0;f.S.client.channel=(topic,options)=>{channels++;channel={topic,options,handlers:{},on(kind,filter,callback){assert.equal(kind,'broadcast');this.handlers[filter.event]=callback;return this;},subscribe(callback){this.status=callback;return this;}};return channel;};f.S.client.removeChannel=value=>removed.push(value);
+ const unwatch=f.scheduler.watch(context,value=>received.push(value),value=>statuses.push(value)),second=[];const stopSecond=f.google.watch(context,()=>{},value=>second.push(value));assert.equal(channels,1);assert.equal(channel.topic,'snote:schedule:'+COMPANY+':'+OWNER);assert.equal(channel.options.config.private,true);assert.deepEqual(Object.keys(channel.handlers),['changed','status']);
+ channel.handlers.changed({payload:{revision:'2'}});channel.status('SUBSCRIBED');for(const payload of[{revision:'3',title:'forbidden'},{revision:3},{revision:'02'},null])channel.handlers.changed({payload});channel.handlers.status({payload:{}});channel.handlers.status({payload:{email:'forbidden'}});assert.deepEqual(received,['2']);assert.deepEqual(statuses,['SUBSCRIBED','CHANGED']);assert.deepEqual(second,statuses);
+ unwatch();unwatch();assert.equal(removed.length,0,'The shared owner channel stays until its last visible consumer leaves');f.sandbox.snoteIdleVerifiedSessions.set(f.S.client,{userId:OWNER,sessionId:OTHER});channel.handlers.changed({payload:{revision:'4'}});channel.status('SUBSCRIBED');assert.deepEqual(received,['2']);assert.deepEqual(second,['SUBSCRIBED','CHANGED']);stopSecond();assert.equal(removed.length,1);channel.handlers.changed({payload:{revision:'5'}});assert.deepEqual(received,['2']);
+});
+
+test('cancelled revision checks pass cancellation into the wire request',async()=>{
+ const f=fixture(),context=f.scheduler.context(),controller=new AbortController(),began=deferred();f.reply=call=>new Promise((resolve,reject)=>{began.resolve(call);call.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});});
+ const pending=f.scheduler.revision(context,{signal:controller.signal});const call=await began.promise;controller.abort();await assert.rejects(pending);assert.equal(call.signal.aborted,true);
+});

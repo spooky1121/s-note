@@ -223,3 +223,42 @@ test('a lost recurring save ACK reconciles the canonical source rather than crea
  const f=fixture(t);await f.store.refresh({month:'2026-11'});f.onSave=(c,row,expected)=>{f.commitSave(c,row,expected);throw Error('Synthetic lost series response');};
  const desired={...API.newEvent({eventDate:'2025-01-31',endDate:'2025-02-01',recurrence:'monthly'}),title:'응답 유실 반복 원본'};const saved=await f.store.upsert(desired);assert(saved.ok);assert.equal(saved.event.id,desired.id);assert.equal(saved.event.revision,1);assert.equal(f.saves.length,1);assert.equal(f.currentRows().size,1);assert(f.store.snapshot().items.some(e=>e.occurrenceStartDate==='2026-11-30'));
 });
+
+function liveFixture(t){
+ const target=new EventTarget(),doc=new EventTarget(),network={onLine:true},timers=new Map();let clock=0,next=0;Object.assign(doc,{hidden:false,visibilityState:'visible'});
+ Object.assign(target,{crypto,document:doc,navigator:network,setTimeout:(fn,ms)=>{const id=++next;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)});
+ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/dealer-scheduler-store.js'),'utf8'),{window:target,AbortController});const f=fixture(t,{factory:target.SnoteDealerSchedulerData}),envelope=f.envelope;
+ Object.assign(f,{target,doc,network,liveRevision:'1',probes:0,watches:[],unwatched:0});f.envelope=(...args)=>({...envelope(...args),...(f.liveRevision===null?{}:{liveRevision:f.liveRevision})});
+ f.bridge.watch=(context,wake,status)=>{const value={context,wake,status,active:true};f.watches.push(value);return()=>{if(value.active){value.active=false;f.unwatched++;}};};
+ f.bridge.revision=async context=>{f.probes++;return f.onRevision?f.onRevision(context):{ok:true,companyId:context.companyId,ownerId:context.actorId,revision:f.liveRevision};};
+ f.wake=token=>{for(const watch of f.watches)if(watch.active)watch.wake(token);};f.status=value=>{for(const watch of f.watches)if(watch.active)watch.status(value);};
+ f.advance=async ms=>{clock+=ms;for(let round=0;round<12;round++){await new Promise(setImmediate);const due=[...timers].filter(([,row])=>row.at<=clock);if(!due.length){await new Promise(setImmediate);if(![...timers.values()].some(row=>row.at<=clock))break;}for(const [id,row]of due){if(timers.delete(id))row.fn();}}};return f;
+}
+
+test('live revisions reconcile the initial list/subscription race and coalesce changes without unchanged month reads',async t=>{
+ const f=liveFixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});assert.equal(f.watches.length,1);assert.equal(f.probes,0,'The initial render never waits for a live probe');
+ await f.advance(150);assert.equal(f.probes,1);assert.equal(f.reads.length,1);f.status('SUBSCRIBED');await f.advance(150);assert.equal(f.reads.length,1);
+ f.currentRows().set(row.id,{...row,title:'Google 변경',revision:2});f.liveRevision='2';for(let i=0;i<20;i++)f.wake('2');await f.advance(150);assert.equal(f.reads.length,2);assert.equal(f.store.snapshot().items[0].title,'Google 변경');assert.equal(f.store.snapshot().status,'ready');
+ f.wake('1');f.wake('2');await f.advance(150);assert.equal(f.reads.length,2);await f.advance(60000);await f.advance(150);assert.equal(f.probes,3);assert.equal(f.reads.length,2,'Visible fallback reads only the revision');
+ const race=liveFixture(t),old=race.envelope;race.onRead=(c,m)=>{const value=old(c,m);race.liveRevision='2';return value;};await race.store.refresh({month:'2026-11'});race.onRead=null;await race.advance(150);assert.equal(race.reads.length,2,'An update after the initial list baseline is recovered without a wake');
+});
+
+test('a live wake during a pending month read or mutation survives until authoritative reconciliation',async t=>{
+ const f=liveFixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});await f.advance(150);const gate=deferred(),began=deferred();
+ f.onRead=async(c,m)=>{const value=f.envelope(c,m);began.resolve();await gate.promise;return value;};const pending=f.store.refresh({month:'2026-11',force:true});await began.promise;f.currentRows().set(row.id,{...row,title:'다른 화면 변경',revision:2});f.liveRevision='2';f.wake('2');await f.advance(150);assert.equal(f.reads.length,2);f.onRead=null;gate.resolve();await pending;await f.advance(150);assert.equal(f.reads.length,3);assert.equal(f.store.snapshot().items[0].title,'다른 화면 변경');
+ const saveGate=deferred(),saveBegan=deferred();f.onSave=async(c,e,n)=>{saveBegan.resolve();await saveGate.promise;return f.commitSave(c,e,n);};const desired={...f.store.snapshot().items[0],title:'현재 편집 저장'},saving=f.store.upsert(desired);await saveBegan.promise;f.liveRevision='3';f.wake('3');await f.advance(150);assert.equal(f.reads.length,3);saveGate.resolve();assert((await saving).ok);await f.advance(150);assert.equal(f.reads.length,4,'The mutation acknowledgement read also reconciles its pending wake');assert.equal(f.store.snapshot().items[0].title,'현재 편집 저장');
+});
+
+test('live monitoring pauses hidden/offline, aborts monitor reads, and fences route/logout callbacks',async t=>{
+ const f=liveFixture(t);await f.store.refresh({month:'2026-11'});await f.advance(150);const late=deferred(),began=deferred();let signal;
+ f.bridge.revision=async(c,settings)=>{signal=settings.signal;began.resolve();await late.promise;return{ok:true,companyId:c.companyId,ownerId:c.actorId,revision:'9'};};f.status('SUBSCRIBED');await f.advance(150);await began.promise;f.doc.hidden=true;f.doc.visibilityState='hidden';f.doc.dispatchEvent(new Event('visibilitychange'));assert.equal(signal.aborted,true);assert.equal(f.unwatched,1);late.resolve();await f.advance(120000);assert.equal(f.reads.length,1);assert.equal(f.watches.length,1);
+ f.bridge.revision=async c=>{f.probes++;return{ok:true,companyId:c.companyId,ownerId:c.actorId,revision:f.liveRevision};};f.doc.hidden=false;f.doc.visibilityState='visible';f.doc.dispatchEvent(new Event('visibilitychange'));await f.advance(150);assert.equal(f.watches.length,2);
+ f.network.onLine=false;f.target.dispatchEvent(new Event('offline'));const probes=f.probes;await f.advance(120000);assert.equal(f.probes,probes);f.network.onLine=true;f.target.dispatchEvent(new Event('online'));await f.advance(150);assert.equal(f.watches.length,3);
+ const old=f.watches.at(-1),event=new Event('snote:route-changed');event.detail={page:'settings'};f.active=false;f.target.dispatchEvent(event);old.wake('99');await f.advance(120000);assert.equal(f.store.snapshot().key,null);assert.equal(f.reads.length,1);assert.equal(f.unwatched,3);
+});
+
+test('quiet failures retain rows, authority denial clears them, and stale/no-capability replies cannot poll full months',async t=>{
+ const f=liveFixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});await f.advance(150);f.onRead=()=>{throw{code:'NETWORK'};};f.liveRevision='2';f.wake('2');await f.advance(150);assert.equal(f.store.snapshot().status,'ready');assert.equal(f.store.snapshot().items[0].id,row.id);assert.equal(f.store.snapshot().error,null);await f.advance(5000);assert.equal(f.reads.length,2);
+ f.onRead=()=>{throw{code:'FORBIDDEN'};};f.wake('3');await f.advance(150);assert.equal(f.store.snapshot().key,null);assert.equal(f.store.snapshot().items.length,0);
+ for(const capability of [null,'1']){const stale=liveFixture(t);await stale.store.refresh({month:'2026-11'});await stale.advance(150);stale.onRead=(c,m)=>{const reply=stale.envelope(c,m);if(capability===null)delete reply.liveRevision;else reply.liveRevision=capability;return reply;};stale.wake('2');await stale.advance(150);await stale.advance(150);await stale.advance(5000);assert.equal(stale.reads.length,capability===null?2:3);if(capability===null)assert.equal(stale.unwatched,1);}
+});

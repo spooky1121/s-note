@@ -223,15 +223,26 @@ async function recoverInitialBusinessReminderEcho(context, source, previous) {
   // fence the commit; a later source edit remains in the durable queue version.
   await acknowledge(context, current, previous, remote, await eventSemanticHash(currentBody, mask));
 }
-async function sendSource(context, source) {
+async function sendSource(context, source, { cachedMapping = false } = {}) {
   bounded(context);
   if (!source || typeof source.sourceKey !== 'string' || !source.sourceKey || !Number.isSafeInteger(source.revision) || source.revision < 0) fail('GCAL_INVALID_SOURCE');
-  let previous = source.mapping || await mapping(context, { sourceKey: source.sourceKey });
+  // A prefetched business page can prove absence. Other source pages retain
+  // their existing fresh lookup when they carry a null mapping.
+  let previous = cachedMapping && Object.hasOwn(source, 'mapping') ? source.mapping : source.mapping || await mapping(context, { sourceKey: source.sourceKey });
+  if (previous != null && !plain(previous)) fail('GCAL_INVALID_SOURCE');
+  const revalidate = async () => {
+    if (!cachedMapping) return;
+    bounded(context);
+    const fresh = await mapping(context, { sourceKey: source.sourceKey });
+    if ((fresh?.id || null) !== (previous?.id || null) || (fresh?.version || 0) !== (previous?.version || 0)) fail('GCAL_MAPPING_CHANGED', { retryable: true });
+    previous = fresh; cachedMapping = false;
+  };
   if (previous?.status === 'conflict' && !previous.resolution) { await recoverInitialBusinessReminderEcho(context, source, previous); return; }
   if (previous?.calendarOverride && previous.resolution !== 'local') return;
   const id = previous?.googleEventId || await deterministicEventId(context.connection.id, context.connection.calendarKey, source.sourceKey);
   if (source.deleted) {
     if (previous?.status === 'deleted' && previous.localRevision === source.revision) return;
+    await revalidate();
     let remote = await getRemote(context, id);
     if (await resolutionChanged(context, previous, source, remote, null)) return;
     if (!remote || remote.status === 'cancelled') { await acknowledge(context, source, previous, { id, etag: remote?.etag }, null, true); return; }
@@ -248,6 +259,9 @@ async function sendSource(context, source) {
   if (previous?.status === 'synced' && previous.localHash === localHash && previous.localRevision === source.revision && previous.googleHash === previous.syncedHash) return;
   // A completion-only local revision needs an ACK, not a Google request.
   if (previous?.status === 'synced' && previous.localHash === localHash && previous.googleHash === previous.syncedHash) { await saveMapping(context, previous, { localRevision: source.revision }); return; }
+  // Cached rows are sufficient for a no-op. Changed/new/removed business
+  // sources retain a fresh lease and mapping-version check before provider I/O.
+  await revalidate();
   let remote;
   if (!previous?.googleEventId) {
     try { remote = await context.client.insertEvent(context.connection.calendarId, { id, ...body }); }
@@ -391,20 +405,50 @@ async function sendBusiness(context, resolveOnly = false) {
   const snapshot = await connectionRPC(context, 'business_snapshot');
   const sources = projectBusinessEvents(snapshot, { ...snapshot.actor, topics: context.connection.topics });
   const sourceKeys = new Set(sources.map(source => source.sourceKey));
-  for (const source of sources) {
-    if (resolveOnly) { source.mapping = await mapping(context, { sourceKey: source.sourceKey }); if (source.mapping?.resolution !== 'local') continue; }
-    await sendSource(context, source);
-  }
-  let after = null;
-  while (true) {
+  const mappings = new Map(), seenKeys = new Set(); let after = null, pageSize = 25, complete = false;
+  const readPage = async () => {
     bounded(context);
-    const page = await connectionRPC(context, 'mapping_page', { after, kind: 'business', limit: 25 });
-    if (!Array.isArray(page?.items)) fail('GCAL_INVALID_SOURCE');
-    for (const previous of page.items) if ((!resolveOnly || previous.resolution === 'local') && !sourceKeys.has(previous.sourceKey) && previous.status !== 'deleted' && context.connection.topics.includes(previous.sourceKey.split(':')[0])) await sendSource(context, { sourceKey: previous.sourceKey, kind: 'business', id: null, revision: previous.localRevision + 1, deleted: true, mapping: previous });
-    if (!page.hasMore) return;
-    if (!page.nextCursor || page.nextCursor === after) fail('GCAL_INVALID_SOURCE');
-    after = page.nextCursor;
+    let page;
+    try { page = await connectionRPC(context, 'mapping_page', { after, kind: 'business', limit: pageSize }); }
+    catch (error) {
+      if (error?.code !== 'GCAL_DATABASE_RESPONSE' || pageSize === 5) throw error;
+      // A mapping can contain two 128KiB sidecars. Retry the unchanged cursor
+      // with five rows to fit the repository's existing 2MiB response bound.
+      bounded(context); pageSize = 5;
+      page = await connectionRPC(context, 'mapping_page', { after, kind: 'business', limit: pageSize });
+    }
+    if (!Array.isArray(page?.items) || page.items.length > pageSize || typeof page.hasMore !== 'boolean') fail('GCAL_INVALID_SOURCE');
+    let previousId = after;
+    for (const previous of page.items) {
+      if (!plain(previous) || previous.kind !== 'business' || !UUID.test(previous.id || '') || previousId && previous.id <= previousId || typeof previous.sourceKey !== 'string' || !previous.sourceKey || seenKeys.has(previous.sourceKey)) fail('GCAL_INVALID_SOURCE');
+      seenKeys.add(previous.sourceKey);
+      previousId = previous.id;
+    }
+    if (!page.hasMore) complete = true;
+    else {
+      if (!UUID.test(page.nextCursor || '') || page.nextCursor !== page.items.at(-1)?.id || after && page.nextCursor <= after) fail('GCAL_INVALID_SOURCE');
+      after = page.nextCursor;
+    }
+    return page.items;
+  };
+  // Bound retained sidecars and prefetch time. Large tombstone histories must
+  // not prevent a current changed source from reaching its normal write path.
+  for (let page = 0; page < 8 && !complete && context.deadline - context.now() > 6000; page++) {
+    for (const previous of await readPage()) mappings.set(previous.sourceKey, previous);
   }
+  for (const source of sources) {
+    const cached = mappings.has(source.sourceKey) || complete;
+    if (cached) source.mapping = mappings.get(source.sourceKey) || null;
+    else if (resolveOnly) source.mapping = await mapping(context, { sourceKey: source.sourceKey });
+    if (resolveOnly && source.mapping?.resolution !== 'local') continue;
+    await sendSource(context, source, { cachedMapping: cached });
+  }
+  const removed = async previous => {
+    if ((!resolveOnly || previous.resolution === 'local') && !sourceKeys.has(previous.sourceKey) && previous.status !== 'deleted' && context.connection.topics.includes(previous.sourceKey.split(':')[0])) await sendSource(context, { sourceKey: previous.sourceKey, kind: 'business', id: null, revision: previous.localRevision + 1, deleted: true, mapping: previous }, { cachedMapping: true });
+  };
+  for (const previous of mappings.values()) await removed(previous);
+  // Reuse the prefetched pages, then stream any remaining cleanup rows.
+  while (!complete) for (const previous of await readPage()) await removed(previous);
 }
 async function processResolutions(context) {
   let after = null;
