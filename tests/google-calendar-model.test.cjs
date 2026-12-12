@@ -163,13 +163,26 @@ test('only fixed S-NOTE origins and authenticated generic page routes are export
 });
 
 test('semantic hashes ignore IDs/ETags/timestamps/private metadata and masked optional fields', async () => {
-  const body = M.scheduleToGoogleEvent(event());
+  const body = M.scheduleToGoogleEvent(event({ reminders: { useDefault: true } }));
   const changed = { ...body, id: 'newid', etag: 'opaque', updated: '2026-12-09T00:00:00Z', source: { url: 'https://irrelevant.test' }, extendedProperties: { private: { hash: 'different' } }, description: 'remote note', location: 'remote location', reminders: { useDefault: true } };
   assert.equal(await M.eventSemanticHash(body), await M.eventSemanticHash(changed));
   assert.notEqual(await M.eventSemanticHash(body, { includeNotes: true }), await M.eventSemanticHash(changed, { includeNotes: true }));
   assert.notEqual(await M.eventSemanticHash(body), await M.eventSemanticHash({ ...body, summary: '수정됨' }));
   assert.equal((await M.eventSemanticHash(body)).length, 64);
   assert.equal(await M.eventSemanticHash(body), await M.eventSemanticHash({ ...body, endTimeUnspecified: true }), 'Response-only end metadata must not create a sync loop');
+});
+
+test('outgoing absent reminders explicitly disable reminders while configured choices and historical canonical defaults remain distinct', async () => {
+  for (const value of [event(), event({ time: '09:00' }), event({ origin: 'business' })]) {
+    const body = M.scheduleToGoogleEvent(value);
+    assert.deepEqual(body.reminders, { useDefault: false, overrides: [] });
+    assert.equal(await M.eventSemanticHash(body), await M.eventSemanticHash({ ...body, reminders: { useDefault: false } }));
+    const omitted = { ...body }; delete omitted.reminders;
+    assert.deepEqual(M.canonicalEventFields(omitted).reminders, { useDefault: true, overrides: [] });
+    assert.notEqual(await M.eventSemanticHash(body), await M.eventSemanticHash(omitted));
+  }
+  assert.deepEqual(M.scheduleToGoogleEvent(event({ reminders: { useDefault: true } })).reminders, { useDefault: true, overrides: [] });
+  assert.deepEqual(M.scheduleToGoogleEvent(event({ reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] } })).reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] });
 });
 
 test('equivalent UTC offsets and RRULE component order share a semantic hash', async () => {
