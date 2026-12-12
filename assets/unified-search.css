@@ -46,6 +46,10 @@
  #snote-global-search .snote-unified-badge[data-status="계약중"] {color:#c72b45}
  #snote-global-search .snote-unified-badge[data-status="판매완료"] {color:#2658db}
  #snote-global-search .snote-unified-message {margin:4px 8px 10px;font-size:12px;line-height:1.6;color:#7f8a98}
+ @media (min-width:761px) {
+  /* Center the resting field on the screen, including the left sidebar. */
+  #snote-app #snote-global-search:not(:popover-open) {transform:translateX(calc(var(--snote-sidebar-width,0px) / -2))}
+ }
  @media (min-width:761px) and (max-width:1120px) {
   #snote-app .topbar {padding-inline:16px;gap:10px}
  }
