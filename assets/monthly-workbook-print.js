@@ -42,8 +42,7 @@ export function renderPrint(value, allBooks = [], options = {}) {
     || [...book.dealers, ...book.revenues, ...book.expenses].some(row => row.memo.length > 120 || row.memo.split('\n').length > 4);
   const rows = [`<div class="print-workbook ${expanded ? 'print-expanded' : 'print-compact'}">`];
   rows.push(`<header class="print-heading"><h1>운영 정산 · ${escaped(book.month)}</h1><p>상사: ${escaped(typeof companyName === 'string' && companyName.trim() ? companyName.trim() : '상사명 미설정')} · 단위: 원 / 대수</p><p>인쇄일: ${escaped(printedTime(printedAt))}</p></header>`);
-  rows.push(`<p class="print-status">${saved === true ? '서버 저장 완료' : '서버 미저장 · 현재 입력 초안'}</p>`);
-  rows.push('<div class="print-summary">' + [summary('수입 합계', total.income, 'income'), summary('운영 지출', total.expense, 'expense'), summary('정산', total.operatingNet, 'operatingNet')].join('') + '</div>');
+  if(saved!==true)rows.push('<p class="print-status">서버 미저장 · 현재 입력 초안</p>');
   rows.push('<div class="print-grid-main">');
   const dealerRows = book.dealers.map(row => {
     const values = [row.buyFee, row.sellFee, row.yardFee];
@@ -59,6 +58,6 @@ export function renderPrint(value, allBooks = [], options = {}) {
   rows.push(table('운영 지출', ['label', 'amount', 'memo'].map(key => labels.expenses[key]),
     book.expenses.map(row => '<tr>' + textCell(row.label) + numericCell(row.amount) + textCell(row.memo, true) + '</tr>'),
     '<tr><th scope="row">합계</th>' + numericCell(total.expense) + textCell('') + '</tr>', 'expenses'));
-  rows.push('</div></div>');
+  rows.push('</div><div class="print-summary">'+[summary('딜러별 입금 합계',total.dealerIncome,'dealerIncome'),summary('운영 수익 합계',total.revenueIncome,'revenueIncome'),summary('수입 합계',total.income,'income'),summary('운영 지출 합계',total.expense,'expense'),summary('최종 정산',total.operatingNet,'operatingNet')].join('')+'</div></div>');
   return rows.join('');
 }

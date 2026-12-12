@@ -21,7 +21,7 @@ test('three operating tables use independent totals and preserve all hidden fina
   for(const value of ['가상 담당자','가상 운영 수입','딜러 기타 99999','수익 기타','지출 기타','2026-01-02 01:00 (한국시간)'])assert(html.includes(value),value);
   for(const value of ['숨김 현금 조정','숨김 한도','숨김 미수','숨김 월 메모'])assert.equal(html.includes(value),false,value);
   assert.equal(JSON.stringify({book,prior}),before);assert.equal(calculate(book,[prior]).closing,163);
-  assert(html.includes('서버 저장 완료'));assert(html.includes('단위: 원 / 대수'));assert.equal(/<(input|textarea|select)\b/i.test(html),false);
+  assert.equal(html.includes('서버 저장 완료'),false);assert.equal(card(html,'dealerIncome'),'90원');assert.equal(card(html,'revenueIncome'),'30원');assert(html.indexOf('class="print-summary"')>html.indexOf('data-section="expenses"'));assert(html.includes('단위: 원 / 대수'));assert.equal(/<(input|textarea|select)\b/i.test(html),false);
 });
 
 test('editable headers, descriptions, all three memos and company text remain escaped text', () => {

@@ -38,7 +38,7 @@
   taxonomyProbe:['vehicle-taxonomy-probe.css?v=2.80'],
   information:['accountant-information.css?v=2.246'],
   accountantBusiness:['accountant-business-pages.css?v=2.246'],
-  customerList:['customer-list-view.css?v=2.336'],
+  customerList:['customer-list-view.css?v=2.344'],
   purchaseConfirmation:['purchase-confirmation-dealer.css?v=2.330'],
   purchaseDocuments:['purchase-confirmation-documents.css?v=2.336'],
   registrationReview:['registration-field-review.css?v=2.334'],
