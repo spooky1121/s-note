@@ -4,6 +4,8 @@
  const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,MAX_REVISION=2147483647,MAX_EVENTS=500,SIDE_LIMIT=50,CACHE_MS=30000,TIMEOUT=15000;
  const keys=['calendar','today','upcoming','overdue'];
  const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+ const liveToken=value=>typeof value==='string'&&/^(?:0|[1-9]\d{0,18})$/.test(value);
+ const newer=(value,previous)=>previous===null||value.length>previous.length||value.length===previous.length&&value>previous;
  const failure=(code,extra={})=>Object.assign(Error(code),{code,...extra});
  const fail=code=>{throw failure(code);};
  const copy=value=>JSON.parse(JSON.stringify(value));
@@ -172,6 +174,7 @@
  }
  function listAck(result,ctx,month,{rich=false}={}){
   scopeAck(result,ctx);const range=monthRange(month),v3=rich&&result.schemaVersion===3,v2=result.schemaVersion===2||v3;
+  if(Object.hasOwn(result,'liveRevision')&&!liveToken(result.liveRevision))fail('SCHEDULE_ACK_INVALID');
   if(result.schemaVersion!==undefined&&!v2||result.month!==month||!isDate(result.today)||result.rangeStart!==range.rangeStart||result.rangeEnd!==range.rangeEnd||!object(result.counts)||!object(result.truncated)||!object(result.dayCounts))fail('SCHEDULE_ACK_INVALID');
   if(v3&&(!object(result.instanceState)||typeof result.instanceState.pending!=='boolean'||result.instanceState.rangeStart!==range.rangeStart||result.instanceState.rangeEnd!==range.rangeEnd))fail('SCHEDULE_ACK_INVALID');
   const arrays={calendar:result.events,today:result.todayEvents,upcoming:result.upcomingEvents,overdue:result.overdueEvents},seen=new Map(),seriesSeen=new Map();
@@ -194,7 +197,7 @@
    if(!Number.isSafeInteger(count)||count<loaded||count>result.counts.calendar||!result.truncated.calendar&&count!==loaded)fail('SCHEDULE_ACK_INVALID');total+=count;if(!Number.isSafeInteger(total))fail('SCHEDULE_ACK_INVALID');dayCounts[day]=count;
   }
   if(v2?(total<result.counts.calendar||total>result.counts.calendar*days.length):total!==result.counts.calendar)fail('SCHEDULE_ACK_INVALID');
-  return freeze({schemaVersion:v3?3:v2?2:1,month,today:result.today,...range,items:arrays.calendar,agenda:{today:arrays.today,upcoming:arrays.upcoming,overdue:arrays.overdue,counts:copy(result.counts),truncated:copy(result.truncated)},dayCounts,...(v3?{instanceState:copy(result.instanceState),businessOverlays:businessOverlays(result.businessOverlays)}:{})});
+  return freeze({schemaVersion:v3?3:v2?2:1,month,today:result.today,...range,items:arrays.calendar,agenda:{today:arrays.today,upcoming:arrays.upcoming,overdue:arrays.overdue,counts:copy(result.counts),truncated:copy(result.truncated)},dayCounts,...(Object.hasOwn(result,'liveRevision')?{liveRevision:result.liveRevision}:{}),...(v3?{instanceState:copy(result.instanceState),businessOverlays:businessOverlays(result.businessOverlays)}:{})});
  }
  function saveAck(result,ctx,desired,expected,rich=false){scopeAck(result,ctx);if(result.ok!==true||typeof result.duplicate!=='boolean')fail('SCHEDULE_ACK_INVALID');const saved=event(result.event,{stored:true,rich});if(saved.id!==desired.id||saved.revision!==expected+1||!equal(saved,desired,rich))fail('SCHEDULE_ACK_INVALID');return saved;}
  function exceptionAck(result,ctx,id,occurrenceId,desired,expected,cancelled){
@@ -217,31 +220,54 @@
   const api=()=>options.bridge||root.snoteDealerSchedulerBridge;
   const context=()=>{try{const value=typeof options.context==='function'?options.context():api()?.context?.();return validContext(value)&&active()?value:null;}catch{return null;}};
   function valid(s){if(!alive||state!==s||s.epoch!==epoch||s.api!==api())return false;const latest=context();if(!sameScope(latest,s.context))return false;try{return (options.current||s.api?.current)?.(s.context)===true;}catch{return false;}}
-  function clear(){epoch++;if(state){for(const job of state.jobs)job.abort();state.cache.clear();state.reads.clear();state.items=[];state.agenda=null;state.uncertain=null;}state=null;}
+  const visible=()=>root.document?.visibilityState!=='hidden'&&root.document?.hidden!==true&&root.navigator?.onLine!==false;
+  function stopLive(s){const live=s?.live;if(!live)return;s.live=null;root.clearTimeout(live.timer);root.clearTimeout(live.poll);live.controller.abort();try{live.unwatch?.();}catch{}}
+  function clear(){epoch++;if(state){stopLive(state);for(const job of state.jobs)job.abort();state.cache.clear();state.reads.clear();state.items=[];state.agenda=null;state.uncertain=null;}state=null;}
   function deny(s){denied={context:s.context,api:s.api};clear();}
   const unavailableCode=()=>!alive?'SCHEDULE_DESTROYED':denied?'SCHEDULE_CONTEXT_CHANGED':'SCHEDULE_UNAVAILABLE';
   function ensure(){if(!alive)return null;const ctx=context();if(!ctx){clear();return null;}if(denied){if(denied.api===api()&&sameScope(denied.context,ctx)){if(state)clear();return null;}denied=null;}if(state&&!valid(state))clear();if(!state)state={epoch,key:ctx.key,context:{...ctx},api:api(),month:businessDate(now()).slice(0,7),status:'idle',items:[],agenda:null,dayCounts:{},today:null,rangeStart:null,rangeEnd:null,schemaVersion:null,instanceState:null,businessOverlays:[],error:null,uncertain:null,cache:new Map(),reads:new Map(),jobs:new Set(),mutation:null,version:0};return state;}
   function snapshot(){const s=ensure();return freeze(s?copy({key:s.key,month:s.month,status:s.status,items:s.items,agenda:s.agenda,dayCounts:s.dayCounts,today:s.today,rangeStart:s.rangeStart,rangeEnd:s.rangeEnd,schemaVersion:s.schemaVersion,instanceState:s.instanceState,businessOverlays:s.businessOverlays,error:s.error,uncertain:!!s.uncertain}):{key:null,month:null,status:'unavailable',items:[],agenda:null,dayCounts:{},today:null,rangeStart:null,rangeEnd:null,schemaVersion:null,instanceState:null,businessOverlays:[],error:{code:unavailableCode()},uncertain:false});}
   function emit(){try{onChange(snapshot());}catch{/* A view callback cannot alter an authenticated operation. */}}
-  function apply(s,value){s.items=value.items;s.agenda=value.agenda;s.dayCounts=value.dayCounts;s.today=value.today;s.rangeStart=value.rangeStart;s.rangeEnd=value.rangeEnd;s.schemaVersion=value.schemaVersion;s.instanceState=value.instanceState||null;s.businessOverlays=value.businessOverlays||[];}
+  function apply(s,value){s.items=value.items;s.agenda=value.agenda;s.dayCounts=value.dayCounts;s.today=value.today;s.rangeStart=value.rangeStart;s.rangeEnd=value.rangeEnd;s.schemaVersion=value.schemaVersion;s.instanceState=value.instanceState||null;s.businessOverlays=value.businessOverlays||[];s.liveRevision=value.liveRevision??null;if(!liveToken(s.liveRevision)){stopLive(s);return;}startLive(s);}
+  function scheduleLive(s){
+   const live=s.live;if(!live||!valid(s)||!visible()||live.timer||live.job||s.mutation||s.reads.has(s.month)||!live.check&&!newer(live.target,s.liveRevision))return;
+   live.timer=root.setTimeout(()=>{live.timer=null;void reconcileLive(s,live);},150);
+  }
+  function queueLive(s,token=null,check=false){const live=s.live;if(!live||!valid(s)||!visible())return;if(liveToken(token)&&newer(token,live.target)){live.target=token;s.cache.clear();}live.check=live.check||check;scheduleLive(s);}
+  function startLive(s){
+   if(!valid(s)||!visible()||!liveToken(s.liveRevision)||s.liveUnavailable||typeof s.api?.watch!=='function'||typeof s.api?.revision!=='function')return;
+   if(s.live){scheduleLive(s);return;}
+   const live={target:s.liveRevision,check:true,stalls:0,timer:null,poll:null,job:null,unwatch:null,controller:new AbortController()};s.live=live;
+   try{live.unwatch=s.api.watch(s.context,token=>queueLive(s,token),status=>{if(status==='SUBSCRIBED')queueLive(s,null,true);});}catch{/* A visible revision check recovers an unavailable socket. */}
+   const poll=()=>{if(s.live!==live||!valid(s)||!visible())return;live.poll=root.setTimeout(()=>{live.poll=null;queueLive(s,null,true);poll();},60000);};poll();scheduleLive(s);
+  }
+  function reconcileLive(s,live){
+   if(s.live!==live||!valid(s)||!visible())return Promise.resolve();
+   let failed=false;const job=Promise.resolve().then(async()=>{
+    if(live.check){live.check=false;live.stalls=0;const result=await call(s,'revision',[],undefined,live.controller.signal);scopeAck(result,s.context);if(result.ok!==true||!liveToken(result.revision))fail('SCHEDULE_ACK_INVALID');if(s.live!==live||!valid(s)||!visible())return;if(newer(result.revision,live.target)){live.target=result.revision;s.cache.clear();}}
+    if(s.live!==live||!valid(s)||!visible()||s.mutation||s.reads.has(s.month)||!newer(live.target,s.liveRevision))return;
+    const before=s.liveRevision,result=await read(s,s.month,{force:true,quiet:true,signal:live.controller.signal});if(s.live!==live||!liveToken(s.liveRevision))return;if(!result.ok)failed=true;else if(newer(live.target,s.liveRevision)){live.stalls=newer(s.liveRevision,before)?0:live.stalls+1;if(live.stalls>1)failed=true;}else live.stalls=0;
+   }).catch(error=>{failed=true;if(s.live!==live||!valid(s)||!visible())return;const code=codeOf(error);if(code==='SCHEDULE_CONTEXT_CHANGED'){deny(s);emit();}else if(code==='SCHEDULE_UNAVAILABLE'){s.liveUnavailable=true;stopLive(s);}}).finally(()=>{if(s.live===live&&live.job===job){live.job=null;if(!failed)scheduleLive(s);}});live.job=job;return job;
+  }
   function remember(s,month,value){s.cache.delete(month);s.cache.set(month,{at:now(),value});while(s.cache.size>6)s.cache.delete(s.cache.keys().next().value);}
-  function call(s,method,args,version){
+  function call(s,method,args,version,signal){
    const controller=new AbortController();s.jobs.add(controller);let timer,onAbort;
+   const cancel=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener('abort',cancel,{once:true});
    const validJob=()=>valid(s)&&(version===undefined||s.version===version);
    const aborted=new Promise((_,reject)=>{onAbort=()=>reject(failure('SCHEDULE_STALE'));controller.signal.addEventListener('abort',onAbort,{once:true});});
-   const work=Promise.resolve().then(()=>{if(!validJob())fail('SCHEDULE_STALE');const names={listMonth:'readMonth',save:'saveEvent',remove:'deleteEvent',exception:'saveException'},fn=options[names[method]]||s.api?.[method];if(typeof fn!=='function')fail('SCHEDULE_UNAVAILABLE');return fn.call(s.api,s.context,...args);});
+   const work=Promise.resolve().then(()=>{if(controller.signal.aborted||!validJob())fail('SCHEDULE_STALE');const names={listMonth:'readMonth',save:'saveEvent',remove:'deleteEvent',exception:'saveException'},fn=options[names[method]]||s.api?.[method];if(typeof fn!=='function')fail('SCHEDULE_UNAVAILABLE');return fn.call(s.api,s.context,...args,...(['listMonth','revision'].includes(method)?[{signal:controller.signal}]:[]));});
    const timed=new Promise((_,reject)=>{timer=root.setTimeout(()=>reject(failure('SCHEDULE_TIMEOUT')),Number.isFinite(options.timeoutMs)?Math.max(1,options.timeoutMs):TIMEOUT);});
-   return Promise.race([work,aborted,timed]).then(value=>{if(!validJob())fail('SCHEDULE_STALE');return value;}).finally(()=>{root.clearTimeout(timer);controller.signal.removeEventListener('abort',onAbort);s.jobs.delete(controller);});
+   return Promise.race([work,aborted,timed]).then(value=>{if(controller.signal.aborted||!validJob())fail('SCHEDULE_STALE');return value;}).finally(()=>{root.clearTimeout(timer);controller.signal.removeEventListener('abort',onAbort);signal?.removeEventListener('abort',cancel);s.jobs.delete(controller);});
   }
-  function read(s,month,{force=false,publish=true}={}){
+  function read(s,month,{force=false,publish=true,quiet=false,signal}={}){
    if(!valid(s))return Promise.resolve(errorResult('SCHEDULE_STALE'));
    const pending=s.reads.get(month);if(pending)return pending;
    const cached=s.cache.get(month);if(!force&&cached&&now()-cached.at<CACHE_MS&&cached.at<=now()&&cached.value.today===businessDate(now())){if(publish&&s.month===month){apply(s,cached.value);s.status='ready';s.error=null;emit();}return Promise.resolve({ok:true,data:cached.value,cached:true});}
   const version=s.version;
    const job=Promise.resolve().then(async()=>{
-    try{const raw=await call(s,'listMonth',[month],version);let result;try{result=listAck(raw,s.context,month,{rich:s.api?.schemaVersion===3});}catch{fail('SCHEDULE_ACK_INVALID');}if(!valid(s)||s.version!==version)return errorResult('SCHEDULE_STALE');remember(s,month,result);if(publish&&s.month===month){apply(s,result);s.status='ready';s.error=null;emit();}return {ok:true,data:result};}
-    catch(error){const code=valid(s)&&s.version===version?codeOf(error):'SCHEDULE_STALE';if(code==='SCHEDULE_CONTEXT_CHANGED'&&valid(s)){deny(s);emit();}if(publish&&valid(s)&&s.version===version&&s.month===month){s.status='error';s.error={code};emit();}return errorResult(code);}
-    finally{if(s.reads.get(month)===job)s.reads.delete(month);}
+    try{const raw=await call(s,'listMonth',[month],version,signal);let result;try{result=listAck(raw,s.context,month,{rich:s.api?.schemaVersion===3});}catch{fail('SCHEDULE_ACK_INVALID');}if(!valid(s)||s.version!==version||signal?.aborted)return errorResult('SCHEDULE_STALE');remember(s,month,result);if(publish&&s.month===month){apply(s,result);s.status='ready';s.error=null;emit();}return {ok:true,data:result};}
+    catch(error){const code=valid(s)&&s.version===version?codeOf(error):'SCHEDULE_STALE';if(code==='SCHEDULE_CONTEXT_CHANGED'&&valid(s)){deny(s);emit();}if(publish&&valid(s)&&s.version===version&&s.month===month&&!signal?.aborted&&!(quiet&&s.rangeStart&&s.rangeEnd)){s.status='error';s.error={code};emit();}return errorResult(code);}
+    finally{if(s.reads.get(month)===job)s.reads.delete(month);scheduleLive(s);}
    });s.reads.set(month,job);if(publish&&!(s.month===month&&s.status==='ready'&&s.rangeStart&&s.rangeEnd)){s.status='loading';s.error=null;emit();}return job;
   }
   function refresh({month,force=false}={}){
@@ -249,6 +275,7 @@
    if(s.mutation)return Promise.resolve(errorResult('SCHEDULE_BUSY'));month=month??s.month;if(!isMonth(month))return Promise.resolve(errorResult('SCHEDULE_INVALID_MONTH'));
    if(s.month!==month){s.month=month;s.items=[];s.dayCounts={};s.rangeStart=s.rangeEnd=null;s.instanceState=null;}return read(s,month,{force});
   }
+  function reconcile(){const s=ensure();if(!s||!visible()||!liveToken(s.liveRevision)||s.liveUnavailable||typeof s.api?.watch!=='function'||typeof s.api?.revision!=='function')return false;startLive(s);queueLive(s,null,true);return true;}
   function beginMutation(kind,input,{scope}={}){
    const s=ensure();if(!s)return Promise.resolve(errorResult(unavailableCode()));
    const rich=s.api?.schemaVersion===3&&s.schemaVersion!==1&&s.schemaVersion!==2;let desired,id,expected,occurrenceId=null,source=null,individual=false;
@@ -291,12 +318,13 @@
     else if(deleted){s.items=s.items.filter(row=>individual?row.occurrenceId!==occurrenceId:row.id!==id);s.agenda=null;s.dayCounts={};}
     const ok=!!(saved||deleted);s.status=ok&&refreshed.ok?'ready':'error';s.error=problem?{code:problem,uncertain}:refreshed.ok?null:{code:refreshed.error.code};emit();
     return ok?{ok:true,...(saved?{event:copy(saved)}:{...deleted}),...(masterEvent?{masterEvent:copy(masterEvent)}:{}),...(refreshed.ok?{}:{refreshError:refreshed.error})}:{ok:false,error:{code:problem||'SCHEDULE_NETWORK'},eventId:id,uncertain};
-   }).finally(()=>{if(valid(s)&&s.mutation===operation){s.mutation=null;emit();}});emit();return operation.promise;
+   }).finally(()=>{if(valid(s)&&s.mutation===operation){s.mutation=null;emit();scheduleLive(s);}});emit();return operation.promise;
   }
   function reset(){clear();emit();}
-  function destroy(){clear();alive=false;for(const [name,listener]of watchers)root.removeEventListener?.(name,listener);emit();}
-  if(typeof root.addEventListener==='function')for(const name of ['snote:auth-reset','pagehide','snote:route-changed']){const listener=event=>{if(name!=='snote:route-changed'||event.detail?.page!=='dashboard')reset();};root.addEventListener(name,listener);watchers.push([name,listener]);}
-  return Object.freeze({refresh,snapshot,newEvent,upsert:(input,settings)=>beginMutation('save',input,settings),remove:(input,settings)=>beginMutation('remove',input,settings),reset,destroy});
+  function destroy(){clear();alive=false;for(const [target,name,listener]of watchers)target.removeEventListener?.(name,listener);emit();}
+  if(typeof root.addEventListener==='function')for(const name of ['snote:auth-reset','pagehide','snote:route-changed']){const listener=event=>{if(name!=='snote:route-changed'||event.detail?.page!=='dashboard')reset();};root.addEventListener(name,listener);watchers.push([root,name,listener]);}
+  for(const [target,names]of [[root.document,['visibilitychange']],[root,['online','offline','focus','pageshow']]])if(typeof target?.addEventListener==='function')for(const name of names){const listener=()=>{const s=state;if(!s)return;if(!valid(s)){clear();emit();return;}if(!visible())stopLive(s);else{startLive(s);queueLive(s,null,true);}};target.addEventListener(name,listener);watchers.push([target,name,listener]);}
+  return Object.freeze({refresh,reconcile,snapshot,newEvent,upsert:(input,settings)=>beginMutation('save',input,settings),remove:(input,settings)=>beginMutation('remove',input,settings),reset,destroy});
  }
  const model=Object.freeze({businessDate,isDate,isMonth,shiftMonth,calendarGrid,monthRange,event,newEvent,occurrences,repeatDate,extended:richDetails,defaultExtended:defaultDetails,maxRecurringDays:366,recurrences:RECURRENCES,maxRevision:MAX_REVISION});
  return Object.freeze({create,newEvent,model});

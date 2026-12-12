@@ -173,7 +173,7 @@
   async function refresh(force=false){if(!active||!data)return;try{await data.refresh({month,force});}catch{}if(active)render();}
   function changed(){if(!active)return;render();}
   function tick(){if(!active)return;const localDay=model()?.businessDate?.();if(!visibilityRefresh&&localDay===lastClockDay){try{const bridge=root.snoteDealerSchedulerBridge;if(typeof bridge?.context!=='function'||bridge.context()?.key===scopeKey)return;}catch{/* A changed or unavailable scope must still clear private rows. */}}lastClockDay=localDay;const s=snapshot();if(s.key&&s.today&&s.status!=='loading'&&s.status!=='saving'&&((localDay&&s.today!==localDay&&lastRolloverAttempt!==localDay)||visibilityRefresh)){lastRolloverAttempt=localDay;visibilityRefresh=false;void refresh(true);}render();}
-  const onVisibility=()=>{if(active&&!document.hidden){visibilityRefresh=true;tick();}};document.addEventListener('visibilitychange',onVisibility);
+  const onVisibility=()=>{if(active&&!document.hidden){visibilityRefresh=data?.reconcile?.()!==true;tick();}};document.addEventListener('visibilitychange',onVisibility);
   const onSales=()=>{if(active){paintSignature='';render();}};root.addEventListener('snote:sales-data-changed',onSales);
   const onResize=()=>{if(active)render();};root.addEventListener('resize',onResize);
   const onMotionPreference=()=>{if(reducedMotion?.matches)stopMonthMotion();};reducedMotion?.addEventListener?.('change',onMotionPreference);

@@ -12,7 +12,7 @@
  const actor=ctx=>ctx?.actorId||ctx?.userId;
  function context(){try{const value=bridge()?.context?.();return value&&typeof value.key==='string'&&value.key&&UUID.test(actor(value)||'')&&UUID.test(value.companyId||'')?value:null;}catch{return null;}}
  function current(s){try{return !!s&&state===s&&s.epoch===epoch&&s.bridge===bridge()&&s.bridge.current(s.context)===true;}catch{return false;}}
- function ensure(){const ctx=context(),api=bridge();if(!ctx||!api)return null;if(!state||!current(state)||state.context.key!==ctx.key){stopPoll();state={epoch:++epoch,context:ctx,bridge:api,metadata:null,at:0,pending:null,busy:null,error:'',notice:'',followups:0,conflicts:null};}let returned;try{returned=api.takeReturnNotice?.(ctx);}catch{}if(returned&&['connected','cancelled','unavailable'].includes(returned.result)){callbackResult=returned.result;callbackError=Object.hasOwn(callbackErrors,returned.errorCode)?returned.errorCode:'';}return state;}
+ function ensure(){const ctx=context(),api=bridge();if(!ctx||!api)return null;if(!state||!current(state)||state.context.key!==ctx.key){stopPoll();stopWatch();state={epoch:++epoch,context:ctx,bridge:api,metadata:null,at:0,pending:null,busy:null,error:'',notice:'',followups:0,conflicts:null};}let returned;try{returned=api.takeReturnNotice?.(ctx);}catch{}if(returned&&['connected','cancelled','unavailable'].includes(returned.result)){callbackResult=returned.result;callbackError=Object.hasOwn(callbackErrors,returned.errorCode)?returned.errorCode:'';}return state;}
  function bounded(value,max){return typeof value==='string'&&Array.from(value).length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);}
  function stamp(value){return value===null||typeof value==='string'&&value.length<=60&&Number.isFinite(Date.parse(value));}
  function metadata(value,ctx){
@@ -57,20 +57,24 @@
   return{tone:'connected',label:'연결됨'};
  }
  function stopPoll(){clearTimeout(poll);poll=null;}
- function visibleInterest(){return doc.visibilityState!=='hidden'&&([...panels].some(p=>p.host.isConnected&&p.host.getClientRects().length)||doc.querySelector('[data-google-calendar-status]')?.getClientRects().length);}
+ function stopWatch(){if(!state)return;clearTimeout(state.statusTimer);state.statusTimer=null;try{state.unwatch?.();}catch{}state.unwatch=null;}
+ function visibleInterest(){return !doc.hidden&&doc.visibilityState!=='hidden'&&root.navigator?.onLine!==false&&([...panels].some(p=>p.host.isConnected&&p.host.getClientRects().length)||doc.querySelector('[data-google-calendar-status]')?.getClientRects().length);}
+ function scheduleStatus(s){if(!current(s)||!visibleInterest()||!s.liveStatusDirty||s.statusTimer||s.pending||s.busy)return;s.statusTimer=setTimeout(()=>{s.statusTimer=null;if(current(s)&&visibleInterest()&&!s.pending&&!s.busy){s.liveStatusDirty=false;void refresh(true,{fromLive:true});}},150);}
+ function watchStatus(){const s=state;if(!current(s)||!visibleInterest()||typeof s.bridge.watch!=='function'){stopWatch();return;}if(!s.unwatch)try{s.unwatch=s.bridge.watch(s.context,()=>{},status=>{if(current(s)&&['CHANGED','SUBSCRIBED'].includes(status)){s.liveStatusDirty=true;scheduleStatus(s);}});}catch{/* Explicit refresh remains available if the private stream is unavailable. */}scheduleStatus(s);}
  function schedulePoll(){
   stopPoll();const s=state;if(!current(s)||!visibleInterest())return;
   if(!s.followups)return;
   const delay=Math.min(30000,5000*Math.pow(2,Math.max(0,6-s.followups)));
   poll=setTimeout(()=>{poll=null;if(!current(s)||!visibleInterest())return;s.followups--;void refresh(true);},delay);
  }
- function refresh(force=false){
+ function refresh(force=false,{fromLive=false}={}){
   const s=ensure();if(!s){paint();return Promise.resolve(false);}if(s.pending)return s.pending;if(s.busy)return Promise.resolve(false);
-  if(!force&&s.metadata&&Date.now()-s.at<30000){paint();return Promise.resolve(true);}
+  watchStatus();
+  if(!force&&s.metadata&&Date.now()-s.at<30000){paint();watchStatus();return Promise.resolve(true);}
   s.error='';const job=Promise.resolve().then(async()=>{
-   try{if(typeof s.bridge.status!=='function')throw Error('SETUP_REQUIRED');const value=await s.bridge.status(s.context);if(!current(s))return false;const previous=s.metadata,initial=!previous;let callbackFailure='';s.metadata=metadata(value,s.context);const pending=/syncing|queued|running/i.test(s.metadata.connection?.status||'');if(initial&&pending)s.followups=3;else if(!pending)s.followups=0;if(callbackResult){const failed=callbackResult==='unavailable',text=callbackResult==='connected'&&s.metadata.connection?'Google 계정이 연결되었습니다.':callbackResult==='cancelled'?'Google 계정 연결을 취소했습니다.':callbackErrors[callbackError]||'Google 계정 연결 상태를 다시 확인해 주세요.';s.notice=failed?'':text;callbackFailure=failed?text:'';callbackResult=null;callbackError='';root.snoteNotify?.(text,{tone:failed?'warning':'info',key:'google-calendar-return',isCurrent:()=>current(s)});}if(previous&&previous.connection?.lastSyncAt!==s.metadata.connection?.lastSyncAt&&s.metadata.connection?.lastSyncAt)root.dispatchEvent(new CustomEvent('snote:scheduler-context-changed'));s.at=Date.now();s.error=callbackFailure;paint();return true;}
+   try{if(typeof s.bridge.status!=='function')throw Error('SETUP_REQUIRED');const value=await s.bridge.status(s.context);if(!current(s))return false;const previous=s.metadata,initial=!previous;let callbackFailure='';s.metadata=metadata(value,s.context);const pending=/syncing|queued|running/i.test(s.metadata.connection?.status||'');if(initial&&pending)s.followups=3;else if(!pending)s.followups=0;if(callbackResult){const failed=callbackResult==='unavailable',text=callbackResult==='connected'&&s.metadata.connection?'Google 계정이 연결되었습니다.':callbackResult==='cancelled'?'Google 계정 연결을 취소했습니다.':callbackErrors[callbackError]||'Google 계정 연결 상태를 다시 확인해 주세요.';s.notice=failed?'':text;callbackFailure=failed?text:'';callbackResult=null;callbackError='';root.snoteNotify?.(text,{tone:failed?'warning':'info',key:'google-calendar-return',isCurrent:()=>current(s)});}if(!fromLive&&!s.liveStatusDirty&&previous&&previous.connection?.lastSyncAt!==s.metadata.connection?.lastSyncAt&&s.metadata.connection?.lastSyncAt)root.dispatchEvent(new CustomEvent('snote:scheduler-context-changed'));s.at=Date.now();s.error=callbackFailure;paint();return true;}
    catch(error){if(current(s)){s.error=errorText(error);paint();}return false;}
-   finally{if(current(s)&&s.pending===job){s.pending=null;paint();schedulePoll();}}
+   finally{if(current(s)&&s.pending===job){s.pending=null;paint();schedulePoll();watchStatus();}}
   });s.pending=job;paint();return job;
  }
  async function run(method,payload,{panel=null,notice='',followups=0}={}){
@@ -86,7 +90,7 @@
    else s.at=0;
    if(panel){panel.dirty=false;panel.valuesKey='';}s.notice=notice;s.followups=followups;return true;
   }catch(error){if(current(s))s.error=errorText(error);return false;}
-  finally{if(current(s)){s.busy=null;paint();if(!s.at)void refresh(true);else schedulePoll();}}
+  finally{if(current(s)){s.busy=null;paint();if(!s.at)void refresh(true);else{schedulePoll();watchStatus();}}}
  }
  function prefs(p){return{enabled:p.enabled.checked,direction:p.direction.value,topics:[...p.topics.querySelectorAll('input:checked')].filter(e=>e.dataset.available==='true').map(e=>e.value),includeDescriptions:p.notes.checked,includeLocations:p.location.checked};}
  function valuesFor(c){return{enabled:c?.enabled!==false,direction:c?.direction||'bidirectional',topics:c?.topics||['personal'],includeDescriptions:c?.includeDescriptions===true,includeLocations:c?.includeLocations===true};}
@@ -155,7 +159,7 @@
  async function requestClose(){
   if(!dialog?.open||closing||state?.busy)return false;const p=dialogPanel;
   if(p?.dirty){closing=true;try{const s=state,valid=()=>dialog.open&&current(s);if(typeof root.snoteConfirm!=='function'||!await root.snoteConfirm('적용하지 않은 연동 설정을 닫을까요?',{isCurrent:valid})||!valid())return false;}finally{closing=false;}}
-  dialog.close();if(p){p.dirty=false;p.valuesKey='';}const focus=returnFocus;returnFocus=null;if(focus?.isConnected)try{focus.focus({preventScroll:true});}catch{}return true;
+  dialog.close();if(p){p.dirty=false;p.valuesKey='';}watchStatus();const focus=returnFocus;returnFocus=null;if(focus?.isConnected)try{focus.focus({preventScroll:true});}catch{}return true;
  }
  async function beforeLeave(){
   if(current(state)&&state.busy)return false;
@@ -165,17 +169,18 @@
  }
  async function open({returnFocus:explicitFocus=null}={}){
   const s=ensure();if(!current(s))return false;returnFocus=explicitFocus||doc.activeElement;
-  if(!dialog){dialog=node('dialog',undefined,'snote-popup-native snote-gcal-dialog');dialog.id='snote-google-calendar-dialog';dialog.setAttribute('aria-labelledby','snote-google-calendar-dialog-title');const body=node('div',undefined,'snote-popup-native-body'),heading=node('h2','Google 캘린더 연동'),close=button('×','snote-popup-close');heading.id='snote-google-calendar-dialog-title';close.setAttribute('aria-label','Google 캘린더 연동 닫기');close.className='snote-popup-close';close.onclick=()=>void requestClose();const host=node('section');host.id='snote-google-calendar-dialog-panel';body.append(heading,host);dialog.append(body,close);doc.body.append(dialog);dialogPanel=mount(host,{inDialog:true});dialog.addEventListener('cancel',event=>{event.preventDefault();void requestClose();});dialog.addEventListener('close',()=>{if(!dialog.open&&dialogPanel){dialogPanel.dirty=false;dialogPanel.valuesKey='';stopPoll();}});}
+  if(!dialog){dialog=node('dialog',undefined,'snote-popup-native snote-gcal-dialog');dialog.id='snote-google-calendar-dialog';dialog.setAttribute('aria-labelledby','snote-google-calendar-dialog-title');const body=node('div',undefined,'snote-popup-native-body'),heading=node('h2','Google 캘린더 연동'),close=button('×','snote-popup-close');heading.id='snote-google-calendar-dialog-title';close.setAttribute('aria-label','Google 캘린더 연동 닫기');close.className='snote-popup-close';close.onclick=()=>void requestClose();const host=node('section');host.id='snote-google-calendar-dialog-panel';body.append(heading,host);dialog.append(body,close);doc.body.append(dialog);dialogPanel=mount(host,{inDialog:true});dialog.addEventListener('cancel',event=>{event.preventDefault();void requestClose();});dialog.addEventListener('close',()=>{if(!dialog.open&&dialogPanel){dialogPanel.dirty=false;dialogPanel.valuesKey='';stopPoll();watchStatus();}});}
   if(!dialog.open)dialog.showModal();paint();await refresh();return current(s)&&dialog.open;
  }
- function reset(){stopPoll();epoch++;state=null;callbackResult=null;callbackError='';for(const p of panels){p.dirty=false;p.valuesKey='';p.scopeKey='';p.recoveryInput.value='';p.conflictList.replaceChildren();}if(dialog?.open)dialog.close();returnFocus=null;paint();}
+ function reset(){stopPoll();stopWatch();epoch++;state=null;callbackResult=null;callbackError='';for(const p of panels){p.dirty=false;p.valuesKey='';p.scopeKey='';p.recoveryInput.value='';p.conflictList.replaceChildren();}if(dialog?.open)dialog.close();returnFocus=null;paint();}
  const markup=()=>'<section id="snote-google-calendar-settings" class="snote-gcal-panel" aria-label="Google 캘린더 연동"></section>';
  root.SnoteGoogleCalendarSettings=Object.freeze({markup,mount,open,refresh,reset,decorateCalendar,beforeLeave,model:Object.freeze({metadata,presentation})});
  if(typeof root.snoteOpenGoogleCalendarSettings!=='function')root.snoteOpenGoogleCalendarSettings=()=>open();
  root.addEventListener('snote:auth-reset',reset);root.addEventListener('pagehide',reset);
- root.addEventListener('snote:route-changed',()=>{paint();if(doc.getElementById('snote-google-calendar-settings'))mount();else schedulePoll();});
- doc.addEventListener('visibilitychange',()=>{if(doc.hidden)stopPoll();else if(visibleInterest())void refresh();});
- root.addEventListener('pageshow',()=>{if(visibleInterest())void refresh();});
+ root.addEventListener('snote:route-changed',()=>{paint();if(doc.getElementById('snote-google-calendar-settings'))mount();else schedulePoll();watchStatus();});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden){stopPoll();stopWatch();}else if(visibleInterest()){void refresh();watchStatus();}});
+ for(const name of ['pageshow','focus','online'])root.addEventListener(name,()=>{if(visibleInterest()){void refresh();watchStatus();}});
+ root.addEventListener('offline',()=>{stopPoll();stopWatch();});
  if(doc.getElementById('snote-google-calendar-settings'))mount();
  for(const button of doc.querySelectorAll('[data-google-calendar-status]'))decorateCalendar(button);
 })(typeof window!=='undefined'?window:globalThis);
