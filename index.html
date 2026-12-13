@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.357">
+<html lang="ko" data-snote-release="2.358">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.357" />
+<meta name="snote-deployment" content="2.358" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -3339,6 +3339,7 @@ button, input, select, textarea { font-family: inherit; }
 </style>
 <link rel="stylesheet" href="assets/vehicle-list-responsive.css?v=2.262" data-snote-type-scale="fixed">
 <style id="snote-login-review-layout">
+#zc-cloud-gate #zc-login-remember-note:empty{display:none}
 #zc-cloud-gate .snote-service-introduction-link{color:inherit;text-decoration:none;border-bottom:1px solid currentColor}
 #zc-cloud-gate .snote-service-introduction-link:focus-visible{outline:2px solid #058ac3;outline-offset:4px;border-radius:3px}
 @media screen and (max-width:760px){html body #zc-cloud-gate .snote-login-visual{display:none!important}html body #zc-cloud-gate .snote-login-shell{grid-template-columns:minmax(0,1fr)}html body #zc-cloud-gate .snote-login-panel{min-height:0;padding-bottom:24px}html body #zc-cloud-gate .snote-login-footer{flex-wrap:wrap;gap:12px}}
@@ -4583,13 +4584,13 @@ document.addEventListener('click',async event=>{
      <div class="zc-subinfo">설정은 브라우저에 저장됩니다. <b>service_role / secret 키는 절대로 입력하지 마세요.</b></div>
     </div>
     <form id="zc-cloud-login" autocomplete="on" hidden>
-     <label class="zc-field">이메일<input type="email" id="zc-cloud-email" name="username" required autocomplete="username" placeholder="이메일 주소를 입력해 주세요" autocapitalize="none" spellcheck="false"></label>
-     <div class="zc-field"><label for="zc-cloud-password">비밀번호</label><div class="snote-login-password"><input type="password" id="zc-cloud-password" name="password" required autocomplete="current-password" minlength="8" placeholder="비밀번호를 입력해 주세요"><button type="button" id="snote-login-password-toggle" aria-label="비밀번호 표시" aria-controls="zc-cloud-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="snote-login-eye-slash" d="m3 3 18 18"/></svg></button></div></div>
-     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인<span class="snote-login-remember-detail"> · 입력 정보 기억</span></span></label><span class="snote-login-shared-hint">공용 PC는 해제해 주세요</span><small id="zc-login-remember-note" class="snote-login-remember-note" data-default-note role="status" aria-live="polite">자동 로그인 1시간 · 입력 정보는 체크 해제 전까지 기억</small></div>
+     <label class="zc-field">이메일<input type="email" id="zc-cloud-email" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+     <div class="zc-field"><label for="zc-cloud-password">비밀번호</label><div class="snote-login-password"><input type="password" id="zc-cloud-password" name="password" required autocomplete="current-password" minlength="8"><button type="button" id="snote-login-password-toggle" aria-label="비밀번호 표시" aria-controls="zc-cloud-password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="snote-login-eye-slash" d="m3 3 18 18"/></svg></button></div></div>
+     <div class="snote-login-options"><label class="snote95-remember"><input type="checkbox" id="snote95-remember" autocomplete="off"><span>자동 로그인</span></label><small id="zc-login-remember-note" class="snote-login-remember-note" data-default-note role="status" aria-live="polite"></small></div>
      <button type="submit" class="zc-btn" id="zc-cloud-submit">로그인</button>
      <div class="snote-login-recovery"><button type="button" data-account-recovery="id">아이디 찾기</button><span aria-hidden="true">·</span><button type="button" data-account-recovery="password">비밀번호 찾기</button></div>
      <div class="snote-registration-choices"><button type="button" class="zc-btn snote-auth-secondary" id="zc86-register">상사대표 가입</button><button type="button" class="zc-btn snote-auth-secondary" id="snote-dealer-register">일반딜러 가입</button></div>
-     <p class="snote-auth-invite"><span>초대받은 직원은</span><button type="button" class="zc-link" id="snote-invite-open">초대코드로 가입</button></p>
+     <p class="snote-auth-invite"><button type="button" class="zc-link" id="snote-invite-open">초대코드로 가입</button></p>
      <button type="button" class="zc-link" id="zc-cloud-config-change">연결 설정 변경</button>
     </form>
 
@@ -4641,10 +4642,9 @@ document.addEventListener('click',async event=>{
  <button type="button" class="zc-btn" id="zc86-join-company">초대받은 상사에 입장</button></div>
 </div>
     <div id="zc-cloud-message" class="zc-message" aria-live="polite" aria-atomic="true"></div>
-    <details class="snote95-security"><summary>보안 및 이용 안내</summary><div class="zc-warning"><b>온라인 테스트 운영:</b> 차량·금융·월정산·고객정보는 클라우드 DB, 사진·등록증·성능기록부는 비공개 Storage를 사용합니다. 여러 기기에서 동일 장부를 수정하면 충돌을 감지하여 저장을 중단합니다. 주소검색은 인터넷 연결이 필요합니다. <b>주민번호는 기본 저장 금지</b>이며 관련 법령상 구체적인 처리 근거를 검토한 뒤 관리자만 서버에서 활성화해야 합니다. 실제 고객정보를 입력하기 전 테스트와 보안 점검이 필요합니다.</div></details>
     <div id="zc-cloud-offline" hidden class="zc-sec"><button id="zc-cloud-open-local" class="zc-link" type="button">기존 로컬 데모만 열기 (이 PC에서만)</button></div>
    </div>
-   <p class="snote-login-footer">© 2026 S-NOTE <span class="snote-login-footer-tools"><a class="snote-service-introduction-link" href="service-introduction.html" target="_blank" rel="noopener">서비스 소개</a><span data-snote-version>버전 확인 중</span><a class="snote-operator-login" href="operator.html">운영자 로그인</a></span></p>
+   <p class="snote-login-footer"><span class="snote-login-footer-tools"><a class="snote-service-introduction-link" href="service-introduction.html" target="_blank" rel="noopener">서비스 소개</a><span data-snote-version hidden aria-hidden="true"></span><a class="snote-operator-login" href="operator.html">운영자 로그인</a></span></p>
   </div>
   <aside class="snote-login-visual" aria-label="S-NOTE 업무공간 소개">
    <picture>
@@ -4652,11 +4652,6 @@ document.addEventListener('click',async event=>{
     <source media="(min-width:761px)" type="image/png" srcset="assets/login-garage-clear.png?v=2.112">
     <img class="snote-login-photo" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="1086" height="1448" alt="노을이 비치는 차고와 차량" decoding="async" fetchpriority="high">
    </picture>
-   <div class="snote-auth-hero">
-    <h2 class="snote-auth-hero-title">좋은 거래의 시작,<br><strong>정돈된 업무에서.</strong></h2>
-    <p>차량 한 대의 매입부터 판매와 정산까지.<br>매일의 업무가 자연스럽게 이어지는 공간, S-NOTE.</p>
-   </div>
-   <div class="snote204-hero-bottom"><p>흩어져 있던 기록을 모아,<br>오늘의 업무에 더 집중하세요.</p><div class="snote204-hero-tags"><span>차량 · 재고</span><span>계약 · 고객</span><span>금융 · 정산</span></div></div>
   </aside>
  </div>
 
@@ -4688,7 +4683,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.357" defer></script>
+<script src="assets/release-info.js?v=2.358" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.309">
 <script src="assets/encar-id.js?v=2.310" defer></script>
 

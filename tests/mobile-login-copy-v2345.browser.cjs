@@ -21,20 +21,25 @@ function failedCredentialClear(){
    try{
     await p.locator('#zc-cloud-login').waitFor({state:'visible'});
     const mobile=width<=760,note=p.locator('#zc-login-remember-note');
-    assert.equal((await p.locator('.snote95-remember').innerText()).trim(),mobile?'자동 로그인':'자동 로그인 · 입력 정보 기억');
-    assert.equal(await p.locator('.snote-login-shared-hint').isVisible(),!mobile);
-    assert.equal(await note.isVisible(),!mobile);
+    assert.equal((await p.locator('.snote95-remember').innerText()).trim(),'자동 로그인');
+    assert.equal(await p.locator('.snote-login-shared-hint').count(),0);
+    assert.equal(await note.isVisible(),false);
+    assert.equal(await note.textContent(),'');
+    for(const selector of['.snote-auth-hero','.snote204-hero-bottom','.snote95-security','.snote-login-remember-detail'])assert.equal(await p.locator(selector).count(),0);
+    for(const selector of['#zc-cloud-email','#zc-cloud-password','#zc-cloud-submit','[data-account-recovery=id]','[data-account-recovery=password]','#zc86-register','#snote-dealer-register','#snote-invite-open'])assert.equal(await p.locator(selector).isVisible(),true);
+    assert.equal(await p.locator('#zc-cloud-gate [data-snote-version]').isVisible(),false);
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await p.screenshot({path:path.join(OUT,'login-'+width+'.png'),fullPage:true});
     await p.locator('#snote95-remember').setChecked(true);
     await p.locator('#snote95-remember').setChecked(false);
     await p.waitForFunction(()=>document.getElementById('zc-login-remember-note').textContent.includes('삭제를 확인하지 못했습니다'));
-    assert.equal(await note.isVisible(),true,'Storage errors remain visible after removing the default mobile guidance');
+    assert.equal(await note.isVisible(),true,'Storage errors remain visible after removing the default login guidance');
     await p.locator('#zc-cloud-email').fill('typed@example.invalid');
-    assert.equal(await note.isVisible(),!mobile,'Resetting the alert restores the concise mobile label');
+    assert.equal(await note.isVisible(),false,'Resetting an actual alert restores the empty default');
     assert.equal(await p.locator('#snote95-remember').isChecked(),false);
     assert.equal(state.passwordCalls.length,0,'Changing copy/checkbox does not submit Auth');
-    results.push({width,mobile,defaultCopyHidden:mobile,errorVisible:true,checkboxUsable:true,noAutoSubmission:true});
+    if(width===1440){await f.login({remember:false});await f.ready();assert.equal(state.passwordCalls.length,1);}
+    results.push({width,mobile,defaultCopyHidden:true,errorVisible:true,checkboxUsable:true,noAutoSubmission:true,loginVerified:width===1440});
     console.log('PASS mobile/desktop login copy and visible storage error',width);
    }finally{await f.finish();await context.close();}
   }
