@@ -38,7 +38,9 @@ async function tick(f,time=600){await f.page.clock.fastForward(time);await f.pag
 async function close(f){assert.deepEqual(f.errors,[]);assert.deepEqual(f.external,[]);await f.context.close();}
 const row=(f,id)=>f.frame.locator('#dealer-body tr[data-row-id="dealer-member:'+id+'"]');
 const field=(f,id,name)=>row(f,id).locator('[data-field='+name+']');
-async function hydrate(f){await f.page.evaluate(()=>{TEST.rates();TEST.activity();});await row(f,A).waitFor();await tick(f);}
+// v2.361: the fixture's typed fees (11/22/33) on a same-name row and any past month are replaced only after the explicit confirmation.
+async function confirmRecalc(f){const button=f.frame.locator('#dealer-recalc');await button.waitFor({state:'visible'});await button.click();const accept=f.page.locator('#snote-message-dialog[open] [data-message-accept]');try{await accept.click({timeout:3000});}catch{/* The parent harness may answer the confirmation itself. */}await button.waitFor({state:'hidden'});}
+async function hydrate(f){await f.page.evaluate(()=>{TEST.rates();TEST.activity();});await confirmRecalc(f);await row(f,A).waitFor();await tick(f);}
 async function selectMonth(f,month){await f.frame.locator('#month-input').fill(month);await f.frame.locator('#month-input').dispatchEvent('change');await f.page.waitForTimeout(25);}
 async function value(f,id,name,expected){assert.equal(await field(f,id,name).inputValue(),expected,id+' '+name);}
 async function download(f,id,name){const pending=f.page.waitForEvent('download');await f.frame.locator(id).click();const result=await pending;assert.match(result.suggestedFilename(),name);return fs.readFileSync(await result.path());}
@@ -78,7 +80,7 @@ function configuredWorkbook(bytes,buyRate=100){
    await f.page.evaluate(()=>{TEST.rates();TEST.activity();});await tick(f,60);assert.equal(await row(f,A).count(),0);assert.equal(await input.inputValue(),'12.');assert.equal(await input.evaluate(element=>element===window.__typing&&element===document.activeElement&&element.selectionStart===1),true);assert.equal(await input.getAttribute('aria-invalid'),'true');
    await f.frame.locator('#month-input').focus();await tick(f);assert.equal(await row(f,A).count(),0,'Invalid raw value blocks derivation after blur');assert.equal(await f.frame.locator('#save-status').isVisible(),true);assert.equal(await f.frame.locator('#save-status').getAttribute('data-state'),'error');
    await input.fill('500');await input.evaluate(element=>{element.setSelectionRange(2,2);window.__typing=element;});await tick(f);assert.equal(await row(f,A).count(),0,'Valid actively edited input still defers derivation');assert.equal(await input.evaluate(element=>element===window.__typing&&element===document.activeElement&&element.selectionStart===2),true);
-   await f.frame.locator('#month-input').focus();await tick(f);await row(f,A).waitFor();await value(f,A,'buyFee','200');assert.equal(await input.inputValue(),'500');
+   await f.frame.locator('#month-input').focus();await tick(f);await confirmRecalc(f);await row(f,A).waitFor();await value(f,A,'buyFee','200');assert.equal(await input.inputValue(),'500');
    pass('delayed automation preserves active node, caret and invalid raw input; resumes after validation and blur');
   }finally{await close(f);}
  }
@@ -87,7 +89,7 @@ function configuredWorkbook(bytes,buyRate=100){
    await f.page.evaluate(()=>TEST.autoAck=false);const memo=f.frame.locator('#revenue-body [data-field=memo]').first();await memo.fill('진행 저장 메모');await f.frame.locator('#month-input').focus();await tick(f);assert.equal(await f.page.evaluate(()=>TEST.saves.length),1);
    await f.page.evaluate(()=>{TEST.rates();TEST.activity();});await tick(f,50);assert.equal(await row(f,A).count(),0,'Pending workbook CAS blocks automation');
    await f.page.evaluate(()=>TEST.conflict(0));await tick(f,50);assert.equal(await f.frame.locator('#conflict-banner').isVisible(),true);assert.equal(await row(f,A).count(),0,'Conflict blocks automation');assert.equal(await memo.inputValue(),'진행 저장 메모');assert.equal(await f.frame.locator('#save-status').isVisible(),true);
-   await f.page.evaluate(()=>TEST.autoAck=true);await f.frame.locator('#overwrite-server').click();await tick(f);await row(f,A).waitFor();await tick(f);assert.equal(await memo.inputValue(),'진행 저장 메모');await value(f,A,'buyFee','200');
+   await f.page.evaluate(()=>TEST.autoAck=true);await f.frame.locator('#overwrite-server').click();await tick(f);await confirmRecalc(f);await row(f,A).waitFor();await tick(f);assert.equal(await memo.inputValue(),'진행 저장 메모');await value(f,A,'buyFee','200');
    // A recovered local draft must remain intact until the user chooses a source.
    await f.page.evaluate(()=>{TEST.autoAck=false;});await memo.fill('복구 대상');await f.frame.locator('#month-input').focus();await tick(f);await f.page.evaluate(()=>TEST.reset());await tick(f,50);await f.frame.locator('#draft-banner').waitFor({state:'visible'});
    await f.page.evaluate(()=>{TEST.rates();TEST.activity( TEST.dealerRequests.length-1,{dealerActivity:{dealers:[{memberId:TEST.A,name:'변경 이름',buyCount:99,sellCount:99,missingPurchaseDates:0,missingSoldDates:0}]}});});await tick(f,50);assert.equal(await field(f,A,'name').inputValue(),'가상 하나');assert.equal(await f.frame.locator('#book-fields').evaluate(element=>element.disabled),true);
@@ -105,7 +107,7 @@ function configuredWorkbook(bytes,buyRate=100){
    await f.page.evaluate(()=>TEST.rateResult(1));await dialog.waitFor({state:'detached'});await tick(f);await value(f,A,'buyFee','500');await value(f,A,'yardFee','90');assert.equal(await f.page.evaluate(()=>TEST.saves.at(-1).book.dealers.find(row=>row.id.endsWith('11111111-1111-4111-8111-111111111111')).buyFee),500);
    const configured=await download(f,'#xlsx-button',/2026-11.*\.xlsx$/);configuredWorkbook(configured,250);fs.writeFileSync(path.join(OUT,'monthly-settlement-configured.xlsx'),configured);
    // A different month gets only its matching UUID-keyed snapshot.
-   await selectMonth(f,'2026-10');await f.page.evaluate(()=>{TEST.activity();TEST.rates(TEST.rateRequests.length-1,{snapshot:TEST.snapshot('2026-10',4,{[TEST.A]:{buyRate:7,sellRate:8,yardRate:9}})});});await tick(f);await value(f,A,'buyFee','14');await value(f,A,'yardFee','27');
+   await selectMonth(f,'2026-10');await f.page.evaluate(()=>{TEST.activity();TEST.rates(TEST.rateRequests.length-1,{snapshot:TEST.snapshot('2026-10',4,{[TEST.A]:{buyRate:7,sellRate:8,yardRate:9}})});});await confirmRecalc(f);await tick(f);await value(f,A,'buyFee','14');await value(f,A,'yardFee','27');
    await f.page.evaluate(()=>{TEST.rates(0);TEST.activity(0);});await tick(f,50);await value(f,A,'buyFee','14');
    await f.page.evaluate(()=>TEST.reset({key:'read-only-scope',canEdit:false}));await tick(f,50);assert.equal(await f.frame.locator('#dealer-rate-settings').isDisabled(),true);assert.equal(await f.frame.locator('#book-fields').evaluate(element=>element.disabled),true);assert.equal(await f.frame.locator('#monthly-dealer-rate-dialog').count(),0);
    pass('gear lazily loads real settings; month-specific UUID rates use CAS conflict/review/save, recompute and autosave; read-only roles block edits');

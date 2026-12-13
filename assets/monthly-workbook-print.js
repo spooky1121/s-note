@@ -34,7 +34,7 @@ function summary(label, value, key) {
 
 /** Returns a text-only, escaped print snapshot. The caller owns the print container. */
 export function renderPrint(value, allBooks = [], options = {}) {
-  const { companyName = '', saved = false, printedAt = new Date() } = options;
+  const { companyName = '', saved = false, printedAt = new Date(), unresolved = '' } = options;
   const book = normalizeBook(value), total = calculate(book, allBooks, options), labels = book.columnLabels;
   const expanded = book.dealers.length > 12 || book.revenues.length > 16 || book.expenses.length > 16
     || book.dealers.some(row => row.name.length > 30)
@@ -43,6 +43,8 @@ export function renderPrint(value, allBooks = [], options = {}) {
   const rows = [`<div class="print-workbook ${expanded ? 'print-expanded' : 'print-compact'}">`];
   rows.push(`<header class="print-heading"><h1>운영 정산 · ${escaped(book.month)}</h1><p>상사: ${escaped(typeof companyName === 'string' && companyName.trim() ? companyName.trim() : '상사명 미설정')} · 단위: 원 / 대수</p><p>인쇄일: ${escaped(printedTime(printedAt))}</p></header>`);
   if(saved!==true)rows.push('<p class="print-status">서버 미저장 · 현재 입력 초안</p>');
+  // v2.361: unresolved automation must never print as a final settlement.
+  if (typeof unresolved === 'string' && unresolved.trim()) rows.push(`<p class="print-status" data-print-unresolved>${escaped(unresolved.trim().slice(0, 500))}</p>`);
   rows.push('<div class="print-grid-main">');
   const dealerRows = book.dealers.map(row => {
     const values = [row.buyFee, row.sellFee, row.yardFee];

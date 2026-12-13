@@ -95,20 +95,21 @@ export function normalizeDealerActivity(value, { companyId, month } = {}) {
 /** Links only unambiguous names; fees, memo, inactive rows and unrelated sections survive. */
 export function mergeDealerActivity(value, activity, { companyId } = {}) {
   const book = normalizeBook(value), snapshot = normalizeDealerActivity(activity, { companyId, month: book.month });
-  const unchanged = (status, extra = {}) => ({ book, changed: false, applied: false, status, unconfirmed: [], ambiguousNames: [], ...extra });
+  const unchanged = (status, extra = {}) => ({ book, changed: false, applied: false, status, unconfirmed: [], ambiguousNames: [], ambiguousMembers: [], origins: {}, ...extra });
   if (!snapshot) return unchanged('invalid');
   if (!snapshot.ready) return unchanged(snapshot.state || 'unavailable');
-  const before = JSON.stringify(book), names = new Map(), rows = book.dealers.map(row => ({ ...row })), ambiguousNames = [], unconfirmed = [];
+  const before = JSON.stringify(book), names = new Map(), rows = book.dealers.map(row => ({ ...row })), unconfirmed = [];
+  const originalIds = new Map(rows.map(row => [row, row.id]));
   for (const dealer of snapshot.dealers) names.set(dealer.name, (names.get(dealer.name) || 0) + 1);
   const blank = row => !row.name && ['buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee'].every(field => row[field] === null) && !row.memo && !dealerMemberId(row.id);
+  const manualSameName = name => rows.filter(item => !dealerMemberId(item.id) && sameName(item.name) === name);
   for (const dealer of snapshot.dealers) {
     const stableId = PREFIX + dealer.memberId;
     let row = rows.find(item => item.id === stableId);
     if (!row) {
-      const candidates = rows.filter(item => !dealerMemberId(item.id) && sameName(item.name) === dealer.name);
+      const candidates = manualSameName(dealer.name);
       if (names.get(dealer.name) === 1 && candidates.length === 1) row = candidates[0];
       else {
-        if (candidates.length || names.get(dealer.name) > 1) ambiguousNames.push(dealer.name);
         row = rows.find(blank);
         if (!row) {
           if (rows.length >= 50) return unchanged('limit');
@@ -121,7 +122,15 @@ export function mergeDealerActivity(value, activity, { companyId } = {}) {
     for (const field of ['buyCount', 'sellCount']) if (dealer[field] !== null) row[field] = dealer[field];
     if (dealer.buyCount === null || dealer.sellCount === null) unconfirmed.push({ memberId: dealer.memberId, missingPurchaseDates: dealer.missingPurchaseDates, missingSoldDates: dealer.missingSoldDates });
   }
+  // v2.361: ambiguity is derived from the resulting rows on every application, not
+  // only when a linked row is first created. A remaining unlinked row with a member's
+  // name may hold the same deposit as the automatic row, so it stays unresolved until
+  // the user deletes or renames it.
+  const ambiguousNames = [], ambiguousMembers = [];
+  for (const dealer of snapshot.dealers) if (manualSameName(dealer.name).length) { ambiguousNames.push(dealer.name); ambiguousMembers.push(dealer.memberId); }
+  const origins = {};
+  for (const row of rows) if (dealerMemberId(row.id)) origins[row.id] = originalIds.get(row) ?? null;
   book.dealers = rows;
   const normalized = normalizeBook(book);
-  return { book: normalized, changed: JSON.stringify(normalized) !== before, applied: true, status: unconfirmed.length ? 'unconfirmed' : 'ready', unconfirmed, ambiguousNames: [...new Set(ambiguousNames)] };
+  return { book: normalized, changed: JSON.stringify(normalized) !== before, applied: true, status: unconfirmed.length ? 'unconfirmed' : 'ready', unconfirmed, ambiguousNames: [...new Set(ambiguousNames)], ambiguousMembers, origins };
 }

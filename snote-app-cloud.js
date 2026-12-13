@@ -207,7 +207,7 @@ async function snote2184CompanyPurchaseRead(context){
  for(const uid of affected)for(const ds of ['cars','covers']){const key=cloudKey(ds,uid),storage=storageKey(ds,ownerAlias(uid));if(localStorage.getItem(storage)!==(raw.get(storage)??null)||Number(S.revisions.get(key)||0)!==Number(revisions.get(key)||0))throw snoteCompanyPurchaseError('CONFLICT');}
  try{
   S.companyOwners.clear();for(const[uid,member]of ownerRows)S.companyOwners.set(uid,member);
-  for(const uid of affected)for(const ds of ['cars','covers']){const row=rows.get(cloudKey(ds,uid));originalSet.call(localStorage,storageKey(ds,ownerAlias(uid)),row?JSON.stringify(row.payload):defaultBody(ds));if(row)S.revisions.set(cloudKey(ds,uid),row.revision);else S.revisions.delete(cloudKey(ds,uid));}
+  for(const uid of affected)for(const ds of ['cars','covers']){const row=rows.get(cloudKey(ds,uid));originalSet.call(localStorage,storageKey(ds,ownerAlias(uid)),row?JSON.stringify(row.payload):defaultBody(ds));cloudTabWrites.delete(cloudKey(ds,uid));if(row)S.revisions.set(cloudKey(ds,uid),row.revision);else S.revisions.delete(cloudKey(ds,uid));}
  }catch(error){S.companyOwners.clear();for(const[uid,member]of ownersBefore)S.companyOwners.set(uid,member);S.revisions.clear();for(const[key,revision]of revisions)S.revisions.set(key,revision);for(const uid of affected)for(const ds of ['cars','covers']){const storage=storageKey(ds,ownerAlias(uid)),before=raw.get(storage);if(before==null)localStorage.removeItem(storage);else originalSet.call(localStorage,storage,before);}throw snoteCompanyPurchaseError('LOCAL_CACHE_ERROR');}
  loadCarsForUser();loadCovers();buildStats();renderCars();return {count:[...rows.values()].filter(row=>row.dataset==='cars').reduce((sum,row)=>sum+row.payload.length,0)};
 }
@@ -791,7 +791,7 @@ function toEntry(k){
  }}return null;
 }
 const originalSet=Storage.prototype.setItem;
-Storage.prototype.setItem=function(k,v){originalSet.call(this,k,v);if(this===localStorage&&S.ready&&!S.loading){const entry=toEntry(k);if(entry){if(entry.ds==='finance'){if(!snote184FinanceLedgerCurrent())return;snote184CaptureFinanceLedger(parsePayload(v));}if(entry.ds==='prestock'){if(!snote184PrestockLedgerCurrent())return;snote184CapturePrestockLedger(parsePayload(v));}if(entry.ds==='finance_limits'&&snote184FinanceSettingsCurrent())snote184CaptureFinanceSettings(parsePayload(v));enqueue(entry.ds,entry.owner)}}};
+Storage.prototype.setItem=function(k,v){originalSet.call(this,k,v);if(this===localStorage&&S.ready&&!S.loading){const entry=toEntry(k);if(entry){if(entry.ds==='finance'){if(!snote184FinanceLedgerCurrent())return;snote184CaptureFinanceLedger(parsePayload(v));}if(entry.ds==='prestock'){if(!snote184PrestockLedgerCurrent())return;snote184CapturePrestockLedger(parsePayload(v));}if(entry.ds==='finance_limits'&&snote184FinanceSettingsCurrent())snote184CaptureFinanceSettings(parsePayload(v));if(entry.ds==='cars'||entry.ds==='covers')cloudTabRemember(cloudKey(entry.ds,entry.owner),k,v);enqueue(entry.ds,entry.owner)}}};
 function snote184DatasetRaw(dataset,owner){
  if(dataset==='finance'||dataset==='finance_limits'||dataset==='prestock'){
   const rows=dataset==='finance'?window.snoteInventoryFinanceLedgerBridge.rows():dataset==='prestock'?window.snotePrestockLedgerBridge.rows():window.snotePrestockSettingsBridge.rows();
@@ -811,6 +811,15 @@ function cloudSamePayload(left,right){
  if(Array.isArray(left))return left.length===right.length&&left.every((value,index)=>cloudSamePayload(value,right[index]));
  const keys=Object.keys(left);return keys.length===Object.keys(right).length&&keys.every(key=>Object.hasOwn(right,key)&&cloudSamePayload(left[key],right[key]));
 }
+// v2.361: tabs of one browser share the vehicle/cover cache. Remember the exact text this
+// tab queued; if another tab replaced it before this flush, sending the shared text would
+// drop this tab's edit while both tabs report success, so the flush stops as a conflict.
+// Restore and sign-out bump cloudWriteEpoch, which retires every remembered entry.
+const cloudTabWrites=new Map();
+function cloudTabRemember(key,storage,raw){cloudTabWrites.set(key,{storage,raw:String(raw),epoch:cloudWriteEpoch});}
+// The text actually chosen for sending is compared itself; a second cache read could already differ from it.
+function cloudTabCheck(key,raw,storage){const own=cloudTabWrites.get(key);if(!own)return;if(own.epoch!==cloudWriteEpoch){cloudTabWrites.delete(key);return;}if((own.storage===storage?raw:localStorage.getItem(own.storage))!==own.raw)throw Error('CONFLICT: TAB_CACHE 같은 브라우저의 다른 탭에서 차량 자료가 변경되었습니다.');}
+function cloudTabSettled(key,raw){const own=cloudTabWrites.get(key);if(own&&(own.epoch!==cloudWriteEpoch||own.raw===raw))cloudTabWrites.delete(key);}
 async function flush(){
  if(cloudFlushTask)return cloudFlushTask;
  if(!S.ready)return {ok:false,error:'온라인 로그인 상태를 확인해 주세요.'};
@@ -841,11 +850,12 @@ async function flush(){
    if(pending){recovered=await reconcile(pending);if(recovered)pending=null;}
    // Read after reconciliation so edits made while the read was pending survive.
    const raw=snote184DatasetRaw(dataset,owner);
+   if(dataset==='cars'||dataset==='covers')cloudTabCheck(key,raw,storageKey(dataset,ownerAlias(owner)));
    S.queue.delete(key); // This snapshot includes any edit queued during reconciliation.
    const parsed=parsePayload(raw??defaultBody(dataset));
    if(dataset==='monthly'&&!Array.isArray(parsed))throw Error('월정산 자료 형식이 올바르지 않아 저장하지 않았습니다. 기존 자료를 확인해 주세요.');
    const payload=dataset==='monthly'?parsed:scrub(parsed);
-   if(recovered&&cloudSamePayload(payload,recovered.payload))continue;
+   if(recovered&&cloudSamePayload(payload,recovered.payload)){cloudTabSettled(key,raw);continue;}
    const expected=S.revisions.get(key)||0;
    if(!pending)pending={...scope,expected,payloads:[]};
    if(!pending.payloads.some(previous=>cloudSamePayload(previous,payload)))pending.payloads.push(payload);
@@ -859,19 +869,20 @@ async function flush(){
     const confirmed=await reconcile(pending);
     if(!confirmed)throw Error('서버 저장 결과를 아직 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     const latestRaw=snote184DatasetRaw(dataset,owner);
+    if(dataset==='cars'||dataset==='covers')cloudTabCheck(key,latestRaw,storageKey(dataset,ownerAlias(owner)));
     const latestParsed=parsePayload(latestRaw??defaultBody(dataset));
     const latest=dataset==='monthly'?latestParsed:scrub(latestParsed);
-    S.queue.delete(key);if(!cloudSamePayload(latest,confirmed.payload))S.queue.add(key);
+    S.queue.delete(key);if(!cloudSamePayload(latest,confirmed.payload))S.queue.add(key);else cloudTabSettled(key,latestRaw);
     continue;
    }
    if(!Number.isSafeInteger(data)||data!==expected+1)throw Error('서버 저장 확인 응답이 올바르지 않습니다.');
-   S.revisions.set(key,data);cloudPendingWrites.delete(key);
+   S.revisions.set(key,data);cloudPendingWrites.delete(key);cloudTabSettled(key,raw);
   }catch(error){if(current())S.queue.add(key);throw error;}
  }
  if(typeof snoteIdleAcknowledgeRecovery==='function')void snoteIdleAcknowledgeRecovery(scope).catch(()=>console.warn('S-NOTE idle recovery marker cleanup deferred'));
  checkCurrent();showStatus('● 모든 변경사항 서버 저장 완료');
  return {ok:true};
- }catch(e){if(current()){S.conflict=/CONFLICT/i.test(errMsg(e));fail(e,S.conflict?'동시수정 충돌':'DB 저장');if(S.conflict)window.snoteAlert('다른 기기에서 먼저 변경한 장부가 있습니다. 저장을 중단했습니다. 화면 우측 하단의 상태 버튼을 눌러 서버 데이터를 다시 불러온 뒤 수정하세요.');}return {ok:false,error:errMsg(e)};}
+ }catch(e){if(current()){S.conflict=/CONFLICT/i.test(errMsg(e));fail(e,S.conflict?'동시수정 충돌':'DB 저장');if(S.conflict&&/TAB_CACHE/.test(errMsg(e)))window.snoteAlert('같은 브라우저의 다른 탭에서 같은 차량 자료를 먼저 바꿨습니다. 이 탭의 차량 변경은 서버에 보내지 않고 중단했습니다. 한 탭만 남기고 상태 버튼으로 서버 자료를 다시 불러온 뒤 다시 입력해 주세요.');else if(S.conflict)window.snoteAlert('다른 기기에서 먼저 변경한 장부가 있습니다. 저장을 중단했습니다. 화면 우측 하단의 상태 버튼을 눌러 서버 데이터를 다시 불러온 뒤 수정하세요.');}return {ok:false,error:errMsg(e)};}
  })();
  cloudFlushTask=task;
  try{return await task}finally{if(cloudFlushTask===task){S.saving=false;cloudFlushTask=null}}
@@ -1514,11 +1525,11 @@ async function snote315ReadVehicleDatasets(state){
   // An in-flight save, a dirty vehicle, or a changed cache retains its original
   // revision. Advancing it would let a later local write overwrite remote edits.
   if(S.queue.has(key)||cloudPendingWrites.has(key)||S.saving||S.conflict||dirtyOwner===row.owner_id||snoteVehicleSaveTask||snoteVehicleCloseTask||snoteVehicleUnconfirmedWrite||latestRevision!==snapshot.revision||localStorage.getItem(storage)!==snapshot.raw){state.deferred=true;continue;}
-  if(row.missing){if(snapshot.raw!==defaultBody(row.dataset)){originalSet.call(localStorage,storage,defaultBody(row.dataset));changed=true;}if(S.revisions.has(key)){S.revisions.delete(key);changed=true;}continue;}
+  if(row.missing){if(snapshot.raw!==defaultBody(row.dataset)){originalSet.call(localStorage,storage,defaultBody(row.dataset));cloudTabWrites.delete(key);changed=true;}if(S.revisions.has(key)){S.revisions.delete(key);changed=true;}continue;}
   if(Number.isSafeInteger(latestRevision)&&row.revision<latestRevision)continue;
   const payload=scrub(row.payload),prior=parsePayload(snapshot.raw),different=!cloudSamePayload(prior,payload);
   if(Number.isSafeInteger(latestRevision)&&row.revision===latestRevision&&different){state.deferred=true;continue;}
-  if(different){originalSet.call(localStorage,storage,JSON.stringify(payload));changed=true;}
+  if(different){originalSet.call(localStorage,storage,JSON.stringify(payload));cloudTabWrites.delete(key);changed=true;}
   // Another tab may already have replaced the shared browser cache while this
   // tab still holds the previous in-memory vehicles. A new revision reloads it.
   if(row.revision!==latestRevision)changed=true;
@@ -3066,7 +3077,7 @@ async function snote344SendMonthlyDealers(ctx,data){
  const key=ctx.key+':dealers:'+run;
  const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRun===run;
  try{
-  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.344').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
+  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.361').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
   const [module,source]=await Promise.all([snote344MonthlyDealerModule,snote344MonthlyDealerSource(ctx)]);
   if(!current())return;
   const dealerActivity=module.buildDealerActivity({companyId:ctx.companyId,month:data.month,key,...source});
@@ -4114,7 +4125,7 @@ async function snoteRecycleApply(base,data,snapshots,allowAccountant=false,custo
  if(!previous||S.queue.has(carsKey)||S.queue.has(coversKey)||Number(S.revisions.get(carsKey)||0)!==previous.carsRevision||Number(S.revisions.get(coversKey)||0)!==previous.coversRevision||localStorage.getItem(carsStorage)!==previous.carsRaw||localStorage.getItem(coversStorage)!==previous.coversRaw||carsState.revision<previous.carsRevision||coversState.revision<previous.coversRevision)throw snoteRecycleCanonicalConflict();
  if(base.role!=='admin'&&owner!==base.userId&&!(allowAccountant&&base.role==='accountant'))throw snoteRecycleCanonicalConflict();
  try{
-  originalSet.call(localStorage,carsStorage,JSON.stringify(carsState.payload));originalSet.call(localStorage,coversStorage,JSON.stringify(coversState.payload));
+  originalSet.call(localStorage,carsStorage,JSON.stringify(carsState.payload));originalSet.call(localStorage,coversStorage,JSON.stringify(coversState.payload));cloudTabWrites.delete(carsKey);cloudTabWrites.delete(coversKey);
   S.revisions.set(carsKey,carsState.revision);S.revisions.set(coversKey,coversState.revision);
   if(base.role==='admin'&&S.companyOwners instanceof Map&&!S.companyOwners.has(owner)&&!S.members.some(row=>row.user_id===owner&&row.company_id===base.companyId))S.companyOwners.set(owner,{user_id:owner,company_id:base.companyId,display_name:'',active:false,former:true});
  }catch(_){throw snoteRecycleCanonicalConflict();}
