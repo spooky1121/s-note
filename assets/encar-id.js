@@ -42,7 +42,116 @@
  const originalCopyStatus=document.createElement('p');originalCopyStatus.dataset.encarOriginalCopyStatus='';originalCopyStatus.setAttribute('role','status');
  diagnostics.append(originalView.element,originalCopy,originalCopyStatus,simpleCheck,simpleResult);
  const closeButton=document.createElement('button');closeButton.type='button';closeButton.className='snote-popup-close snote-encar-id-close';closeButton.dataset.encarClose='';closeButton.setAttribute('aria-label','차량 광고 검색 닫기');closeButton.title='닫기';closeButton.textContent='×';closeButton.addEventListener('click',close);
- dialog.append(closeButton,title,loading,linkInstruction,adLink,primaryControls,output,status,candidatePanel,sourcePanel,automaticDetails);document.body.append(dialog);
+  // v2.362: help for an unsaved advertisement from the first screen. Nothing here reads the
+ // clipboard or contacts another site until the user presses a specific button.
+ const adInput=window.SnoteEncarAdInput&&typeof window.SnoteEncarAdInput.parse==='function'?window.SnoteEncarAdInput:null;
+ const manualPanel=document.createElement('section');manualPanel.className='snote-encar-id-manual';manualPanel.dataset.encarManual='';manualPanel.hidden=true;manualPanel.setAttribute('aria-labelledby','snote-encar-id-manual-title');
+ const manualTitle=document.createElement('h3');manualTitle.id='snote-encar-id-manual-title';manualTitle.textContent='광고 직접 찾기';
+ const plateRow=document.createElement('div');plateRow.className='snote-encar-id-manual-plate';const plateLabel=document.createElement('span');plateLabel.textContent='차량번호';const plateValue=document.createElement('strong');plateValue.dataset.encarManualPlate='';
+ const copyPlate=document.createElement('button');copyPlate.type='button';copyPlate.className='snote-encar-id-manual-secondary';copyPlate.dataset.encarCopyPlate='';copyPlate.textContent='번호 복사';plateRow.append(plateLabel,plateValue,copyPlate);
+ const copyStatus=document.createElement('p');copyStatus.className='snote-encar-id-manual-note';copyStatus.dataset.encarCopyStatus='';copyStatus.setAttribute('role','status');
+ const googleSearch=document.createElement('button');googleSearch.type='button';googleSearch.className='snote-encar-id-manual-google';googleSearch.dataset.encarGoogleSearch='';googleSearch.textContent='Google에서 차량번호 검색';
+ const googleNote=document.createElement('p');googleNote.className='snote-encar-id-manual-note';googleNote.dataset.encarGoogleNote='';googleNote.textContent='누르면 새 탭에서 차량번호와 "엔카"가 Google로 전송됩니다.';
+ const manualLabel=document.createElement('label');manualLabel.htmlFor='snote-encar-id-manual-input';manualLabel.textContent='엔카 공유 주소 또는 광고번호';
+ const manualField=document.createElement('input');manualField.id='snote-encar-id-manual-input';manualField.dataset.encarManualInput='';manualField.type='text';manualField.inputMode='url';manualField.autocomplete='off';manualField.spellcheck=false;manualField.maxLength=2048;manualField.setAttribute('autocapitalize','off');manualField.setAttribute('autocorrect','off');manualField.setAttribute('enterkeyhint','done');manualField.placeholder='공유 주소 또는 광고번호';manualField.setAttribute('aria-describedby','snote-encar-id-manual-message');
+ const manualMessage=document.createElement('p');manualMessage.id='snote-encar-id-manual-message';manualMessage.className='snote-encar-id-manual-note';manualMessage.dataset.encarManualMessage='';manualMessage.setAttribute('aria-live','polite');
+ const manualActions=document.createElement('div');manualActions.className='snote-encar-id-manual-actions';
+ const manualOpen=document.createElement('button');manualOpen.type='button';manualOpen.className='snote-encar-id-manual-primary';manualOpen.dataset.encarManualOpen='';manualOpen.textContent='광고 열기';
+ const retrySearch=document.createElement('button');retrySearch.type='button';retrySearch.className='snote-encar-id-manual-secondary';retrySearch.dataset.encarRetry='';retrySearch.textContent='다시 검색';retrySearch.hidden=true;manualActions.append(manualOpen,retrySearch);
+ const manualConfirm=document.createElement('div');manualConfirm.className='snote-encar-id-manual-confirm';manualConfirm.dataset.encarManualConfirm='';manualConfirm.hidden=true;
+ const manualConfirmText=document.createElement('p');manualConfirmText.dataset.encarManualConfirmText='';
+ const manualAccept=document.createElement('button');manualAccept.type='button';manualAccept.className='snote-encar-id-manual-primary';manualAccept.dataset.encarManualAccept='';manualAccept.textContent='이 광고가 맞습니다';manualConfirm.append(manualConfirmText,manualAccept);
+ const manualReadonly=document.createElement('p');manualReadonly.className='snote-encar-id-manual-note';manualReadonly.dataset.encarManualReadonly='';manualReadonly.textContent='담당 딜러 또는 관리자만 광고 링크를 저장할 수 있습니다.';manualReadonly.hidden=true;
+ manualPanel.append(manualTitle,plateRow,copyStatus,googleSearch,googleNote,manualLabel,manualField,manualMessage,manualActions,manualConfirm,manualReadonly);
+ if(!adInput){googleSearch.hidden=true;googleNote.hidden=true;manualLabel.hidden=true;manualField.hidden=true;manualMessage.hidden=true;manualOpen.hidden=true;}
+ function clearManual(){manualPanel.hidden=true;manualField.value='';manualMessage.textContent='';copyStatus.textContent='';plateValue.textContent='';manualConfirm.hidden=true;manualConfirmText.textContent='';retrySearch.hidden=true;}
+ function manualBlocked(s,id){if(rejectedIds(s.context).includes(id))return '이전에 제외한 광고입니다. 직접 입력으로 저장할 수 없습니다.';try{if(bridge()?.linkedElsewhere?.(s.context,id)===true)return '이미 다른 차량에 연결된 광고번호입니다. 광고와 차량을 다시 확인해 주세요.';}catch{}return '';}
+ // Returns the ID the field currently names, or null; never opens or saves anything.
+ function manualCandidate(s){if(!adInput||!s)return null;const result=adInput.parse(manualField.value);if(!result.ok||manualBlocked(s,result.id))return null;return result.id;}
+ function evaluateManual(s){
+  if(!adInput||!s)return;const value=manualField.value,result=adInput.parse(value);
+  if(!value.trim()){s.manualId=null;manualMessage.textContent='';}
+  else if(!result.ok){s.manualId=null;manualMessage.textContent=result.message;}
+  else{const blocked=manualBlocked(s,result.id);s.manualId=blocked?null:result.id;manualMessage.textContent=blocked||'광고번호 '+result.id+' · 광고를 열어 차량번호를 확인해 주세요.';}
+  // Changing the address always requires another open-and-confirm round.
+  if(s.manualOpened&&s.manualOpened!==s.manualId)s.manualOpened=null;
+  renderManual(s);
+ }
+ function renderManual(s){
+  if(!s||session!==s||!dialog.open){return;}
+  const context=s.context,stored=current(context)&&saved(context);
+  if(stored||s.manualDone){manualPanel.hidden=true;return;}
+  const readonly=!canFeedback(context),busyNow=!!s.feedbackBusy;
+  manualPanel.hidden=false;if(plateValue.textContent!==context.plate)plateValue.textContent=context.plate;
+  manualReadonly.hidden=!readonly;manualField.disabled=readonly||busyNow;
+  manualOpen.disabled=readonly||busyNow||!s.manualId||manualCandidate(s)!==s.manualId;
+  retrySearch.hidden=!(s.searchFailed||s.manual);retrySearch.disabled=busyNow;
+  const confirmable=!!s.manualOpened&&s.manualOpened===s.manualId;
+  manualConfirm.hidden=!confirmable;if(confirmable){const text='새 탭의 광고에 표시된 차량번호가 '+context.plate+'와 같은지 확인한 뒤 눌러 주세요.';if(manualConfirmText.textContent!==text)manualConfirmText.textContent=text;}
+  manualAccept.disabled=!confirmable||readonly||busyNow;copyPlate.disabled=false;googleSearch.disabled=false;
+ }
+ // Opens url in a new tab only if the browser really created one inside this user click.
+ // A blank tab is created first so that success is known synchronously; the tab is then cut
+ // off from this page (opener=null) and navigates itself through a no-referrer link.
+ function openExternal(url){
+  let tab=null;try{tab=window.open('about:blank','_blank');}catch{tab=null;}
+  if(!tab)return false;
+  try{
+   if(tab.closed)return false;
+   tab.opener=null;
+   const doc=tab.document,meta=doc.createElement('meta');meta.name='referrer';meta.content='no-referrer';(doc.head||doc.documentElement).append(meta);
+   const link=doc.createElement('a');link.href=url;link.rel='noopener noreferrer';link.referrerPolicy='no-referrer';(doc.body||doc.documentElement).append(link);link.click();
+   return !tab.closed;
+  }catch{try{tab.close();}catch{}return false;}
+ }
+ const BLOCKED_TAB='새 탭을 열지 못했습니다. 브라우저에서 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.';
+ function openManual(){
+  const s=session;if(!s||!live(s)||s.feedbackBusy||!canFeedback(s.context))return;
+  evaluateManual(s);const id=s.manualId;if(!id||manualCandidate(s)!==id)return;
+  // Confirmation is only offered after a tab was actually created for this exact ID.
+  s.manualOpened=null;
+  if(!openExternal(adURL(id))){status.textContent=BLOCKED_TAB;renderManual(s);return;}
+  if(!live(s)||manualCandidate(s)!==id)return;
+  // An explicit open replaces the automatic search for this dialog: stop it so a late reply
+  // cannot overwrite the user's choice, and drop any automatic result from the screen.
+  if(s.searching&&!s.manual){s.manual=true;clearTimeout(s.timeout);s.controller.abort();busy(false);}
+  s.manual=true;clearLink();clearDiagnostics();output.hidden=true;output.value='';s.manualOpened=id;
+  status.textContent='광고를 새 탭에서 열었습니다. 광고의 차량번호를 직접 확인해 주세요.';renderManual(s);
+ }
+ async function acceptManual(){
+  const s=session;if(!s||!live(s)||s.feedbackBusy||!canFeedback(s.context))return;
+  const id=s.manualOpened;if(!id||s.manualId!==id||manualCandidate(s)!==id)return;
+  s.feedbackBusy=true;feedbackButtons(s);dialog.setAttribute('aria-busy','true');status.textContent='광고 링크를 저장하고 있습니다.';
+  try{
+   const result=await bridge().saveLink(s.context,{id,plate:s.context.plate,provider:'manual',confirmed:true});
+   if(!live(s))return;
+   if(result?.saved!==true||saved(s.context)?.id!==id)throw Error('UNCONFIRMED_FEEDBACK');
+   s.manualDone=true;showAdvertisement(s,id,{confirmed:true});status.textContent='광고 링크를 저장했습니다.';if(s.context.entry==='detail')void refreshPrice(s.context);sync();
+  }catch(error){if(live(s))status.textContent=error?.userMessage||writeFailure(error?.code,true);}
+  finally{if(live(s)){s.feedbackBusy=false;dialog.removeAttribute('aria-busy');feedbackButtons(s);}}
+ }
+ function retryLookup(){
+  const s=session;if(!s||!live(s)||s.feedbackBusy||!(s.searchFailed||s.manual))return;const{carId,entry}=s.context;
+  if(saved(s.context)){close();return;}
+  // Restart inside the open dialog: closing and reopening would let the queued close event of
+  // the old dialog end the new search. The old session is retired first so its replies are ignored.
+  session=null;++sequence;s.controller.abort();clearTimeout(s.timeout);clearLink();clearDiagnostics();clearManual();status.textContent='';busy(false);
+  void lookup(carId,{entry,restart:true});if(!session)close();
+ }
+ async function copyVehiclePlate(){
+  const s=session;if(!s||!live(s))return;const plate=s.context.plate;let copied=false;
+  try{if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){await navigator.clipboard.writeText(plate);copied=true;}}catch{}
+  if(!live(s))return;
+  if(!copied){const selection=getSelection(),range=document.createRange();range.selectNodeContents(plateValue);selection?.removeAllRanges();selection?.addRange(range);try{copied=document.execCommand('copy');}catch{copied=false;}}
+  copyStatus.textContent=copied?'차량번호를 복사했습니다.':'차량번호를 선택했습니다. 길게 눌러 복사해 주세요.';
+ }
+ function searchGoogle(){const s=session;if(!s||!live(s)||!adInput)return;let url;try{url=adInput.googleSearchUrl(s.context.plate);}catch{return;}if(!openExternal(url))status.textContent=BLOCKED_TAB;}
+ copyPlate.addEventListener('click',()=>{void copyVehiclePlate();});
+ googleSearch.addEventListener('click',searchGoogle);
+ manualField.addEventListener('input',()=>{if(session&&live(session)){session.manualOpened=null;evaluateManual(session);}});
+ manualField.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
+ manualOpen.addEventListener('click',openManual);manualAccept.addEventListener('click',()=>{void acceptManual();});retrySearch.addEventListener('click',retryLookup);
+ dialog.append(closeButton,title,loading,linkInstruction,adLink,primaryControls,output,status,candidatePanel,sourcePanel,manualPanel,automaticDetails);document.body.append(dialog);
  function clearLink(){adLink.hidden=true;adLink.removeAttribute('href');adLink.textContent='';linkInstruction.hidden=true;primaryControls.hidden=true;primaryControls.replaceChildren();}
  function clearObservations(view){view.observationRows.textContent='';view.observations.hidden=true;view.observations.open=false;view.observationSummary.textContent='사이트별 확인 조건';}
  function clearSimpleView(view){view.element.hidden=true;for(const field of Object.values(view.fields))field.textContent='';view.searches.textContent='';view.searches.hidden=true;view.candidates.textContent='';view.candidates.hidden=true;view.sourceLinks.textContent='';view.sourceLinks.hidden=true;view.checks.textContent='';view.checks.hidden=true;view.sources.textContent='';view.sources.hidden=true;clearObservations(view);}
@@ -139,7 +248,7 @@
  function feedbackControls(s,id,host){
   for(const [accept,label]of [[true,'맞습니다.'],[false,'다릅니다']]){const button=document.createElement('button');button.type='button';button.className=accept?'snote-encar-feedback-accept':'snote-encar-feedback-reject';button.dataset[accept?'encarAccept':'encarReject']=id;button.textContent=label;button.disabled=!canFeedback(s.context);if(button.disabled)button.title='담당 딜러 또는 관리자만 광고 링크를 저장·제외할 수 있습니다.';button.onclick=()=>{if(host.isConnected&&dialog.contains(host))void giveFeedback(s,id,accept);};host.append(button);}
  }
- function feedbackButtons(s){for(const button of dialog.querySelectorAll('[data-encar-accept],[data-encar-reject]'))button.disabled=!!s.feedbackBusy||!canFeedback(s.context);}
+ function feedbackButtons(s){for(const button of dialog.querySelectorAll('[data-encar-accept],[data-encar-reject]'))button.disabled=!!s.feedbackBusy||!canFeedback(s.context);renderManual(s);}
  function showAdvertisement(s,id,{confirmed=false}={}){
   if(!live(s)||rejectedIds(s.context).includes(id))return false;clearLink();clearDiagnostics();s.offeredIds=new Set([id]);title.textContent='차량 광고 검색';output.value=id;output.textContent='';output.hidden=true;linkInstruction.hidden=confirmed;adLink.href=adURL(id);adLink.textContent=adURL(id);adLink.hidden=false;primaryControls.hidden=confirmed;if(!confirmed)feedbackControls(s,id,primaryControls);status.textContent='';return true;
  }
@@ -162,7 +271,7 @@
   sourcePanel.hidden=false;automaticDetails.open=false;automaticSummary.hidden=false;status.textContent='';return true;
  }
  function busy(active){loading.hidden=!active;if(active)dialog.setAttribute('aria-busy','true');else dialog.removeAttribute('aria-busy');}
- function close(){const active=session;session=null;++sequence;if(active){active.controller.abort();clearTimeout(active.timeout);}if(dialog.open)dialog.close();busy(false);title.textContent='차량 광고 검색';output.value='';output.textContent='';output.hidden=true;clearLink();clearDiagnostics();status.textContent='';sync();queueMicrotask(resumeComparison);}
+ function close(){const active=session;session=null;++sequence;if(active){active.controller.abort();clearTimeout(active.timeout);}if(dialog.open)dialog.close();busy(false);title.textContent='차량 광고 검색';output.value='';output.textContent='';output.hidden=true;clearLink();clearDiagnostics();clearManual();status.textContent='';sync();queueMicrotask(resumeComparison);}
  function live(s){return session===s&&dialog.open&&bridge()?.current(s.context)===true;}
  async function abortable(signal,operation){
   if(signal.aborted)throw Error('ABORTED');
@@ -400,28 +509,29 @@
   if(session)return false;
   const stored=saved(context);
   if(stored&&!rejectedIds(context).includes(stored.id))return openSavedAdvertisement(context,stored);
-  const controller=new AbortController(),s={context,controller,sequence:++sequence,timeout:null,timedOut:false,phase:'session',httpStatus:null};session=s;
-  title.textContent='차량 광고 검색';output.hidden=true;output.textContent='';output.value='';clearLink();clearDiagnostics();status.textContent='차량의 광고페이지를 찾고있습니다.';busy(true);dialog.showModal();sync();
+  const controller=new AbortController(),s={context,controller,sequence:++sequence,timeout:null,timedOut:false,phase:'session',httpStatus:null,searching:true,searchFailed:false,manual:false,manualId:null,manualOpened:null,manualDone:false};session=s;
+  title.textContent='차량 광고 검색';output.hidden=true;output.textContent='';output.value='';clearLink();clearDiagnostics();status.textContent='차량의 광고페이지를 찾고있습니다.';busy(true);clearManual();if(!(options.restart&&dialog.open))dialog.showModal();renderManual(s);sync();
   s.timeout=setTimeout(()=>{s.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(context));if(!live(s))return false;if(!token)throw Error('AUTH_REQUIRED');
    s.phase='request';const response=await abortable(controller.signal,()=>fetch('/api/encar-id',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(lookupRequest(context)),credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal}));
    s.httpStatus=response.status;s.diagnostic=responseDiagnostics(response);s.response=responseMetadata(response);s.phase='response';let data;
    try{data=await json(response,controller.signal);}catch(error){if(!response.ok&&!controller.signal.aborted)throw Error('HTTP_UNAVAILABLE');throw error;}
-   if(!live(s))return false;s.phase='result';
+   if(!live(s)||s.manual)return false;s.phase='result';
    if(!response.ok){if(data?.ok===false&&data.status==='error'&&data.code!=='FOUND'&&data.report?.code===data.code){const report=simpleReport({ok:true,status:'diagnostic',report:data.report});if(report&&report.code!=='FOUND')s.sameRunReport=report;}if(!(typeof data?.code==='string'&&data.code!=='CLOUDFLARE_ERROR'&&Object.hasOwn(diagnosticCodes,data.code))){const evidence=cloudflareResponse(data,response);if(evidence){s.cloudflare=evidence;throw Error('CLOUDFLARE_ERROR');}}throw Error(typeof data?.code==='string'&&data.code!=='NOT_FOUND'&&data.code!=='CLOUDFLARE_ERROR'?data.code:'HTTP_UNAVAILABLE');}
    if(data?.code==='CLOUDFLARE_ERROR')throw Error('INVALID_RESPONSE');
    if(response.status===200&&data?.ok===false&&data.status==='not_found'&&data.code==='NOT_FOUND')throw Error('NOT_FOUND');
    if(data?.ok!==true||data.status!=='found')throw Error(data?.code!=='NOT_FOUND'&&Object.hasOwn(diagnosticCodes,data?.code)?data.code:'INVALID_RESPONSE');
    if(data.plate!==context.plate||typeof data.id!=='string'||!ID.test(data.id)||!providers.has(data.provider))throw Error('INVALID_RESPONSE');
-   clearTimeout(s.timeout);s.phase='result';
+   clearTimeout(s.timeout);s.phase='result';if(s.manual)return false;
    if(!showAdvertisement(s,data.id)){status.textContent='제외한 광고입니다. 창을 닫고 다시 검색해 주세요.';return false;}
    return true;
-  }catch(error){if(live(s)){const raw=error?.message==='CLOUDFLARE_ERROR'&&!s.cloudflare?'':error?.message,code=s.timedOut?'REQUEST_TIMEOUT':raw==='NOT_FOUND'||Object.prototype.hasOwnProperty.call(diagnosticCodes,raw)?raw:s.phase==='request'?'NETWORK_ERROR':s.phase==='response'?'RESPONSE_UNREADABLE':'UNKNOWN_ERROR';output.hidden=true;clearLink();showDiagnostics(code,s);const candidatesShown=showCandidateLinks(s,code);showSourceLinks(s,code);if(!candidatesShown)lookupFailure(s);}}finally{clearTimeout(s.timeout);if(live(s)){busy(false);if(!window.SnoteMessages?.active()){if(!candidatePanel.hidden)candidateLinks.querySelector('a')?.focus();else if(!sourcePanel.hidden)sourceRows.querySelector('a')?.focus();else closeButton.focus();}}}
+  }catch(error){if(live(s)&&!s.manual){s.searchFailed=true;const raw=error?.message==='CLOUDFLARE_ERROR'&&!s.cloudflare?'':error?.message,code=s.timedOut?'REQUEST_TIMEOUT':raw==='NOT_FOUND'||Object.prototype.hasOwnProperty.call(diagnosticCodes,raw)?raw:s.phase==='request'?'NETWORK_ERROR':s.phase==='response'?'RESPONSE_UNREADABLE':'UNKNOWN_ERROR';output.hidden=true;clearLink();showDiagnostics(code,s);const candidatesShown=showCandidateLinks(s,code);showSourceLinks(s,code);if(!candidatesShown)lookupFailure(s);}}finally{clearTimeout(s.timeout);if(live(s)){s.searching=false;if(!s.manual){busy(false);if(!window.SnoteMessages?.active()&&!manualPanel.contains(document.activeElement)){if(!candidatePanel.hidden)candidateLinks.querySelector('a')?.focus();else if(!sourcePanel.hidden)sourceRows.querySelector('a')?.focus();else closeButton.focus();}}renderManual(s);}}
   return false;
  }
  function sync(){
   if(session&&!bridge()?.current(session.context)){close();return;}
+  if(session)renderManual(session);
   renderPrice();
   for(const button of document.querySelectorAll('button[data-encar-id-car],a.snote-list-encar[data-encar-id-car],#vehicle-encar-check')){
    const detail=button.id==='vehicle-encar-check',carId=button.dataset.encarIdCar;
