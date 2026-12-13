@@ -2466,15 +2466,31 @@ async function snote159EncarChangePrice(base,expectedSellWon){
  job.promise=task.then(()=>true,()=>false);snote159EncarTail=task.catch(()=>{});
  try{return await task;}finally{if(pending&&snoteVehicleUnconfirmedWrite===pending&&!snoteVehicleSameView(context))snoteVehicleUnconfirmedWrite=null;if(snoteVehicleSaveTask===job){snoteVehicleSaveTask=null;if(snoteVehicleCurrent(context))snoteVehicleSaveBusy(false);}}
 }
+// v2.362: best-effort duplicate guard over the vehicles this session can see.
+function snote362EncarLinkedIds(car){
+ const value=car?.encarLinks;if(!value||typeof value!=='object'||Array.isArray(value))return [];
+ const ids=[];if(typeof value.id==='string')ids.push(value.id);
+ if(Array.isArray(value.listings))for(const item of value.listings)if(item&&typeof item.id==='string')ids.push(item.id);
+ return ids;
+}
+function snote362EncarLinkedElsewhere(base,id){
+ if(!base||typeof id!=='string'||!snote159EncarId.test(id)||!Array.isArray(cars))return false;
+ return cars.some(car=>car&&String(car.id)!==String(base.carId)&&snote362EncarLinkedIds(car).includes(id));
+}
+function snote362EncarLinkedError(){return snote159EncarError('LINKED_ELSEWHERE','이미 다른 차량에 연결된 광고번호입니다. 광고와 차량을 다시 확인해 주세요.');}
 window.snoteEncarIdBridge=Object.freeze({...window.snoteEncarIdBridge,
  saved(base){try{const scope=snote159EncarScope(base);return snote159EncarSavedCar(scope.car);}catch(_){return null;}},
  rejectedIds:snote309EncarRejected,
  canWriteFeedback(base){try{snote159EncarScope(base,true);return true;}catch(_){return false;}},
+ linkedElsewhere(base,id){try{return snote145EncarCurrent(base)&&snote362EncarLinkedElsewhere(base,id);}catch(_){return false;}},
  plannedPrice:snote159EncarPlanned,
  async saveLink(base,value){
-  if(!value||Object.keys(value).some(key=>!['id','plate','provider','confirmed'].includes(key))||Object.hasOwn(value,'confirmed')&&value.confirmed!==true||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!['overseas','encar','gloar'].includes(value.provider))throw snote159EncarError('INVALID_DATA','조회된 엔카 광고와 차량번호를 다시 확인해 주세요.');
-  const id=value.id,confirmed=value.confirmed===true;
-  return snote159EncarSaveMetadata(base,(previous,feedback)=>{if(feedback?.excludedIds.includes(id)&&!confirmed)throw snote159EncarError('INVALID_DATA','제외한 광고는 직접 확인한 뒤 저장해 주세요.');return previous?.id===id?previous:{version:2,plate:base.plate,id,url:snote159EncarUrl(id),verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null};},confirmed?previous=>{if(!previous)return null;return {...previous,excludedIds:previous.excludedIds.filter(value=>value!==id)};}:null);
+  if(!value||Object.keys(value).some(key=>!['id','plate','provider','confirmed'].includes(key))||Object.hasOwn(value,'confirmed')&&value.confirmed!==true||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate||!['overseas','encar','gloar','manual'].includes(value.provider)||value.provider==='manual'&&value.confirmed!==true)throw snote159EncarError('INVALID_DATA','조회된 엔카 광고와 차량번호를 다시 확인해 주세요.');
+  const id=value.id,confirmed=value.confirmed===true,manual=value.provider==='manual';
+  // v2.362: a pasted advertisement is only ever an explicit, user-confirmed choice. It cannot
+  // revive an excluded advertisement or take an advertisement already linked to another vehicle.
+  if(manual&&snote362EncarLinkedElsewhere(base,id))throw snote362EncarLinkedError();
+  return snote159EncarSaveMetadata(base,(previous,feedback)=>{if(feedback?.excludedIds.includes(id)&&(!confirmed||manual))throw snote159EncarError('INVALID_DATA',manual?'제외한 광고는 직접 입력으로 저장할 수 없습니다.':'제외한 광고는 직접 확인한 뒤 저장해 주세요.');if(manual&&snote362EncarLinkedElsewhere(base,id))throw snote362EncarLinkedError();return previous?.id===id?previous:{version:2,plate:base.plate,id,url:snote159EncarUrl(id),verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null};},confirmed?previous=>{if(!previous)return null;return {...previous,excludedIds:previous.excludedIds.filter(value=>value!==id)};}:null);
  },
  async rejectLink(base,value){
   if(!value||Object.keys(value).length!==2||!['id','plate'].every(key=>Object.hasOwn(value,key))||typeof value.id!=='string'||!snote159EncarId.test(value.id)||value.plate!==base?.plate)throw snote159EncarError('INVALID_DATA','제외할 엔카 광고와 차량번호를 다시 확인해 주세요.');
