@@ -140,8 +140,8 @@
   for(const [accept,label]of [[true,'맞습니다.'],[false,'다릅니다']]){const button=document.createElement('button');button.type='button';button.className=accept?'snote-encar-feedback-accept':'snote-encar-feedback-reject';button.dataset[accept?'encarAccept':'encarReject']=id;button.textContent=label;button.disabled=!canFeedback(s.context);if(button.disabled)button.title='담당 딜러 또는 관리자만 광고 링크를 저장·제외할 수 있습니다.';button.onclick=()=>{if(host.isConnected&&dialog.contains(host))void giveFeedback(s,id,accept);};host.append(button);}
  }
  function feedbackButtons(s){for(const button of dialog.querySelectorAll('[data-encar-accept],[data-encar-reject]'))button.disabled=!!s.feedbackBusy||!canFeedback(s.context);}
- function showAdvertisement(s,id){
-  if(!live(s)||rejectedIds(s.context).includes(id))return false;clearLink();clearDiagnostics();s.offeredIds=new Set([id]);title.textContent='차량 광고 검색';output.value=id;output.textContent='';output.hidden=true;linkInstruction.hidden=false;adLink.href=adURL(id);adLink.textContent=adURL(id);adLink.hidden=false;primaryControls.hidden=false;feedbackControls(s,id,primaryControls);status.textContent='';return true;
+ function showAdvertisement(s,id,{confirmed=false}={}){
+  if(!live(s)||rejectedIds(s.context).includes(id))return false;clearLink();clearDiagnostics();s.offeredIds=new Set([id]);title.textContent='차량 광고 검색';output.value=id;output.textContent='';output.hidden=true;linkInstruction.hidden=confirmed;adLink.href=adURL(id);adLink.textContent=adURL(id);adLink.hidden=false;primaryControls.hidden=confirmed;if(!confirmed)feedbackControls(s,id,primaryControls);status.textContent='';return true;
  }
  async function giveFeedback(s,id,accept){
   if(!live(s)||s.feedbackBusy||!s.offeredIds?.has(id)||!canFeedback(s.context))return;
@@ -150,7 +150,7 @@
    const result=accept?await bridge().saveLink(s.context,{id,plate:s.context.plate,provider:'overseas',confirmed:true}):await bridge().rejectLink(s.context,{id,plate:s.context.plate});
    if(!live(s))return;
    if(result?.saved!==true||(accept?saved(s.context)?.id!==id:!Array.isArray(result.excludedIds)||!result.excludedIds.includes(id)||!rejectedIds(s.context).includes(id)))throw Error('UNCONFIRMED_FEEDBACK');
-   if(accept){showAdvertisement(s,id);status.textContent='광고 링크를 저장했습니다.';if(s.context.entry==='detail')void refreshPrice(s.context);}
+   if(accept){showAdvertisement(s,id,{confirmed:true});status.textContent='광고 링크를 저장했습니다.';if(s.context.entry==='detail')void refreshPrice(s.context);}
    else{s.offeredIds.delete(id);for(const row of candidateLinks.querySelectorAll('[data-encar-feedback-row]'))if(row.dataset.encarFeedbackRow===id)row.remove();if(!candidateLinks.children.length)candidatePanel.hidden=true;if(adLink.getAttribute('href')===adURL(id))clearLink();status.textContent='이 광고를 제외했습니다. 다음 검색부터 다시 표시하지 않습니다.';}
    sync();
   }catch(error){if(live(s))status.textContent=error?.userMessage||writeFailure(error?.code,true);}
@@ -316,6 +316,14 @@
  function saved(context){
   try{const value=bridge()?.saved?.(context);if(!value||value.plate!==context.plate||typeof value.id!=='string'||!ID.test(value.id)||value.url!==adURL(value.id)||typeof value.verifiedAt!=='string'||!Number.isFinite(Date.parse(value.verifiedAt)))return null;return value;}catch{return null;}
  }
+ function openSavedAdvertisement(context,record){
+  const latest=current(context)&&saved(context);if(!latest||latest.id!==record.id||latest.url!==record.url||rejectedIds(context).includes(record.id))return false;
+  // Stay in the user's activation and use native navigation with no opener or
+  // referrer. Only an acknowledged saved record can skip discovery/confirmation.
+  const link=document.createElement('a');link.href=latest.url;link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;document.body.append(link);
+  link.addEventListener('click',event=>{const now=current(context)&&saved(context);if(!now||now.id!==record.id||now.url!==record.url||link.href!==record.url||rejectedIds(context).includes(record.id))event.preventDefault();});
+  try{link.click();return true;}finally{link.remove();}
+ }
  function detailContext(){const id=document.getElementById('vehicle-encar-check')?.dataset.encarIdCar;return id?bridge()?.context(id,'detail'):null;}
  function priced(value){return !!value&&won(value.priceWon)&&value.priceSource==='encar'&&typeof value.priceCheckedAt==='string'&&Number.isFinite(Date.parse(value.priceCheckedAt));}
  function fresh(value){const age=Date.now()-Date.parse(value?.priceCheckedAt||'');return priced(value)&&age>=-60000&&age<=FRESH_MS;}
@@ -391,9 +399,9 @@
   const context=bridge()?.context(String(carId??''),options.entry);if(!context)return false;
   if(session)return false;
   const stored=saved(context);
+  if(stored&&!rejectedIds(context).includes(stored.id))return openSavedAdvertisement(context,stored);
   const controller=new AbortController(),s={context,controller,sequence:++sequence,timeout:null,timedOut:false,phase:'session',httpStatus:null};session=s;
   title.textContent='차량 광고 검색';output.hidden=true;output.textContent='';output.value='';clearLink();clearDiagnostics();status.textContent='차량의 광고페이지를 찾고있습니다.';busy(true);dialog.showModal();sync();
-  if(stored&&!rejectedIds(context).includes(stored.id)){busy(false);showAdvertisement(s,stored.id);closeButton.focus();return true;}
   s.timeout=setTimeout(()=>{s.timedOut=true;controller.abort();},55000);
   try{
    const token=await abortable(controller.signal,()=>bridge().accessToken(context));if(!live(s))return false;if(!token)throw Error('AUTH_REQUIRED');

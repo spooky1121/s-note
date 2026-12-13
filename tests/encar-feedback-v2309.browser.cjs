@@ -11,7 +11,7 @@ const URL_FOR=id=>'https://fem.encar.com/cars/detail/'+id+'?listAdvType=share&ad
 const DIALOG='#snote-encar-id-dialog',ACCEPT=id=>'[data-encar-accept="'+id+'"]',REJECT=id=>'[data-encar-reject="'+id+'"]';
 const rows=[],clone=value=>JSON.parse(JSON.stringify(value));fs.mkdirSync(OUT,{recursive:true});
 const found=(id=ID,plate=PLATE)=>({ok:true,status:'found',plate,id,provider:'overseas'});
-const candidateReply=(ids=[ID,NEXT])=>({status:422,body:{ok:false,status:'error',code:'ENCAR_ID_UNVERIFIED',report:{code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:7,searchResults:ids.length,candidateIds:ids.length,nativeRequests:0,verifiedIds:0},checks:[],candidates:ids.map(id=>({id,source:'trust'}))}}});
+const candidateReply=(ids=[ID,NEXT],source='trust')=>({status:422,body:{ok:false,status:'error',code:'ENCAR_ID_UNVERIFIED',report:{code:'ENCAR_ID_UNVERIFIED',stage:'verification',counts:{searchRequests:7,searchResults:ids.length,candidateIds:ids.length,nativeRequests:source==='tlv'?ids.length:0,verifiedIds:0},checks:source==='tlv'?ids.map(id=>({id,code:'ENCAR_STATE_MISSING',stateShape:'official_page',preloadedMarker:false,nextDataMarker:false})):[],candidates:ids.map(id=>({id,source}))}}});
 async function setup(width=1440,{savedCars=null,height=950}={}){
  const f=await fixture(width,savedCars,{lookupUnavailable:true}),p=f.page,state={requests:[],prices:[],replies:[],holds:[],popups:[],navigations:[]};f.ads=state;
  await p.setViewportSize({width,height});f.context.on('page',popup=>state.popups.push(popup));
@@ -35,6 +35,11 @@ const saved=(p,id=CAR)=>p.evaluate(id=>{const c=snoteEncarIdBridge.context(id,'d
 const rejected=(p,id=CAR)=>p.evaluate(id=>{const c=snoteEncarIdBridge.context(id,'detail');return c?snoteEncarIdBridge.rejectedIds(c):[];},id);
 async function lookup(f,reply){if(reply)f.ads.replies.push(reply.body?reply:{body:reply});await f.page.locator('#vehicle-encar-check').click();await f.page.locator(DIALOG).waitFor({state:'visible'});}
 async function close(p){await p.locator(DIALOG+' [data-encar-close]').click();await p.locator(DIALOG).waitFor({state:'hidden'});}
+async function openStored(f,id=ID){
+ const p=f.page,before=await snapshot(p),requests=f.ads.requests.length,prices=f.ads.prices.length,url=p.url(),wait=f.context.waitForEvent('page');
+ await p.locator('#vehicle-encar-check').click();const popup=await wait;await popup.waitForURL(URL_FOR(id));assert.equal(await popup.evaluate(()=>opener===null),true,'Direct saved navigation must not expose its opener');assert.equal(await popup.evaluate(()=>document.referrer),'','Direct saved navigation must omit its referrer');
+ assert.equal(await p.locator(DIALOG).isVisible(),false,'A saved address must open without the identity confirmation dialog');assert.equal(p.url(),url,'The S-NOTE page stays on its current vehicle');assert.equal(f.ads.requests.length,requests,'Saved navigation must not rediscover');assert.equal(f.ads.prices.length,prices,'Opening the address must not trigger another price query');assert.deepEqual(await snapshot(p),before,'Direct navigation cannot change saved vehicle/link metadata');await popup.close();
+}
 async function idle(p){await p.waitForFunction(()=>!__encarFixtureState.saving&&!document.querySelector('#snote-encar-id-dialog')?.matches('[aria-busy="true"]'));}
 async function geometry(p,width,name){
  const dialog=p.locator(DIALOG),button=dialog.locator('[data-encar-close]');assert.equal(await dialog.getByRole('button',{name:'확인',exact:true}).count(),0);assert.equal(await button.count(),1);assert(await button.isVisible());
@@ -51,27 +56,25 @@ async function done(f){for(const release of f.ads.holds.splice(0))release();asse
 async function candidateFlow(width){
  const f=await setup(width,{height:width<=390?760:950}),p=f.page;
  try{
-  const before=await snapshot(p);await lookup(f,candidateReply());await p.locator(DIALOG+' '+ACCEPT(ID)).waitFor();
+  const before=await snapshot(p);await lookup(f,candidateReply([ID,NEXT],'tlv'));await p.locator(DIALOG+' '+ACCEPT(ID)).waitFor();
   const visible=await p.locator('[data-encar-candidates]').innerText();assert(visible.includes('광고 링크를 열어 확인해주세요.'));assert(!visible.includes('차량번호 대조가'));assert(!visible.includes('후보 ID'));assert.equal((await snapshot(p)).writes.length,before.writes.length);assert.equal(await saved(p),null);assert.equal(f.ads.prices.length,0);
   const link=p.locator('[data-encar-candidate-link="'+ID+'"]');assert.equal(await link.getAttribute('href'),URL_FOR(ID));assert.equal(await link.getAttribute('rel'),'noopener noreferrer');assert.equal(await link.getAttribute('target'),'_blank');
   const newTab=f.context.waitForEvent('page');await link.click();const popup=await newTab;await popup.waitForLoadState();assert.equal(new URL(popup.url()).pathname,'/cars/detail/'+ID);await popup.close();assert.equal((await snapshot(p)).writes.length,before.writes.length,'Opening an ad cannot confirm or save it');
   const layout=await geometry(p,width,'candidates');await p.evaluate(()=>__encarFixtureWriteMode='hold');await p.locator(DIALOG+' '+ACCEPT(ID)).evaluate(button=>{button.click();button.click();});await p.waitForFunction(()=>__encarFixtureWriteWaiting);
   assert.equal(await saved(p),null);assert(!((await snapshot(p)).wire[0].encarLinks));assert.equal((await snapshot(p)).attempts.length,before.attempts.length+1,'Duplicate Yes must send one CAS attempt');
   await p.evaluate(()=>{__encarFixtureWriteMode='ok';__encarFixtureReleaseWrite();});await p.waitForFunction(id=>{const c=snoteEncarIdBridge.context('encar-car-1','detail');return c&&snoteEncarIdBridge.saved(c)?.id===id;},ID);await idle(p);
-  assert.deepEqual((await snapshot(p)).wire[1],before.wire[1]);assert.equal((await snapshot(p)).wire[0].buy,before.wire[0].buy);assert.equal((await snapshot(p)).wire[0].sell,before.wire[0].sell);
-  await close(p);const requestCount=f.ads.requests.length;await lookup(f);await p.locator(DIALOG+' '+REJECT(ID)).waitFor();assert.equal(f.ads.requests.length,requestCount,'Saved feedback should reuse the persisted address without discovery');
-  const acceptedWire=(await snapshot(p)).wire;await close(p);await done(f);
-  const fresh=await setup(width,{savedCars:acceptedWire,height:width<=390?760:950});try{await lookup(fresh);await fresh.page.locator(DIALOG+' '+REJECT(ID)).waitFor();assert.equal(fresh.ads.requests.length,0);assert.equal((await saved(fresh.page)).id,ID);await done(fresh);}catch(error){await fresh.context.close().catch(()=>{});throw error;}
-  rows.push({name:'candidate manual confirmation, one ACK, saved reuse/reload',width,layout});console.log('PASS candidate manual confirmation/reload '+width);
+  assert.deepEqual((await snapshot(p)).wire[1],before.wire[1]);assert.equal((await snapshot(p)).wire[0].buy,before.wire[0].buy);assert.equal((await snapshot(p)).wire[0].sell,before.wire[0].sell);assert.equal(await p.locator(DIALOG+' [data-encar-accept],'+DIALOG+' [data-encar-reject]').count(),0,'Acknowledged Yes removes repeated identity feedback');assert.equal(await p.locator(DIALOG+' .snote-encar-link-instruction').isVisible(),false);
+  await close(p);await openStored(f);const acceptedWire=(await snapshot(p)).wire;await done(f);
+  const fresh=await setup(width,{savedCars:acceptedWire,height:width<=390?760:950});try{await openStored(fresh);assert.equal(fresh.ads.requests.length,0);assert.equal((await saved(fresh.page)).id,ID);await done(fresh);}catch(error){await fresh.context.close().catch(()=>{});throw error;}
+  rows.push({name:'TLV unverified candidate manual confirmation, one ACK, saved direct navigation/reload',width,layout});console.log('PASS candidate manual confirmation/reload '+width);
  }catch(error){await p.screenshot({path:path.join(OUT,'failure-candidate-'+width+'.png')}).catch(()=>{});await f.context.close().catch(()=>{});throw error;}
 }
 async function foundAndReject(){
  const f=await setup(),p=f.page;
  try{
   await lookup(f,found());await p.locator(DIALOG+' '+ACCEPT(ID)).waitFor();assert.equal(await saved(p),null);assert.equal((await snapshot(p)).writes.length,0,'Even a server FOUND waits for Yes');assert.equal(f.ads.prices.length,0);
-  await p.locator(DIALOG+' '+ACCEPT(ID)).click();await p.waitForFunction(id=>snoteEncarIdBridge.saved(snoteEncarIdBridge.context('encar-car-1','detail'))?.id===id,ID);await idle(p);
-  await close(p);await lookup(f);const before=await snapshot(p),searches=f.ads.requests.length;await p.evaluate(()=>__encarFixtureWriteMode='hold');await p.locator(DIALOG+' '+REJECT(ID)).evaluate(button=>{button.click();button.click();});await p.waitForFunction(()=>__encarFixtureWriteWaiting);
-  assert.equal((await saved(p)).id,ID,'The previously confirmed link remains until rejection is acknowledged');assert.deepEqual(await rejected(p),[]);assert.equal((await snapshot(p)).attempts.length,before.attempts.length+1);
+  const before=await snapshot(p),searches=f.ads.requests.length;await p.evaluate(()=>__encarFixtureWriteMode='hold');await p.locator(DIALOG+' '+REJECT(ID)).evaluate(button=>{button.click();button.click();});await p.waitForFunction(()=>__encarFixtureWriteWaiting);
+  assert.equal(await saved(p),null,'An unconfirmed candidate never becomes a selected link while rejection waits for ACK');assert.deepEqual(await rejected(p),[]);assert.equal((await snapshot(p)).attempts.length,before.attempts.length+1);
   await p.evaluate(()=>{__encarFixtureWriteMode='ok';__encarFixtureReleaseWrite();});await p.waitForFunction(id=>snoteEncarIdBridge.rejectedIds(snoteEncarIdBridge.context('encar-car-1','detail')).includes(id),ID);await idle(p);assert.equal(await saved(p),null);assert.equal(f.ads.requests.length,searches,'No must not automatically bill another search');assert.deepEqual((await snapshot(p)).wire[1],before.wire[1]);
   const rejectedWire=(await snapshot(p)).wire;await close(p);await lookup(f,found(NEXT));await p.locator(DIALOG+' '+ACCEPT(NEXT)).waitFor();assert.deepEqual(f.ads.requests.at(-1).excludeIds,[ID]);assert.equal(await p.locator(DIALOG+' '+ACCEPT(ID)).count(),0);assert.equal(await saved(p),null);
   await close(p);await openCar(p,OTHER);await lookup(f,found(ID,'34나5678'));await p.locator(DIALOG+' '+ACCEPT(ID)).waitFor();assert(!f.ads.requests.at(-1).excludeIds?.includes(ID),'Another vehicle must not inherit the first vehicle exclusion');await close(p);await done(f);
@@ -109,8 +112,12 @@ async function staleSearch(){
  rows.push({name:'close/car/account stale search never writes or restores dialog',passed:true});console.log('PASS stale search contexts');
 }
 async function readonly(){
- const f=await setup(),p=f.page;
- try{await p.evaluate(()=>{currentUser={...currentUser,role:'accountant'};__encarFixtureState.members[0].role='accountant';renderVehicle();});await lookup(f,candidateReply([ID]));await p.locator(DIALOG+' '+ACCEPT(ID)).waitFor();assert.equal(await p.locator(DIALOG+' '+ACCEPT(ID)).isDisabled(),true);assert.equal(await p.locator(DIALOG+' '+REJECT(ID)).isDisabled(),true);assert.equal((await snapshot(p)).writes.length,0);assert.equal(await p.locator('[data-encar-candidate-link="'+ID+'"]').getAttribute('href'),URL_FOR(ID));await close(p);await done(f);rows.push({name:'readonly accountant may inspect without expanded write permission',passed:true});console.log('PASS readonly feedback permissions');}catch(error){await f.context.close().catch(()=>{});throw error;}
+ const f=await setup(),p=f.page;let wire;
+ try{await p.evaluate(()=>{currentUser={...currentUser,role:'accountant'};__encarFixtureState.members[0].role='accountant';renderVehicle();});await lookup(f,candidateReply([ID]));await p.locator(DIALOG+' '+ACCEPT(ID)).waitFor();assert.equal(await p.locator(DIALOG+' '+ACCEPT(ID)).isDisabled(),true);assert.equal(await p.locator(DIALOG+' '+REJECT(ID)).isDisabled(),true);assert.equal((await snapshot(p)).writes.length,0);assert.equal(await p.locator('[data-encar-candidate-link="'+ID+'"]').getAttribute('href'),URL_FOR(ID));wire=(await snapshot(p)).wire;await close(p);await done(f);
+ }catch(error){await f.context.close().catch(()=>{});throw error;}
+ wire[0].encarLinks={version:2,plate:PLATE,id:ID,url:URL_FOR(ID),verifiedAt:new Date().toISOString(),priceWon:null,priceCheckedAt:null,priceSource:null};
+ const stored=await setup(390,{savedCars:wire});try{await stored.page.evaluate(()=>{currentUser={...currentUser,role:'accountant'};__encarFixtureState.members[0].role='accountant';renderVehicle();});assert.equal(await stored.page.evaluate(()=>snoteEncarIdBridge.canWriteFeedback(snoteEncarIdBridge.context('encar-car-1','detail'))),false);await openStored(stored);assert.equal(stored.ads.requests.length,0);await done(stored);}catch(error){await stored.context.close().catch(()=>{});throw error;}
+ rows.push({name:'readonly accountant may inspect candidates and directly open acknowledged saved link without write permission',passed:true});console.log('PASS readonly feedback/direct-link permissions');
 }
 if(require.main===module)(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});setBrowser(browser);try{
  if(['all','candidates'].includes(CASE))for(const width of [1440,390,320])await candidateFlow(width);
