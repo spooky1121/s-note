@@ -304,3 +304,5 @@
  #snote-app #snote-dealer-scheduler .snote-scheduler-day-head .snote-scheduler-more{max-width:calc(100% - 15px)}
  #snote-app #snote-dealer-scheduler .snote-scheduler-day-head .snote-scheduler-holiday-name{max-height:10px;font-size:8.5px;line-height:10px}
 }
+
+.snote-scheduler-snapshot-note{margin:0 0 8px;color:#64748b;font-size:11px;line-height:1.5}.snote-scheduler-snapshot-note[hidden]{display:none}

@@ -71,3 +71,51 @@ test('cancelled revision checks pass cancellation into the wire request',async()
  const f=fixture(),context=f.scheduler.context(),controller=new AbortController(),began=deferred();f.reply=call=>new Promise((resolve,reject)=>{began.resolve(call);call.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});});
  const pending=f.scheduler.revision(context,{signal:controller.signal});const call=await began.promise;controller.abort();await assert.rejects(pending);assert.equal(call.signal.aborted,true);
 });
+
+function completeReadFixture(f,count=51){
+ const Complete=require('../assets/calendar-complete.js'),Store=require('../assets/dealer-scheduler-store.js'),month='2026-12',today='2026-12-13',range=Store.model.monthRange(month);
+ const rows=Array.from({length:count},(_,index)=>{const id='00000000-0000-4000-8000-'+(index+1).toString(16).padStart(12,'0');return{id,title:'합성 일정',notes:'',eventDate:today,endDate:today,time:null,recurrence:'none',completed:false,revision:1,seriesId:id,occurrenceId:id+'@'+today,occurrenceStartDate:today,occurrenceEndDate:today,extended:Store.model.defaultExtended()};});
+ const meta={companyId:COMPANY,ownerId:OWNER,actorRole:'dealer',month,today,...range,counts:{calendar:count,today:count,upcoming:0,overdue:0},dayCounts:Object.fromEntries(Store.model.calendarGrid(month).filter(Boolean).map(day=>[day,day===today?count:0])),instanceState:{pending:false,...range}};
+ const collections={calendar:rows,today:rows,upcoming:[],overdue:[],businessOverlays:[]};
+ f.sandbox.window.SnoteCalendarComplete=Complete;f.sandbox.window.SnoteDealerSchedulerData=Store;
+ const reply=call=>{
+  if(call.url.endsWith('/snote_schedule_list_v3'))return response({...meta,schemaVersion:3,liveRevision:'1',truncated:{calendar:count>500,today:count>50,upcoming:false,overdue:false},events:rows.slice(0,500),todayEvents:rows.slice(0,50),upcomingEvents:[],overdueEvents:[],businessOverlays:[]});
+  if(call.url.endsWith('/snote_schedule_live_status_v1'))return response({ok:true,companyId:COMPANY,ownerId:OWNER,revision:'1'});
+  assert(call.url.endsWith('/snote_schedule_section_v1'));const {p_section:section,p_offset:offset,p_expected_live_revision:revision}=call.body;assert(revision===null||revision==='1');const all=collections[section],items=all.slice(offset,offset+256),next=offset+items.length;
+  return response({...meta,schemaVersion:1,ok:true,liveRevision:'1',section,total:all.length,offset,items,nextOffset:next<all.length?next:null,hasMore:next<all.length});
+ };return {reply,month};
+}
+
+test('actual cloud month bridge completes truncated sections with the pinned JWT then verifies the revision',async()=>{
+ const f=fixture(),{reply,month}=completeReadFixture(f);f.reply=reply;const value=await f.scheduler.listMonth(f.scheduler.context(),month);assert.equal(value.schemaVersion,4);assert.equal(value.events.length,51);assert.equal(value.todayEvents.length,51);assert.equal(f.calls.length,3);
+ assert(f.calls[1].url.endsWith('/snote_schedule_section_v1'));assert.deepEqual(f.calls[1].body,{p_expected_company_id:COMPANY,p_month:month,p_section:'today',p_offset:0,p_expected_live_revision:'1'});
+ for(const call of f.calls){assert.equal(call.headers.Authorization,'Bearer '+f.session.access_token);assert.equal(call.credentials,'omit');assert.equal(call.cache,'no-store');}
+});
+
+test('actual cloud response-size guard bootstraps bounded complete section reads without returning partial data',async()=>{
+ const f=fixture(),{reply,month}=completeReadFixture(f);f.reply=call=>call.url.endsWith('/snote_schedule_list_v3')?response({padding:'x'.repeat(8388608)}):reply(call);const value=await f.scheduler.listMonth(f.scheduler.context(),month);assert.equal(value.schemaVersion,4);assert.equal(value.todayEvents.length,51);assert.equal(f.calls.length,7);assert(f.calls.slice(1,6).every(call=>call.url.endsWith('/snote_schedule_section_v1')));
+});
+
+test('actual cloud base deadline has an explicit one-time section fallback, while authority denial never does',async()=>{
+ const f=fixture(),{reply,month}=completeReadFixture(f),nativeSetTimeout=setTimeout;f.sandbox.setTimeout=(callback,ms)=>nativeSetTimeout(callback,ms===15000?20:ms);
+ f.reply=call=>call.url.endsWith('/snote_schedule_list_v3')?new Promise((resolve,reject)=>call.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true})):reply(call);
+ assert.equal((await f.scheduler.listMonth(f.scheduler.context(),month)).todayEvents.length,51);assert.equal(f.calls.filter(call=>call.url.endsWith('/snote_schedule_list_v3')).length,1);
+ const g=fixture();completeReadFixture(g);g.reply=()=>response({code:'42501'},403);await assert.rejects(g.scheduler.listMonth(g.scheduler.context(),month),error=>error.code==='FORBIDDEN');assert.equal(g.calls.length,1);
+});
+
+test('cloud paging cancellation retires held responses without another page or revision request',async()=>{
+ const f=fixture(),{reply,month}=completeReadFixture(f),controller=new AbortController(),began=deferred();f.reply=call=>call.url.endsWith('/snote_schedule_section_v1')?new Promise((resolve,reject)=>{began.resolve(call);call.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});}):reply(call);
+ const pending=f.scheduler.listMonth(f.scheduler.context(),month,{signal:controller.signal}),call=await began.promise;controller.abort();await assert.rejects(pending,error=>error.code==='SCHEDULE_STALE');assert.equal(call.signal.aborted,true);assert.equal(f.calls.length,2);
+});
+
+test('a late authority denial outranks an already expired calendar transport timer',async()=>{
+ const f=fixture(),{reply,month}=completeReadFixture(f),nativeSetTimeout=setTimeout;f.sandbox.setTimeout=(callback,ms)=>nativeSetTimeout(callback,ms===15000?10:ms);
+ // Deliberately ignore AbortSignal to exercise a non-cooperating intermediary.
+ f.reply=call=>call.url.endsWith('/snote_schedule_list_v3')?new Promise(resolve=>nativeSetTimeout(()=>resolve(response({code:'42501'},403)),20)):reply(call);
+ await assert.rejects(f.scheduler.listMonth(f.scheduler.context(),month),error=>error.code==='FORBIDDEN');assert.equal(f.calls.length,1);
+});
+
+test('cancellation while session proof is pending never starts a calendar wire request',async()=>{
+ const f=fixture(),{month}=completeReadFixture(f),held=deferred(),began=deferred(),controller=new AbortController();f.pinned=async()=>{began.resolve();await held.promise;return{user:{id:OWNER},session:f.session,token:f.session.access_token,url:'https://synthetic.supabase.co',key:'synthetic'};};
+ const pending=f.scheduler.listMonth(f.scheduler.context(),month,{signal:controller.signal});await began.promise;controller.abort();held.resolve();await assert.rejects(pending,error=>error.code==='SCHEDULE_STALE');assert.equal(f.calls.length,0);
+});

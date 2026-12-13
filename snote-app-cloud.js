@@ -2678,7 +2678,7 @@ window.snoteWorkspaceOrderBridge=Object.freeze({context:snote135OrderContext,cur
 // Personal schedules use their own verified identity, independent of finance grants.
 let snote205SchedulerEpoch=0,snote205SchedulerIdentity=null,snote205SchedulerAuthInvalid=false,snote206VehicleCalendarLoadedScope=null,snote279VehicleCalendarCache=null;
 function snote205SchedulerError(code){
- const messages={CONTEXT_CHANGED:'로그인 또는 상사가 변경되었습니다.',FORBIDDEN:'개인 일정의 이용 권한을 확인해 주세요.',EVENT_UNAVAILABLE:'일정이 변경되었거나 삭제되었습니다. 다시 불러와 주세요.',CONFLICT:'다른 화면에서 일정이 변경되었습니다. 입력한 내용을 확인한 뒤 다시 저장해 주세요.',INVALID_DATA:'일정의 날짜와 입력 내용을 확인해 주세요.',INVALID_RESPONSE:'일정의 서버 응답을 확인하지 못했습니다.',SETUP_REQUIRED:'일정 저장 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',NETWORK:'일정 처리 결과를 확인하지 못했습니다. 입력한 내용은 유지됩니다.'};
+ const messages={CONTEXT_CHANGED:'로그인 또는 상사가 변경되었습니다.',FORBIDDEN:'개인 일정의 이용 권한을 확인해 주세요.',EVENT_UNAVAILABLE:'일정이 변경되었거나 삭제되었습니다. 다시 불러와 주세요.',CONFLICT:'다른 화면에서 일정이 변경되었습니다. 입력한 내용을 확인한 뒤 다시 저장해 주세요.',INVALID_DATA:'일정의 날짜와 입력 내용을 확인해 주세요.',INVALID_RESPONSE:'일정의 서버 응답을 확인하지 못했습니다.',RESPONSE_TOO_LARGE:'일정을 나누어 불러와야 합니다.',READ_TIMEOUT:'일정 조회 시간이 초과되었습니다.',SCHEDULE_SNAPSHOT_CHANGED:'조회 중 일정이 변경되었습니다. 다시 확인해 주세요.',SETUP_REQUIRED:'일정 저장 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',NETWORK:'일정 처리 결과를 확인하지 못했습니다. 입력한 내용은 유지됩니다.'};
  return Object.assign(new Error(messages[code]||messages.NETWORK),{code:code==='EVENT_UNAVAILABLE'?'SCHEDULE_EVENT_UNAVAILABLE':code});
 }
 function snote205SchedulerContext(){
@@ -2698,7 +2698,7 @@ window.snoteResetDealerScheduler=()=>{
  window.SnoteGoogleCalendarSettings?.reset?.();
 };
 async function snote205SchedulerRpc(expected,name,args,{signal}={}){
- snote205SchedulerAssert(expected);
+ snote205SchedulerAssert(expected);if(signal?.aborted)throw snote205SchedulerError('NETWORK');
  const profile=snoteProfileContext();if(!profile||profile.userId!==expected.actorId||profile.companyId!==expected.companyId)throw snote205SchedulerError('CONTEXT_CHANGED');
  let authTimer,bound;
  try{bound=await Promise.race([snoteProfilePinned(profile),new Promise((_,reject)=>{authTimer=setTimeout(()=>reject(snote205SchedulerError('NETWORK')),12000);})]);}
@@ -2708,26 +2708,29 @@ async function snote205SchedulerRpc(expected,name,args,{signal}={}){
  if(bound.user?.id!==expected.actorId)throw snote205SchedulerError('FORBIDDEN');
  if(snote205SchedulerIdentity?.session&&snoteIdleSessionId(bound.session)!==snote205SchedulerIdentity.session)throw snote205SchedulerError('CONTEXT_CHANGED');
  const origin=new URL(bound.url);if(origin.protocol!=='https:'||!origin.hostname.endsWith('.supabase.co')||origin.username||origin.password||origin.port)throw snote205SchedulerError('FORBIDDEN');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000),cancel=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener('abort',cancel,{once:true});
+ let timedOut=false;const controller=new AbortController(),timer=setTimeout(()=>{timedOut=true;controller.abort();},15000),cancel=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener('abort',cancel,{once:true});
  let reader;
  try{
   // Pin the checked token: a shared Auth client's later account cannot become the writer.
+  if(signal?.aborted)throw snote205SchedulerError('NETWORK');
   const response=await fetch(origin.origin+'/rest/v1/rpc/'+name,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:bound.key,Authorization:'Bearer '+bound.token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(args),signal:controller.signal});
   snote205SchedulerAssert(expected);snoteProfileAssert(profile);
+  if([401,403].includes(response.status))throw snote205SchedulerError('FORBIDDEN');
   reader=response.body?.getReader();if(!reader)throw snote205SchedulerError('INVALID_RESPONSE');
   const chunks=[];let size=0;
   // The bounded calendar and three agendas may include 650 full Unicode notes.
-  for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>8388608)throw snote205SchedulerError('INVALID_RESPONSE');chunks.push(part.value);}
+  for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>8388608)throw snote205SchedulerError('RESPONSE_TOO_LARGE');chunks.push(part.value);}
   snote205SchedulerAssert(expected);snoteProfileAssert(profile);
   const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.length;}
   let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch(_){throw snote205SchedulerError('INVALID_RESPONSE');}
   if(!response.ok||data?.ok===false){
-   const raw=data?.code,known={SCHEDULE_EVENT_UNAVAILABLE:'EVENT_UNAVAILABLE',SCHEDULE_CONTEXT_CHANGED:'FORBIDDEN',SCHEDULE_CONFLICT:'CONFLICT',SCHEDULE_INVALID_EVENT:'INVALID_DATA',SCHEDULE_INVALID_MONTH:'INVALID_DATA',SCHEDULE_INVALID_REVISION:'INVALID_DATA',SCHEDULE_CLIENT_UPDATE_REQUIRED:'INVALID_DATA'};
+   const raw=data?.code,known={SCHEDULE_EVENT_UNAVAILABLE:'EVENT_UNAVAILABLE',SCHEDULE_CONTEXT_CHANGED:'FORBIDDEN',SCHEDULE_CONFLICT:'CONFLICT',SCHEDULE_INVALID_EVENT:'INVALID_DATA',SCHEDULE_INVALID_MONTH:'INVALID_DATA',SCHEDULE_INVALID_REVISION:'INVALID_DATA',SCHEDULE_CLIENT_UPDATE_REQUIRED:'INVALID_DATA',SCHEDULE_SNAPSHOT_CHANGED:'SCHEDULE_SNAPSHOT_CHANGED'};
    const error=snote205SchedulerError(data?.message==='SCHEDULE_CLIENT_UPDATE_REQUIRED'?'SCHEDULE_CLIENT_UPDATE_REQUIRED':Object.hasOwn(known,data?.message)?known[data.message]:raw==='40001'?'CONFLICT':raw==='42501'||[401,403].includes(response.status)?'FORBIDDEN':raw==='22023'?'INVALID_DATA':['PGRST202','42883','42P01'].includes(raw)?'SETUP_REQUIRED':'NETWORK');
    if(raw==='PGRST202'){error.rpcCode=raw;error.rpcName=name;}throw error;
   }
+  if(timedOut||signal?.aborted)throw snote205SchedulerError('NETWORK');
   return data;
- }catch(error){snote205SchedulerAssert(expected);if(['CONTEXT_CHANGED','FORBIDDEN','SCHEDULE_EVENT_UNAVAILABLE','SCHEDULE_CLIENT_UPDATE_REQUIRED','CONFLICT','INVALID_DATA','INVALID_RESPONSE','SETUP_REQUIRED','NETWORK'].includes(error?.code))throw error;throw snote205SchedulerError('NETWORK');}
+ }catch(error){snote205SchedulerAssert(expected);if(['CONTEXT_CHANGED','FORBIDDEN'].includes(error?.code))throw error;if(timedOut&&!signal?.aborted)throw snote205SchedulerError('READ_TIMEOUT');if(['CONTEXT_CHANGED','FORBIDDEN','SCHEDULE_EVENT_UNAVAILABLE','SCHEDULE_CLIENT_UPDATE_REQUIRED','CONFLICT','INVALID_DATA','INVALID_RESPONSE','RESPONSE_TOO_LARGE','READ_TIMEOUT','SCHEDULE_SNAPSHOT_CHANGED','SETUP_REQUIRED','NETWORK'].includes(error?.code))throw error;throw snote205SchedulerError('NETWORK');}
  finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);controller.abort();if(reader)try{void reader.cancel().catch(()=>{});}catch(_){} }
 }
 let snote355ScheduleLive=null;
@@ -2750,9 +2753,16 @@ function snote355ScheduleWatch(expected,onWake,onStatus){
   live.listeners.add(listener);let active=true;return()=>{if(!active)return;active=false;live.listeners.delete(listener);if(!live.listeners.size&&live.active){live.active=false;try{void live.client.removeChannel(live.channel);}catch{}if(snote355ScheduleLive===live)snote355ScheduleLive=null;}};
 }
 window.snoteDealerSchedulerBridge=Object.freeze({
- schemaVersion:3,context:snote205SchedulerContext,current:snote205SchedulerCurrent,watch:snote355ScheduleWatch,
+ schemaVersion:3,pagedReads:true,context:snote205SchedulerContext,current:snote205SchedulerCurrent,watch:snote355ScheduleWatch,
  async revision(expected,settings){snote321CalendarAssert(expected);const value=await snote205SchedulerRpc(expected,'snote_schedule_live_status_v1',{p_expected_company_id:expected.companyId},settings);snote321CalendarAssert(expected);if(value?.ok!==true||value.companyId!==expected.companyId||value.ownerId!==expected.actorId||typeof value.revision!=='string'||!/^(?:0|[1-9]\d{0,18})$/.test(value.revision))throw snote205SchedulerError('INVALID_RESPONSE');return value;},
- async listMonth(expected,month,settings){const args={p_expected_company_id:expected.companyId,p_month:month};try{return await snote205SchedulerRpc(expected,'snote_schedule_list_v3',args,settings);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_list_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_list_v2',args,settings);}},
+ async listMonth(expected,month,settings){
+  const args={p_expected_company_id:expected.companyId,p_month:month},loadBase=async()=>{try{return await snote205SchedulerRpc(expected,'snote_schedule_list_v3',args,settings);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_list_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_list_v2',args,settings);}};
+  const complete=window.SnoteCalendarComplete;
+  if(typeof complete?.read!=='function'){const value=await loadBase();if([2,3].includes(value?.schemaVersion)&&Object.values(value.truncated||{}).some(flag=>flag===true))throw snote205SchedulerError('SETUP_REQUIRED');return value;}
+  return complete.read({context:expected,month,loadBase,signal:settings?.signal,current:()=>snote205SchedulerCurrent(expected),model:window.SnoteDealerSchedulerData?.model,
+   loadSection:(section,offset,revision)=>snote205SchedulerRpc(expected,'snote_schedule_section_v1',{...args,p_section:section,p_offset:offset,p_expected_live_revision:revision},settings),
+   loadRevision:()=>snote205SchedulerRpc(expected,'snote_schedule_live_status_v1',{p_expected_company_id:expected.companyId},settings)});
+ },
  async save(expected,event,revision){const args={p_expected_company_id:expected.companyId,p_event:event,p_expected_revision:revision};try{return await snote205SchedulerRpc(expected,'snote_schedule_save_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_save_v3')throw error;snote205SchedulerAssert(expected);if(event?.extended)throw snote205SchedulerError('SCHEDULE_CLIENT_UPDATE_REQUIRED');return snote205SchedulerRpc(expected,'snote_schedule_save',args);}},
  exception(expected,id,occurrenceId,event,revision,cancelled=false){return snote205SchedulerRpc(expected,'snote_schedule_exception_v3',{p_expected_company_id:expected.companyId,p_event_id:id,p_occurrence_id:occurrenceId,p_event:event,p_expected_revision:revision,p_cancelled:cancelled});},
  async remove(expected,id,revision){const args={p_expected_company_id:expected.companyId,p_event_id:id,p_expected_revision:revision};try{return await snote205SchedulerRpc(expected,'snote_schedule_delete_v3',args);}catch(error){if(error?.rpcCode!=='PGRST202'||error.rpcName!=='snote_schedule_delete_v3')throw error;snote205SchedulerAssert(expected);return snote205SchedulerRpc(expected,'snote_schedule_delete',args);}}

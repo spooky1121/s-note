@@ -37,7 +37,7 @@ function fixture(t,{factory=API,clock=Date.parse(stamp),isActive=true,onChange,t
   data.delete(id);f.tombstones.set(key,expected+1);return{ok:true,companyId:c.companyId,ownerId:c.actorId,id,revision:expected+1,deleted:true,duplicate:false};
  };
  f.bridge={context:()=>f.context,current:c=>!!f.context&&['key','actorId','companyId','role','ready'].every(k=>c[k]===f.context[k]),
-  listMonth:async(c,month)=>{f.reads.push({context:clone(c),month});return f.onRead?f.onRead(c,month):f.envelope(c,month);},
+  listMonth:async(c,month,settings)=>{f.reads.push({context:clone(c),month});return f.onRead?f.onRead(c,month,settings):f.envelope(c,month);},
   save:async(c,event,expected)=>{f.saves.push({context:clone(c),event:clone(event),expected});return f.onSave?f.onSave(c,event,expected):f.commitSave(c,event,expected);},
   remove:async(c,id,expected)=>{f.removes.push({context:clone(c),id,expected});return f.onRemove?f.onRemove(c,id,expected):f.commitRemove(c,id,expected);}};
  f.store=factory.create({bridge:f.bridge,context:()=>f.context,current:c=>f.bridge.current(c),isActive:()=>f.active,now:()=>f.clock,timeoutMs,onChange:s=>{f.changes.push(s);onChange?.(s,f);}});t.after(()=>f.store.destroy());return f;
@@ -153,7 +153,7 @@ test('scope changes during a write abort presentation and never populate the nex
 });
 test('read failures can retry, while successful writes remain acknowledged if only the follow-up read fails',async t=>{
  const f=fixture(t);f.onRead=async()=>{throw{code:'NETWORK'};};assert.equal((await f.store.refresh({month:'2026-11'})).ok,false);f.onRead=null;assert((await f.store.refresh()).ok);f.onRead=async()=>{throw{code:'NETWORK'};};
- const result=await f.store.upsert({...API.newEvent({eventDate:'2026-11-23'}),title:'서버확인 완료'});assert(result.ok);assert.equal(result.refreshError.code,'SCHEDULE_NETWORK');assert.equal(f.store.snapshot().items[0].id,result.event.id);assert.equal(f.store.snapshot().agenda,null);
+ const result=await f.store.upsert({...API.newEvent({eventDate:'2026-11-23'}),title:'서버확인 완료'});assert(result.ok);assert.equal(result.refreshError.code,'SCHEDULE_NETWORK');assert.equal(f.store.snapshot().items[0].id,result.event.id);assert.equal(f.store.snapshot().agenda.today[0].id,result.event.id);assert.equal(f.store.snapshot().stale,true);assert.equal(f.store.snapshot().refreshError.code,'SCHEDULE_NETWORK');
 });
 test('server denial following an ACK clears presentation instead of re-adding the acknowledged private event',async t=>{
  const f=fixture(t);await f.store.refresh({month:'2026-11'});f.onRead=async()=>{throw{code:'CONTEXT_CHANGED'};};const result=await f.store.upsert({...API.newEvent({eventDate:'2026-11-23'}),title:'다시 표시하면 안됨'});
@@ -224,10 +224,10 @@ test('a lost recurring save ACK reconciles the canonical source rather than crea
  const desired={...API.newEvent({eventDate:'2025-01-31',endDate:'2025-02-01',recurrence:'monthly'}),title:'응답 유실 반복 원본'};const saved=await f.store.upsert(desired);assert(saved.ok);assert.equal(saved.event.id,desired.id);assert.equal(saved.event.revision,1);assert.equal(f.saves.length,1);assert.equal(f.currentRows().size,1);assert(f.store.snapshot().items.some(e=>e.occurrenceStartDate==='2026-11-30'));
 });
 
-function liveFixture(t){
+function liveFixture(t,settings={}){
  const target=new EventTarget(),doc=new EventTarget(),network={onLine:true},timers=new Map();let clock=0,next=0;Object.assign(doc,{hidden:false,visibilityState:'visible'});
  Object.assign(target,{crypto,document:doc,navigator:network,setTimeout:(fn,ms)=>{const id=++next;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)});
- vm.runInNewContext(fs.readFileSync(require.resolve('../assets/dealer-scheduler-store.js'),'utf8'),{window:target,AbortController});const f=fixture(t,{factory:target.SnoteDealerSchedulerData}),envelope=f.envelope;
+ vm.runInNewContext(fs.readFileSync(require.resolve('../assets/dealer-scheduler-store.js'),'utf8'),{window:target,AbortController});const f=fixture(t,{factory:target.SnoteDealerSchedulerData,...settings}),envelope=f.envelope;
  Object.assign(f,{target,doc,network,liveRevision:'1',probes:0,watches:[],unwatched:0});f.envelope=(...args)=>({...envelope(...args),...(f.liveRevision===null?{}:{liveRevision:f.liveRevision})});
  f.bridge.watch=(context,wake,status)=>{const value={context,wake,status,active:true};f.watches.push(value);return()=>{if(value.active){value.active=false;f.unwatched++;}};};
  f.bridge.revision=async context=>{f.probes++;return f.onRevision?f.onRevision(context):{ok:true,companyId:context.companyId,ownerId:context.actorId,revision:f.liveRevision};};
@@ -261,4 +261,59 @@ test('quiet failures retain rows, authority denial clears them, and stale/no-cap
  const f=liveFixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});await f.advance(150);f.onRead=()=>{throw{code:'NETWORK'};};f.liveRevision='2';f.wake('2');await f.advance(150);assert.equal(f.store.snapshot().status,'ready');assert.equal(f.store.snapshot().items[0].id,row.id);assert.equal(f.store.snapshot().error,null);await f.advance(5000);assert.equal(f.reads.length,2);
  f.onRead=()=>{throw{code:'FORBIDDEN'};};f.wake('3');await f.advance(150);assert.equal(f.store.snapshot().key,null);assert.equal(f.store.snapshot().items.length,0);
  for(const capability of [null,'1']){const stale=liveFixture(t);await stale.store.refresh({month:'2026-11'});await stale.advance(150);stale.onRead=(c,m)=>{const reply=stale.envelope(c,m);if(capability===null)delete reply.liveRevision;else reply.liveRevision=capability;return reply;};stale.wake('2');await stale.advance(150);await stale.advance(150);await stale.advance(5000);assert.equal(stale.reads.length,capability===null?2:3);if(capability===null)assert.equal(stale.unwatched,1);}
+});
+
+
+function completeEnvelope(f,c,month){
+ const range=M.monthRange(month),today=M.businessDate(f.clock),source=[...(f.rows.get(c.companyId+':'+c.actorId)?.values()||[])];
+ const all=source.flatMap(row=>M.occurrences({...row,extended:row.extended||M.defaultExtended()},row.eventDate,row.endDate));
+ const groups={calendar:all.filter(row=>row.occurrenceStartDate<=range.rangeEnd&&row.occurrenceEndDate>=range.rangeStart),today:all.filter(row=>row.occurrenceStartDate<=today&&row.occurrenceEndDate>=today),upcoming:all.filter(row=>!row.completed&&row.occurrenceStartDate>today),overdue:all.filter(row=>!row.completed&&row.occurrenceEndDate<today)};
+ return{schemaVersion:4,complete:true,companyId:c.companyId,ownerId:c.actorId,month,today,...range,events:groups.calendar,todayEvents:groups.today,upcomingEvents:groups.upcoming,overdueEvents:groups.overdue,counts:Object.fromEntries(Object.entries(groups).map(([key,rows])=>[key,rows.length])),truncated:{calendar:false,today:false,upcoming:false,overdue:false},dayCounts:Object.fromEntries(M.calendarGrid(month).filter(Boolean).map(day=>[day,groups.calendar.filter(row=>row.occurrenceStartDate<=day&&row.occurrenceEndDate>=day).length])),instanceState:{pending:false,...range},businessOverlays:[]};
+}
+test('complete paged acknowledgements retain every month and agenda row beyond the old 500/50 bounds',async t=>{
+ const f=fixture(t);f.bridge.schemaVersion=3;
+ for(let i=0;i<601;i++)f.add(stored({title:'Synthetic current '+i}));
+ for(const date of ['2026-10-10','2026-12-10'])for(let i=0;i<61;i++)f.add(stored({eventDate:date}));
+ f.onRead=(c,m)=>completeEnvelope(f,c,m);assert((await f.store.refresh({month:'2026-11'})).ok);
+ const s=f.store.snapshot();assert.equal(s.schemaVersion,4);assert.equal(s.items.length,601);assert.equal(s.agenda.today.length,601);assert.equal(s.agenda.upcoming.length,61);assert.equal(s.agenda.overdue.length,61);assert.equal(s.dayCounts['2026-11-23'],601);assert.equal(s.stale,false);
+ for(const mutate of [raw=>{delete raw.complete;},raw=>{raw.complete=false;},raw=>{delete raw.businessOverlays;},raw=>{raw.truncated.calendar=true;},raw=>{raw.events.pop();},raw=>{raw.counts.upcoming++;}]){f.onRead=(c,m)=>{const raw=completeEnvelope(f,c,m);mutate(raw);return raw;};assert.equal((await f.store.refresh({force:true})).error.code,'SCHEDULE_ACK_INVALID');assert.equal(f.store.snapshot().items.length,601);assert.equal(f.store.snapshot().stale,true);}
+ f.onRead=(c,m)=>completeEnvelope(f,c,m);assert((await f.store.refresh({force:true})).ok);assert.equal(f.store.snapshot().stale,false);assert.equal(f.store.snapshot().refreshError,null);
+});
+test('complete overlay sections have no silent 1000-row cap while legacy contracts keep their validation',async t=>{
+ const f=fixture(t);f.bridge.schemaVersion=3;f.onRead=(c,m)=>({...completeEnvelope(f,c,m),businessOverlays:Array.from({length:1001},(_,i)=>({sourceKey:'car_purchase:synthetic-'+i,deleted:true,event:null,revision:1}))});assert((await f.store.refresh({month:'2026-11'})).ok);assert.equal(f.store.snapshot().businessOverlays.length,1001);
+ f.onRead=(c,m)=>{const raw=completeEnvelope(f,c,m);raw.businessOverlays=[{sourceKey:'car_purchase:invalid',deleted:false,event:null,revision:1}];return raw;};assert.equal((await f.store.refresh({force:true})).error.code,'SCHEDULE_ACK_INVALID');assert.equal(f.store.snapshot().businessOverlays.length,1001);assert.equal(f.store.snapshot().stale,true);
+});
+test('manual and invalid-response failures retain a verified same-month snapshot with a visible freshness warning',async t=>{
+ const f=fixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});const before=f.store.snapshot();
+ for(const onRead of [()=>{throw{code:'NETWORK'};},(c,m)=>({...f.envelope(c,m),events:[]})]){f.onRead=onRead;assert.equal((await f.store.refresh({force:true})).ok,false);const s=f.store.snapshot();assert.equal(s.status,'ready');assert.equal(s.stale,true);assert.equal(s.verifiedAt,before.verifiedAt);assert.equal(s.items[0].id,row.id);assert.deepEqual(s.dayCounts,before.dayCounts);assert.deepEqual(s.agenda,before.agenda);assert(s.refreshError);}
+ f.onRead=null;assert((await f.store.refresh({force:true})).ok);assert.equal(f.store.snapshot().stale,false);assert.equal(f.store.snapshot().refreshError,null);
+});
+test('an expired remembered month is restored under its own caption before a failed refresh, including a day rollover',async t=>{
+ const f=fixture(t),nov=f.add(stored()),dec=f.add(stored({eventDate:'2026-12-10'}));await f.store.refresh({month:'2026-11'});const checked=f.store.snapshot().verifiedAt;await f.store.refresh({month:'2026-12'});f.clock+=86400000;const held=deferred(),began=deferred();f.onRead=async()=>{began.resolve();await held.promise;throw{code:'NETWORK'};};
+ const p=f.store.refresh({month:'2026-11'});await began.promise;let s=f.store.snapshot();assert.equal(s.month,'2026-11');assert.equal(s.status,'ready');assert.equal(s.items[0].id,nov.id);assert(!s.items.some(row=>row.id===dec.id));assert.equal(s.today,'2026-11-23');assert.equal(s.verifiedAt,checked);assert.equal(s.stale,true);
+ held.resolve();assert.equal((await p).ok,false);s=f.store.snapshot();assert.equal(s.items[0].id,nov.id);assert.equal(s.refreshError.code,'SCHEDULE_NETWORK');
+ f.context={...f.context,key:'another-company',companyId:COMPANY_B};s=f.store.snapshot();assert.equal(s.items.length,0);assert.equal(s.verifiedAt,null);assert.equal(s.stale,false);
+});
+test('confirmed deletion cannot survive in agenda or resurrect from another retained month after refresh failure',async t=>{
+ const f=fixture(t),row=f.add(stored({eventDate:'2026-11-30',endDate:'2026-12-01'})),other=f.add(stored({eventDate:'2026-12-10'}));await f.store.refresh({month:'2026-11'});await f.store.refresh({month:'2026-12'});await f.store.refresh({month:'2026-11'});const counts=clone(f.store.snapshot().agenda.counts);f.onRead=()=>{throw{code:'NETWORK'};};assert((await f.store.remove(row)).ok);
+ let s=f.store.snapshot();assert.equal(s.stale,true);assert(!s.items.some(x=>x.id===row.id));for(const key of ['today','upcoming','overdue'])assert(!s.agenda[key].some(x=>x.id===row.id));assert.deepEqual(s.agenda.counts,counts);
+ assert.equal((await f.store.refresh({month:'2026-12'})).ok,false);s=f.store.snapshot();assert.equal(s.month,'2026-12');assert(s.items.some(x=>x.id===other.id));assert(!s.items.some(x=>x.id===row.id));assert.equal(s.stale,true);
+});
+test('an acknowledged new row does not evict the 501st known schedule when the follow-up complete read fails',async t=>{
+ const f=fixture(t);f.bridge.schemaVersion=3;for(let i=0;i<501;i++)f.add(stored({title:'Synthetic retained '+i}));f.onRead=(c,m)=>completeEnvelope(f,c,m);await f.store.refresh({month:'2026-11'});const ids=f.store.snapshot().items.map(x=>x.id);
+ f.onSave=(c,event,expected)=>{assert.equal(expected,0);const row={...event,extended:{...M.defaultExtended(),...event.extended},revision:1,createdAt:stamp,updatedAt:stamp};f.currentRows().set(row.id,row);return{ok:true,duplicate:false,companyId:c.companyId,ownerId:c.actorId,event:row};};f.onRead=()=>{throw{code:'NETWORK'};};const saved=await f.store.upsert({...f.store.newEvent({eventDate:'2026-11-23'}),title:'Confirmed row after read outage'});assert(saved.ok,JSON.stringify(saved));const s=f.store.snapshot();assert.equal(s.items.length,502);assert(ids.every(id=>s.items.some(x=>x.id===id)));assert(s.items.some(x=>x.id===saved.event.id));assert.equal(s.agenda.today.length,502);assert.equal(s.stale,true);
+});
+test('an existing recurring-series edit never invents a previously cancelled occurrence during refresh failure',async t=>{
+ const f=fixture(t),row=f.add(stored({eventDate:'2026-11-20',recurrence:'daily'})),cancelled=row.id+'@2026-11-25';f.onRead=(c,m)=>{const raw=f.envelope(c,m);raw.events=raw.events.filter(x=>x.occurrenceId!==cancelled);raw.counts.calendar--;raw.dayCounts['2026-11-25']--;return raw;};await f.store.refresh({month:'2026-11'});assert(!f.store.snapshot().items.some(x=>x.occurrenceId===cancelled));f.onRead=()=>{throw{code:'NETWORK'};};assert((await f.store.upsert({...row,title:'Confirmed recurring edit'})).ok);assert(!f.store.snapshot().items.some(x=>x.occurrenceId===cancelled));assert.equal(f.store.snapshot().stale,true);
+});
+test('trusted paged initial reads can exceed one request deadline but hidden/offline still cancel their physical read signal',async t=>{
+ for(const kind of ['hidden','offline']){const f=liveFixture(t,{timeoutMs:NaN});f.bridge.pagedReads=true;f.add(stored());const gate=deferred(),began=deferred();let signal,settled=false;f.onRead=async(c,m,settings)=>{signal=settings.signal;began.resolve();await gate.promise;return f.envelope(c,m);};const p=f.store.refresh({month:'2026-11'}).then(result=>{settled=true;return result;});await began.promise;await f.advance(20000);assert.equal(settled,false);if(kind==='hidden'){f.doc.hidden=true;f.doc.visibilityState='hidden';f.doc.dispatchEvent(new Event('visibilitychange'));}else{f.network.onLine=false;f.target.dispatchEvent(new Event('offline'));}assert.equal(signal.aborted,true);assert.equal((await p).ok,false);gate.resolve();await f.advance(100);assert.equal(f.store.snapshot().items.length,0);assert.equal(f.store.snapshot().verifiedAt,null);f.onRead=null;if(kind==='hidden'){f.doc.hidden=false;f.doc.visibilityState='visible';f.doc.dispatchEvent(new Event('visibilitychange'));}else{f.network.onLine=true;f.target.dispatchEvent(new Event('online'));}await f.advance(200);assert.equal(f.store.snapshot().status,'ready');assert.equal(f.store.snapshot().items.length,1);assert.equal(f.reads.length,2);}
+ const bounded=liveFixture(t,{timeoutMs:5});bounded.bridge.pagedReads=true;bounded.onRead=()=>new Promise(()=>{});const timed=bounded.store.refresh({month:'2026-11'});await new Promise(setImmediate);await bounded.advance(6);assert.equal((await timed).error.code,'SCHEDULE_TIMEOUT');
+});
+test('hiding a pending write never cancels its acknowledgement and defers the follow-up read until visible',async t=>{
+ const f=liveFixture(t),row=f.add(stored());await f.store.refresh({month:'2026-11'});await f.advance(150);const gate=deferred(),began=deferred();f.onSave=async(c,e,n)=>{began.resolve();await gate.promise;return f.commitSave(c,e,n);};const p=f.store.upsert({...row,title:'Confirmed while hidden'});await began.promise;const before=f.reads.length;f.doc.hidden=true;f.doc.visibilityState='hidden';f.doc.dispatchEvent(new Event('visibilitychange'));gate.resolve();assert((await p).ok);assert.equal(f.reads.length,before);assert.equal(f.currentRows().get(row.id).title,'Confirmed while hidden');assert.equal(f.store.snapshot().stale,true);
+});
+
+test('unchanged-revision reconnect retries a failed snapshot once, then returns to revision-only healthy checks',async t=>{
+ const f=liveFixture(t);f.add(stored());await f.store.refresh({month:'2026-11'});await f.advance(150);f.onRead=()=>{throw{code:'NETWORK'};};await f.store.refresh({force:true});assert.equal(f.store.snapshot().stale,true);const before=f.reads.length;f.network.onLine=false;f.target.dispatchEvent(new Event('offline'));f.onRead=null;f.network.onLine=true;f.target.dispatchEvent(new Event('online'));await f.advance(200);assert.equal(f.reads.length,before+1);assert.equal(f.store.snapshot().stale,false);assert.equal(f.store.snapshot().refreshError,null);f.target.dispatchEvent(new Event('focus'));f.target.dispatchEvent(new Event('online'));await f.advance(200);assert.equal(f.reads.length,before+1);
 });
