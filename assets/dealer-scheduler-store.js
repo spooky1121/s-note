@@ -159,8 +159,8 @@
  const sameScope=(a,b)=>!!a&&!!b&&['key','actorId','companyId','role','ready'].every(key=>a[key]===b[key]);
  function validContext(value){return object(value)&&typeof value.key==='string'&&value.key.length>0&&value.key.length<=2000&&UUID.test(value.actorId||'')&&UUID.test(value.companyId||'')&&['dealer','admin','accountant'].includes(value.role)&&value.ready===true;}
  function scopeAck(result,ctx){if(!object(result)||result.companyId!==ctx.companyId||result.ownerId!==ctx.actorId)fail('SCHEDULE_ACK_INVALID');}
- function businessOverlays(rows){
-  if(rows===undefined)return [];if(!Array.isArray(rows)||rows.length>1000)fail('SCHEDULE_ACK_INVALID');const seen=new Set();
+ function businessOverlays(rows,{complete=false}={}){
+  if(rows===undefined)return [];if(!Array.isArray(rows)||!complete&&rows.length>1000)fail('SCHEDULE_ACK_INVALID');const seen=new Set();
   return rows.map(row=>{
    if(!object(row)||typeof row.sourceKey!=='string'||!/^(?:car_purchase|car_contract|car_sale|customer_handover):[^:\u0000-\u001f\u007f]{1,255}$/.test(row.sourceKey)||seen.has(row.sourceKey)||typeof row.deleted!=='boolean')fail('SCHEDULE_ACK_INVALID');seen.add(row.sourceKey);
    const rev=revision(row.revision),out={sourceKey:row.sourceKey,deleted:row.deleted,revision:rev,event:null};
@@ -173,13 +173,14 @@
   });
  }
  function listAck(result,ctx,month,{rich=false}={}){
-  scopeAck(result,ctx);const range=monthRange(month),v3=rich&&result.schemaVersion===3,v2=result.schemaVersion===2||v3;
+  scopeAck(result,ctx);const range=monthRange(month),v4=rich&&result.schemaVersion===4,v3=rich&&(result.schemaVersion===3||v4),v2=result.schemaVersion===2||v3;
+  if(v4&&(result.complete!==true||!Array.isArray(result.businessOverlays)))fail('SCHEDULE_ACK_INVALID');
   if(Object.hasOwn(result,'liveRevision')&&!liveToken(result.liveRevision))fail('SCHEDULE_ACK_INVALID');
   if(result.schemaVersion!==undefined&&!v2||result.month!==month||!isDate(result.today)||result.rangeStart!==range.rangeStart||result.rangeEnd!==range.rangeEnd||!object(result.counts)||!object(result.truncated)||!object(result.dayCounts))fail('SCHEDULE_ACK_INVALID');
   if(v3&&(!object(result.instanceState)||typeof result.instanceState.pending!=='boolean'||result.instanceState.rangeStart!==range.rangeStart||result.instanceState.rangeEnd!==range.rangeEnd))fail('SCHEDULE_ACK_INVALID');
   const arrays={calendar:result.events,today:result.todayEvents,upcoming:result.upcomingEvents,overdue:result.overdueEvents},seen=new Map(),seriesSeen=new Map();
   for(const key of keys){
-   const limit=key==='calendar'?MAX_EVENTS:SIDE_LIMIT,count=result.counts[key];if(!Number.isSafeInteger(count)||count<0||typeof result.truncated[key]!=='boolean'||result.truncated[key]!==count>limit||!Array.isArray(arrays[key])||arrays[key].length!==Math.min(count,limit))fail('SCHEDULE_ACK_INVALID');
+   const limit=key==='calendar'?MAX_EVENTS:SIDE_LIMIT,count=result.counts[key];if(!Number.isSafeInteger(count)||count<0||typeof result.truncated[key]!=='boolean'||result.truncated[key]!==(!v4&&count>limit)||!Array.isArray(arrays[key])||arrays[key].length!==(v4?count:Math.min(count,limit)))fail('SCHEDULE_ACK_INVALID');
    const local=new Set();arrays[key]=arrays[key].map(row=>{
     let item=event(row,{stored:true,projection:true,rich:v3});if(v3&&!item.extended)fail('SCHEDULE_ACK_INVALID');
     if(v2&&!item.occurrenceId||!v2&&(item.recurrence!=='none'||item.endDate!==item.eventDate))fail('SCHEDULE_ACK_INVALID');
@@ -197,7 +198,7 @@
    if(!Number.isSafeInteger(count)||count<loaded||count>result.counts.calendar||!result.truncated.calendar&&count!==loaded)fail('SCHEDULE_ACK_INVALID');total+=count;if(!Number.isSafeInteger(total))fail('SCHEDULE_ACK_INVALID');dayCounts[day]=count;
   }
   if(v2?(total<result.counts.calendar||total>result.counts.calendar*days.length):total!==result.counts.calendar)fail('SCHEDULE_ACK_INVALID');
-  return freeze({schemaVersion:v3?3:v2?2:1,month,today:result.today,...range,items:arrays.calendar,agenda:{today:arrays.today,upcoming:arrays.upcoming,overdue:arrays.overdue,counts:copy(result.counts),truncated:copy(result.truncated)},dayCounts,...(Object.hasOwn(result,'liveRevision')?{liveRevision:result.liveRevision}:{}),...(v3?{instanceState:copy(result.instanceState),businessOverlays:businessOverlays(result.businessOverlays)}:{})});
+  return freeze({schemaVersion:v4?4:v3?3:v2?2:1,...(v4?{complete:true}:{}),month,today:result.today,...range,items:arrays.calendar,agenda:{today:arrays.today,upcoming:arrays.upcoming,overdue:arrays.overdue,counts:copy(result.counts),truncated:copy(result.truncated)},dayCounts,...(Object.hasOwn(result,'liveRevision')?{liveRevision:result.liveRevision}:{}),...(v3?{instanceState:copy(result.instanceState),businessOverlays:businessOverlays(result.businessOverlays,{complete:v4})}:{})});
  }
  function saveAck(result,ctx,desired,expected,rich=false){scopeAck(result,ctx);if(result.ok!==true||typeof result.duplicate!=='boolean')fail('SCHEDULE_ACK_INVALID');const saved=event(result.event,{stored:true,rich});if(saved.id!==desired.id||saved.revision!==expected+1||!equal(saved,desired,rich))fail('SCHEDULE_ACK_INVALID');return saved;}
  function exceptionAck(result,ctx,id,occurrenceId,desired,expected,cancelled){
@@ -210,7 +211,7 @@
   return {master,occurrence};
  }
  function deleteAck(result,ctx,id,expected){scopeAck(result,ctx);if(result.ok!==true||result.deleted!==true||result.id!==id||result.revision!==expected+1||typeof result.duplicate!=='boolean')fail('SCHEDULE_ACK_INVALID');return {id,revision:result.revision,deleted:true};}
- const known=new Set(['SCHEDULE_CONTEXT_CHANGED','SCHEDULE_EVENT_UNAVAILABLE','SCHEDULE_CONFLICT','SCHEDULE_INVALID_EVENT','SCHEDULE_INVALID_MONTH','SCHEDULE_INVALID_REVISION','SCHEDULE_LIMIT','SCHEDULE_UNAVAILABLE','SCHEDULE_STALE','SCHEDULE_NETWORK','SCHEDULE_TIMEOUT','SCHEDULE_ACK_INVALID','SCHEDULE_BUSY','SCHEDULE_UNCERTAIN_EDIT','SCHEDULE_DESTROYED','SCHEDULE_CLIENT_UPDATE_REQUIRED']);
+ const known=new Set(['SCHEDULE_CONTEXT_CHANGED','SCHEDULE_EVENT_UNAVAILABLE','SCHEDULE_CONFLICT','SCHEDULE_INVALID_EVENT','SCHEDULE_INVALID_MONTH','SCHEDULE_INVALID_REVISION','SCHEDULE_LIMIT','SCHEDULE_UNAVAILABLE','SCHEDULE_STALE','SCHEDULE_NETWORK','SCHEDULE_TIMEOUT','SCHEDULE_ACK_INVALID','SCHEDULE_BUSY','SCHEDULE_UNCERTAIN_EDIT','SCHEDULE_DESTROYED','SCHEDULE_CLIENT_UPDATE_REQUIRED','SCHEDULE_SNAPSHOT_CHANGED']);
  function codeOf(error){if(known.has(error?.code))return error.code;if(known.has(error?.message))return error.message;const mapped={CONTEXT_CHANGED:'SCHEDULE_CONTEXT_CHANGED',FORBIDDEN:'SCHEDULE_CONTEXT_CHANGED',CONFLICT:'SCHEDULE_CONFLICT',INVALID_DATA:'SCHEDULE_INVALID_EVENT',INVALID_RESPONSE:'SCHEDULE_ACK_INVALID',SETUP_REQUIRED:'SCHEDULE_UNAVAILABLE',NETWORK:'SCHEDULE_NETWORK','42501':'SCHEDULE_CONTEXT_CHANGED','40001':'SCHEDULE_CONFLICT'};return mapped[error?.code]||'SCHEDULE_NETWORK';}
  const errorResult=code=>({ok:false,error:{code}});
  function create(options={}){
@@ -225,15 +226,16 @@
   function clear(){epoch++;if(state){stopLive(state);for(const job of state.jobs)job.abort();state.cache.clear();state.reads.clear();state.items=[];state.agenda=null;state.uncertain=null;}state=null;}
   function deny(s){denied={context:s.context,api:s.api};clear();}
   const unavailableCode=()=>!alive?'SCHEDULE_DESTROYED':denied?'SCHEDULE_CONTEXT_CHANGED':'SCHEDULE_UNAVAILABLE';
-  function ensure(){if(!alive)return null;const ctx=context();if(!ctx){clear();return null;}if(denied){if(denied.api===api()&&sameScope(denied.context,ctx)){if(state)clear();return null;}denied=null;}if(state&&!valid(state))clear();if(!state)state={epoch,key:ctx.key,context:{...ctx},api:api(),month:businessDate(now()).slice(0,7),status:'idle',items:[],agenda:null,dayCounts:{},today:null,rangeStart:null,rangeEnd:null,schemaVersion:null,instanceState:null,businessOverlays:[],error:null,uncertain:null,cache:new Map(),reads:new Map(),jobs:new Set(),mutation:null,version:0};return state;}
-  function snapshot(){const s=ensure();return freeze(s?copy({key:s.key,month:s.month,status:s.status,items:s.items,agenda:s.agenda,dayCounts:s.dayCounts,today:s.today,rangeStart:s.rangeStart,rangeEnd:s.rangeEnd,schemaVersion:s.schemaVersion,instanceState:s.instanceState,businessOverlays:s.businessOverlays,error:s.error,uncertain:!!s.uncertain}):{key:null,month:null,status:'unavailable',items:[],agenda:null,dayCounts:{},today:null,rangeStart:null,rangeEnd:null,schemaVersion:null,instanceState:null,businessOverlays:[],error:{code:unavailableCode()},uncertain:false});}
+  function ensure(){if(!alive)return null;const ctx=context();if(!ctx){clear();return null;}if(denied){if(denied.api===api()&&sameScope(denied.context,ctx)){if(state)clear();return null;}denied=null;}if(state&&!valid(state))clear();if(!state)state={epoch,key:ctx.key,context:{...ctx},api:api(),month:businessDate(now()).slice(0,7),status:'idle',items:[],agenda:null,dayCounts:{},today:null,rangeStart:null,rangeEnd:null,schemaVersion:null,instanceState:null,businessOverlays:[],error:null,stale:false,refreshError:null,verifiedAt:null,uncertain:null,cache:new Map(),reads:new Map(),jobs:new Set(),readJobs:new Set(),resumeRead:false,mutation:null,version:0};return state;}
+  function snapshot(){const s=ensure();return freeze(s?copy({key:s.key,month:s.month,status:s.status,items:s.items,agenda:s.agenda,dayCounts:s.dayCounts,today:s.today,rangeStart:s.rangeStart,rangeEnd:s.rangeEnd,schemaVersion:s.schemaVersion,instanceState:s.instanceState,businessOverlays:s.businessOverlays,error:s.error,stale:s.stale,refreshError:s.refreshError,verifiedAt:s.verifiedAt,uncertain:!!s.uncertain}):{key:null,month:null,status:'unavailable',items:[],agenda:null,dayCounts:{},today:null,rangeStart:null,rangeEnd:null,schemaVersion:null,instanceState:null,businessOverlays:[],error:{code:unavailableCode()},stale:false,refreshError:null,verifiedAt:null,uncertain:false});}
   function emit(){try{onChange(snapshot());}catch{/* A view callback cannot alter an authenticated operation. */}}
-  function apply(s,value){s.items=value.items;s.agenda=value.agenda;s.dayCounts=value.dayCounts;s.today=value.today;s.rangeStart=value.rangeStart;s.rangeEnd=value.rangeEnd;s.schemaVersion=value.schemaVersion;s.instanceState=value.instanceState||null;s.businessOverlays=value.businessOverlays||[];s.liveRevision=value.liveRevision??null;if(!liveToken(s.liveRevision)){stopLive(s);return;}startLive(s);}
+  function hasVerified(s){return s.verifiedAt!==null&&s.rangeStart&&s.rangeEnd;}
+  function apply(s,value,{at=now(),fromCache=false}={}){s.items=value.items;s.agenda=value.agenda;s.dayCounts=value.dayCounts;s.today=value.today;s.rangeStart=value.rangeStart;s.rangeEnd=value.rangeEnd;s.schemaVersion=value.schemaVersion;s.instanceState=value.instanceState||null;s.businessOverlays=value.businessOverlays||[];s.verifiedAt=at;if(!fromCache){s.stale=false;s.refreshError=null;}s.liveRevision=value.liveRevision??null;if(!liveToken(s.liveRevision)){stopLive(s);return;}startLive(s);}
   function scheduleLive(s){
    const live=s.live;if(!live||!valid(s)||!visible()||live.timer||live.job||s.mutation||s.reads.has(s.month)||!live.check&&!newer(live.target,s.liveRevision))return;
    live.timer=root.setTimeout(()=>{live.timer=null;void reconcileLive(s,live);},150);
   }
-  function queueLive(s,token=null,check=false){const live=s.live;if(!live||!valid(s)||!visible())return;if(liveToken(token)&&newer(token,live.target)){live.target=token;s.cache.clear();}live.check=live.check||check;scheduleLive(s);}
+  function queueLive(s,token=null,check=false){const live=s.live;if(!live||!valid(s)||!visible())return;if(liveToken(token)&&newer(token,live.target)){live.target=token;invalidateCache(s);}live.check=live.check||check;scheduleLive(s);}
   function startLive(s){
    if(!valid(s)||!visible()||!liveToken(s.liveRevision)||s.liveUnavailable||typeof s.api?.watch!=='function'||typeof s.api?.revision!=='function')return;
    if(s.live){scheduleLive(s);return;}
@@ -244,38 +246,62 @@
   function reconcileLive(s,live){
    if(s.live!==live||!valid(s)||!visible())return Promise.resolve();
    let failed=false;const job=Promise.resolve().then(async()=>{
-    if(live.check){live.check=false;live.stalls=0;const result=await call(s,'revision',[],undefined,live.controller.signal);scopeAck(result,s.context);if(result.ok!==true||!liveToken(result.revision))fail('SCHEDULE_ACK_INVALID');if(s.live!==live||!valid(s)||!visible())return;if(newer(result.revision,live.target)){live.target=result.revision;s.cache.clear();}}
-    if(s.live!==live||!valid(s)||!visible()||s.mutation||s.reads.has(s.month)||!newer(live.target,s.liveRevision))return;
+    if(live.check){live.check=false;live.stalls=0;const result=await call(s,'revision',[],undefined,live.controller.signal);scopeAck(result,s.context);if(result.ok!==true||!liveToken(result.revision))fail('SCHEDULE_ACK_INVALID');if(s.live!==live||!valid(s)||!visible())return;if(newer(result.revision,live.target)){live.target=result.revision;invalidateCache(s);}}
+    if(s.live!==live||!valid(s)||!visible()||s.mutation||s.reads.has(s.month)||!newer(live.target,s.liveRevision)&&!s.refreshError)return;
     const before=s.liveRevision,result=await read(s,s.month,{force:true,quiet:true,signal:live.controller.signal});if(s.live!==live||!liveToken(s.liveRevision))return;if(!result.ok)failed=true;else if(newer(live.target,s.liveRevision)){live.stalls=newer(s.liveRevision,before)?0:live.stalls+1;if(live.stalls>1)failed=true;}else live.stalls=0;
    }).catch(error=>{failed=true;if(s.live!==live||!valid(s)||!visible())return;const code=codeOf(error);if(code==='SCHEDULE_CONTEXT_CHANGED'){deny(s);emit();}else if(code==='SCHEDULE_UNAVAILABLE'){s.liveUnavailable=true;stopLive(s);}}).finally(()=>{if(s.live===live&&live.job===job){live.job=null;if(!failed)scheduleLive(s);}});live.job=job;return job;
   }
-  function remember(s,month,value){s.cache.delete(month);s.cache.set(month,{at:now(),value});while(s.cache.size>6)s.cache.delete(s.cache.keys().next().value);}
+  function invalidateCache(s){for(const cached of s.cache.values())cached.stale=true;}
+  function remember(s,month,value){s.cache.delete(month);s.cache.set(month,{at:now(),value,stale:false});while(s.cache.size>6)s.cache.delete(s.cache.keys().next().value);}
   function call(s,method,args,version,signal){
-   const controller=new AbortController();s.jobs.add(controller);let timer,onAbort;
+   const controller=new AbortController(),readJob=['listMonth','revision'].includes(method);s.jobs.add(controller);if(readJob)s.readJobs.add(controller);let timer,onAbort;
    const cancel=()=>controller.abort();if(signal?.aborted)controller.abort();else signal?.addEventListener('abort',cancel,{once:true});
    const validJob=()=>valid(s)&&(version===undefined||s.version===version);
    const aborted=new Promise((_,reject)=>{onAbort=()=>reject(failure('SCHEDULE_STALE'));controller.signal.addEventListener('abort',onAbort,{once:true});});
-   const work=Promise.resolve().then(()=>{if(controller.signal.aborted||!validJob())fail('SCHEDULE_STALE');const names={listMonth:'readMonth',save:'saveEvent',remove:'deleteEvent',exception:'saveException'},fn=options[names[method]]||s.api?.[method];if(typeof fn!=='function')fail('SCHEDULE_UNAVAILABLE');return fn.call(s.api,s.context,...args,...(['listMonth','revision'].includes(method)?[{signal:controller.signal}]:[]));});
-   const timed=new Promise((_,reject)=>{timer=root.setTimeout(()=>reject(failure('SCHEDULE_TIMEOUT')),Number.isFinite(options.timeoutMs)?Math.max(1,options.timeoutMs):TIMEOUT);});
-   return Promise.race([work,aborted,timed]).then(value=>{if(controller.signal.aborted||!validJob())fail('SCHEDULE_STALE');return value;}).finally(()=>{root.clearTimeout(timer);controller.signal.removeEventListener('abort',onAbort);signal?.removeEventListener('abort',cancel);s.jobs.delete(controller);});
+   const work=Promise.resolve().then(()=>{if(controller.signal.aborted||!validJob()||readJob&&!visible())fail('SCHEDULE_STALE');const names={listMonth:'readMonth',save:'saveEvent',remove:'deleteEvent',exception:'saveException'},fn=options[names[method]]||s.api?.[method];if(typeof fn!=='function')fail('SCHEDULE_UNAVAILABLE');return fn.call(s.api,s.context,...args,...(['listMonth','revision'].includes(method)?[{signal:controller.signal}]:[]));});
+   // A trusted paged bridge bounds each HTTP page and validates progress; its
+   // complete collection can legitimately take longer than one page deadline.
+   const paged=method==='listMonth'&&s.api?.pagedReads===true&&!Number.isFinite(options.timeoutMs);
+   const timed=new Promise((_,reject)=>{if(!paged)timer=root.setTimeout(()=>reject(failure('SCHEDULE_TIMEOUT')),Number.isFinite(options.timeoutMs)?Math.max(1,options.timeoutMs):TIMEOUT);});
+   return Promise.race([work,aborted,timed]).then(value=>{if(controller.signal.aborted||!validJob())fail('SCHEDULE_STALE');return value;}).finally(()=>{root.clearTimeout(timer);controller.signal.removeEventListener('abort',onAbort);signal?.removeEventListener('abort',cancel);s.jobs.delete(controller);if(readJob)s.readJobs.delete(controller);});
   }
+  function resumeRead(s){if(!valid(s)||!visible()||!s.resumeRead||s.mutation||s.reads.has(s.month))return;s.resumeRead=false;if(!hasVerified(s))void read(s,s.month,{force:true});}
   function read(s,month,{force=false,publish=true,quiet=false,signal}={}){
    if(!valid(s))return Promise.resolve(errorResult('SCHEDULE_STALE'));
    const pending=s.reads.get(month);if(pending)return pending;
-   const cached=s.cache.get(month);if(!force&&cached&&now()-cached.at<CACHE_MS&&cached.at<=now()&&cached.value.today===businessDate(now())){if(publish&&s.month===month){apply(s,cached.value);s.status='ready';s.error=null;emit();}return Promise.resolve({ok:true,data:cached.value,cached:true});}
+   const cached=s.cache.get(month);if(!force&&!s.stale&&!s.refreshError&&cached&&!cached.stale&&now()-cached.at<CACHE_MS&&cached.at<=now()&&cached.value.today===businessDate(now())){if(publish&&s.month===month){apply(s,cached.value,{at:cached.at,fromCache:true});s.status='ready';s.error=null;emit();}return Promise.resolve({ok:true,data:cached.value,cached:true});}
   const version=s.version;
    const job=Promise.resolve().then(async()=>{
-    try{const raw=await call(s,'listMonth',[month],version,signal);let result;try{result=listAck(raw,s.context,month,{rich:s.api?.schemaVersion===3});}catch{fail('SCHEDULE_ACK_INVALID');}if(!valid(s)||s.version!==version||signal?.aborted)return errorResult('SCHEDULE_STALE');remember(s,month,result);if(publish&&s.month===month){apply(s,result);s.status='ready';s.error=null;emit();}return {ok:true,data:result};}
-    catch(error){const code=valid(s)&&s.version===version?codeOf(error):'SCHEDULE_STALE';if(code==='SCHEDULE_CONTEXT_CHANGED'&&valid(s)){deny(s);emit();}if(publish&&valid(s)&&s.version===version&&s.month===month&&!signal?.aborted&&!(quiet&&s.rangeStart&&s.rangeEnd)){s.status='error';s.error={code};emit();}return errorResult(code);}
-    finally{if(s.reads.get(month)===job)s.reads.delete(month);scheduleLive(s);}
-   });s.reads.set(month,job);if(publish&&!(s.month===month&&s.status==='ready'&&s.rangeStart&&s.rangeEnd)){s.status='loading';s.error=null;emit();}return job;
+    try{if(publish&&s.month!==month)return errorResult('SCHEDULE_STALE');const raw=await call(s,'listMonth',[month],version,signal);let result;try{result=listAck(raw,s.context,month,{rich:s.api?.schemaVersion===3});}catch{fail('SCHEDULE_ACK_INVALID');}if(!valid(s)||s.version!==version||signal?.aborted)return errorResult('SCHEDULE_STALE');remember(s,month,result);if(publish&&s.month===month){apply(s,result);s.status='ready';s.error=null;emit();}return {ok:true,data:result};}
+    catch(error){const code=valid(s)&&s.version===version?codeOf(error):'SCHEDULE_STALE';if(code==='SCHEDULE_CONTEXT_CHANGED'&&valid(s)){deny(s);emit();}if(publish&&valid(s)&&s.version===version&&s.month===month&&!signal?.aborted){if(hasVerified(s)){s.status='ready';s.error=null;s.stale=true;s.refreshError={code};}else{s.status='error';s.error={code};}emit();}return errorResult(code);}
+    finally{if(s.reads.get(month)===job)s.reads.delete(month);resumeRead(s);scheduleLive(s);}
+   });s.reads.set(month,job);if(publish&&!(s.month===month&&hasVerified(s))){s.status='loading';s.error=null;emit();}return job;
   }
   function refresh({month,force=false}={}){
    const s=ensure();if(!s)return Promise.resolve(errorResult(unavailableCode()));
    if(s.mutation)return Promise.resolve(errorResult('SCHEDULE_BUSY'));month=month??s.month;if(!isMonth(month))return Promise.resolve(errorResult('SCHEDULE_INVALID_MONTH'));
-   if(s.month!==month){s.month=month;s.items=[];s.dayCounts={};s.rangeStart=s.rangeEnd=null;s.instanceState=null;}return read(s,month,{force});
+   if(s.month!==month){for(const job of s.readJobs)job.abort();s.month=month;s.refreshError=null;const cached=s.cache.get(month);if(cached){s.stale=force||cached.stale===true||now()-cached.at>=CACHE_MS||cached.at>now()||cached.value.today!==businessDate(now());apply(s,cached.value,{at:cached.at,fromCache:true});s.status='ready';s.error=null;emit();}else{s.items=[];s.agenda=null;s.dayCounts={};s.rangeStart=s.rangeEnd=null;s.instanceState=null;s.businessOverlays=[];s.today=null;s.schemaVersion=null;s.verifiedAt=null;s.stale=false;}}return read(s,month,{force});
   }
   function reconcile(){const s=ensure();if(!s||!visible()||!liveToken(s.liveRevision)||s.liveUnavailable||typeof s.api?.watch!=='function'||typeof s.api?.revision!=='function')return false;startLive(s);queueLive(s,null,true);return true;}
+  function patchKnown(value,{saved,deleted,id,individual,occurrenceId,expected}){
+   const matches=row=>individual?row.occurrenceId===occurrenceId:row.id===id;
+   const nativeSingle=saved&&!saved.extended?.externalRecurrence&&saved.recurrence==='none';
+   const exact=individual?saved:nativeSingle?projectSeries(saved,saved.eventDate,saved.endDate)[0]:null;
+   const canProject=saved&&(individual||nativeSingle||expected===0&&!saved.extended?.externalRecurrence);
+   let items=value.items;
+   if(deleted)items=items.filter(row=>!matches(row));
+   else if(canProject){items=items.filter(row=>!matches(row));if(value.rangeStart&&value.rangeEnd){if(individual){if(saved.occurrenceEndDate>=value.rangeStart&&saved.occurrenceStartDate<=value.rangeEnd)items.push(saved);}else items.push(...projectSeries(saved,value.rangeStart,value.rangeEnd));}}
+   // An existing recurring series can have exceptions not present in this
+   // snapshot. Retain those known rows until the authoritative refresh succeeds.
+   const agenda=value.agenda&&{...value.agenda};
+   if(agenda&&(deleted||exact))for(const key of ['today','upcoming','overdue']){
+    const prior=agenda[key]||[];let rows=prior.filter(row=>!matches(row));
+    const qualifies=exact&&(key==='today'?exact.occurrenceStartDate<=value.today&&exact.occurrenceEndDate>=value.today:key==='upcoming'?exact.occurrenceStartDate>value.today&&!exact.completed:exact.occurrenceEndDate<value.today&&!exact.completed);
+    if(qualifies){const sameSeries=key==='today'?-1:rows.findIndex(row=>row.id===id);if(sameSeries<0)rows.push(exact);else if(key==='upcoming'?exact.occurrenceStartDate<rows[sameSeries].occurrenceStartDate:exact.occurrenceStartDate>rows[sameSeries].occurrenceStartDate)rows[sameSeries]=exact;}
+    agenda[key]=rows;
+   }
+   return {...value,items,agenda};
+  }
   function beginMutation(kind,input,{scope}={}){
    const s=ensure();if(!s)return Promise.resolve(errorResult(unavailableCode()));
    const rich=s.api?.schemaVersion===3&&s.schemaVersion!==1&&s.schemaVersion!==2;let desired,id,expected,occurrenceId=null,source=null,individual=false;
@@ -294,7 +320,7 @@
    const fingerprint=JSON.stringify([kind,id,expected,desired?payload(desired,rich):null,...(individual?[occurrenceId]:[])]);
    if(s.mutation)return s.mutation.fingerprint===fingerprint?s.mutation.promise:Promise.resolve(errorResult('SCHEDULE_BUSY'));
    if(s.uncertain&&s.uncertain.id===id&&s.uncertain.fingerprint!==fingerprint)return Promise.resolve({...errorResult('SCHEDULE_UNCERTAIN_EDIT'),eventId:id,uncertain:true});
-   s.version++;s.reads.clear();s.cache.clear();s.status='saving';s.error=null;const operation={fingerprint,promise:null};s.mutation=operation;
+   for(const job of s.readJobs)job.abort();s.version++;s.reads.clear();invalidateCache(s);s.status='saving';s.error=null;const operation={fingerprint,promise:null};s.mutation=operation;
    operation.promise=Promise.resolve().then(async()=>{
     let saved=null,masterEvent=null,deleted=null,problem=null,uncertain=false,verifiedRead=null;
     try{
@@ -313,17 +339,21 @@
     s.uncertain=uncertain?{id,fingerprint,...(individual?{occurrenceId,source}: {})}:null;
     const refreshed=verifiedRead?.month===s.month?{ok:true,data:verifiedRead}:await read(s,s.month,{force:true,publish:false});if(!valid(s))return errorResult('SCHEDULE_STALE');
     if(!refreshed.ok&&refreshed.error.code==='SCHEDULE_CONTEXT_CHANGED'){s.status='error';s.error={code:'SCHEDULE_CONTEXT_CHANGED'};emit();return errorResult('SCHEDULE_CONTEXT_CHANGED');}
+    const change={saved,deleted,id,individual,occurrenceId,expected};
+    if(saved||deleted)for(const cached of s.cache.values())if(cached.stale)cached.value=freeze(patchKnown(cached.value,change));
     if(refreshed.ok)apply(s,refreshed.data);
-    else if(saved){const items=s.items.filter(row=>individual?row.occurrenceId!==occurrenceId:row.id!==id);if(s.rangeStart&&s.rangeEnd){if(individual){if(saved.occurrenceEndDate>=s.rangeStart&&saved.occurrenceStartDate<=s.rangeEnd)items.push(saved);}else if(!saved.extended?.externalRecurrence)items.push(...projectSeries(saved,s.rangeStart,s.rangeEnd));}s.items=items.slice(0,MAX_EVENTS);s.agenda=null;s.dayCounts={};}
-    else if(deleted){s.items=s.items.filter(row=>individual?row.occurrenceId!==occurrenceId:row.id!==id);s.agenda=null;s.dayCounts={};}
-    const ok=!!(saved||deleted);s.status=ok&&refreshed.ok?'ready':'error';s.error=problem?{code:problem,uncertain}:refreshed.ok?null:{code:refreshed.error.code};emit();
+    else{
+     if(saved||deleted){const patched=patchKnown(s,change);s.items=patched.items;s.agenda=patched.agenda;}
+     if(hasVerified(s)){s.stale=true;s.refreshError={code:refreshed.error.code};}
+    }
+    const ok=!!(saved||deleted);s.status=hasVerified(s)?'ready':'error';s.error=problem?{code:problem,uncertain}:refreshed.ok||hasVerified(s)?null:{code:refreshed.error.code};emit();
     return ok?{ok:true,...(saved?{event:copy(saved)}:{...deleted}),...(masterEvent?{masterEvent:copy(masterEvent)}:{}),...(refreshed.ok?{}:{refreshError:refreshed.error})}:{ok:false,error:{code:problem||'SCHEDULE_NETWORK'},eventId:id,uncertain};
-   }).finally(()=>{if(valid(s)&&s.mutation===operation){s.mutation=null;emit();scheduleLive(s);}});emit();return operation.promise;
+   }).finally(()=>{if(valid(s)&&s.mutation===operation){s.mutation=null;emit();resumeRead(s);scheduleLive(s);}});emit();return operation.promise;
   }
   function reset(){clear();emit();}
   function destroy(){clear();alive=false;for(const [target,name,listener]of watchers)target.removeEventListener?.(name,listener);emit();}
   if(typeof root.addEventListener==='function')for(const name of ['snote:auth-reset','pagehide','snote:route-changed']){const listener=event=>{if(name!=='snote:route-changed'||event.detail?.page!=='dashboard')reset();};root.addEventListener(name,listener);watchers.push([root,name,listener]);}
-  for(const [target,names]of [[root.document,['visibilitychange']],[root,['online','offline','focus','pageshow']]])if(typeof target?.addEventListener==='function')for(const name of names){const listener=()=>{const s=state;if(!s)return;if(!valid(s)){clear();emit();return;}if(!visible())stopLive(s);else{startLive(s);queueLive(s,null,true);}};target.addEventListener(name,listener);watchers.push([target,name,listener]);}
+  for(const [target,names]of [[root.document,['visibilitychange']],[root,['online','offline','focus','pageshow']]])if(typeof target?.addEventListener==='function')for(const name of names){const listener=()=>{const s=state;if(!s)return;if(!valid(s)){clear();emit();return;}if(!visible()){stopLive(s);for(const job of s.readJobs)job.abort();}else{if(!hasVerified(s)){s.resumeRead=true;resumeRead(s);}startLive(s);queueLive(s,null,true);}};target.addEventListener(name,listener);watchers.push([target,name,listener]);}
   return Object.freeze({refresh,reconcile,snapshot,newEvent,upsert:(input,settings)=>beginMutation('save',input,settings),remove:(input,settings)=>beginMutation('remove',input,settings),reset,destroy});
  }
  const model=Object.freeze({businessDate,isDate,isMonth,shiftMonth,calendarGrid,monthRange,event,newEvent,occurrences,repeatDate,extended:richDetails,defaultExtended:defaultDetails,maxRecurringDays:366,recurrences:RECURRENCES,maxRevision:MAX_REVISION});
