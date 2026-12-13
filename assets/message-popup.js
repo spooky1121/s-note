@@ -35,16 +35,19 @@
   if(dialog?.open)dialog.close();if(copy)copy.textContent='';if(title)title.textContent='';
   const valid=current(item);item.resolve(aborted||!valid?null:value===true);closing=false;
   if(restoreFocus&&valid&&!aborted)restore(item);
+  watch();
   queueMicrotask(next);
  }
  function clearOwner(owner){
   const removed=queue.filter(item=>!owner||item.owner===owner);queue=queue.filter(item=>owner&&item.owner!==owner);for(const item of removed)item.resolve(null);
   if(active&&(!owner||active.owner===owner))finish(false,{restoreFocus:false,aborted:true});
+  watch();
  }
  function dismissOwner(owner,key){
   const matches=item=>(!owner||item.owner===owner)&&item.kind==='notify'&&(key===undefined||item.options.key===key);
   const removed=queue.filter(matches);queue=queue.filter(item=>!matches(item));for(const item of removed)item.resolve(null);
   if(active&&matches(active))finish(false);
+  watch();
  }
  // Browser Back cancels only this decision. It must not choose a parent's
  // "discard" branch, or clear unrelated decisions waiting in the queue.
@@ -73,11 +76,12 @@
  }
  function arm(item){stopTimer();const duration=Number(item.options.duration??(item.kind==='notify'&&item.options.tone!=='error'?3000:0));if(item.kind==='notify'&&Number.isFinite(duration)&&duration>0)timer=setTimeout(()=>{if(active===item)finish(false);},Math.max(300,duration));}
  function next(){
-  if(active)return;if(!mount()){doc.addEventListener('DOMContentLoaded',next,{once:true});return;}
+  if(active)return;if(!queue.length){watch();return;}if(!mount()){watch();doc.addEventListener('DOMContentLoaded',next,{once:true});return;}
   while(queue.length){const item=queue.shift();if(!current(item)){item.resolve(null);continue;}active=item;paint(item);try{dialog.showModal();}catch{active=null;item.resolve(null);continue;}
    (item.kind==='confirm'&&item.options.danger?cancel:accept).focus({preventScroll:true});arm(item);
    own.dispatchEvent(new CustomEvent('snote:message-open',{detail:{id:item.id,kind:item.kind,text:item.text,key:item.options.key||'',tone:item.options.tone||'info'}}));break;
   }
+  watch();
  }
  function request(kind,value,options={},owner=own){
   const text=textOf(value);if(!text)return Promise.resolve(null);options=options&&typeof options==='object'?options:{};
@@ -101,10 +105,10 @@
   if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();finish(false);return;}
   if(event.key==='Tab'){const buttons=[...dialog.querySelectorAll('button')].filter(button=>!button.hidden&&!button.disabled);const first=buttons[0],last=buttons.at(-1);if(event.shiftKey&&doc.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&doc.activeElement===last){event.preventDefault();first.focus();}event.stopImmediatePropagation();}
  },true);
- function prune(){for(const item of [...queue])if(!current(item)){queue=queue.filter(other=>other!==item);item.resolve(null);}if(active&&!current(active))finish(false,{restoreFocus:false,aborted:true});}
- function watch(){clearInterval(scopeTimer);scopeTimer=setInterval(prune,100);}
- watch();own.addEventListener('pageshow',watch);own.addEventListener('snote:route-changed',prune);own.addEventListener('snote:sales-data-changed',prune);
- own.addEventListener('pagehide',()=>{clearOwner();clearInterval(scopeTimer);});
+ function prune(){for(const item of [...queue])if(!current(item)){queue=queue.filter(other=>other!==item);item.resolve(null);}if(active&&!current(active))finish(false,{restoreFocus:false,aborted:true});watch();}
+ function watch(){if(active||queue.length){if(scopeTimer===null)scopeTimer=setInterval(prune,100);}else{clearInterval(scopeTimer);scopeTimer=null;}}
+ own.addEventListener('pageshow',watch);own.addEventListener('snote:route-changed',prune);own.addEventListener('snote:sales-data-changed',prune);
+ own.addEventListener('pagehide',()=>{clearOwner();clearInterval(scopeTimer);scopeTimer=null;});
  own.addEventListener('beforeprint',()=>{dismissOwner(null);});
  own.addEventListener('snote:auth-reset',()=>clearOwner());
 })();

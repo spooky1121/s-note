@@ -23,3 +23,8 @@ test('counters cap visually at 99+ and reject invalid event counts',t=>{
  const f=fixture(t);f.push(101,205);assert.equal(f.badge().textContent,'99+');assert.equal(f.counter('friends').textContent,'99+');assert.equal(f.counter('messages').textContent,'99+');
  f.push(NaN,-1);assert.equal(f.profile.dataset.unreadCount,'306');f.push(0,0);assert.equal(f.badge().hidden,true);
 });
+test('account reset clears every stream immediately and a new social context prunes old counts',t=>{
+ const f=fixture(t);f.w.SnoteProfileNotificationBadge.update('notifications',2,f.notification);f.w.SnoteProfileNotificationBadge.update('support',3,f.support);f.push(1,4);
+ f.w.dispatchEvent(new f.w.Event('snote:auth-reset'));assert.equal(f.badge().hidden,true);assert.equal(f.profile.dataset.unreadCount,'0');assert.equal(f.counter('friends').hidden,true);assert.equal(f.counter('messages').hidden,true);
+ f.push(2,5);f.switch();f.w.dispatchEvent(new f.w.Event('snote:social-context-changed'));assert.equal(f.badge().hidden,true);f.push(1,3);assert.equal(f.profile.dataset.unreadCount,'4');
+});

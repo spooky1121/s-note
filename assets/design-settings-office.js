@@ -49,15 +49,11 @@
   if(!s.groups.some(item=>item.key===s.active&&!item.region.hidden))activeGroup(s,s.groups.find(item=>!item.region.hidden)?.key);
   if(focus instanceof HTMLElement&&host.contains(focus)&&document.activeElement!==focus){focus.focus({preventScroll:true});if(selection)try{focus.setSelectionRange(...selection);}catch{}}
  }
- function loginCopy(){
-  const register=document.getElementById('zc86-register');if(register&&register.textContent!=='상사대표 가입'){register.textContent='상사대표 가입';register.setAttribute('aria-label','상사대표 가입');}
-  const dealer=document.getElementById('snote-dealer-register');if(dealer&&dealer.textContent!=='일반딜러 가입')dealer.textContent='일반딜러 가입';
-  const hint=document.querySelector('#zc-cloud-gate .snote-login-shared-hint');if(hint&&hint.textContent!=='공용 PC는 해제해 주세요')hint.textContent='공용 PC는 해제해 주세요';
- }
- function refresh(){queued=false;loginCopy();refreshSettings();}
+ function refresh(){queued=false;refreshSettings();}
  function schedule(){if(!queued){queued=true;requestAnimationFrame(refresh);}}
  function trackScroll(){if(scrollQueued)return;scrollQueued=true;requestAnimationFrame(()=>{scrollQueued=false;const s=state;if(!live(s))return;const edge=s.nav.getBoundingClientRect().bottom+24,visible=s.groups.filter(item=>!item.region.hidden);let active=visible[0];for(const item of visible)if(item.region.getBoundingClientRect().top<=edge)active=item;activeGroup(s,active?.key);});}
- new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+ const settingsRoot=document.getElementById('alt-content');
+ if(settingsRoot)new MutationObserver(()=>{if(settingsRoute())schedule();}).observe(settingsRoot,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
  for(const event of ['snote:route-changed','snote:company-cars-ready','snote:company-assets-changed'])window.addEventListener(event,schedule);
  window.addEventListener('scroll',trackScroll,{passive:true});window.addEventListener('resize',schedule);
  window.SnoteDesignSettingsOffice=Object.freeze({refresh:schedule});schedule();

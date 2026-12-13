@@ -99,6 +99,7 @@
  });
  dialog.querySelector('.snote-popup-close').addEventListener('click',()=>close());dialog.addEventListener('cancel',event=>{event.preventDefault();close();});dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)close();}});
  window.addEventListener('snote:route-changed',()=>{close({restoreFocus:false});refresh();});window.addEventListener('snote:auth-reset',()=>{close({restoreFocus:false});state=null;applied='';refresh();});window.addEventListener('storage',event=>{if(event.key===state?.key){Object.assign(state,read(state.key,state.role),{migrationAttempted:false});applied='';refresh();}});window.addEventListener('pagehide',()=>close({restoreFocus:false}));
- new MutationObserver(queue).observe(screen,{childList:true,subtree:true});setInterval(refresh,250);
+ new MutationObserver(queue).observe(screen,{childList:true,subtree:true});
+ for(const event of ['snote:company-cars-ready','snote:social-context-changed','snote:workspace-order-context','pageshow'])window.addEventListener(event,queue);
  window.SnotePurchaseColumns=Object.freeze({open,close,hidden,refresh});refresh();
 })();

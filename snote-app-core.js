@@ -2294,41 +2294,6 @@ function prestockUpdateViewport(){
  const style=getComputedStyle(cards);
  cards.style.maxHeight=Math.ceil(cardHeight+parseFloat(style.paddingTop||0)+parseFloat(style.paddingBottom||0)+2)+'px';
 }
-function prestockCaptureRects(){
- const snapshot={desktop:new Map(),mobile:new Map()};
- $('ps-tbody')?.querySelectorAll('[data-prestock-row]').forEach(el=>snapshot.desktop.set(el.getAttribute('data-prestock-row'),el.getBoundingClientRect()));
- $('ps-mobile-list')?.querySelectorAll('[data-prestock-row]').forEach(el=>snapshot.mobile.set(el.getAttribute('data-prestock-row'),el.getBoundingClientRect()));
- return snapshot;
-}
-function animatePrestockReveal(before){
- if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const groups=[{root:$('ps-tbody'),previous:before.desktop,viewport:$('ps-scroll')},{root:$('ps-mobile-list'),previous:before.mobile,viewport:$('ps-mobile-list')}];
- for(const {root,previous,viewport} of groups){
-  if(!root||!viewport||getComputedStyle(viewport).display==='none')continue;
-  let order=0;
-  root.querySelectorAll('[data-prestock-row]').forEach(el=>{
-   const id=el.getAttribute('data-prestock-row');
-   const now=el.getBoundingClientRect();
-   // 화면에 나타나는 새 거래만 페이드인. 기존 거래는 이전 위치에서 아래로 이동.
-   const frame=viewport.getBoundingClientRect();
-   const inViewport=now.bottom>frame.top+8&&now.top<frame.bottom-8;
-   if(!inViewport)return;
-   const previousRect=previous.get(id);
-   if(previousRect){
-    const delta=previousRect.top-now.top;
-    if(Math.abs(delta)>1){
-     el.animate([{transform:`translateY(${delta}px)`,opacity:1},{transform:'translateY(0)',opacity:1}],{
-      duration:530,easing:'cubic-bezier(.2,.72,.2,1)'
-     });
-    }
-   }else{
-    el.animate([{opacity:0,transform:'translateY(-16px)'},{opacity:1,transform:'translateY(0)'}],{
-     duration:480,delay:Math.min(order++,4)*65,easing:'cubic-bezier(.2,.72,.2,1)',fill:'backwards'
-    });
-   }
-  });
- }
-}
 function changePrestockPage(delta){
  if(!isFinanceManager()||!$('prestock-card'))return;
  const pages=Math.max(1,Math.ceil(prestockAllRows().length/PRESTOCK_PAGE_SIZE));
@@ -4122,7 +4087,7 @@ function printContract(mode='print'){
 
 /* v1.27: label-oriented VIN OCR, runs entirely in the browser. No full OCR text is retained. */
 const VIN_TESSERACT_SRC='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-let vinOcrLoader=null,vinOcrRunning=false,vinOcrRequest=0,vinAutofillTask=null;
+let vinOcrLoader=null,vinOcrRunning=false,vinOcrRequest=0;
 let vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};
 let vinOcrCandidateContext=null;
 const VIN_PATTERN=/^[A-HJ-NPR-Z0-9]{17}$/;
@@ -4249,12 +4214,7 @@ async function applyVinOCRCandidate(){
  showVinOcrState('success',`차대번호 ${candidate}를 입력했습니다. 사진과 대조한 뒤 ‘변경사항 저장’을 눌러주세요.`);
 }
 function dismissVinOCRCandidate(){showVinOcrState('info','추출 결과를 적용하지 않았습니다. 기존 차대번호는 유지됩니다.')}
-function snote325FinishVinAutofill(job=vinAutofillTask,cancel=true){
- if(!job||vinAutofillTask!==job)return;
- vinAutofillTask=null;if(cancel&&vinOcrRequest===job.request)vinOcrRequest++;
- clearTimeout(job.timeout);clearInterval(job.guard);job.controller.abort();job.resolveCancel?.(false);vinOcrRunning=false;updateVehicleVINAction();
-}
-function vinOcrReset(){snote334FinishRegistrationAnalysis();snote325FinishVinAutofill();vinOcrRequest++;vinOcrRunning=false;vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};const input=$('detail-vin');if(input)input.classList.remove('vin-ocr-filled');const registrationStatus=$('detail-registration-analysis');if(registrationStatus){registrationStatus.textContent='';registrationStatus.hidden=true;}showVinOcrState('info',vinOcrState.message);updateVehicleVINAction();}
+function vinOcrReset(){snote334FinishRegistrationAnalysis();vinOcrRequest++;vinOcrRunning=false;vinOcrState={level:'info',message:'등록증을 첨부하면 자동 인식합니다.',candidate:null};const input=$('detail-vin');if(input)input.classList.remove('vin-ocr-filled');const registrationStatus=$('detail-registration-analysis');if(registrationStatus){registrationStatus.textContent='';registrationStatus.hidden=true;}showVinOcrState('info',vinOcrState.message);updateVehicleVINAction();}
 function updateVehicleVINAction(){
  const button=$('detail-vin-autofill'),analysis=$('detail-vin-analysis');if(!button){if(analysis)analysis.hidden=true;return;}
  const view=snoteVehicleViewContext(),input=$('detail-vin'),allowed=!!view&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car),present=allowed&&carFiles(view.id).some(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath)),missing=['detail-plate','detail-registration-format','detail-manufacture-year-month','detail-vin','detail-year'].some(id=>!$(id)?.value.trim()),busy=vinOcrRunning===true||!!snote334RegistrationJob;
@@ -4280,7 +4240,6 @@ async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=
  if(payload?.ok!==true||payload.engine!=='google-vision'||!payload.fields||typeof payload.fields!=='object'||Array.isArray(payload.fields))throw Error('Google Vision 분석 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
  return snote346RegistrationResult(Object.fromEntries(zc77Fields.map(key=>[key,typeof payload.fields[key]==='string'?payload.fields[key].normalize('NFC').trim():''])));
 }
-async function snote325RecognizeVisionVIN(imageBlob,active,signal){const fields=await snote334RecognizeVisionFields(imageBlob,active,signal);return fields?{...fields,vision:true,vin:fields.vin.toUpperCase()}:null;}
 let snote334RegistrationJob=null;
 function snote334RegistrationStatus(job,copy,tone=''){if(job&&!snoteVehicleSameView(job.view))return;const node=$('detail-registration-analysis');if(node){node.textContent=copy;node.dataset.tone=tone;node.hidden=!copy;}}
 function snote334FinishRegistrationAnalysis(job=snote334RegistrationJob){if(!job||snote334RegistrationJob!==job)return;snote334RegistrationJob=null;clearInterval(job.guard);clearTimeout(job.timer);job.controller.abort();window.SnoteRegistrationFieldReview?.reset();updateVehicleVINAction();}
@@ -4291,7 +4250,7 @@ function snote334ApplyRegistrationDraft(job,rows){if(!job.current())return 0;con
 async function snote334AnalyzeSavedRegistration(){const view=snoteVehicleViewContext();if(!view||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car))return false;const record=carFiles(view.id).find(row=>row.group==='registration'&&row.ownerId===view.car.ownerId&&(row.blob||row.filePath));if(!record){toast('자동차 등록증을 먼저 등록하세요');return false;}return snote334RegistrationUploadOCR(null,view.id,{recordId:record.id});}
 async function snote334ReceiveRegistrationAnalysis({actor,carId,recordId,fields,file}){if(currentUser!==actor||isAccountant()||!['buy','companyBuy'].includes(route))return false;const car=cars.find(row=>row.id===carId&&row.ownerId===actor.username);if(!car)return false;if(!await closeVehicle())return false;if(currentUser!==actor||isAccountant()||!['buy','companyBuy'].includes(route)||!cars.includes(car))return false;openVehicle(carId);if(!snoteVehicleViewContext()||activeCarId!==carId)return false;return snote334RegistrationUploadOCR(file,carId,{recordId,fields});}
 async function snote334RegistrationUploadOCR(file,carId,options={}){
- snote334FinishRegistrationAnalysis();snote325FinishVinAutofill();const view=snoteVehicleViewContext(),context=snoteVehicleContext();if(!view||!context||view.id!==carId||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car))return false;
+ snote334FinishRegistrationAnalysis();const view=snoteVehicleViewContext(),context=snoteVehicleContext();if(!view||!context||view.id!==carId||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car))return false;
  let source=carFiles(carId).find(row=>row.id===options.recordId&&row.group==='registration'&&row.ownerId===view.car.ownerId);if(!source)return false;const controller=new AbortController(),job={view,context,recordId:source.id,path:source.filePath||'',cloud:window.zc86Cloud,canonical:snote334RegistrationCanonical(view.car),expected:snoteVehicleDraftSignature(),controller,guard:null,timer:null};
  const scopeCurrent=()=>snote334RegistrationJob===job&&snoteVehicleSameView(view)&&snoteVehicleCurrent(context)&&window.zc86Cloud===job.cloud&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car)&&carFiles(carId).some(row=>row.id===job.recordId&&row.group==='registration'&&row.ownerId===view.car.ownerId&&(row.filePath||'')===job.path);
  job.current=()=>scopeCurrent()&&!controller.signal.aborted&&snoteVehicleDraftSignature()===job.expected&&snote334RegistrationCanonical(view.car)===job.canonical;snote334RegistrationJob=job;updateVehicleVINAction();snote334RegistrationStatus(job,'등록증 정보를 분석하고 있습니다.','working');
@@ -4314,38 +4273,7 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
 }
 document.addEventListener('change',event=>{if(['detail-make','detail-group','detail-generation','detail-grade'].includes(event.target?.id))delete $('detail-model').dataset.snote334OcrIdentity;},true);
 for(const type of['snote:auth-reset','pagehide'])window.addEventListener(type,()=>snote334FinishRegistrationAnalysis());
-async function autofillVehicleVIN(){
- const view=snoteVehicleViewContext(),context=snoteVehicleContext(),input=$('detail-vin');
- if(!view||!context||isAccountant()||window.SnoteSharedVehicleDetail?.active()||!canManageCar(view.car)||!input||input.readOnly||input.disabled)return;
- if(input.value.trim()){updateVehicleVINAction();return;}
- if(vinOcrRunning||snote334RegistrationJob){toast('등록증을 분석하고 있습니다. 잠시 기다려주세요.');return;}
- let record=carFiles(view.id).find(item=>item.group==='registration'&&item.ownerId===view.car.ownerId&&(item.blob||item.filePath));
- if(!record){toast('자동차 등록증을 먼저 등록하세요');return;}
- const job={view,context,input,prior:input.value,recordId:record.id,filePath:record.filePath||'',ownerId:record.ownerId,cloud:window.zc86Cloud,request:++vinOcrRequest,controller:new AbortController(),resolveCancel:null,timeout:null,guard:null};
- const current=()=>vinAutofillTask===job&&job.request===vinOcrRequest&&snoteVehicleSameView(view)&&snoteVehicleCurrent(context)&&window.zc86Cloud===job.cloud&&!isAccountant()&&!window.SnoteSharedVehicleDetail?.active()&&canManageCar(view.car)&&$('detail-vin')===input&&!input.readOnly&&!input.disabled&&input.value===job.prior&&carFiles(view.id).some(item=>item.id===job.recordId&&item.group==='registration'&&item.ownerId===job.ownerId&&(item.filePath||'')===job.filePath);
- const cancelled=new Promise(resolve=>{job.resolveCancel=resolve;});vinAutofillTask=job;vinOcrRunning=true;updateVehicleVINAction();
- // Cover download, token renewal, conversion, request and body reading with one
- // budget. Cancellation also releases the UI when an SDK call cannot abort.
- job.timeout=setTimeout(()=>{if(current())toast('등록증 분석 시간이 초과되었습니다. 다시 시도해 주세요.');snote325FinishVinAutofill(job);},60000);
- job.guard=setInterval(()=>{if(!current())snote325FinishVinAutofill(job);},150);
- const work=async()=>{
-  try{
-   if(record.filePath)record=await snoteEnsureVehicleMedia(record);
-   if(!current())return false;
-   if(!(record?.blob instanceof Blob))throw Error('등록증 사진을 불러오지 못했습니다. 다시 시도해 주세요.');
-   const result=await vinRecognizeMain(record.blob,job.request,()=>{},false,{vision:true,active:current,signal:job.controller.signal});
-   if(!result||!current())return false;
-   const plate=value=>String(value||'').normalize('NFKC').replace(/[\s.·-]/g,'');
-   if(result.plate&&plate(result.plate)!==plate(view.car.plate)){toast('등록증 차량번호가 현재 차량과 다릅니다. 등록증을 확인해 주세요.');return false;}
-   if(!vinIsValid(result.vin)){toast('차대번호를 정확히 인식하지 못했습니다. 등록증을 확인하고 직접 입력해 주세요.');return false;}
-   job.applying=true;input.value=result.vin;input.classList.add('vin-ocr-filled');input.dispatchEvent(new Event('input',{bubbles:true}));
-   toast('차대번호를 입력했습니다. 등록증과 대조한 뒤 변경사항을 저장해 주세요.');return true;
-  }catch(error){if(current())toast(error?.name==='AbortError'?'등록증 분석이 중단되었습니다. 다시 시도해 주세요.':error?.message||'등록증 분석에 실패했습니다. 다시 시도해 주세요.');return false;}
- };
- try{return await Promise.race([work(),cancelled]);}finally{snote325FinishVinAutofill(job,false);}
-}
-for(const type of ['input','change'])document.addEventListener(type,event=>{if(!['detail-plate','detail-registration-format','detail-manufacture-year-month','detail-vin','detail-year'].includes(event.target?.id))return;if(event.target.id==='detail-vin'&&!vinAutofillTask?.applying)snote325FinishVinAutofill();updateVehicleVINAction();});
-for(const type of ['snote:auth-reset','pagehide'])window.addEventListener(type,()=>snote325FinishVinAutofill());
+for(const type of ['input','change'])document.addEventListener(type,event=>{if(!['detail-plate','detail-registration-format','detail-manufacture-year-month','detail-vin','detail-year'].includes(event.target?.id))return;updateVehicleVINAction();});
 async function vinImageCanvas(blob,limit=2600){
  let bitmap=null,img=null,url=null;
  try{
@@ -4407,8 +4335,7 @@ async function vinReadFocused(worker,canvas,rois,lib,request){
  }
  return reads;
 }
-async function vinRecognizeMain(imageBlob,request,progress,manual=false,opts={}){
- if(opts.vision===true)return snote325RecognizeVisionVIN(imageBlob,opts.active,opts.signal);
+async function vinRecognizeMain(imageBlob,request,progress,manual=false){
  const lib=await loadVinOcrEngine();
  if(request!==vinOcrRequest)return null;
  const canvas=await vinImageCanvas(imageBlob,manual?2600:2400);
