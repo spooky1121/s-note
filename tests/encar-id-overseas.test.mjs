@@ -1053,3 +1053,115 @@ test('missing overseas evidence throws a safe non-NOT_FOUND error in the applica
   const f = fixture({ searches: [[], []] });
   await assert.rejects(findOverseasEncarAdvertisement({ plate: PLATE, env: { TAVILY_API_KEY: KEY }, fetchImpl: f.fetchImpl }), error => error.code === 'SEARCH_NO_CANDIDATE' && error.code !== 'NOT_FOUND' && !error.message.includes(KEY));
 });
+
+test('an exact-plate TLV detail-route ID survives a missing official body only as a selectable unverified candidate', async () => {
+  const plate = '47저8554', id = '43251781', url = 'https://tlv-auto-korea.kg/catalog/' + id;
+  const f = fixture({ queryPlate: plate, searches: [[record(url, '# Vehicle\n\nНомер автомобиля: ' + plate)], []] });
+  const report = safe(await run(f, { plate }));
+  assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id, source: 'tlv' }]);
+  assert.equal(report.counts.candidateIds, 1); assert.equal(report.counts.nativeRequests, 1); assert.equal(report.counts.verifiedIds, 0);
+  assert.deepEqual(report.checks.map(({ id, code }) => ({ id, code })), [{ id, code: 'ENCAR_STATE_MISSING' }]);
+  assert.equal(f.nativeExtractCalls.length, 1); assert.equal(Object.hasOwn(report, 'id'), false);
+  assert(!JSON.stringify(report).includes(plate));
+  const app = fixture({ queryPlate: plate, searches: [[record(url, '# Vehicle\n\nНомер автомобиля: ' + plate)], []] });
+  await assert.rejects(findOverseasEncarAdvertisement({ plate, env: { TAVILY_API_KEY: KEY }, fetchImpl: app.fetchImpl }), error => error.code === 'ENCAR_ID_UNVERIFIED' && error.report?.candidates?.[0]?.id === id);
+});
+
+test('TLV route fallback uses the requested full plate from primary raw or indexed text without hardcoded vehicle identity', async () => {
+  for (const [plate, id, indexed] of [['378더9436', '54987654', false], ['28오6877', '43123456', true]]) {
+    const url = 'https://tlv-auto-korea.kg/catalog/' + id, raw = indexed ? null : '# Vehicle\nLicense plate: ' + plate;
+    const f = fixture({ queryPlate: plate, searches: [[record(url, raw, indexed ? { content: '# Vehicle\n\n' + plate } : {})], []] });
+    const report = safe(await run(f, { plate }));
+    assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id, source: 'tlv' }]); assert.equal(report.counts.verifiedIds, 0);
+  }
+});
+
+test('TLV route fallback rejects missing, partial, conflicting, related-only and multiple full plates', async () => {
+  const url = 'https://tlv-auto-korea.kg/catalog/' + ID;
+  for (const [raw, content] of [
+    ['# Vehicle\nNo plate', 'No plate'], ['# Vehicle\n6877', 'No plate'],
+    ['# Vehicle\n' + OTHER, PLATE], ['# Vehicle\n' + PLATE, OTHER],
+    ['# Vehicle\n' + PLATE + '\n' + OTHER, PLATE], ['# Vehicle', PLATE + '\n' + OTHER],
+    ['# Vehicle\nNo primary plate\n## Similar vehicles\n' + PLATE, 'No plate']
+  ]) {
+    const f = fixture({ searches: [[record(url, raw, { content })], []] }), report = safe(await run(f));
+    assert.notEqual(report.code, 'FOUND'); assert(!report.candidates?.some(row => row.id === ID)); assert(f.nativeExtractCalls.length <= 1, 'Existing discovery hints may still receive one bounded official check');
+  }
+});
+
+test('TLV route fallback retains a conflict discovered by a higher-ranked search hit or later source extraction', async () => {
+  const url = 'https://tlv-auto-korea.kg/catalog/' + ID, target = record(url, '# Vehicle\n' + PLATE), conflict = record(url, '# Vehicle\n' + OTHER);
+  for (const records of [[target, conflict], [conflict, target]]) {
+    const f = fixture({ searches: [records, []] }), report = safe(await run(f));
+    assert(!report.candidates?.some(row => row.id === ID)); assert.equal(f.nativeExtractCalls.length, 0);
+  }
+  const f = fixture({ searches: [[target], []], extraction: { results: [conflict], failed_results: [] } }), report = safe(await run(f));
+  assert(!report.candidates?.some(row => row.id === ID)); assert.equal(f.nativeExtractCalls.length, 0);
+});
+
+test('TLV route candidates honor rejection and do not expose an alias of a rejected canonical ID', async () => {
+  const url = 'https://tlv-auto-korea.kg/catalog/' + ID, rows = [record(url, '# Vehicle\n' + PLATE)];
+  const rejected = fixture({ searches: [rows, []] }), rejectedReport = await run(rejected, { excludeIds: [ID] });
+  assert(!rejectedReport.candidates?.some(row => row.id === ID)); assert.equal(rejected.nativeExtractCalls.length, 0); assert(!JSON.stringify(rejectedReport).includes(ID));
+  const alias = fixture({ searches: [rows, []] }), fetch = alias.fetchImpl;
+  alias.fetchImpl = async (endpoint, options) => {
+    const response = await fetch(endpoint, options), body = JSON.parse(options.body);
+    if (endpoint === EXTRACT && body.urls.every(url => url.startsWith('https://fem.encar.com/'))) return Response.json({ results: [{ url: source(ID), raw_content: '차량번호: ' + PLATE + '\n등록번호: ' + SECOND }] });
+    return response;
+  };
+  const aliasReport = await run(alias, { excludeIds: [SECOND] });
+  assert(!aliasReport.candidates?.length); assert(!JSON.stringify(aliasReport).includes(ID)); assert(!JSON.stringify(aliasReport).includes(SECOND)); assert.equal(alias.nativeExtractCalls.length, 1);
+});
+
+test('a contrary official vehicle identity cannot be offered by the TLV route fallback', async () => {
+  const url = 'https://tlv-auto-korea.kg/catalog/' + ID, f = fixture({ searches: [[record(url, '# Vehicle\n' + PLATE)], []] }), fetch = f.fetchImpl;
+  f.fetchImpl = async (endpoint, options) => {
+    const response = await fetch(endpoint, options), body = JSON.parse(options.body);
+    if (endpoint === EXTRACT && body.urls.every(url => url.startsWith('https://fem.encar.com/'))) return Response.json({ results: [{ url: source(ID), raw_content: '차량번호: ' + OTHER + '\n등록번호: ' + ID }] });
+    return response;
+  };
+  const report = await run(f); assert.notEqual(report.code, 'FOUND'); assert(!report.candidates?.some(row => row.id === ID)); assert.equal(report.checks[0].code, 'ENCAR_PLATE_MISMATCH');
+});
+
+test('unconfirmed route fallback does not generalize to other publisher inventory IDs or unapproved URL shapes', async () => {
+  for (const url of ['https://vostokdrive.by/car/' + ID, 'https://autopotok.kg/catalog/korea/' + ID, 'https://tlv-auto-korea.kg/other/' + ID, 'https://unregistered.invalid/catalog/' + ID]) {
+    const f = fixture({ searches: [[record(url, '# Vehicle\nLicense plate: ' + PLATE)], []] }), report = safe(await run(f));
+    assert.notEqual(report.code, 'FOUND'); assert(!report.candidates?.some(row => row.id === ID));
+  }
+});
+
+test('a matching TLV route candidate does not reuse a higher-ranked Trust listing with a contrary plate', async () => {
+  const tlv = 'https://tlv-auto-korea.kg/catalog/' + ID;
+  const f = fixture({ searches: [[record('https://encar.spb.ru/auto/' + SECOND + '/', explicit(OTHER, SECOND)), record(tlv, '# Vehicle\n' + PLATE)], []] });
+  const report = safe(await run(f)); assert.equal(report.code, 'ENCAR_ID_UNVERIFIED'); assert.deepEqual(report.candidates, [{ id: ID, source: 'tlv' }]);
+  assert.deepEqual(f.nativeExtractCalls.flatMap(call => call.urls), [source(ID)]); assert.equal(report.counts.verifiedIds, 0);
+});
+
+test('official read failure exposes only the unverified TLV route candidate and never manufactures FOUND', async () => {
+  const f = fixture({ searches: [[record('https://tlv-auto-korea.kg/catalog/' + ID, '# Vehicle\n' + PLATE)], []] }), fetch = f.fetchImpl;
+  f.fetchImpl = async (endpoint, options) => {
+    const response = await fetch(endpoint, options), body = JSON.parse(options.body);
+    return endpoint === EXTRACT && body.urls.every(url => url.startsWith('https://fem.encar.com/')) ? new Response('PRIVATE_SOURCE', { status: 503 }) : response;
+  };
+  const report = await run(f); assert.notEqual(report.code, 'FOUND'); assert.deepEqual(report.candidates, [{ id: ID, source: 'tlv' }]); assert.equal(report.counts.verifiedIds, 0); assert.equal(report.checks[0].code, 'ENCAR_UNAVAILABLE'); assert.equal(f.nativeExtractCalls.length, 1);
+});
+
+test('TLV canonical aliases remain hidden as route candidates when canonical verification is incomplete', async () => {
+  const f = fixture({ searches: [[record('https://tlv-auto-korea.kg/catalog/' + ID, '# Vehicle\n' + PLATE)], []] }), fetch = f.fetchImpl;
+  f.fetchImpl = async (endpoint, options) => {
+    const response = await fetch(endpoint, options), body = JSON.parse(options.body);
+    if (endpoint === EXTRACT && body.urls.includes(source(ID))) return Response.json({ results: [{ url: source(ID), raw_content: '차량번호: ' + PLATE + '\n등록번호: ' + SECOND }] });
+    return response;
+  };
+  const report = await run(f); assert.notEqual(report.code, 'FOUND'); assert(!report.candidates?.length); assert.equal(f.nativeExtractCalls.length, 2); assert.equal(report.counts.verifiedIds, 0);
+});
+
+test('complete official TLV identity keeps the existing strict FOUND behavior', async () => {
+  const url = 'https://tlv-auto-korea.kg/catalog/' + ID, f = fixture({ searches: [[record(url, '# Vehicle\n' + PLATE)], []] }), fetch = f.fetchImpl;
+  f.fetchImpl = async (endpoint, options) => {
+    const response = await fetch(endpoint, options), body = JSON.parse(options.body);
+    if (endpoint === EXTRACT && body.urls.includes(source(ID))) return Response.json({ results: [{ url: source(ID), raw_content: '차량번호: ' + PLATE + '\n등록번호: ' + ID }] });
+    return response;
+  };
+  const report = safe(await run(f)); assert.equal(report.code, 'FOUND'); assert.equal(report.id, ID); assert.equal(report.counts.verifiedIds, 1); assert.equal(f.nativeExtractCalls.length, 1);
+});

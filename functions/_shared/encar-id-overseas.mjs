@@ -621,6 +621,20 @@ async function resolveOverseas({ plate: input, vin, excludeIds = [], env = {}, s
     for (const page of pages.values()) if (!page.previewBlocked) for (const id of page.previewIds || []) {
       if (!preview.has(id) && preview.size < 6) preview.set(id, publisherFor(new URL(page.url).hostname));
     }
+    // TLV's selected detail route can retain an Encar advertisement ID even
+    // when the extracted page omits its explicit source field. After an
+    // unsuccessful official read, offer that exact-plate route only for the
+    // user's confirmation. It is not a strict proof or an automatic match.
+    // Other publishers also use internal stock IDs in routes; do not generalize.
+    for (const page of pages.values()) {
+      if (page.previewBlocked || onlyExcluded(page) || preview.size >= 6) continue;
+      const url = new URL(page.url);
+      if (url.hostname !== 'tlv-auto-korea.kg') continue;
+      const id = /^\/catalog\/([1-9][0-9]{5,11})$/u.exec(url.pathname)?.[1];
+      if (!permitted(id) || nativeAliases.has(id) || !['ENCAR_STATE_MISSING', 'ENCAR_UNAVAILABLE'].includes(nativeChecks.get(id)?.code)) continue;
+      if (!observations.some(({ page: observed, row }) => observed === page && (row.rawPlate === 'target' || row.indexedPlate === 'target'))) continue;
+      if (!preview.has(id)) preview.set(id, 'tlv');
+    }
     const reviewed = [...new Set([...nativeChecks.keys(), ...strictIds])].slice(0, 6);
     const union = new Set([...new Set([...reviewed, ...preview.keys()])].slice(0, 6));
     // A checked alias may resolve to a rejected canonical ID. Hide that alias

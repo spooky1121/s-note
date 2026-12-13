@@ -138,6 +138,16 @@ test('production refuses a missing search key after authorization without contac
   const s=fixture(t),r=await run(onRequest,request(),env);assert.equal(r.status,503);assert.equal(r.body.code,'SEARCH_NOT_CONFIGURED');assert.equal(r.body.status,'error');assert(!('id'in r.body));assert.equal(s.calls.length,2);assert.deepEqual(s.providers,[]);assert.deepEqual(s.searches,[]);assert.deepEqual(s.extracts,[]);
  }
 });
+test('a plate-matched TLV route survives the public API only as a manual-confirmation candidate when official extraction is missing',async t=>{
+ const id='43123456',url='https://tlv-auto-korea.kg/catalog/'+id,page={url,title:'Synthetic matched vehicle',content:'License plate: '+PLATE,raw_content:'# Synthetic vehicle\n\nLicense plate: '+PLATE};
+ const s=fixture(t,{foreignFlow:true,searchResponse:host=>json({results:host==='tlv-auto-korea.kg'?[page]:[]}),extractResponse:body=>json({results:body.urls.map(url=>({...page,url})),failed_results:[]}),nativeExtractResponse:()=>json({results:[],failed_results:[]})});
+ const r=await run(onRequest,request(),{...ENV,TAVILY_API_KEY:'synthetic-search-secret'});
+ assert.equal(r.status,422);assert.equal(r.body.code,'ENCAR_ID_UNVERIFIED');assert(!('id' in r.body));
+ assert.deepEqual(r.body.report.candidates,[{id,source:'tlv'}]);assert.equal(r.body.report.counts.verifiedIds,0);assert.equal(r.body.report.counts.candidateIds,1);assert.equal(r.body.report.counts.nativeRequests,1);
+ assert.deepEqual(r.body.report.checks.map(({id,code})=>({id,code})),[{id,code:'ENCAR_STATE_MISSING'}]);
+ assert(s.extracts.some(body=>body.include_images===false&&body.urls.includes('https://fem.encar.com/cars/detail/'+id)));assert(!JSON.stringify(r.body).includes('synthetic-search-secret'));
+});
+
 test('the production default searches seven initial overseas sources through bounded Tavily calls without browser or native Encar requests',async t=>{
  for(const browserSettings of [{},{CLOUDFLARE_ACCOUNT_ID:'invalid-ignored-account',CLOUDFLARE_BROWSER_TOKEN:'invalid-ignored-browser-token'}]){
   const s=fixture(t,{foreignFlow:true}),r=await run(onRequest,request(),{...ENV,TAVILY_API_KEY:'synthetic-search-secret',...browserSettings});

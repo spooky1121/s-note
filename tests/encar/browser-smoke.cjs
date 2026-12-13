@@ -98,6 +98,16 @@ async function fixture(width=1440,savedCars=null,{primaryColor=null,weather=null
    assert.equal(JSON.parse(request.postData()).p_company,scope.company_id);
    return route.fulfill({headers,contentType:'application/json',body:JSON.stringify({...scope,revision:paymentAccountsRegistered?1:0,accounts:{vehicle:paymentAccountsRegistered?{bank:'검증은행',number:'0000001234567',holder:'합성 예금주'}:null,transfer:null}})});
   }
+  // Keep unrelated UI suites offline while the current calendar initializes.
+  if(url.origin==='https://synthetic.supabase.co'&&/^\/rest\/v1\/rpc\/snote_schedule_(?:list_v3|live_status_v1)$/.test(url.pathname)){
+   const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, apikey, content-type, cache-control, pragma'};
+   if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});assert.equal(request.method(),'POST');
+   const args=request.postDataJSON(),scope=await page.evaluate(()=>({companyId:__encarFixtureState.company.id,ownerId:__encarFixtureState.user.id,today:todayLocal()}));
+   if(args.p_expected_company_id!==scope.companyId||request.headers().authorization!=='Bearer '+sessionToken)return route.fulfill({status:403,headers,contentType:'application/json',body:JSON.stringify({code:'42501'})});
+   const data={ok:true,...scope,revision:'1'};
+   if(url.pathname.endsWith('/snote_schedule_list_v3')){const {rangeStart,rangeEnd}=require('../../assets/dealer-scheduler-store.js').model.monthRange(args.p_month);Object.assign(data,{schemaVersion:3,liveRevision:'1',month:args.p_month,rangeStart,rangeEnd,instanceState:{pending:false,rangeStart,rangeEnd},events:[],todayEvents:[],upcomingEvents:[],overdueEvents:[],businessOverlays:[],counts:{calendar:0,today:0,upcoming:0,overdue:0},truncated:{calendar:false,today:false,upcoming:false,overdue:false},dayCounts:{}});}
+   return route.fulfill({headers,contentType:'application/json',body:JSON.stringify(data)});
+  }
   if(url.origin!==ORIGIN){f.external.push(url.href);return route.abort();}
   if(encarLogoUnavailable&&url.pathname===ENCAR_WORDMARK_PATH)return route.abort();
   if(lookupUnavailable&&url.pathname==='/assets/snote-encar-link.js')return route.fulfill({contentType:'application/javascript',body:'/* Synthetic unavailable lookup controller. */'});
