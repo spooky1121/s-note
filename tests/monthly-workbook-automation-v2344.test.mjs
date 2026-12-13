@@ -30,7 +30,9 @@ function fixture(t, { book = createBook(MONTH) } = {}) {
     controls: () => state.controls++,
     canApply: () => !state.blocked,
     commit: value => { state.book = clone(value); state.commits.push(clone(value)); },
-    books: () => []
+    books: () => [],
+    // v2.361: the fixture month is the synthetic current month unless a test sets another.
+    currentMonth: () => state.currentMonth ?? state.month
   });
   t.after(() => automation.reset());
   function request() { automation.request(); return state.requests.slice(-2); }
@@ -63,6 +65,10 @@ test('exact UUID rates derive fees from selected-month counts and yard fee uses 
   assert.equal(f.state.commits.length, 0, 'rates alone cannot guess source counts');
   assert.deepEqual(f.automation.exportRates(), {}, 'unapplied rate snapshots are never sent to Excel');
   f.activity();
+  // v2.361: linking a typed row never replaces its typed fees without explicit confirmation.
+  assert.equal(f.state.commits.length, 0, 'typed fees 7/8/9 wait for confirmation');
+  assert.equal(f.automation.pendingConfirmation().manual, 3);
+  assert.equal(f.automation.confirm(), true);
   assert.deepEqual(f.row(FIRST), { ...book.dealers[0], id: 'dealer-member:' + FIRST, buyCount: 2, sellCount: 5, buyFee: 200, sellFee: 1000, yardFee: 1500 });
   assert.deepEqual(f.row(THIRD), book.dealers[1], 'inactive historic rows do not receive other dealer rates');
   assert.equal(f.state.book.note, '숨김 월 메모');
@@ -96,6 +102,9 @@ test('unset rate and unconfirmed counts preserve existing fees while explicit ze
   const f = fixture(t, { book }); f.request();
   f.rates(f.snapshot({ [FIRST]: unit(0, null, 12), [SECOND]: unit(100, 0, 0) }));
   f.activity([member(FIRST, { buyCount: null, missingPurchaseDates: 1 }), member(SECOND, { name: '빈 새 딜러', buyCount: 0, sellCount: null, missingSoldDates: 1 })]);
+  // v2.361: the typed yard fee 789 differs from 12 × 5, so the update waits for confirmation.
+  assert.equal(f.automation.pendingConfirmation().manual, 1);
+  f.automation.confirm();
   assert.deepEqual([f.row(FIRST).buyCount, f.row(FIRST).sellCount, f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [9, 5, 123, 456, 60]);
   assert.deepEqual([f.row(SECOND).buyCount, f.row(SECOND).sellCount, f.row(SECOND).buyFee, f.row(SECOND).sellFee, f.row(SECOND).yardFee], [0, null, 0, null, null]);
   assert.equal(f.automation.locked(f.row(FIRST), 'buyFee'), false, 'unknown source count leaves the manual amount editable');
@@ -106,6 +115,9 @@ test('unset rate and unconfirmed counts preserve existing fees while explicit ze
   }, 'unknown counts and unset rates are null rather than invented formulas');
   assert.match(f.state.notices.at(-1), /날짜/);
   f.automation.saved(f.snapshot({ [FIRST]: unit(0, 0, 0) }, 2));
+  // v2.361: the typed sell fee 456 is replaced only after confirmation.
+  assert.equal(f.row(FIRST).sellFee, 456);
+  f.automation.confirm();
   assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [123, 0, 0]);
   assert.deepEqual(f.automation.exportRates(), { ['dealer-member:' + FIRST]: unit(null, 0, 0) }, 'explicit zero is exportable while unknown purchase count stays omitted');
 });
