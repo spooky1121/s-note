@@ -39,7 +39,9 @@
  window.SnoteProfileNotificationBadge=Object.freeze({update,refresh:render});
  window.addEventListener('snote:social-summary',event=>{const value=event.detail||{};for(const[source,count]of [['friends',value.incomingCount],['messages',value.unreadCount]]){if(!Number.isSafeInteger(count)||count<0)continue;if(current(source,value.context))sources.set(source,{context:value.context,count});else if(!current(source,sources.get(source)?.context))sources.delete(source);}render();});
  const name=byId('profile-name');if(name)new MutationObserver(render).observe(name,{childList:true,subtree:true,characterData:true});
- setInterval(render,250);
+ window.addEventListener('snote:auth-reset',()=>{sources.clear();render();});
+ window.addEventListener('snote:social-context-changed',render);
+ for(const event of ['snote:route-changed','pageshow'])window.addEventListener(event,render);
  window.addEventListener('pagehide',()=>{sources.clear();render();});
  document.addEventListener('visibilitychange',render);
  render();
