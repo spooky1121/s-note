@@ -1,6 +1,7 @@
 import { readBoundedBytes, sameOriginRequest, RequestSecurityError, securityResponse } from '../_shared/api-security.js';
 import { parseEncarPrice } from '../_shared/encar-price-ocr.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
+import { extractRegistrationDetails } from '../_shared/registration-extract.mjs';
 
 /**
  * S-NOTE / Cloudflare Pages Function
@@ -974,11 +975,21 @@ export async function onRequestPost(context) {
       });
     }
     const fields = parseDocument(annotation);
+    // v2.365: additional registration fields. Existing six fields are untouched; owner data,
+    // raw text and the annotation are never returned or logged.
+    // TEMPORARY (v2.365 limited review): extra is computed and returned only for an authenticated
+    // registration request carrying X-Snote-Registration-Review: 2365. Every other request keeps the
+    // v2.364 response exactly. Remove this condition in the final release.
+    let extra = null;
+    if (request.headers.get('x-snote-registration-review') === '2365') {
+      try { extra = extractRegistrationDetails(annotation, fields); } catch { extra = null; }
+    }
 
     telemetry.stage('complete');
     return respond(200, {
       ok: true,
       fields,
+      ...(extra ? { extra } : {}),
       engine: 'google-vision'
     });
 
