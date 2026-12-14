@@ -100,8 +100,9 @@ test('latest inspection period and kind; spaced and glued dates; mileage is neve
   assert(!json.includes('48942') && !json.includes('70249') && !/mileage/i.test(json), 'No mileage value, key or warning');
   const down = extractRegistrationDetails(formA({ inspections: [['2021-07-21', '2023-07-20', '99913', '종합검사'], ['2023-07-21', '2025-07-20', '82219', '종합검사']] }));
   assert(!down.meta.warnings.some(w => /MILEAGE/.test(w)));
-  assert(x.meta.warnings.includes('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION'), 'A same-year first inspection row that disagrees is flagged; the printed date is kept');
-  assert.equal(x.firstRegistrationDate, '2021-05-26');
+  assert(x.meta.warnings.includes('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION'), 'A same-year first inspection row that disagrees is flagged');
+  assert.equal(x.firstRegistrationDate, null, 'fix8: neither date is confirmed'); assert.equal(x.meta.candidates.firstRegistrationDate, '2021-07-21');
+  assert(x.meta.warnings.includes('FIRST_REGISTRATION_CANDIDATE'));
 });
 
 test('overlapping cylinder print and fuel notes: no guess, no 전기 from the notes', () => {
@@ -429,18 +430,26 @@ test('fix5: when the cell gives no date, one complete date right after the label
   const elsewhere = formA({ first: [] }); elsewhere.text = '최초등록일 :\n2017 년 06 월 16 일\n' + elsewhere.text;
   assert.equal(extractRegistrationDetails(elsewhere).firstRegistrationDate, null, 'A date on another line is not used');
 });
-test('fix5: a printed one-digit month that may have lost a digit is only a candidate', () => {
+test('fix5/fix8: a same-year printed date that disagrees with the first inspection row is only a candidate', () => {
   const x = extractRegistrationDetails(formA({ first: ['2022년', '1월', '15일'], inspections: [['2022-11-15', '2026-11-14', '', '']] }));
   assert.equal(x.firstRegistrationDate, null); assert.equal(x.meta.candidates.firstRegistrationDate, '2022-11-15');
   assert(x.meta.warnings.includes('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION') && x.meta.warnings.includes('FIRST_REGISTRATION_CANDIDATE'));
   const fields = { plate: '', model: '', year: '', vin: '', registrationFormat: 'X', manufactureYearMonth: '' }; fillEmptyRegistrationFields(fields, x);
   assert.equal(fields.year, '', 'No estimated value goes into existing fields');
-  for (const [first, row, why] of [[['2022년', '1월', '16일'], '2022-11-15', 'different day'], [['2022년', '01월', '15일'], '2022-11-15', 'two-digit month'], [['2022년', '3월', '15일'], '2022-11-15', 'not a lost digit'], [['2021년', '1월', '15일'], '2022-11-15', 'different year']]) {
-    const y = extractRegistrationDetails(formA({ first, inspections: [[row, '2026-11-14', '', '']] }));
-    assert.notEqual(y.firstRegistrationDate, null, why); assert.equal(y.meta.candidates, undefined, why);
+  // fix8: any same-year disagreement (another day, a two-digit month, any month) is a candidate.
+  for (const [first, why] of [[['2022년', '1월', '16일'], 'different day'], [['2022년', '01월', '15일'], 'two-digit month'], [['2022년', '3월', '15일'], 'other month']]) {
+    const y = extractRegistrationDetails(formA({ first, inspections: [['2022-11-15', '2026-11-14', '', '']] }));
+    assert.equal(y.firstRegistrationDate, null, why); assert.equal(y.meta.candidates.firstRegistrationDate, '2022-11-15', why);
+    const f = { plate: '', model: '', year: '', vin: '', registrationFormat: 'X', manufactureYearMonth: '' }; fillEmptyRegistrationFields(f, y);
+    assert.equal(f.year, '', why + ': no year from a disagreeing date');
   }
+  const renewed = extractRegistrationDetails(formA({ first: ['2021년', '1월', '15일'], inspections: [['2022-11-15', '2026-11-14', '', '']] }));
+  assert.equal(renewed.firstRegistrationDate, '2021-01-15', 'A first row of another year leaves the printed date'); assert.equal(renewed.meta.candidates, undefined);
+  const same = extractRegistrationDetails(formA({ first: ['2022년', '11월', '15일'], inspections: [['2022-11-15', '2026-11-14', '', '']] }));
+  assert.equal(same.firstRegistrationDate, '2022-11-15'); assert.deepEqual(same.meta.warnings, []);
   const cut = extractRegistrationDetails(formA({ first: ['2022년', '1월', '15일'], inspections: [['2022-11-15', '2026-11-14', '', '']], extraLines: line(655, ['2021-0', 820, 90]) }));
-  assert.equal(cut.firstRegistrationDate, '2022-01-15', 'An uncertain first row never overrides the printed date');
+  assert.equal(cut.firstRegistrationDate, null, 'Disagreeing dates are never confirmed');
+  assert.equal(cut.meta.candidates, undefined, 'An uncertain first row is not a candidate'); assert.deepEqual(cut.meta.warnings, ['FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION']);
 });
 
 // ---- v2.365 fix6: text path and owner data around the first-registration label
