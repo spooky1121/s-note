@@ -94,6 +94,7 @@ function markSensitive(rows) {
 // 구동축전지 용량" — is skipped until the first digit, then the value runs to the next word.
 const LABEL_NOTE = /^[()\[\]:：,.·]+$|^[(\[]?[가-힣]+[)\]]?$/u;
 function labelBand(rows, words, labelRe, hangulValue = false, digits = false) {
+  const note = digits instanceof RegExp ? digits : LABEL_NOTE;
   for (const row of rows) {
     const m = labelRe.exec(row.text);
     if (!m) continue;
@@ -120,7 +121,7 @@ function labelBand(rows, words, labelRe, hangulValue = false, digits = false) {
     for (const w of band) {
       if (w.circled || w.sensitive) break;
       if (digits && !taken.length && !/\d/.test(w.text)) {
-        if (LABEL_NOTE.test(w.text) && ++skipped <= 12) continue;
+        if (note.test(w.text) && ++skipped <= 12) continue;
         break;
       }
       if (!hangulValue && HANGUL.test(w.text) && !UNIT_WORDS.has(w.text) && !FUELS.test(w.text) && !/^(?:[\d?]{0,4}[년월일]|무연|\(무연\)|원)$/.test(w.text) && taken.length) break;
@@ -190,6 +191,28 @@ const exact = token => /^\d{1,2}$/.test(token) ? Number(token) : null;
 const fits = (token, n) => !token || [String(n), String(n).padStart(2, '0')].some(s => new RegExp(`^${token.replace(/\?/g, '\\d')}$`).test(s));
 
 // Response keys agreed with review (v2.365). Every key is present; unknown values are null.
+// Fallback values for the existing six fields, kept outside the returned object so they are never
+// serialised; read only by fillEmptyRegistrationFields.
+const FALLBACKS = new WeakMap();
+
+// Fills only empty existing fields, and only from values this module confirmed directly:
+// registrationFormat from the ⑤ cell code, year from a printed (not restored) first-registration
+// date. model (free text beside owner rows) and plate (already read from the whole text) are never
+// filled. A filled key is recorded in extra.meta.source (formatCell / firstRegistrationDate).
+// Returns the keys that were filled.
+export function fillEmptyRegistrationFields(fields, extra) {
+  const filled = [];
+  if (!fields || !extra?.meta?.source) return filled;
+  const fallback = FALLBACKS.get(extra) || {};
+  if (!fields.registrationFormat && fallback.registrationFormat) {
+    fields.registrationFormat = fallback.registrationFormat; extra.meta.source.registrationFormat = 'formatCell'; filled.push('registrationFormat');
+  }
+  if (!fields.year && extra.firstRegistrationDate && extra.meta.source.firstRegistrationDate === 'ocr') {
+    fields.year = extra.firstRegistrationDate.slice(0, 4); extra.meta.source.year = 'firstRegistrationDate'; filled.push('year');
+  }
+  return filled;
+}
+
 export const REGISTRATION_EXTRA_KEYS = Object.freeze(['formType', 'documentNumber', 'firstRegistrationDate', 'vehicleType', 'usage', 'engineType', 'modelYear', 'specManagementNumber', 'lengthMm', 'widthMm', 'heightMm', 'grossWeightKg', 'maxPayloadKg', 'displacementCc', 'cylinderCount', 'ratedPower', 'ratedPowerUnit', 'ratedPowerRpm', 'seatingCapacity', 'fuelType', 'fuelEfficiency', 'fuelEfficiencyUnit', 'latestInspection', 'acquisitionPriceExVatWon']);
 
 export function extractRegistrationDetails(annotation, base = {}) {
@@ -263,13 +286,13 @@ export function extractRegistrationDetails(annotation, base = {}) {
   if ((f = field(label('모델연도'), /((?:19|20)\d{2})\s*$/u))) set('modelYear', f.m[1], f.band.words);
   const spec = /([A-Z]?\d{2,3})\s*-\s*(\d)\s*-\s*(\d{5})\s*-\s*(\d{4})\s*-\s*(\d{4})/u.exec(text); if (spec) set('specManagementNumber', spec.slice(1).join('-'));
   const numBand = labelText => labelBand(rows, words, new RegExp(label(labelText), 'u'), false, true);
-  // A numeric cell: numbers in range; the one written with the cell's unit wins; several
-  // different unitless numbers are ambiguous (null).
+  // A numeric cell: numbers in range written with the cell's own unit win; a number written with
+  // any other unit is rejected; otherwise only a single unitless number is taken. Else null.
   const pick = (text, min, max, unitRe) => {
     const all = [...text.matchAll(new RegExp(NUM + String.raw`\s*([A-Za-z㎜㎏㏄]*)`, 'gu'))].map(m => ({ n: int(m[1], min, max), unit: m[2] })).filter(c => c.n !== null);
     const withUnit = [...new Set(all.filter(c => unitRe.test(c.unit)).map(c => c.n))];
     if (withUnit.length) return withUnit.length === 1 ? withUnit[0] : null;
-    const plain = [...new Set(all.map(c => c.n))];
+    const plain = [...new Set(all.filter(c => !c.unit).map(c => c.n))];
     return plain.length === 1 ? plain[0] : null;
   };
   const num = (key, labelText, min, max, unitRe) => { const b = numBand(labelText); if (b) set(key, pick(b.text, min, max, unitRe), b.words); };
@@ -326,13 +349,30 @@ export function extractRegistrationDetails(annotation, base = {}) {
   // Price: only the value in the label's own cell. An empty cell stays empty; the next row
   // (owner, corporate number) is never read.
   const priceRe = /(?<![\d,])(\d{1,3}(?:,\d{3}){2,3}|\d{7,10})(?![\d,])/u;
-  const priceBand = labelBand(rows, words, /출고\s*\(?\s*취득\s*\)?\s*가격/u, false, true);
+  // Between the label and the value only the printed note is allowed: ( 부가가치세 제외 ) : and
+  // its short forms. Any other word ends the cell. Letters of the label may be spaced apart.
+  const PRICE_LABEL = /출\s*고\s*[(（]?\s*취\s*득\s*[)）]?\s*가\s*격/u;
+  const PRICE_NOTE = /^(?=.)[()（）:：]*(?:부가가치세|부가세|제외|부가가치세제외|부가세제외)?[()（）:：]*$/u;
+  const priceBand = labelBand(rows, words, PRICE_LABEL, false, PRICE_NOTE);
   if (priceBand) {
     const m = priceRe.exec(priceBand.text);
     if (m) set('acquisitionPriceExVatWon', int(m[1], 1000000, 9999999999), priceBand.words);
   } else if (!words.length) {
-    const m = line(/출고\s*\(?\s*취득\s*\)?\s*가격[^\d\n]{0,20}(\d{1,3}(?:,\d{3}){2,3}|\d{7,10})(?![\d,])/u);
-    if (m) set('acquisitionPriceExVatWon', int(m[1], 1000000, 9999999999));
+    const m = line(/출\s*고\s*[(（]?\s*취\s*득\s*[)）]?\s*가\s*격\s*(?:[(（]\s*(?:부가가치세|부가세)\s*제외\s*[)）])?\s*[:：]?\s*(\d{1,3}(?:\s*,\s*\d{3}){2,3}|\d{7,10})(?![\d,])/u);
+    if (m) set('acquisitionPriceExVatWon', int(m[1].replace(/\s+/g, ''), 1000000, 9999999999));
+  }
+
+  // ⑤ 형식 code for the existing six fields (used only to fill an empty value). Conservative: the
+  // cell must hold exactly one code with both letters and digits (DN8N-J35, IG4CBBH-9), optionally
+  // followed by the model year or year-month only. Anything else in the cell — a split code
+  // ("DN8 - N1"), a hyphen or digit run, a VIN, owner data — means no fill.
+  const formatBand = labelBand(rows, words, /형\s*식\s*및\s*(?:모\s*델\s*연\s*도|제\s*작\s*연\s*월)/u, true);
+  if (formatBand?.words.length && !formatBand.words.some(w => w.sensitive) && !PERSONAL.test(formatBand.text)) {
+    const [code, ...rest] = formatBand.words.map(w => w.text);
+    const shaped = /^(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*\d)[A-Z0-9](?:[A-Z0-9]|-(?=[A-Z0-9])){1,19}$/.test(code);
+    const vinLike = /^[A-HJ-NPR-Z0-9]{17}$/.test(code) || code === String(base.vin || '').toUpperCase();
+    const onlyYear = rest.length <= 1 && rest.every(t => /^(?:19|20)\d{2}(?:[-.](?:0?[1-9]|1[0-2]))?$/.test(t));
+    if (shaped && !vinLike && onlyYear && !leaks(code)) FALLBACKS.set(out, { registrationFormat: code });
   }
 
   const vin = String(base.vin || '').toUpperCase();
