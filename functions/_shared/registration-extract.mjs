@@ -90,17 +90,39 @@ function markSensitive(rows) {
 
 // Words to the right of a label on the same visual line (±1.3 line heights, which also covers
 // values printed slightly above or below their cell), up to the next label or any owner data.
-function labelBand(rows, words, labelRe, hangulValue = false) {
+// For numeric cells (digits: true) the rest of a split label — "( 부가가치세 제외 ) :", "또는
+// 구동축전지 용량" — is skipped until the first digit, then the value runs to the next word.
+const LABEL_NOTE = /^[()\[\]:：,.·]+$|^[(\[]?[가-힣]+[)\]]?$/u;
+function labelBand(rows, words, labelRe, hangulValue = false, digits = false) {
   for (const row of rows) {
     const m = labelRe.exec(row.text);
     if (!m) continue;
     const end = m.index + m[0].length;
     const index = row.offsets.findIndex(([, b]) => b >= end);
     const at = row.words[Math.max(0, index)];
-    const band = words.filter(w => w.x0 >= at.x1 - 2 && Math.abs(w.cy - row.cy) <= row.h * 1.3).sort((a, b) => a.x0 - b.x0);
+    let band = words.filter(w => w.x0 >= at.x1 - 2 && Math.abs(w.cy - row.cy) <= row.h * 1.3).sort((a, b) => a.x0 - b.x0);
+    // Numeric cells: a value nearer another label row (the cell above or below in the same column)
+    // belongs to that row; one about equally near both rows is ambiguous and ends the value.
+    if (digits) {
+      const kept = [];
+      for (const w of band) {
+        if (!/\d/.test(w.text)) { kept.push(w); continue; }
+        const own = Math.abs(w.cy - row.cy);
+        const other = Math.min(Infinity, ...rows.filter(r => r !== row && r.words.some(v => v !== w && v.x1 <= w.x0 + 2 && (v.circled || (HANGUL.test(v.text) && !UNIT_WORDS.has(v.text))))).map(r => Math.abs(w.cy - r.cy)));
+        if (other < own - row.h * 0.2) continue;
+        if (other < own + row.h * 0.2 && w.cy !== row.cy && Math.abs(other - own) < row.h * 0.2 && own > row.h * 0.3) break;
+        kept.push(w);
+      }
+      band = kept;
+    }
     const taken = [];
+    let skipped = 0;
     for (const w of band) {
       if (w.circled || w.sensitive) break;
+      if (digits && !taken.length && !/\d/.test(w.text)) {
+        if (LABEL_NOTE.test(w.text) && ++skipped <= 12) continue;
+        break;
+      }
       if (!hangulValue && HANGUL.test(w.text) && !UNIT_WORDS.has(w.text) && !FUELS.test(w.text) && !/^(?:[\d?]{0,4}[년월일]|무연|\(무연\)|원)$/.test(w.text) && taken.length) break;
       taken.push(w);
     }
@@ -150,10 +172,8 @@ function inspections(rows) {
       if (!list.length && /\d{4}\s*[-.]\s*\d|\d{2}[-.]\d{2}[-.]?\d/.test(compact)) firstUncertain = true;
       continue;
     }
-    const tail = compact.slice(m.index + m[0].length);
-    const km = /^\D{0,20}?(\d{1,3}(?:,\d{3})+|\d{3,7})(?![\d,])/.exec(tail);
-    const kind = /(종합검사|정기검사|재검사|신규검사|임시검사|튜닝검사)/.exec(tail);
-    list.push({ from, until, mileage: km ? int(km[1], 1, 3000000) : null, kind: kind ? kind[1] : '', words: cells });
+    const kind = /(종합검사|정기검사|재검사|신규검사|임시검사|튜닝검사)/.exec(compact.slice(m.index + m[0].length));
+    list.push({ from, until, kind: kind ? kind[1] : '', words: cells.filter(w => /\d{4}|\d{2}[-.]\d{2}|검사/u.test(w.text)) });
   }
   list.sort((a, b) => a.from < b.from ? -1 : 1);
   return Object.assign(list, { firstUncertain });
@@ -215,16 +235,16 @@ export function extractRegistrationDetails(annotation, base = {}) {
   else if (table.length && firstYear && table[0].from.startsWith(firstYear)) {
     const [, month, day] = table[0].from.split('-').map(Number);
     const [mTok, dTok] = dateParts(firstText.slice(firstText.indexOf(firstYear) + 4));
-    const agrees = (exact(mTok) === month || exact(dTok) === day) && fits(mTok, month) && fits(dTok, day);
+    const partial = mTok && dTok && /\d/.test(mTok) && /\d/.test(dTok);
+    const agrees = (exact(mTok) === month || exact(dTok) === day || partial) && fits(mTok, month) && fits(dTok, day);
     if (agrees && !table.firstUncertain && set('firstRegistrationDate', table[0].from, table[0].words, 'inspection')) warnings.push('FIRST_REGISTRATION_FROM_INSPECTION');
     else { candidates.firstRegistrationDate = table[0].from; warnings.push('FIRST_REGISTRATION_CANDIDATE'); }
   }
   if (table.length) {
-    const latest = table[table.length - 1], withKm = table.filter(r => r.mileage !== null);
-    out.latestInspection = { validFrom: latest.from, validUntil: latest.until, mileageKm: latest.mileage, inspectionType: latest.kind || null };
+    const latest = table[table.length - 1];
+    out.latestInspection = { validFrom: latest.from, validUntil: latest.until, inspectionType: latest.kind || null };
     source.latestInspection = 'ocr';
     const c = confidenceOf(latest.words); if (c !== null) confidence.latestInspection = c;
-    if (withKm.some((r, i) => i && r.mileage < withKm[i - 1].mileage)) warnings.push('MILEAGE_NOT_INCREASING');
   }
 
   let f;
@@ -242,13 +262,29 @@ export function extractRegistrationDetails(annotation, base = {}) {
   // Model year only from a "모델연도" cell; "제작연월" (year-month) is fields.manufactureYearMonth.
   if ((f = field(label('모델연도'), /((?:19|20)\d{2})\s*$/u))) set('modelYear', f.m[1], f.band.words);
   const spec = /([A-Z]?\d{2,3})\s*-\s*(\d)\s*-\s*(\d{5})\s*-\s*(\d{4})\s*-\s*(\d{4})/u.exec(text); if (spec) set('specManagementNumber', spec.slice(1).join('-'));
-  const num = (key, labelText, min, max) => { const g = field(label(labelText), new RegExp(NUM, 'u')); if (g) set(key, int(g.m[1], min, max), g.band.words); };
-  num('lengthMm', '길이', 2000, 20000);
-  num('widthMm', '너비', 1000, 3000);
-  num('heightMm', '높이', 900, 4500);
-  num('grossWeightKg', '총중량', 300, 60000);
-  if ((f = field(label('승차정원'), /(?<!\d)(\d{1,2})\s*명?/u))) set('seatingCapacity', int(f.m[1], 1, 60), f.band.words);
-  num('maxPayloadKg', '최대적재량', 0, 60000);
+  const numBand = labelText => labelBand(rows, words, new RegExp(label(labelText), 'u'), false, true);
+  // A numeric cell: numbers in range; the one written with the cell's unit wins; several
+  // different unitless numbers are ambiguous (null).
+  const pick = (text, min, max, unitRe) => {
+    const all = [...text.matchAll(new RegExp(NUM + String.raw`\s*([A-Za-z㎜㎏㏄]*)`, 'gu'))].map(m => ({ n: int(m[1], min, max), unit: m[2] })).filter(c => c.n !== null);
+    const withUnit = [...new Set(all.filter(c => unitRe.test(c.unit)).map(c => c.n))];
+    if (withUnit.length) return withUnit.length === 1 ? withUnit[0] : null;
+    const plain = [...new Set(all.map(c => c.n))];
+    return plain.length === 1 ? plain[0] : null;
+  };
+  const num = (key, labelText, min, max, unitRe) => { const b = numBand(labelText); if (b) set(key, pick(b.text, min, max, unitRe), b.words); };
+  const MM = /^(?:mm|㎜)$/i, KG = /^(?:kg|㎏)$/i;
+  num('lengthMm', '길이', 2000, 20000, MM);
+  num('widthMm', '너비', 1000, 3000, MM);
+  num('heightMm', '높이', 900, 4500, MM);
+  num('grossWeightKg', '총중량', 300, 60000, KG);
+  { const b = numBand('승차정원'), m = b && /(?<![\d,])(\d{1,2})(?![\d,])\s*명?/u.exec(b.text); if (m) set('seatingCapacity', int(m[1], 1, 60), b.words); }
+  num('maxPayloadKg', '최대적재량', 0, 60000, KG);
+  // Cross-check: a vehicle is longer than it is wide or high; otherwise a neighbouring cell was read.
+  if (out.lengthMm !== null && ((out.widthMm !== null && out.widthMm >= out.lengthMm) || (out.heightMm !== null && out.heightMm >= out.lengthMm))) {
+    for (const key of ['lengthMm', 'widthMm', 'heightMm']) { out[key] = null; delete source[key]; delete confidence[key]; }
+    warnings.push('DIMENSIONS_INCONSISTENT');
+  }
 
   // Fuel sits above "(연비: …)" in its cell, or beside "에너지소비효율" on newer forms; search the
   // label row and its neighbours only, never the notes that mention 전기/수소 in general.
@@ -267,8 +303,10 @@ export function extractRegistrationDetails(annotation, base = {}) {
     }
   }
   const unit = /km\s*\/\s*kWh/iu.test(efficiencyText) ? 'km/kWh' : /km\s*\/\s*kg/iu.test(efficiencyText) ? 'km/kg' : /km\s*\/\s*(?:L|ℓ)/iu.test(efficiencyText) ? 'km/L' : null;
-  const displacementBand = labelBand(rows, words, new RegExp(label('배기량'), 'u'));
-  const batteryCell = /\bAh\b|kWh|\bV\b|볼트|용량/iu.test(displacementBand?.text || '');
+  // Newer forms print "배기량 또는 구동축전지 용량" with "cc, (Ah), [Ah]" after the value: the unit
+  // written right after the number decides whether it is displacement or battery capacity.
+  const displacementBand = labelBand(rows, words, new RegExp(label('배기량'), 'u'), false, true);
+  const batteryCell = new RegExp(NUM + String.raw`\s*(?:Ah|kWh|V)(?![a-z])`, 'iu').test(displacementBand?.text || '');
   const electric = /^(?:전기|수소)/u.test(out.fuelType || '') || unit === 'km/kWh' || unit === 'km/kg' || batteryCell;
   if (out.fuelEfficiency !== null && (!unit || (electric && unit === 'km/L'))) { out.fuelEfficiency = null; delete source.fuelEfficiency; delete confidence.fuelEfficiency; }
   else if (unit) out.fuelEfficiencyUnit = unit;
@@ -276,9 +314,9 @@ export function extractRegistrationDetails(annotation, base = {}) {
   // The same cells mean battery capacity / voltage for electric and hydrogen vehicles: combustion
   // values are only kept for combustion fuels and a cc-or-unitless cell, otherwise left empty.
   if (!electric) {
-    const d = displacementBand && new RegExp(NUM + String.raw`\s*(?:cc|㏄)?\s*$`, 'u').exec(displacementBand.text);
-    if (d) set('displacementCc', int(d[1], 50, 20000), displacementBand.words);
-    if ((f = field(label('기통수'), /(?<!\d)(\d{1,2})\s*기?\s*통/u))) set('cylinderCount', int(f.m[1], 1, 16), f.band.words);
+    if (displacementBand) set('displacementCc', pick(displacementBand.text, 50, 20000, /^(?:cc|㏄)$/i), displacementBand.words);
+    const c = numBand('기통수'), cm = c && /(?<![\d,])(\d{1,2})\s*기?\s*통/u.exec(c.text);
+    if (cm) set('cylinderCount', int(cm[1], 1, 16), c.words);
   }
   if ((f = field(label('정격출력'), /(\d{2,4})\s*\/\s*(\d{3,5})\s*(Ps|PS|ps|kW|KW)?/u))) {
     const powerUnit = f.m[3] ? (/k/i.test(f.m[3]) ? 'kW' : 'PS') : (/Ps\s*\/\s*rpm/iu.test(f.band.text + ' ' + f.band.row.text) ? 'PS' : /kW\s*\/\s*rpm/iu.test(f.band.text) ? 'kW' : null);
@@ -288,11 +326,10 @@ export function extractRegistrationDetails(annotation, base = {}) {
   // Price: only the value in the label's own cell. An empty cell stays empty; the next row
   // (owner, corporate number) is never read.
   const priceRe = /(?<![\d,])(\d{1,3}(?:,\d{3}){2,3}|\d{7,10})(?![\d,])/u;
-  const priceBand = labelBand(rows, words, /출고\s*\(?\s*취득\s*\)?\s*가격/u, false);
+  const priceBand = labelBand(rows, words, /출고\s*\(?\s*취득\s*\)?\s*가격/u, false, true);
   if (priceBand) {
-    const cell = priceBand.words.filter(w => Math.abs(w.cy - priceBand.row.cy) <= priceBand.row.h * 0.75);
-    const m = priceRe.exec(joinValue(cell));
-    if (m) set('acquisitionPriceExVatWon', int(m[1], 1000000, 9999999999), cell);
+    const m = priceRe.exec(priceBand.text);
+    if (m) set('acquisitionPriceExVatWon', int(m[1], 1000000, 9999999999), priceBand.words);
   } else if (!words.length) {
     const m = line(/출고\s*\(?\s*취득\s*\)?\s*가격[^\d\n]{0,20}(\d{1,3}(?:,\d{3}){2,3}|\d{7,10})(?![\d,])/u);
     if (m) set('acquisitionPriceExVatWon', int(m[1], 1000000, 9999999999));
