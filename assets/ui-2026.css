@@ -73,6 +73,7 @@
 
   /* ---------- Mobile ---------- */
   @media (max-width:760px){
+    html[data-snote-ui="2026"] #zc-cloud-gate#zc-cloud-gate :is(#zc-cloud-submit,#snote-invite-open,#snote-auth-back){min-height:44px!important;height:auto!important}
     html[data-snote-ui="2026"] #snote-app#snote-app :is(.panel,.snote-scheduler-calendar,.snote-home-priority-card,#snote-home-weather,.snote-home-chart-group,#snote-purchase-overview,#snote-sales-overview,.snote-scheduler-agenda-section){border-radius:16px!important}
     /* Card view: the list container sits on the page background; each vehicle card is the surface. */
     html[data-snote-ui="2026"] #snote-app#snote-app #list-screen[data-vehicle-view="cards"] > .panel{background:transparent!important;box-shadow:none!important}
