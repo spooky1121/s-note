@@ -141,12 +141,13 @@ async function staleAndUnknown(browser){
  const {f,p,signup}=await setup(browser);
  try{
   await open(p);await fill(p,{check:false});
+  // v2.363: start from a name not yet checked; the held reply arrives after the name changes.
   const released=deferred(),arrived=deferred();signup.holdCheck={promise:released.promise,arrive:arrived.resolve};
-  await p.locator(PREFIX+'company-check').click();await arrived.promise;
-  await p.locator(PREFIX+'company').fill('다른 합성 상사');released.resolve();
-  await p.waitForFunction(()=>!document.getElementById('snote-registration-company-check').disabled);
+  await p.locator(PREFIX+'company').fill('보류 합성 상사');await p.locator(PREFIX+'company-check').click();await arrived.promise;
+  signup.holdCheck=null;signup.checkAvailable=false;await p.locator(PREFIX+'company').fill('다른 합성 상사');released.resolve();
+  await p.waitForFunction(()=>!document.getElementById('snote-registration-company-check').disabled);await p.waitForTimeout(900);
   assert.notEqual(await p.locator(PREFIX+'company-status').getAttribute('data-state'),'available','A late response may not verify the edited company');
-  await p.locator(PREFIX+'submit').click();await p.locator('#snote-message-dialog[open]').waitFor();assert.equal(signup.posts.length,0);await p.locator('#snote-message-dialog [data-message-accept]').click();
+  await p.locator(PREFIX+'submit').click();await checkPopup(p,COMPANY_DUPLICATE);assert.equal(signup.posts.length,0);signup.checkAvailable=true;
   signup.holdCheck=null;await p.locator(PREFIX+'company').fill(COMPANY);await companyCheck(p);signup.status='AUTH_STATUS_UNKNOWN';
   await p.locator(PREFIX+'submit').click();await p.locator('#snote-message-dialog[open]').waitFor();assert.match(await p.locator('#snote-message-copy').textContent(),/인증|메일|로그인/);assert.equal(signup.posts.length,1);assert.equal(signup.setSessions.length,0);
   await p.locator('#snote-message-dialog [data-message-accept]').click();await p.waitForTimeout(250);assert.equal(signup.posts.length,1,'An uncertain Auth result must never auto-retry signup');await noSecrets(p);await f.finish();results.push({kind:'stale available response ignored; uncertain Auth status gives mail/login guidance without retry',passed:true});console.log('PASS signup late check and unknown Auth outcome');

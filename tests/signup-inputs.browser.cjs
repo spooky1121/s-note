@@ -40,7 +40,9 @@ async function fixedStatusGeometry(browser,width) {
   await safeFixture(browser,width,async({f,p,signup})=>{
     await open(p); await fill(p,{check:false});
     await p.locator('#zc-cloud-gate').evaluate(el=>el.scrollTo({top:0,behavior:'instant'})); await settled(p);
-    const before=await geometry(p),release=deferred(),arrived=deferred(); signup.holdCheck={promise:release.promise,arrive:arrived.resolve};
+    // v2.363: dealer names are checked automatically after fill(); hold first, then type a new name.
+    const release=deferred(),arrived=deferred(); signup.holdCheck={promise:release.promise,arrive:arrived.resolve};
+    await p.locator(PREFIX+'company').fill('기하 합성 상사'); await p.locator('.snote-registration-company-row').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'})); await settled(p); const before=await geometry(p);
     await p.locator(PREFIX+'company-check').click(); await arrived.promise; await settled(p); const checking=await geometry(p); sameGeometry(before,checking,'checking',{scroll:false});
     release.resolve(); await p.waitForFunction(()=>document.getElementById('snote-registration-company-status').dataset.state==='available'); await settled(p);
     const available=await geometry(p); sameGeometry(before,available,'available',{scroll:false});

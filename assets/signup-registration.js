@@ -7,12 +7,20 @@
   const gate = document.getElementById('zc-cloud-gate'), prefix = 'snote-registration-';
   const input = name => document.getElementById(prefix + name);
   const status = input('company-status'), checkButton = input('company-check'), submit = input('submit');
+  const duplicate = input('company-duplicate'), ownerSelf = input('owner-self'), dealerIntro = input('dealer-intro');
+  const sections = form.querySelector('.snote-registration-sections');
+  const section = name => form.querySelector('[data-registration-section="' + name + '"]');
+  const AUTO_CHECK_MS = 650;
   const API = '/api/registration', MAX_FILE = 5 * 1024 * 1024;
   const COMPANY_EXISTS = '등록되어 있는 상사입니다. 채팅으로 문의 부탁드립니다';
   const CONTACT_EXISTS = '가입된 이메일 또는 휴대번 입니다.';
   const UNKNOWN = '가입 요청의 처리 상태를 확인하지 못했습니다. 인증 메일을 확인하거나 로그인해 주세요. 가입 요청을 반복해서 보내지 마세요.';
   const fields = ['company', 'business', 'owner', 'address', 'address-detail', 'name', 'phone', 'email'];
   let mode = null, generation = 0, checked = '', checking = null, sending = null, addressRevision = 0;
+  // v2.363: `rejected` remembers names the service reported as registered (this form visit only); `preparing` is a submit
+  // waiting for the automatic company check, so a second submit cannot start a parallel request.
+  const rejected = new Set();
+  let autoTimer = null, preparing = null;
   let addressSession = null;
   const company = () => input('company').value.trim();
   const live = (kind, version) => mode === kind && generation === version && !gate.hidden && !form.hidden && gate.dataset.authMode === (kind === 'representative' ? 'admin' : 'dealer');
@@ -110,7 +118,17 @@
     element.addEventListener('input', () => { if (!composing) apply(element.value, element.selectionStart, element.selectionEnd); });
     element.addEventListener('change', () => apply(element.value, element.selectionStart, element.selectionEnd));
   }
+  function clearAutoCheck() { clearTimeout(autoTimer); autoTimer = null; }
+  function showDuplicate(value) {
+    // Inline guidance is part of the dealer's automatic check; representatives keep the modal only.
+    duplicate.hidden = !value || mode !== 'dealer';
+    duplicate.querySelector('[data-registration-invite]').hidden = mode !== 'dealer';
+    duplicate.querySelector('[data-registration-duplicate-copy]').textContent = mode === 'dealer'
+      ? '이미 등록된 상사입니다. 이 상사의 딜러라면 대표에게 받은 초대코드로 가입해 주세요.'
+      : COMPANY_EXISTS;
+  }
   function clearCheck() {
+    clearAutoCheck(); showDuplicate(false);
     checked = ''; status.textContent = ''; status.hidden = true; delete status.dataset.state;
     if (checking) { checking.controller.abort(); checking = null; }
     checkButton.disabled = !!sending; checkButton.textContent = '확인'; checkButton.removeAttribute('aria-busy');
@@ -124,6 +142,7 @@
     form.setAttribute('aria-busy', String(value));
     for (const control of form.querySelectorAll('input,button')) control.disabled = value;
     const documentsRequired = mode === 'representative';
+    form.querySelector('[data-registration-documents]').hidden = !documentsRequired;
     for (const name of ['business-certificate', 'dealer-license']) {
       const control = input(name);
       control.closest('[data-registration-document]').hidden = !documentsRequired;
@@ -150,7 +169,19 @@
     form.querySelector('[data-registration-name-label]').textContent = next === 'dealer' ? '딜러 성명' : '관리자 성명';
     form.querySelector('[data-registration-phone-label]').textContent = next === 'dealer' ? '딜러 휴대전화' : '관리자 휴대전화';
     input('name').placeholder = next === 'dealer' ? '딜러 성명' : '관리자 성명';
+    // A dealer enters their own account first; representatives keep the company-first order.
+    // DOM order (not CSS order) keeps keyboard and screen-reader order equal to the visual order.
+    const company = section('company'), account = section('account');
+    if (next === 'dealer') sections.insertBefore(account, company); else sections.insertBefore(company, account);
+    form.querySelector('[data-registration-account-legend]').textContent = next === 'dealer' ? '내 정보' : '관리자 정보';
+    dealerIntro.hidden = next !== 'dealer'; rejected.clear(); preparing = null;
     busy(!!sending);
+    if (next === 'dealer') {
+      // The login controller focuses the company field synchronously after show(); move the
+      // initial focus to the first dealer field only when nothing else has been focused since.
+      const version = generation;
+      queueMicrotask(() => { if (mode === 'dealer' && generation === version && document.activeElement === input('company')) input('name').focus({ preventScroll: true }); });
+    }
   }
   async function request(body, controller, isJson = false, signup = false) {
     let response;
@@ -166,30 +197,89 @@
     }
     return result;
   }
-  async function checkCompany() {
-    if (!mode || sending || checking) return;
-    const name = company(), kind = mode, version = generation;
-    if (name.length < 2 || name.length > 100) { await alert('상사명은 2~100자로 입력해 주세요.', () => live(kind, version)); input('company').focus(); return; }
+  function snapshot() {
+    return JSON.stringify([...form.querySelectorAll('input')].map(control => control.type === 'file'
+      ? [control.id, [...(control.files || [])].map(file => [file.name, file.size, file.type, file.lastModified])]
+      : [control.id, control.value]));
+  }
+  function validCompany(name) { return name.length >= 2 && name.length <= 100; }
+  // source: 'manual' (button), 'auto' (typing/leaving the field) or 'submit'. Every source shares one
+  // in-flight request per name; edits, mode switches and sign-in changes abort it and stale replies are ignored.
+  function checkCompany(source = 'manual') {
+    if (!mode || sending) return Promise.resolve(false);
+    const name = company(), kind = mode, version = generation, quiet = source === 'auto';
+    if (!validCompany(name)) {
+      if (quiet) return Promise.resolve(false);
+      return alert('상사명은 2~100자로 입력해 주세요.', () => live(kind, version)).then(() => { if (live(kind, version)) input('company').focus(); return false; });
+    }
+    if (checked === name) return Promise.resolve(true);
+    if (checking && checking.name === name && checking.kind === kind && checking.version === version) {
+      if (!quiet) checking.loud = true;
+      return checking.promise;
+    }
+    // Returning to a name already reported as registered shows the guidance again without a new request.
+    if (quiet && rejected.has(name)) { showDuplicate(true); return Promise.resolve(false); }
     clearCheck();
-    const operation = { controller: new AbortController() }; checking = operation;
+    const operation = { controller: new AbortController(), name, kind, version, loud: !quiet }; checking = operation;
     const current = () => checking === operation && live(kind, version) && company() === name;
     checkButton.disabled = true; checkButton.textContent = '확인 중'; checkButton.setAttribute('aria-busy', 'true');
     const timer = setTimeout(() => operation.controller.abort(), 20000);
-    try {
-      const result = await request({ action: 'check-company', companyName: name }, operation.controller, true);
-      if (!current()) return;
-      if (result.available !== true) { await alert(COMPANY_EXISTS, current); return; }
-      checked = name; status.hidden = false; status.dataset.state = 'available';
-      status.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg><span>사용 가능한 상사명입니다.</span>';
-    } catch (error) { if (current()) await alert(error.message, current); }
-    finally { clearTimeout(timer); if (checking === operation) { checking = null; checkButton.disabled = false; checkButton.textContent = '확인'; checkButton.removeAttribute('aria-busy'); } }
+    operation.promise = (async () => {
+      try {
+        const result = await request({ action: 'check-company', companyName: name }, operation.controller, true);
+        if (!current()) return false;
+        if (result.available !== true) {
+          if (rejected.size >= 20) rejected.clear();
+          rejected.add(name); showDuplicate(true);
+          if (operation.loud) await alert(COMPANY_EXISTS, current);
+          return false;
+        }
+        rejected.delete(name); checked = name; status.hidden = false; status.dataset.state = 'available';
+        status.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg><span>사용 가능한 상사명입니다.</span>';
+        return true;
+      } catch (error) { if (current() && operation.loud) await alert(error.message, current); return false; }
+      finally { clearTimeout(timer); if (checking === operation) { checking = null; checkButton.disabled = !!sending; checkButton.textContent = '확인'; checkButton.removeAttribute('aria-busy'); } }
+    })();
+    return operation.promise;
+  }
+  function scheduleAutoCheck(delay) {
+    clearAutoCheck();
+    if (mode !== 'dealer' || sending || !validCompany(company())) return;
+    const version = generation;
+    autoTimer = setTimeout(() => { autoTimer = null; if (generation === version) void checkCompany('auto'); }, delay);
+  }
+  function copyOwner() {
+    if (!mode || sending) return;
+    const name = input('name').value.trim(), kind = mode, version = generation;
+    if (!name) { void alert('먼저 성명을 입력해 주세요.', () => live(kind, version)).then(() => { if (live(kind, version)) input('name').focus(); }); return; }
+    const owner = input('owner'); owner.value = name;
+    owner.dispatchEvent(new Event('input', { bubbles: true })); owner.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function openInvite() {
+    if (sending) return;
+    // Reuse the login screen's own invitation entry so busy/back/history handling stays identical.
+    document.getElementById('snote-invite-open')?.click();
   }
   async function register(event) {
     event.preventDefault();
-    if (!mode || sending) return;
+    // An unchanged repeat waits for the pending check; an edited form may be submitted again at once.
+    if (!mode || sending || preparing && preparing.before === snapshot()) return;
     matchPassword(); matchAddress(); if (!form.reportValidity()) return;
     const kind = mode, version = generation, currentView = () => live(kind, version);
-    if (!checked || checked !== company()) { await alert('상사명 옆 확인 버튼을 먼저 눌러 주세요.', currentView); return; }
+    if ((!checked || checked !== company()) && kind !== 'dealer') { await alert('상사명 옆 확인 버튼을 먼저 눌러 주세요.', currentView); return; }
+    if (!checked || checked !== company()) {
+      const name = company(), before = snapshot(), token = { before }; preparing = token; clearAutoCheck();
+      submit.setAttribute('aria-busy', 'true');
+      let available = false, valid = false;
+      try {
+        available = await checkCompany('submit');
+        // Any field edited while waiting voids this submit; the user submits again. Validity is
+        // re-read as well, because a field may have been emptied or mismatched meanwhile.
+        valid = preparing === token && available && currentView() && checked === name && company() === name && snapshot() === before;
+        if (valid) { matchPassword(); matchAddress(); valid = form.reportValidity(); }
+      } finally { if (preparing === token) preparing = null; submit.removeAttribute('aria-busy'); }
+      if (!valid || !currentView() || checked !== name || company() !== name) return;
+    }
     const values = Object.fromEntries(fields.map(name => [name, input(name).value.trim()]));
     const profile = { kind, companyName: values.company, businessNumber: values.business.replace(/\D/g, ''), representativeName: values.owner, businessAddress: businessAddress(), displayName: values.name, phone: values.phone.replace(/\D/g, ''), email: values.email.toLowerCase() };
     let certificate, license;
@@ -225,13 +315,16 @@
       if (sending === operation) { sending = null; busy(false); input('password').value = ''; input('password-confirm').value = ''; matchPassword(); }
     }
   }
-  input('company').addEventListener('input', clearCheck);
+  input('company').addEventListener('input', () => { clearCheck(); scheduleAutoCheck(AUTO_CHECK_MS); });
+  input('company').addEventListener('change', () => scheduleAutoCheck(0));
+  ownerSelf.addEventListener('click', copyOwner);
+  for (const button of form.querySelectorAll('[data-registration-invite]')) button.addEventListener('click', openInvite);
   numericInput(input('business'), 'business'); numericInput(input('phone'), 'phone');
   for (const name of ['address', 'address-detail']) for (const event of ['input', 'change']) input(name).addEventListener(event, matchAddress);
   for (const event of ['input', 'change', 'reset']) form.addEventListener(event, invalidateAddress);
-  checkButton.addEventListener('click', checkCompany); form.addEventListener('submit', register);
+  checkButton.addEventListener('click', () => { clearAutoCheck(); void checkCompany('manual'); }); form.addEventListener('submit', register);
   for (const name of ['password', 'password-confirm']) input(name).addEventListener('input', matchPassword);
-  function authChanged() { ++generation; invalidateAddress(); clearCheck(); form.reset(); matchPassword(); matchAddress(); if (sending) sending.controller.abort(); }
+  function authChanged() { ++generation; invalidateAddress(); clearCheck(); rejected.clear(); preparing = null; form.reset(); matchPassword(); matchAddress(); if (sending) sending.controller.abort(); }
   window.addEventListener('pagehide', () => { authChanged(); form.reset(); });
   window.SnoteRegistration = Object.freeze({ show, authChanged, addressContext, addressCurrent, openAddress });
   show(gate.dataset.authMode === 'admin' ? 'representative' : gate.dataset.authMode === 'dealer' ? 'dealer' : null);
