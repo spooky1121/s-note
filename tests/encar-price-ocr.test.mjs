@@ -116,7 +116,7 @@ test('registration defaults and explicit registration preserve the previous resp
   fixture(t);
   for (const query of ['', '?purpose=registration']) {
     const res = await onRequestPost({ request: request(query), env: ENV });const result = await res.json();
-    assert.equal(res.status, 200);assert.deepEqual(Object.keys(result).sort(), ['engine', 'fields', 'ok']);assert.equal(result.engine, 'google-vision');
+    assert.equal(res.status, 200);assert.deepEqual(Object.keys(result).sort(), ['engine', 'extra', 'fields', 'ok']);assert.equal(result.engine, 'google-vision');assert.equal(typeof result.extra, 'object'); // v2.365 additive extra
   }
 });
 test('unknown, empty and repeated purpose values reject before authentication and billed OCR', async t => {

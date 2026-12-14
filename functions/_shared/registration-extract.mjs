@@ -267,15 +267,16 @@ export function extractRegistrationDetails(annotation, base = {}) {
   const firstYear = ((/((?:19|20)\d{2})/u.exec(firstText) || [])[1]) || '';
   const table = inspections(rows);
   if (firstDate) {
+    // The printed date and the first inspection row (the new-registration day) of the same year
+    // disagree: overprinted digits can read as another valid date, so neither is confirmed. The
+    // first row is kept as a candidate only when it is certainly the table's first row. A first row
+    // of another year (re-registration) leaves the printed date as it is.
     const first = table[0], differs = first && first.from !== firstDate && first.from.slice(0, 4) === firstDate.slice(0, 4);
-    // A one-digit printed month that could be the inspection month with a digit lost (1 → 10/11/12,
-    // 2 → 12) on the same year and day: neither value is certain, so no confirmed date, only the
-    // first inspection day as a candidate. The printed date is never replaced.
-    const [, , fm, fd] = first ? first.from.split('-').map(Number).reduce((a, n, i) => (a[i + 1] = n, a), []) : [];
-    const lostDigit = differs && !table.firstUncertain && /^\d$/.test(firstFull[2]) && fm >= 10 && fd === Number(firstFull[3]) && [Math.floor(fm / 10), fm % 10].includes(Number(firstFull[2]));
-    if (lostDigit) { candidates.firstRegistrationDate = first.from; warnings.push('FIRST_REGISTRATION_CANDIDATE'); }
-    else set('firstRegistrationDate', firstDate, firstFrom === 'ocr' ? firstBand?.words : null, firstFrom);
-    if (differs) warnings.push('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION');
+    if (!differs) set('firstRegistrationDate', firstDate, firstFrom === 'ocr' ? firstBand?.words : null, firstFrom);
+    else {
+      warnings.push('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION');
+      if (!table.firstUncertain) { candidates.firstRegistrationDate = first.from; warnings.push('FIRST_REGISTRATION_CANDIDATE'); }
+    }
   }
   else if (table.length && firstYear && table[0].from.startsWith(firstYear)) {
     const [, month, day] = table[0].from.split('-').map(Number);

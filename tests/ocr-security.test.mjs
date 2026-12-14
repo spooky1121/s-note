@@ -61,8 +61,12 @@ test('one authorized Vision request returns exactly five registration fields and
   const calls = fixture(t, url => url.origin === 'https://vision.googleapis.com' && Response.json({ responses: [{ fullTextAnnotation: annotation }] }));
   const response = await onRequestPost({ request: request(), env: ENV }), data = await response.json();
   assert.equal(response.status, 200); assert.equal(data.engine, 'google-vision');
-  assert.deepEqual(data.fields, { plate: '123가4567', model: '쏘나타', year: '2021', vin: 'KNALK412BFA123456', registrationFormat: 'DN8N-J35 / 2020.03' });
-  assert.deepEqual(Object.keys(data).sort(), ['engine', 'fields', 'ok']);
+  assert.deepEqual(data.fields, { plate: '123가4567', model: '쏘나타', year: '2021', vin: 'KNALK412BFA123456', registrationFormat: 'DN8N-J35', manufactureYearMonth: '2020-03' }); // current split since v2.34x
+  // v2.365: the bounded extra object is the only addition; it never carries owner or identity text.
+  assert.deepEqual(Object.keys(data).sort(), ['engine', 'extra', 'fields', 'ok']);
+  assert.equal(data.extra.firstRegistrationDate, '2021-04-05'); assert.equal(Object.hasOwn(data.extra, 'text'), false);
+  assert.equal(data.extra.meta.source.registrationFormat, undefined, 'Nothing is filled when the six fields already have values'); assert.equal(data.extra.meta.source.year, undefined);
+  assert.deepEqual(Object.keys(data.extra.meta).sort(), ['confidence', 'source', 'warnings'], 'No new meta keys');
   for (const secret of ['PRIVATE_OWNER_TEXT', 'PRIVATE_ADDRESS_TEXT', 'PRIVATE_IDENTITY_TEXT', ENV.GOOGLE_VISION_API_KEY]) assert(!JSON.stringify(data).includes(secret));
   const provider = calls.filter(call => call.target.origin === 'https://vision.googleapis.com');
   assert.equal(calls.length, 3); assert.equal(provider.length, 1, 'All five fields share one billed provider request');

@@ -977,14 +977,8 @@ export async function onRequestPost(context) {
     const fields = parseDocument(annotation);
     // v2.365: additional registration fields. Existing six fields are untouched; owner data,
     // raw text and the annotation are never returned or logged.
-    // TEMPORARY (v2.365 limited review): extra and the empty-field fill run only for an
-    // authenticated registration request carrying X-Snote-Registration-Review: 2365. Every other
-    // request returns exactly the v2.364 response. Remove this condition before release.
-    const review = request.headers.get('x-snote-registration-review') === '2365';
     let extra = null;
-    if (review) {
-      try { extra = extractRegistrationDetails(annotation, fields); } catch { extra = null; }
-    }
+    try { extra = extractRegistrationDetails(annotation, fields); } catch { extra = null; }
     // Only empty registrationFormat / year are filled, from values confirmed in their own cells.
     // Existing values are never changed; a fill is recorded in extra.meta.source.
     if (extra) {
