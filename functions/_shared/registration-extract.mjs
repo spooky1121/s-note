@@ -136,6 +136,8 @@ const confidenceOf = list => { const c = list.map(w => w.confidence).filter(v =>
 function detectForm(text) {
   if (/개정\s*2026/u.test(text)) return 'B2026';
   if (/개정\s*2025|생년월일\s*\(?\s*법인/u.test(text)) return 'B';
+  // Pre-2019 forms also print "위반하기 쉬운 사항"; their certification sentence tells them apart.
+  if (/제\s*8\s*조\s*의\s*규\s*정\s*에\s*의\s*하\s*여/u.test(text)) return 'C';
   if (/위반하기\s*쉬운\s*사항/u.test(text) || /검사\s*유효\s*기간/u.test(text)) return 'A';
   if (/자동차\s*등\s*록\s*증/u.test(text)) return 'C';
   return '';
@@ -246,14 +248,34 @@ export function extractRegistrationDetails(annotation, base = {}) {
   // from the first inspection row only when that row is clearly the table's first row and a fully
   // readable month or day agrees (month compared with month, day with day); otherwise a candidate.
   const firstBand = labelBand(rows, words, new RegExp(label('최초등록일'), 'u'));
-  const firstText = firstBand?.text || (/최초\s*등록\s*일\s*[:：]?\s*([^\n]{0,30})/u.exec(text) || [])[1] || '';
-  const firstFull = /((?:19|20)\d{2})\s*[년.\-/]?\s*(\d{1,2})(?![\d?])\s*[월.\-/]?\s*(\d{1,2})(?![\d?])/u.exec(firstText);
+  const DATE_IN = /((?:19|20)\d{2})\s*[년.\-/]?\s*(\d{1,2})(?![\d?])\s*[월.\-/]?\s*(\d{1,2})(?![\d?])/u;
+  // With word boxes the cell decides first; text lines are only the strict second look below
+  // (line boundaries kept, the date right after the label, one date, no owner data).
+  let firstText = firstBand ? firstBand.text : '';
+  let firstFull = DATE_IN.exec(firstText), firstFrom = 'ocr';
+  if (!firstFull || !validDate(firstFull[1], firstFull[2], firstFull[3])) {
+    // Second look, only when the cell gave no date (or there are no word boxes): a single text
+    // line where one complete valid date follows the 최초등록일 label directly. Lines with birth
+    // dates or other owner data, another label before the date, or a second date are not used.
+    for (const l of [...rows.map(r => r.text), ...text.split('\n')]) {
+      const m = /최\s*초\s*등\s*록\s*일\s*(?:자)?\s*[:：]?\s*((?:19|20)\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?(?![\d?])/u.exec(l);
+      if (!m || PERSONAL.test(l) || (l.match(/(?:19|20)\d{2}\s*[년.\-/]\s*\d{1,2}\s*[월.\-/]\s*\d{1,2}/gu) || []).length !== 1) continue;
+      if (validDate(m[1], m[2], m[3])) { firstFull = m; firstText = m[0]; firstFrom = 'textLine'; break; }
+    }
+  }
   const firstDate = firstFull ? validDate(firstFull[1], firstFull[2], firstFull[3]) : '';
   const firstYear = ((/((?:19|20)\d{2})/u.exec(firstText) || [])[1]) || '';
   const table = inspections(rows);
   if (firstDate) {
-    set('firstRegistrationDate', firstDate, firstBand?.words);
-    if (table.length && table[0].from !== firstDate && table[0].from.slice(0, 4) === firstDate.slice(0, 4)) warnings.push('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION');
+    const first = table[0], differs = first && first.from !== firstDate && first.from.slice(0, 4) === firstDate.slice(0, 4);
+    // A one-digit printed month that could be the inspection month with a digit lost (1 → 10/11/12,
+    // 2 → 12) on the same year and day: neither value is certain, so no confirmed date, only the
+    // first inspection day as a candidate. The printed date is never replaced.
+    const [, , fm, fd] = first ? first.from.split('-').map(Number).reduce((a, n, i) => (a[i + 1] = n, a), []) : [];
+    const lostDigit = differs && !table.firstUncertain && /^\d$/.test(firstFull[2]) && fm >= 10 && fd === Number(firstFull[3]) && [Math.floor(fm / 10), fm % 10].includes(Number(firstFull[2]));
+    if (lostDigit) { candidates.firstRegistrationDate = first.from; warnings.push('FIRST_REGISTRATION_CANDIDATE'); }
+    else set('firstRegistrationDate', firstDate, firstFrom === 'ocr' ? firstBand?.words : null, firstFrom);
+    if (differs) warnings.push('FIRST_REGISTRATION_DIFFERS_FROM_INSPECTION');
   }
   else if (table.length && firstYear && table[0].from.startsWith(firstYear)) {
     const [, month, day] = table[0].from.split('-').map(Number);
@@ -288,11 +310,16 @@ export function extractRegistrationDetails(annotation, base = {}) {
   const numBand = labelText => labelBand(rows, words, new RegExp(label(labelText), 'u'), false, true);
   // A numeric cell: numbers in range written with the cell's own unit win; a number written with
   // any other unit is rejected; otherwise only a single unitless number is taken. Else null.
-  const pick = (text, min, max, unitRe) => {
+  // Dates (YYYY-MM-DD, YYYY.MM.DD, YYYY-MM, "2022 년") are removed first, and a unitless number equal
+  // to a year of the inspection table is ambiguous (a cut-off date), so it is never a dimension.
+  const tableYears = new Set(table.flatMap(r => [r.from.slice(0, 4), r.until.slice(0, 4)]).map(Number));
+  const DATES = /(?:19|20)\d{2}\s*[-./]\s*\d{1,2}(?:\s*[-./]\s*\d{1,2})?\s*\.?|(?:19|20)\d{2}\s*년/gu;
+  const pick = (raw, min, max, unitRe) => {
+    const text = raw.replace(DATES, ' ');
     const all = [...text.matchAll(new RegExp(NUM + String.raw`\s*([A-Za-z㎜㎏㏄]*)`, 'gu'))].map(m => ({ n: int(m[1], min, max), unit: m[2] })).filter(c => c.n !== null);
     const withUnit = [...new Set(all.filter(c => unitRe.test(c.unit)).map(c => c.n))];
     if (withUnit.length) return withUnit.length === 1 ? withUnit[0] : null;
-    const plain = [...new Set(all.filter(c => !c.unit).map(c => c.n))];
+    const plain = [...new Set(all.filter(c => !c.unit && !tableYears.has(c.n)).map(c => c.n))];
     return plain.length === 1 ? plain[0] : null;
   };
   const num = (key, labelText, min, max, unitRe) => { const b = numBand(labelText); if (b) set(key, pick(b.text, min, max, unitRe), b.words); };
