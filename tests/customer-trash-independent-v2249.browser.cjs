@@ -58,7 +58,7 @@ async function conflictRefresh(width){
  const f=await setup(width,{count:21}),p=f.page;
  try{
   // Preserve the actual current view without assuming its default sort order.
-  await p.locator('[data-customer-view-choice="cards"]').click();await p.locator('#snote-customer-search').fill('합성 고객');await p.locator('#snote-customer-search').press('Escape');await p.locator('#customer-pagination [aria-label="2페이지"]').click();
+  await p.locator('.snote-customer-column-sales .snote-customer-view-one').click();await p.locator('#snote-customer-search').fill('합성 고객');await p.locator('#snote-customer-search').press('Escape');await p.locator('#customer-pagination [aria-label="2페이지"]').click();
   const id=await p.locator('[data-customer-delete]').first().getAttribute('data-customer-delete');
   await p.evaluate(()=>{window.__customerSearchNode=document.getElementById('snote-customer-search');window.__customerViewEpoch=snote214CustomerView;});
   await clickConfirm(f,id);await p.evaluate(id=>{const row=__recycle.rows.get(id);row.updated_at='2026-11-26T01:02:03.654321Z';row.restore_generation='33333333-3333-4333-8333-333333333333';row.payload={...row.payload,name:'합성 고객 최신 정보'};},id);await confirm(p);await done(p);
