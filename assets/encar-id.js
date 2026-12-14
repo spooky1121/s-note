@@ -3,7 +3,16 @@
  if(window.SnoteEncarId)return;
  const bridge=()=>window.snoteEncarIdBridge,ID=/^[1-9][0-9]{5,11}$/,providers=new Set(['overseas','encar','gloar']);
  function rejectedIds(context){try{const values=bridge()?.rejectedIds?.(context);return Array.isArray(values)?[...new Set(values.filter(value=>typeof value==='string'&&ID.test(value)))].slice(0,100).sort():[];}catch{return [];}}
- function lookupRequest(context,diagnostic=false){const vin=typeof context.vin==='string'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(context.vin)?context.vin:'',excludeIds=rejectedIds(context);return{plate:context.plate,...(vin?{vin}:{}),...(excludeIds.length?{excludeIds}:{}),...(diagnostic?{diagnostic:'simple'}:{})};}
+ // v2.363: the car's own maker, model group, year and mileage only; no free text or new input.
+ function lookupHints(car){
+  if(!car||typeof car!=='object')return null;const hints={};
+  const make=String(car.make||car.brand||car.manufacturer||'').normalize('NFKC').trim(),group=String(car.group||car.model||'').normalize('NFKC').trim();
+  const year=/^[0-9]{4}/.exec(String(car.year??'').trim())?.[0],km=String(car.km??'').replace(/[\s,]/g,'');
+  if(make&&make.length<=40)hints.make=make;if(group)hints.group=group.slice(0,60);
+  if(year&&+year>=1980&&+year<=2100)hints.year=+year;if(/^[0-9]{1,7}$/.test(km)&&+km<=2000000)hints.km=+km;
+  return Number.isSafeInteger(hints.year)&&Number.isSafeInteger(hints.km)?hints:null;
+ }
+ function lookupRequest(context,diagnostic=false){const vin=typeof context.vin==='string'&&/^[A-HJ-NPR-Z0-9]{17}$/.test(context.vin)?context.vin:'',excludeIds=rejectedIds(context),hints=diagnostic?null:lookupHints(context.car);return{plate:context.plate,...(vin?{vin}:{}),...(excludeIds.length?{excludeIds}:{}),...(hints?{hints}:{}),...(diagnostic?{diagnostic:'simple'}:{})};}
  let session=null,sequence=0,priceJob=null,priceWrite=null,priceState=null,pendingComparison=null,detailScope=null,priceComparison=null,simpleJob=null,originalCopyJob=null;
  const compared=new Set(),MAX_WON=1000000000000,FRESH_MS=15*60*1000;
  const dialog=document.createElement('dialog');dialog.id='snote-encar-id-dialog';dialog.className='snote-encar-id-dialog snote-popup-native';dialog.setAttribute('aria-labelledby','snote-encar-id-title');
@@ -256,7 +265,7 @@
   if(!live(s)||s.feedbackBusy||!s.offeredIds?.has(id)||!canFeedback(s.context))return;
   s.feedbackBusy=true;feedbackButtons(s);dialog.setAttribute('aria-busy','true');status.textContent=accept?'광고 링크를 저장하고 있습니다.':'광고를 제외하고 있습니다.';
   try{
-   const result=accept?await bridge().saveLink(s.context,{id,plate:s.context.plate,provider:'overseas',confirmed:true}):await bridge().rejectLink(s.context,{id,plate:s.context.plate});
+   const result=accept?await bridge().saveLink(s.context,{id,plate:s.context.plate,provider:s.foundProvider==='encar'&&s.foundId===id?'encar':'overseas',confirmed:true}):await bridge().rejectLink(s.context,{id,plate:s.context.plate});
    if(!live(s))return;
    if(result?.saved!==true||(accept?saved(s.context)?.id!==id:!Array.isArray(result.excludedIds)||!result.excludedIds.includes(id)||!rejectedIds(s.context).includes(id)))throw Error('UNCONFIRMED_FEEDBACK');
    if(accept){showAdvertisement(s,id,{confirmed:true});status.textContent='광고 링크를 저장했습니다.';if(s.context.entry==='detail')void refreshPrice(s.context);}
@@ -524,6 +533,7 @@
    if(data?.ok!==true||data.status!=='found')throw Error(data?.code!=='NOT_FOUND'&&Object.hasOwn(diagnosticCodes,data?.code)?data.code:'INVALID_RESPONSE');
    if(data.plate!==context.plate||typeof data.id!=='string'||!ID.test(data.id)||!providers.has(data.provider))throw Error('INVALID_RESPONSE');
    clearTimeout(s.timeout);s.phase='result';if(s.manual)return false;
+   s.foundProvider=data.provider;s.foundId=data.id;
    if(!showAdvertisement(s,data.id)){status.textContent='제외한 광고입니다. 창을 닫고 다시 검색해 주세요.';return false;}
    return true;
   }catch(error){if(live(s)&&!s.manual){s.searchFailed=true;const raw=error?.message==='CLOUDFLARE_ERROR'&&!s.cloudflare?'':error?.message,code=s.timedOut?'REQUEST_TIMEOUT':raw==='NOT_FOUND'||Object.prototype.hasOwnProperty.call(diagnosticCodes,raw)?raw:s.phase==='request'?'NETWORK_ERROR':s.phase==='response'?'RESPONSE_UNREADABLE':'UNKNOWN_ERROR';output.hidden=true;clearLink();showDiagnostics(code,s);const candidatesShown=showCandidateLinks(s,code);showSourceLinks(s,code);if(!candidatesShown)lookupFailure(s);}}finally{clearTimeout(s.timeout);if(live(s)){s.searching=false;if(!s.manual){busy(false);if(!window.SnoteMessages?.active()&&!manualPanel.contains(document.activeElement)){if(!candidatePanel.hidden)candidateLinks.querySelector('a')?.focus();else if(!sourcePanel.hidden)sourceRows.querySelector('a')?.focus();else closeButton.focus();}}renderManual(s);}}

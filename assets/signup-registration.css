@@ -7,9 +7,9 @@
  #zc-cloud-gate #snote-registration-form .snote-auth-grid{column-gap:14px;row-gap:0}
  #zc-cloud-gate #snote-registration-form .zc-field{margin-bottom:16px}
  #zc-cloud-gate #snote-registration-form input{margin-top:8px;height:46px}
- #zc-cloud-gate :is(.snote-registration-company-row,.snote-registration-address-row){display:flex;align-items:stretch;gap:9px;margin-top:8px}
- #zc-cloud-gate :is(.snote-registration-company-row,.snote-registration-address-row) input{flex:1;min-width:0;margin-top:0!important}
- #zc-cloud-gate :is(#snote-registration-company-check,#snote-registration-address-search){flex:0 0 76px;width:76px;min-width:76px;min-height:46px;padding:0 10px;white-space:nowrap;border:1px solid #d7e3f2;border-radius:10px;background:#f2f7ff;color:#2462b7;font:inherit;font-size:13px;font-weight:650}
+ #zc-cloud-gate :is(.snote-registration-company-row,.snote-registration-address-row,.snote-registration-owner-row){display:flex;align-items:stretch;gap:9px;margin-top:8px}
+ #zc-cloud-gate :is(.snote-registration-company-row,.snote-registration-address-row,.snote-registration-owner-row) input{flex:1;min-width:0;margin-top:0!important}
+ #zc-cloud-gate :is(#snote-registration-company-check,#snote-registration-address-search,#snote-registration-owner-self){flex:0 0 76px;width:76px;min-width:76px;min-height:46px;padding:0 10px;white-space:nowrap;border:1px solid #d7e3f2;border-radius:10px;background:#f2f7ff;color:#2462b7;font:inherit;font-size:13px;font-weight:650}
  #zc-cloud-gate #snote-registration-address-search{flex-basis:96px;width:96px;min-width:96px}
  #zc-cloud-gate .snote-registration-address-detail-label{display:block;margin-top:12px}
  #zc-cloud-gate #snote-registration-company-check:disabled{opacity:.6}
@@ -24,10 +24,33 @@
  #zc-cloud-gate .snote-registration-attachment small{display:block;margin-top:5px;color:#6e7e94;font-size:10px;font-weight:400}
  #zc-cloud-gate #snote-registration-submit{margin-top:7px}
  #zc-cloud-gate #snote-registration-form [disabled]{cursor:wait}
+ /* v2.363: dealer entry is first and marked; the invitation route is stated beside it. */
+ #zc-cloud-gate .snote-registration-choices .snote-dealer-signup-entry{border-color:#8fc6e3;background:#eaf6fd;color:#0b5e89;font-weight:700}
+ #zc-cloud-gate .snote-registration-choices .snote-dealer-signup-entry:hover:not(:disabled){background:#dff1fb;border-color:#5fb0dc;color:#084a6c}
+ #zc-cloud-gate .snote-registration-choice-hint{margin:8px 0 0;color:#4f6274;font-size:12px;line-height:1.5;text-align:center;overflow-wrap:anywhere}
+ #zc-cloud-gate .snote-auth-invite .snote-auth-invite-copy{color:inherit}
+ #zc-cloud-gate .snote-auth-invite .zc-link,#zc-cloud-gate .snote-registration-company-duplicate .zc-link{min-height:32px}
+ #zc-cloud-gate .snote-registration-intro{display:grid;gap:8px;margin:0 0 18px;padding:12px 14px;border:1px solid #d7e8f4;border-radius:12px;background:#f5fafe;color:#3a4d60;font-size:12px;line-height:1.5}
+ #zc-cloud-gate .snote-registration-intro[hidden]{display:none}
+ #zc-cloud-gate .snote-registration-intro-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:0}
+ #zc-cloud-gate .snote-registration-intro-row strong{color:#1c3146;font-weight:700}
+ #zc-cloud-gate .snote-registration-intro-row .zc-btn{flex:0 0 auto;width:auto;min-height:44px;margin:6px 0 0;padding:0 14px;font-size:13px}
+ #zc-cloud-gate .snote-registration-section{min-width:0;margin:0 0 6px;padding:0;border:0}
+ #zc-cloud-gate .snote-registration-section[hidden]{display:none!important}
+ #zc-cloud-gate .snote-registration-section legend{display:block;width:100%;margin:0 0 10px;padding:0 0 6px;border-bottom:1px solid #e6eef5;color:#27405a;font-size:13px;font-weight:700}
+ #zc-cloud-gate .snote-registration-field-hint{display:block;margin-top:5px;color:#6e7e94;font-size:10px;font-weight:400;line-height:1.4}
+ #zc-cloud-gate #snote-registration-owner-self{flex-basis:88px;width:88px;min-width:88px}
+ #zc-cloud-gate .snote-registration-company-duplicate{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:4px 0 0;color:#a2361d;font-size:12px;line-height:1.5}
+ #zc-cloud-gate .snote-registration-company-duplicate[hidden],#zc-cloud-gate .snote-registration-company-duplicate [hidden]{display:none}
+ #zc-cloud-gate :is(.snote-registration-choices .zc-btn,.snote-registration-intro .zc-btn,#snote-registration-owner-self):focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+ /* v2.363: every signup entry and helper button keeps a 44px touch target on the login screen. */
+ #zc-cloud-gate .snote-login-panel :is(.snote-registration-choices .zc-btn,.snote-registration-intro .zc-btn,#snote-registration-submit){min-height:44px;padding-block:10px}
+ #zc-cloud-gate :is(#snote-registration-company-check,#snote-registration-address-search,#snote-registration-owner-self){min-height:46px}
  @media(max-width:680px){
   #zc-cloud-gate:is([data-auth-mode="admin"],[data-auth-mode="dealer"]) .snote-login-panel{padding:24px 24px 28px;min-height:100svh}
   #zc-cloud-gate:is([data-auth-mode="admin"],[data-auth-mode="dealer"]) .zc-cloud-card{width:100%;padding:24px 0 10px}
   #zc-cloud-gate #snote-registration-form .snote-auth-grid{grid-template-columns:1fr}
   #zc-cloud-gate #snote-registration-form .snote-auth-wide{grid-column:auto}
+  #zc-cloud-gate .snote-registration-intro-row .zc-btn{width:100%}
  }
 }

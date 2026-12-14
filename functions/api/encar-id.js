@@ -2,6 +2,7 @@ import { createEncarRequestDiagnostics, createEncarPendingLookup, encarLookupSco
 import { inspectAPIRequest, hardenAPIResponse, readBoundedBytes } from '../_shared/api-security.js';
 import { findOverseasEncarAdvertisement, probeOverseasEncarLookup, overseasLookupConfigured, validatedOverseasSourceUrl, validatedSenatSearchUrl, OVERSEAS_PUBLISHERS, OVERSEAS_LOOKUP_LIMITS, MAX_EXCLUDED_IDS } from '../_shared/encar-id-overseas.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
+import { findEncarListAdvertisement, normalizeEncarListHints, encarListUsable } from '../_shared/encar-id-list.mjs';
 
 // Search fixed overseas listing sources and verify their primary full-plate
 // and original Encar ID evidence. Only bounded evidence and public links leave.
@@ -169,10 +170,23 @@ async function authorize(request,env,signal,diagnostic){
  return {userId:user.id,companyId:member.company_id,role:member.role};
 }
 function verifiedResult(result,plate,excludeIds=[]){
- if(result?.status!=='found'||result.plate!==plate||result.provider!=='overseas'||excludeIds.includes(result.id)||typeof result.id!=='string'||!/^[1-9][0-9]{5,11}$/.test(result.id)||typeof result.sourceUrl!=='string')return false;
+ if(result?.status!=='found'||result.plate!==plate||!['overseas','encar'].includes(result.provider)||excludeIds.includes(result.id)||typeof result.id!=='string'||!/^[1-9][0-9]{5,11}$/.test(result.id)||typeof result.sourceUrl!=='string')return false;
+ // v2.363: the public-list route is confirmed on the official detail page of exactly this ID.
+ if(result.provider==='encar')return result.sourceUrl==='https://fem.encar.com/cars/detail/'+result.id;
  const source=validatedOverseasSourceUrl(result.sourceUrl);return !!source&&source===result.sourceUrl;
 }
-export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,probe=probeOverseasEncarLookup,logger,now}={}){
+export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,probe=probeOverseasEncarLookup,listLookup=findEncarListAdvertisement,logger,now}={}){
+ // v2.363: Encar's public list first when the car's own year/mileage hints exist, then the
+ // unchanged overseas route with whatever remains of the same 45-second request budget.
+ const ordered=async options=>{
+  if(encarListUsable(options.hints)){
+   let listed=null;try{listed=await listLookup({plate:options.plate,hints:options.hints,excludeIds:options.excludeIds||[],signal:options.signal,deadlineAt:options.deadlineAt});}catch{listed=null;}
+   if(options.signal.aborted||listed?.status==='aborted')throw fail('REQUEST_ABORTED',408);
+   if(listed?.status==='found')return listed;
+   if(listed?.status==='ambiguous')throw fail('ENCAR_AMBIGUOUS',409);
+  }
+  const {hints,...rest}=options;return lookup(rest);
+ };
  const join=createEncarPendingLookup();
  const simple=async options=>{try{return await probe(options);}catch(e){if(options.signal.aborted)throw e;if(e?.code==='REQUEST_TIMEOUT')throw fail('REQUEST_TIMEOUT',504);if(e?.code==='REQUEST_ABORTED'||e?.name==='AbortError')throw fail('REQUEST_ABORTED',408);return null;}};
  return async function onRequest(context){
@@ -186,18 +200,20 @@ export function createEncarIdHandler({lookup=findOverseasEncarAdvertisement,prob
    const bytes=await readBoundedBytes(request,2048,{timeoutMs:5000});telemetry.bytes({requestBytes:bytes.byteLength});let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{throw fail('INVALID_REQUEST',400);}
    if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.plate!=='string'||body.plate.length>40)throw fail('INVALID_REQUEST',400);
    const fields=Object.keys(body),diagnosticOnly=body.diagnostic==='simple';
-   if(!fields.every(key=>['plate','vin','diagnostic','excludeIds'].includes(key))||Object.hasOwn(body,'diagnostic')&&!diagnosticOnly)throw fail('INVALID_REQUEST',400);
+   if(!fields.every(key=>['plate','vin','diagnostic','excludeIds','hints'].includes(key))||Object.hasOwn(body,'diagnostic')&&!diagnosticOnly)throw fail('INVALID_REQUEST',400);
    const plate=body.plate.normalize('NFKC').replace(/[\s-]+/g,'');if(!PLATE.test(plate))throw fail('INVALID_REQUEST',400);
    const vin=Object.hasOwn(body,'vin')&&typeof body.vin==='string'?body.vin.normalize('NFKC').trim().toUpperCase():'';
    if(Object.hasOwn(body,'vin')&&!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin))throw fail('INVALID_REQUEST',400);
    if(Object.hasOwn(body,'excludeIds')){if(!Array.isArray(body.excludeIds)||body.excludeIds.length>MAX_EXCLUDED_IDS||body.excludeIds.some(id=>typeof id!=='string'||!/^[1-9][0-9]{5,11}$/.test(id))||new Set(body.excludeIds).size!==body.excludeIds.length)throw fail('INVALID_REQUEST',400);excludeIds=Object.freeze([...body.excludeIds].sort());}
+   let hints=null;try{hints=normalizeEncarListHints(body.hints);}catch{throw fail('INVALID_REQUEST',400);}
+   if(hints&&!Object.keys(hints).length)hints=null;
    diagnostic.stage('auth');const actor=await authorize(request,env,scope.signal,diagnostic);telemetry.authorized(actor);
-   diagnostic.stage('lookup');const identity={plate,...(vin?{vin}:{}),...(excludeIds.length?{excludeIds}:{})},key=await encarLookupScopeKey({actor,env,parameters:diagnosticOnly?{...identity,diagnostic:'simple'}:identity}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
-   const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>diagnosticOnly?simple({...identity,env,signal,deadlineAt:scope.deadlineAt}):lookup({...identity,env,signal,waitUntil,deadlineAt:scope.deadlineAt})});
+   diagnostic.stage('lookup');const identity={plate,...(vin?{vin}:{}),...(excludeIds.length?{excludeIds}:{})},key=await encarLookupScopeKey({actor,env,parameters:diagnosticOnly?{...identity,diagnostic:'simple'}:hints?{...identity,hints}:identity}),waitUntil=typeof context.waitUntil==='function'?promise=>context.waitUntil(promise):undefined;
+   const result=await join({key,signal:scope.signal,waitUntil,operation:signal=>diagnosticOnly?simple({...identity,env,signal,deadlineAt:scope.deadlineAt}):ordered({...identity,...(hints?{hints}:{}),env,signal,waitUntil,deadlineAt:scope.deadlineAt})});
    diagnostic.stage('verification');
    if(scope.signal.aborted)throw fail('REQUEST_ABORTED',408);
    if(diagnosticOnly){const report=simpleReport(result,excludeIds);if(report.code==='REQUEST_ABORTED'||report.code==='REQUEST_TIMEOUT')throw fail(report.code,STATUS[report.code]);return finish(json({ok:true,status:'diagnostic',report}),{ok:report.code==='FOUND',adId:null,stage:'provider'});}
-   if(verifiedResult(result,plate,excludeIds)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:'overseas'}),{ok:true,adId:result.id});}
+   if(verifiedResult(result,plate,excludeIds)){diagnostic.stage('complete');return finish(json({ok:true,status:'found',plate,id:result.id,provider:result.provider}),{ok:true,adId:result.id});}
    return finish(error('ENCAR_ID_UNVERIFIED',STATUS.ENCAR_ID_UNVERIFIED));
   }catch(e){if(scope.signal.aborted)return finish(error(request.signal.aborted?'REQUEST_ABORTED':'REQUEST_TIMEOUT',request.signal.aborted?408:504));if(e?.code==='PAYLOAD_TOO_LARGE')return finish(error('INVALID_REQUEST',413));const code=Object.hasOwn(MESSAGES,e?.code)&&e.code!=='NOT_FOUND'?e.code:'PROVIDERS_UNAVAILABLE';return finish(error(code,e?.status===503?503:STATUS[code]||502,e?.retryAfter,failureReport(e,code,excludeIds)),code==='GLOAR_ACCESS_BLOCKED'?{stage:'blocked'}:undefined);}finally{scope.dispose();}
  };
