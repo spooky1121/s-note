@@ -1,7 +1,7 @@
 import { readBoundedBytes, sameOriginRequest, RequestSecurityError, securityResponse } from '../_shared/api-security.js';
 import { parseEncarPrice } from '../_shared/encar-price-ocr.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
-import { extractRegistrationDetails } from '../_shared/registration-extract.mjs';
+import { extractRegistrationDetails, fillEmptyRegistrationFields } from '../_shared/registration-extract.mjs';
 
 /**
  * S-NOTE / Cloudflare Pages Function
@@ -977,12 +977,18 @@ export async function onRequestPost(context) {
     const fields = parseDocument(annotation);
     // v2.365: additional registration fields. Existing six fields are untouched; owner data,
     // raw text and the annotation are never returned or logged.
-    // TEMPORARY (v2.365 limited review): extra is computed and returned only for an authenticated
-    // registration request carrying X-Snote-Registration-Review: 2365. fields are always the
-    // original six; every other request keeps the v2.364 response exactly. Remove before release.
+    // TEMPORARY (v2.365 limited review): extra and the empty-field fill run only for an
+    // authenticated registration request carrying X-Snote-Registration-Review: 2365. Every other
+    // request returns exactly the v2.364 response. Remove this condition before release.
+    const review = request.headers.get('x-snote-registration-review') === '2365';
     let extra = null;
-    if (request.headers.get('x-snote-registration-review') === '2365') {
+    if (review) {
       try { extra = extractRegistrationDetails(annotation, fields); } catch { extra = null; }
+    }
+    // Only empty registrationFormat / year are filled, from values confirmed in their own cells.
+    // Existing values are never changed; a fill is recorded in extra.meta.source.
+    if (extra) {
+      try { fillEmptyRegistrationFields(fields, extra); } catch { /* keep fields as parsed */ }
     }
 
     telemetry.stage('complete');
