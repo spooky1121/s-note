@@ -978,8 +978,8 @@ export async function onRequestPost(context) {
     // v2.365: additional registration fields. Existing six fields are untouched; owner data,
     // raw text and the annotation are never returned or logged.
     // TEMPORARY (v2.365 limited review): extra is computed and returned only for an authenticated
-    // registration request carrying X-Snote-Registration-Review: 2365. Every other request keeps the
-    // v2.364 response exactly. Remove this condition in the final release.
+    // registration request carrying X-Snote-Registration-Review: 2365. fields are always the
+    // original six; every other request keeps the v2.364 response exactly. Remove before release.
     let extra = null;
     if (request.headers.get('x-snote-registration-review') === '2365') {
       try { extra = extractRegistrationDetails(annotation, fields); } catch { extra = null; }
