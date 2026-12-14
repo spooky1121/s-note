@@ -1,0 +1,95 @@
+/* S-NOTE UI 2026 (v2.364): one shared visual layer loaded last.
+   Scope: html[data-snote-ui="2026"]. Removing that attribute restores the previous look.
+   Visual only: no layout of fields, IDs, handlers or data flow is changed here.
+   Screen only: print and PDF output keep the previous styles exactly (tabular numerals
+   and translucent layers are never applied to documents). */
+@media screen{
+  html[data-snote-ui="2026"]{
+    --ui-bg:#f5f6f8;--ui-surface:#fff;--ui-glass:rgba(255,255,255,.74);
+    --ui-ink:#111318;--ui-ink-2:#3c4049;--ui-ink-3:#646973;--ui-line:rgba(17,19,24,.07);--ui-fill:rgba(17,19,24,.05);
+    --ui-blue:#0066e0;--ui-blue-strong:#0052b8;--ui-blue-soft:rgba(10,124,255,.1);--ui-blue-text:#0058c4;
+    --ui-green:#0f7a42;--ui-green-soft:rgba(26,162,91,.1);--ui-amber:#9a5b00;--ui-red:#c4262c;
+    /* Text colors above keep 4.5:1 on white and on their 10% tints (WCAG AA). */
+    --ui-r-s:8px;--ui-r-m:12px;--ui-r-l:20px;
+    --ui-shadow:0 1px 2px rgba(17,19,24,.04),0 8px 24px rgba(17,19,24,.05);
+    --ui-ease:cubic-bezier(.2,.8,.2,1);
+  }
+  html[data-snote-ui="2026"] body{background:var(--ui-bg);color:var(--ui-ink);-webkit-font-smoothing:antialiased}
+
+  /* Numbers line up like an instrument panel. */
+  html[data-snote-ui="2026"] :is(td,.price,.snote-money-column,[class*="amount"],[class*="money"],[class*="count"],[class*="-num"]){font-variant-numeric:tabular-nums}
+
+  /* ---------- Shell ---------- */
+  html[data-snote-ui="2026"] #snote-app#snote-app .sidebar{background:rgba(255,255,255,.62)!important;backdrop-filter:saturate(180%) blur(20px)!important;-webkit-backdrop-filter:saturate(180%) blur(20px)!important;border-right:1px solid var(--ui-line);box-shadow:none!important}
+  html[data-snote-ui="2026"] #snote-app#snote-app .sidebar :is(.snote-reorder-item,.nav button,.nav a){min-height:40px;border-radius:10px;color:var(--ui-ink-2);font-size:14.5px;font-weight:500;transition:background-color .18s var(--ui-ease),color .18s var(--ui-ease)}
+  html[data-snote-ui="2026"] #snote-app#snote-app .sidebar :is(.snote-reorder-item,.nav button,.nav a):hover{background:var(--ui-fill)}
+  html[data-snote-ui="2026"] #snote-app#snote-app .sidebar :is(.snote-reorder-item,.nav button,.nav a).active{background:var(--ui-blue-soft);color:var(--ui-blue-text);font-weight:600}
+  html[data-snote-ui="2026"] #snote-app#snote-app .sidebar .support{background:transparent;border:0;box-shadow:none}
+
+  html[data-snote-ui="2026"] #snote-app#snote-app .topbar{background:var(--ui-glass)!important;backdrop-filter:saturate(180%) blur(20px)!important;-webkit-backdrop-filter:saturate(180%) blur(20px)!important;border-bottom:1px solid var(--ui-line);box-shadow:none!important}
+  html[data-snote-ui="2026"] #snote-app#snote-app #snote-global-query{background:var(--ui-fill);border:1px solid transparent;border-radius:10px;box-shadow:none;font-size:14px;transition:background-color .18s var(--ui-ease),border-color .18s var(--ui-ease),box-shadow .18s var(--ui-ease)}
+  html[data-snote-ui="2026"] #snote-app#snote-app #snote-global-query:focus{background:#fff;border-color:rgba(10,124,255,.45);box-shadow:0 0 0 4px rgba(10,124,255,.12);outline:0}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#snote-global-search,.panel .search){background:var(--ui-fill)!important;border-color:transparent!important;box-shadow:none!important;border-radius:10px!important;transition:background-color .18s var(--ui-ease),box-shadow .18s var(--ui-ease)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#snote-global-search,.panel .search):focus-within{background:#fff!important;border-color:rgba(10,124,255,.45)!important;box-shadow:0 0 0 4px rgba(10,124,255,.12)!important}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#snote-global-query,#list-query,#list-screen #list-query){background:transparent!important}
+
+  /* ---------- Surfaces: one card style everywhere ---------- */
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(.panel,.snote-scheduler-calendar,.snote-home-priority-card,#snote-home-weather,.snote-home-chart-group,#snote-purchase-overview,#snote-sales-overview,.snote-scheduler-agenda-section){background:var(--ui-surface)!important;border:0;border-radius:var(--ui-r-l)!important;box-shadow:var(--ui-shadow)!important}
+
+  /* ---------- Tables ---------- */
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-table,table.inventory-table,.fin-table,.snote-profit-table,.zc72-customers,.panel table){border-collapse:separate;border-spacing:0}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-table,table.inventory-table,.fin-table,.snote-profit-table,.zc72-customers,.panel table) th{background:transparent!important;color:var(--ui-ink-3);font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;border-bottom:1px solid var(--ui-line)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-table,table.inventory-table,.fin-table,.snote-profit-table,.zc72-customers,.panel table) td{font-size:14px;color:var(--ui-ink);border-bottom:1px solid var(--ui-line)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-table,table.inventory-table,.fin-table,.snote-profit-table,.zc72-customers,.panel table) tbody tr{transition:background-color .15s var(--ui-ease)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-table,table.inventory-table,.fin-table,.snote-profit-table,.zc72-customers,.panel table) tbody tr:hover{background:rgba(10,124,255,.035)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-table,table.inventory-table,.fin-table,.snote-profit-table,.zc72-customers,.panel table) tbody tr:last-child td{border-bottom:0}
+  /* Sort arrows only where they mean something: hover, focus or the active sort. */
+  html[data-snote-ui="2026"] #snote-app#snote-app .snote-sort-header .snote-sort-arrow{opacity:0;transition:opacity .15s var(--ui-ease)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(.snote-sort-header:hover,.snote-sort-header:focus-visible,[aria-sort=ascending],[aria-sort=descending]) .snote-sort-arrow{opacity:1}
+  html[data-snote-ui="2026"] #snote-app#snote-app .snote-sort-header{color:inherit;font-weight:500}
+  html[data-snote-ui="2026"] #snote-app#snote-app .snote-sort-header:hover{color:var(--ui-ink)}
+
+  /* Status: soft pill instead of an outlined box. Native select keeps its behavior. */
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-screen,#alt-content,#list-table) :is(td,.snote-workflow-status) .status-select:not(.snote-status-native){border-color:transparent!important;border-radius:999px!important;font-weight:600;font-size:13px;box-shadow:none!important;background-color:var(--ui-fill)!important;color:var(--ui-ink-2)!important}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-screen,#alt-content,#list-table) :is(td,.snote-workflow-status) .status-select.onsale:not(.snote-status-native){background-color:var(--ui-green-soft)!important;color:var(--ui-green)!important}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-screen,#alt-content,#list-table) :is(td,.snote-workflow-status) .status-select:is(.contract,.contracted,.pending):not(.snote-status-native){background-color:var(--ui-blue-soft)!important;color:var(--ui-blue-text)!important}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-screen,#alt-content,#list-table) :is(td,.snote-workflow-status) .status-select:is(.sold,.done):not(.snote-status-native){background-color:var(--ui-fill)!important;color:var(--ui-ink-3)!important}
+
+  /* ---------- Controls ---------- */
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(input[type=text],input[type=search],input[type=email],input[type=tel],input[type=number],input[type=password],input:not([type]),select,textarea):not(.status-select):not(.snote-status-native){border-radius:10px}
+  html[data-snote-ui="2026"] :is(.btn-primary,#zc-cloud-submit,#snote-registration-submit){background:var(--ui-blue);border-color:var(--ui-blue);color:#fff;transition:background-color .18s var(--ui-ease),transform .12s var(--ui-ease),box-shadow .18s var(--ui-ease)}
+  html[data-snote-ui="2026"] :is(.btn-primary,#zc-cloud-submit,#snote-registration-submit):hover:not(:disabled){background:var(--ui-blue-strong);border-color:var(--ui-blue-strong)}
+  html[data-snote-ui="2026"] :is(.btn-primary,.zc-btn,.btn-ghost,.section-button):active:not(:disabled){transform:scale(.98)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(.snote-list-action,.vehicle-header-action,.snote-flat-icon-control){border-radius:10px;transition:background-color .15s var(--ui-ease)}
+  html[data-snote-ui="2026"] #snote-app#snote-app :is(.snote-list-action,.vehicle-header-action,.snote-flat-icon-control):hover{background:var(--ui-fill)}
+  html[data-snote-ui="2026"] :is(button,a,input,select,textarea):focus-visible{outline:3px solid rgba(10,124,255,.45);outline-offset:2px}
+
+  /* ---------- Login ---------- */
+  html[data-snote-ui="2026"] #zc-cloud-gate .snote-login-shell{border-radius:28px;box-shadow:0 30px 80px rgba(17,19,24,.08)}
+  html[data-snote-ui="2026"] #zc-cloud-gate #zc-cloud-title{letter-spacing:-.03em}
+  html[data-snote-ui="2026"] #zc-cloud-gate :is(input[type=email],input[type=password],input[type=text],input[type=tel],input:not([type])){background:var(--ui-fill);border-color:transparent;border-radius:12px}
+  html[data-snote-ui="2026"] #zc-cloud-gate :is(input[type=email],input[type=password],input[type=text],input[type=tel],input:not([type])):focus{background:#fff;border-color:rgba(10,124,255,.45);box-shadow:0 0 0 4px rgba(10,124,255,.12)}
+  html[data-snote-ui="2026"] #zc-cloud-gate #zc-cloud-submit{border-radius:12px;background:var(--ui-blue);box-shadow:0 6px 18px rgba(10,124,255,.25)}
+
+  /* ---------- Mobile ---------- */
+  @media (max-width:760px){
+    html[data-snote-ui="2026"] #snote-app#snote-app :is(.panel,.snote-scheduler-calendar,.snote-home-priority-card,#snote-home-weather,.snote-home-chart-group,#snote-purchase-overview,#snote-sales-overview,.snote-scheduler-agenda-section){border-radius:16px!important}
+    /* Card view: the list container sits on the page background; each vehicle card is the surface. */
+    html[data-snote-ui="2026"] #snote-app#snote-app #list-screen[data-vehicle-view="cards"] > .panel{background:transparent!important;box-shadow:none!important}
+    html[data-snote-ui="2026"] #mobile-drawer#mobile-drawer.mobile-drawer{border-radius:0 22px 22px 0;background:rgba(255,255,255,.86);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px)}
+    html[data-snote-ui="2026"] #mobile-drawer#mobile-drawer .mobile-drawer-nav :is(button,a){min-height:44px!important;height:auto!important;border-radius:12px;font-size:15.5px}
+    /* Touch targets: list status, add and list actions at least 44px (overrides the 32/36px density layer). */
+    /* Status menu options open in a fixed popover outside the list; keep each option a 44px target. */
+    html[data-snote-ui="2026"] body .snote-status-menu.snote-status-menu .snote-status-option{min-height:44px!important;height:auto!important}
+    html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-screen,#alt-content) :is(button.snote-status-trigger:not(.snote-status-native),.snote-list-action,.snote-vehicle-add-slot > #snote92-buy-manual){min-height:44px!important;height:auto!important}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html[data-snote-ui="2026"] *{transition:none!important}
+  }
+  /* Windows high contrast: keep visible edges where the theme removed borders. */
+  @media (forced-colors:active){
+    html[data-snote-ui="2026"] #snote-app#snote-app :is(#snote-global-search,.panel .search,.panel,#snote-purchase-overview,#snote-sales-overview){border:1px solid CanvasText!important}
+    html[data-snote-ui="2026"] #snote-app#snote-app :is(#list-screen,#alt-content,#list-table) :is(td,.snote-workflow-status) .status-select:not(.snote-status-native){border:1px solid ButtonText!important}
+    html[data-snote-ui="2026"] :is(button,a,input,select,textarea):focus-visible{outline:3px solid Highlight}
+  }
+}
