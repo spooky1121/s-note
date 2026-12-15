@@ -85,7 +85,7 @@
   const normalize = value => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase('ko-KR').replace(/[\s()\-_/·]+/g, '');
   const aliases = new Map(Object.entries(names).flatMap(([slug, values]) => [slug, ...values].map(value => [normalize(value), slug])));
   const prefixes = Object.entries(names).flatMap(([slug, values]) => values.map(value => [value.normalize('NFKC').toLocaleLowerCase('ko-KR'), slug])).sort((a, b) => b[0].length - a[0].length);
-  const selector = '#new-make,#detail-make,#snote-encar-taxonomy-probe-manufacturer,select[data-snote-manufacturer-select]';
+  const selector = '#new-make,#detail-make,select[data-snote-manufacturer-select]';
   const inputSelector = '#operator-vehicle-form input[name="make"],.vehicle-sharing-editor input[name="make"]';
   const controlSelector = selector + ',' + inputSelector;
   const originalStyles = new WeakMap();

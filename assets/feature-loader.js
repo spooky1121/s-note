@@ -10,7 +10,6 @@
   calculator:['quick-calculator.js?v=2.313'],
   calculatorModel:['quick-calculator-model.js?v=2.17'],
   tutorial:['snote-tutorial.js?v=2.255'],
-  taxonomyProbe:['vehicle-taxonomy-probe.js?v=2.269'],
   companyAssets:['company-assets.js?v=2.346'],
   information:['accountant-information-store.js?v=2.246','accountant-information.js?v=2.246'],
   accountantBusiness:['office-document-client.js?v=2.306','accountant-business-pages.js?v=2.306'],
@@ -36,7 +35,6 @@
  const styles=Object.freeze({
   calculator:['quick-calculator.css?v=2.318'],
   tutorial:['snote-tutorial.css?v=2.233'],
-  taxonomyProbe:['vehicle-taxonomy-probe.css?v=2.80'],
   information:['accountant-information.css?v=2.246'],
   accountantBusiness:['accountant-business-pages.css?v=2.246'],
   customerList:['customer-list-view.css?v=2.346'],

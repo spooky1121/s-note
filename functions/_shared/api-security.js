@@ -29,8 +29,7 @@ export const API_POLICIES = Object.freeze({
   '/api/income-settlement': { methods: ['GET', 'POST'], limit: 240, maximum: 64 * 1024 },
   '/api/profile-phone': { methods: ['POST'], limit: 60, maximum: 4096 },
   '/api/document-mms': { methods: ['POST'], limit: 60, maximum: 300000 },
-  '/api/operator': { methods: ['POST'], limit: 240, maximum: 1024 * 1024 },
-  '/api/vehicle-taxonomy-probe': { methods: ['GET', 'POST'], limit: 30, maximum: 2048, authenticatedGet: true }
+  '/api/operator': { methods: ['POST'], limit: 240, maximum: 1024 * 1024 }
 });
 // Public credential recovery and cached news never create observed API events.
 // Keep logging policy separate from request authorization and payload limits.
