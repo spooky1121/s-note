@@ -17,8 +17,9 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.372">
 
-  <link rel="preload" href="assets/fonts/PretendardVariable.woff2?v=2.233" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="assets/pretendard.css?v=2.233" data-snote-type-scale>
+  <link rel="preload" href="assets/fonts/PretendardVariable-latin.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/PretendardVariable-hangul-common.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/pretendard.css?v=2.371" data-snote-type-scale>
   <link rel="stylesheet" href="assets/startup-presentation.css?v=2.227" data-snote-startup-style>
   <script src="assets/startup-presentation.js?v=2.233"></script>
 
@@ -4162,7 +4163,7 @@ function zc79ApplyAddress(data,targetId){
 function zc91BridgeHtml(token){
  const origin=location.origin==='null'?'*':location.origin;
  const cfg=JSON.stringify({token:token,origin:origin});
- const fontStyle=new URL('assets/pretendard.css?v=2.233',location.href).href;
+ const fontStyle=new URL('assets/pretendard.css?v=2.371',location.href).href;
  return '<!doctype html><html lang="ko"><head><meta charset="utf-8">'+
   '<link rel="stylesheet" href="'+fontStyle+'">'+
   '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'+

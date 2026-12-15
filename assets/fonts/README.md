@@ -23,3 +23,12 @@ The font file remains unmodified. Service/company logo artwork, signatures, uplo
 The CSS aliases use the same original file with compatible line metrics: the original Manrope-covered 210 Latin/punctuation characters use `106.6% / 30% / 0%` ascent/descent/line-gap, and Korean/fallback text uses `116% / 28.8% / 0%`. This retains the former Latin-first mixed stack for `line-height: normal`; the mobile workbook retains its former Korean-first metrics. The unqualified `Pretendard Variable` face remains available for the startup readiness check and canvas width measurement. All faces share one versioned asset URL.
 
 These descriptors do not modify the font file, glyph outlines, CSS font sizes, weights or declared line heights. Browser comparisons restored the original empty-sales content and mobile operator navigation dimensions without tracking changes. A few narrow static explanation blocks reserve only their former number of lines; the receipt reservation is screen-only, and the workbook's dynamic bank note reserves space only in its existing empty-data state.
+
+## Subsets (v2.371)
+
+`PretendardVariable-latin|symbols|hangul-common|hangul-rest.woff2` are the same
+Pretendard v1.3.9 glyphs split by code point with `scripts/subset-pretendard.py`
+(fontTools, all layout features and the `wght` axis kept). `assets/pretendard.css`
+serves them by `unicode-range`, so the login page fetches about 0.5 MB instead of
+the full 2 MB file. `hangul-common` holds the 2,350 KS X 1001 syllables.
+The full `PretendardVariable.woff2` is unchanged.
