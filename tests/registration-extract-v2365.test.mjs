@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractRegistrationDetails, registrationWords, REGISTRATION_EXTRA_KEYS, fillEmptyRegistrationFields } from '../functions/_shared/registration-extract.mjs';
 import { parseDocument } from '../functions/api/ocr.js';
+import { createRequire } from 'node:module';
+const { syntheticResidentNumber } = createRequire(import.meta.url)('./synthetic-resident-number.cjs');
 
-// Resident-number shaped test values are built at run time with a valid check digit,
-// so no checksum-valid literal is stored in the repository (S1-02). Synthetic only.
-const syntheticResidentNumber = (front, back6) => { const digits = front + back6; const weights = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5]; const sum = [...digits].reduce((total, digit, index) => total + Number(digit) * weights[index], 0); return front + '-' + back6 + ((11 - sum % 11) % 10); };
 const SYNTHETIC_RRN = syntheticResidentNumber('840408', '200000');
 
 // Synthetic Vision-shaped annotations modelled on the 2019~2025 registration layouts.

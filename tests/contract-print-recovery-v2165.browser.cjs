@@ -1,7 +1,5 @@
 'use strict';
-// Resident-number shaped test values are built at run time with a valid check digit,
-// so no checksum-valid literal is stored in the repository (S1-02). Synthetic only.
-const syntheticResidentNumber = (front, back6) => { const digits = front + back6; const weights = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5]; const sum = [...digits].reduce((total, digit, index) => total + Number(digit) * weights[index], 0); return front + '-' + back6 + ((11 - sum % 11) % 10); };
+const { syntheticResidentNumber } = require('./synthetic-resident-number.cjs');
 const SYNTHETIC_RRN = syntheticResidentNumber('000101', '200000');
 // Real preview controls, hydration and print entry with synthetic accounts/records only.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
