@@ -77,11 +77,11 @@ test('a crash matches only the listed crash signature', () => {
   assert.equal(judge(crashed, entry({ subtests: { x: 'y' } })).gate, true, 'a crash in a file listed only for subtests is NEW');
 });
 
-test('a timeout is accepted only at the listed subtest', () => {
+test('timeout always fails even if the last TAP signal matches an older exception', () => {
   const output = tap(['# Subtest: first', 'ok 1 - first', '# Subtest: slow one']);
   const timed = outcome(output, { code: null, timedOut: true });
   assert.equal(timed.parsed.running, 'slow one');
-  assert.equal(judge(timed, entry({ timeoutAt: 'slow one' })).gate, false);
+  assert.equal(judge(timed, entry({ timeoutAt: 'slow one' })).gate, true);
   assert.equal(judge(timed, entry({ timeoutAt: 'another' })).gate, true);
   assert.equal(judge(timed, entry({ subtests: { first: 'x' } })).gate, true, 'a listed subtest that passed before the timeout is RESOLVED');
   assert.equal(judge(timed, undefined).gate, true);
@@ -91,7 +91,8 @@ test('a timeout does not mark listed subtests that never ran as MISSING', () => 
   const output = tap(['# Subtest: first', 'not ok 1 - first', failBlock('', 'AssertionError', 'a'), '# Subtest: slow one']);
   const timed = outcome(output, { code: null, timedOut: true });
   const verdict = judge(timed, entry({ timeoutAt: 'slow one', subtests: { first: 'AssertionError: a', later: 'AssertionError: b' } }));
-  assert.equal(verdict.gate, false, verdict.lines.join('\n'));
+  assert.equal(verdict.gate, true);
+  assert.deepEqual(words(verdict), ['NEW']);
 });
 
 test('absolute paths are removed from names and signatures', () => {
@@ -116,15 +117,27 @@ test('list validation requires reason, card and a described failure', () => {
 test('baseline entries describe exactly what was observed', () => {
   assert.deepEqual(baselineEntry(outcome(twoTests())), { subtests: { second: 'AssertionError: expected 1' } });
   const timed = outcome(tap(['# Subtest: slow']), { code: null, timedOut: true });
-  assert.deepEqual(baselineEntry(timed), { timeoutAt: 'slow' });
+  assert.deepEqual(baselineEntry(timed), {});
+  assert.ok(validateLists({}, { 'tests/a.test.mjs': entry({ timeoutAt: 'slow' }) }, () => true).length);
 });
 
 test('a file that hangs after its last test is located as such, and crash lines prefer the error message', () => {
   const hung = outcome(tap(['# Subtest: only', 'ok 1 - only']), { code: null, timedOut: true });
-  assert.equal(hung.parsed.running, '(after the last test)');
+  assert.equal(hung.parsed.running, '(last reported test finished)');
   assert.equal(outcome(tap([]), { code: null, timedOut: true }).parsed.running, '(file start)');
   const parsed = parseTap(tap(['#     throw new ERR_SOMETHING(specifier, base);', '# Error: ENOENT: no such file or directory, open \'' + BASE + '/assets/x.js\'']), BASE);
   assert.equal(parsed.crash, "Error: ENOENT: no such file or directory, open 'assets/x.js'");
   assert.equal(parseTap(tap(['#     throw new ERR_SOMETHING(specifier, base);']), BASE).crash, 'ERR_SOMETHING');
   assert.equal(parseTap(tap(['# TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve']), BASE).crash, 'TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve');
+});
+
+test('duplicate subtest names retain both outcomes in either order and cannot hide a new failure', () => {
+  const fail = i => ['not ok ' + i + ' - same', ...failBlock('', 'AssertionError', 'changed')];
+  for (const lines of [[...fail(1), 'ok 2 - same'], ['ok 1 - same', ...fail(2)]]) {
+    const result = outcome(tap(lines));
+    assert.equal(result.parsed.results.size, 2);
+    assert.deepEqual(words(judge(result, undefined)), ['NEW']);
+  }
+  const both = outcome(tap([...fail(1), ...fail(2)]));
+  assert.deepEqual(words(judge(both, entry({ subtests: { same: 'AssertionError: changed' } }))), ['NEW']);
 });

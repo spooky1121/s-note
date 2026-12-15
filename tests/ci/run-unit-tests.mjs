@@ -10,7 +10,7 @@
 //   subtests   { "parent > child": "ErrorName: first error line" }  failing subtests
 //              by full hierarchy, each with its error signature
 //   crash      "ErrorName: message"   the file fails before any subtest result
-//   timeoutAt  "parent > child"       the file is killed while this subtest runs
+// Timeouts always fail. TAP may buffer output, so the last signal is diagnostic only.
 //
 // The check fails (exit 1) on:
 //   NEW       a failure, crash or timeout that the list does not describe,
@@ -27,7 +27,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SEP = ' > ', AFTER_LAST = '(after the last test)', FILE_START = '(file start)';
+const SEP = ' > ', AFTER_LAST = '(last reported test finished)', FILE_START = '(file start)';
 
 export function normalize(text, base = root) {
   return String(text).split(base + '/').join('').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -55,7 +55,10 @@ export function parseTap(output, base = root) {
       open.delete(path);
       const status = result[4] ? 'skipped' : result[2] === 'ok' ? 'passed' : 'failed';
       const signature = status === 'failed' ? errorSignature(lines, index + 1, result[1].length + 2, base) : '';
-      results.set(path, { status, signature, level });
+      // Repeated test names are legal. A later pass must never erase a failure.
+      let key = path, occurrence = 1;
+      while (results.has(key)) key = path + ' [#' + (++occurrence) + ']';
+      results.set(key, { status, signature, level });
       continue;
     }
     if (!crash) {
@@ -111,16 +114,13 @@ export function judge({ file, code, timedOut, parsed }, entry) {
 
   if (!entry) {
     if (exitedClean && !failed.length) return { lines, gate, kind: 'passed' };
-    if (timedOut) add('NEW', `timed out while running "${parsed.running}"`);
+    if (timedOut) add('NEW', `timed out, last TAP position: "${parsed.running}"`);
     for (const [path, value] of failed) add('NEW', `"${path}" failed: ${value.signature}`);
     if (!timedOut && !failed.length) add('NEW', `crashed: ${parsed.crash || 'exit ' + code}`);
     return { lines, gate: true, kind: 'new' };
   }
 
-  if (timedOut) {
-    if (!entry.timeoutAt) { add('NEW', `timed out while running "${parsed.running}" (list has no timeoutAt)`); gate = true; }
-    else if (parsed.running !== entry.timeoutAt) { add('NEW', `timed out while running "${parsed.running}", list expects "${entry.timeoutAt}"`); gate = true; }
-  }
+  if (timedOut) { add('NEW', 'timed out, last TAP position: ' + parsed.running); gate = true; }
   const crashed = !timedOut && code !== 0 && !failed.length;
   if (crashed) {
     if (!entry.crash) { add('NEW', `crashed: ${parsed.crash || 'exit ' + code} (list has no crash entry)`); gate = true; }
@@ -154,7 +154,8 @@ export function validateLists(excluded, known, exists = file => existsSync(join(
     if (file.startsWith('_')) continue;
     if (!entry || typeof entry.reason !== 'string' || !entry.reason || typeof entry.card !== 'string' || !entry.card) problems.push(`known-failures.json: ${file} needs "reason" and "card"`);
     if (entry && entry.subtests !== undefined && (typeof entry.subtests !== 'object' || Array.isArray(entry.subtests) || entry.subtests === null)) problems.push(`known-failures.json: ${file} "subtests" must map a subtest path to its error signature`);
-    if (entry && !entry.subtests && !entry.crash && !entry.timeoutAt) problems.push(`known-failures.json: ${file} describes no failure`);
+    if (entry && Object.hasOwn(entry, 'timeoutAt')) problems.push(file + ': timeouts cannot be allowlisted');
+    if (entry && !entry.subtests && !entry.crash) problems.push(`known-failures.json: ${file} describes no failure`);
     if (excluded?.[file]) problems.push(`${file} is both excluded and a known failure; keep one`);
   }
   return problems;
@@ -164,7 +165,7 @@ export function baselineEntry({ timedOut, code, parsed }) {
   const entry = {}, failed = [...parsed.results].filter(([, value]) => value.status === 'failed');
   if (failed.length) entry.subtests = Object.fromEntries(failed.map(([path, value]) => [path, value.signature]));
   if (!timedOut && code !== 0 && !failed.length) entry.crash = parsed.crash || 'exit ' + code;
-  if (timedOut) entry.timeoutAt = parsed.running;
+  // The last TAP position cannot identify an unreported, still running test.
   return entry;
 }
 
@@ -175,6 +176,8 @@ function run(file, timeoutMs) {
     // so a timeout can stop the worker too (killing only the runner leaves it alive).
     const child = spawn(process.execPath, ['--test', '--test-reporter=tap', file], { cwd: root, env: { ...process.env, CI: 'true' }, detached: true });
     let output = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', chunk => { output += chunk; });
     child.stderr.on('data', chunk => { output += chunk; });
     let timedOut = false;
