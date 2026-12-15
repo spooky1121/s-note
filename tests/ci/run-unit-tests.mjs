@@ -27,7 +27,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SEP = ' > ';
+const SEP = ' > ', AFTER_LAST = '(after the last test)', FILE_START = '(file start)';
 
 export function normalize(text, base = root) {
   return String(text).split(base + '/').join('').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -37,7 +37,7 @@ export function normalize(text, base = root) {
 export function parseTap(output, base = root) {
   const lines = String(output).split('\n');
   const stack = [], open = new Set(), results = new Map();
-  let crash = '';
+  let crash = '', fallback = '';
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     const subtest = /^((?: {4})*)# Subtest: (.*)$/.exec(line);
@@ -59,8 +59,9 @@ export function parseTap(output, base = root) {
       continue;
     }
     if (!crash) {
-      const thrown = /^# .*?\b((?:[A-Z]\w*Error|ERR_[A-Z_]+)\b.*)$/.exec(line);
+      const thrown = /^#\s+((?:[A-Z]\w*)?Error(?: \[[A-Z_]+\])?: .*)$/.exec(line);
       if (thrown) crash = normalize(thrown[1], base);
+      else if (!fallback) { const code = /\b(ERR_[A-Z_]+)\b/.exec(line); if (code && line.startsWith('#')) fallback = code[1]; }
     }
   }
   // A file that throws before any test reports itself as one failed test named
@@ -71,8 +72,10 @@ export function parseTap(output, base = root) {
     if (value.status !== 'failed') continue;
     for (const [other, child] of results) if (child.status === 'failed' && other.startsWith(path + SEP)) { value.status = 'parent-of-failure'; break; }
   }
-  const running = [...open].sort((a, b) => b.split(SEP).length - a.split(SEP).length)[0] || '';
-  return { results, crash, running };
+  // Where a killed file stopped: the deepest subtest still open, or after the
+  // last test when every test finished but the process did not exit.
+  const running = [...open].sort((a, b) => b.split(SEP).length - a.split(SEP).length)[0] || (results.size ? AFTER_LAST : FILE_START);
+  return { results, crash: crash || fallback, running };
 }
 
 function errorSignature(lines, start, indent, base) {
@@ -108,15 +111,15 @@ export function judge({ file, code, timedOut, parsed }, entry) {
 
   if (!entry) {
     if (exitedClean && !failed.length) return { lines, gate, kind: 'passed' };
-    if (timedOut) add('NEW', `timed out while running "${parsed.running || '(file start)'}"`);
+    if (timedOut) add('NEW', `timed out while running "${parsed.running}"`);
     for (const [path, value] of failed) add('NEW', `"${path}" failed: ${value.signature}`);
     if (!timedOut && !failed.length) add('NEW', `crashed: ${parsed.crash || 'exit ' + code}`);
     return { lines, gate: true, kind: 'new' };
   }
 
   if (timedOut) {
-    if (!entry.timeoutAt) { add('NEW', `timed out while running "${parsed.running || '(file start)'}" (list has no timeoutAt)`); gate = true; }
-    else if (parsed.running !== entry.timeoutAt) { add('NEW', `timed out while running "${parsed.running || '(file start)'}", list expects "${entry.timeoutAt}"`); gate = true; }
+    if (!entry.timeoutAt) { add('NEW', `timed out while running "${parsed.running}" (list has no timeoutAt)`); gate = true; }
+    else if (parsed.running !== entry.timeoutAt) { add('NEW', `timed out while running "${parsed.running}", list expects "${entry.timeoutAt}"`); gate = true; }
   }
   const crashed = !timedOut && code !== 0 && !failed.length;
   if (crashed) {
@@ -161,7 +164,7 @@ export function baselineEntry({ timedOut, code, parsed }) {
   const entry = {}, failed = [...parsed.results].filter(([, value]) => value.status === 'failed');
   if (failed.length) entry.subtests = Object.fromEntries(failed.map(([path, value]) => [path, value.signature]));
   if (!timedOut && code !== 0 && !failed.length) entry.crash = parsed.crash || 'exit ' + code;
-  if (timedOut) entry.timeoutAt = parsed.running || '(file start)';
+  if (timedOut) entry.timeoutAt = parsed.running;
   return entry;
 }
 

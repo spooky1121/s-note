@@ -118,3 +118,13 @@ test('baseline entries describe exactly what was observed', () => {
   const timed = outcome(tap(['# Subtest: slow']), { code: null, timedOut: true });
   assert.deepEqual(baselineEntry(timed), { timeoutAt: 'slow' });
 });
+
+test('a file that hangs after its last test is located as such, and crash lines prefer the error message', () => {
+  const hung = outcome(tap(['# Subtest: only', 'ok 1 - only']), { code: null, timedOut: true });
+  assert.equal(hung.parsed.running, '(after the last test)');
+  assert.equal(outcome(tap([]), { code: null, timedOut: true }).parsed.running, '(file start)');
+  const parsed = parseTap(tap(['#     throw new ERR_SOMETHING(specifier, base);', '# Error: ENOENT: no such file or directory, open \'' + BASE + '/assets/x.js\'']), BASE);
+  assert.equal(parsed.crash, "Error: ENOENT: no such file or directory, open 'assets/x.js'");
+  assert.equal(parseTap(tap(['#     throw new ERR_SOMETHING(specifier, base);']), BASE).crash, 'ERR_SOMETHING');
+  assert.equal(parseTap(tap(['# TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve']), BASE).crash, 'TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve');
+});
