@@ -28,7 +28,25 @@ jobs:
       # docs/scanner-registration-batch-v2260.md. It is not in a lockfile yet.
       - name: Install PGlite for SQL tests
         run: npm install --prefix "$RUNNER_TEMP/sql-deps" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.5.14
+      - name: Self-test the gate
+        run: node --test tests/ci/run-unit-tests.test.mjs
+      # Any change to the known-failure or exclusion lists is shown at the top of
+      # the job summary so a reviewer sees every new exception.
+      - name: Show changes to the exception lists
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          {
+            echo '## Exception list changes (known-failures.json, excluded.json)'
+            if git diff --quiet FETCH_HEAD HEAD -- tests/ci/known-failures.json tests/ci/excluded.json; then
+              echo 'No changes.'
+            else
+              echo '```diff'
+              git diff FETCH_HEAD HEAD -- tests/ci/known-failures.json tests/ci/excluded.json
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Run unit tests
         env:
           NODE_PATH: ${{ runner.temp }}/sql-deps/node_modules
-        run: node tests/ci/run-unit-tests.mjs --concurrency 2 --timeout 300
+        run: node tests/ci/run-unit-tests.mjs --concurrency 2 --timeout 300 --print-baseline
