@@ -396,7 +396,7 @@
     },
     {
       "path": "tests/contract-print-recovery-v2165.browser.cjs",
-      "sha256": "302986c46d9b1f29cdec491340ebe541f525c0ce638906181e7c785a8d05e196",
+      "sha256": "ed2c187d48945d77ded8119645758b9730d54fb536484bee2fd023e3c6a82d2e",
       "reason": "actual_legal_company_fixture_preserve"
     },
     {
