@@ -3059,7 +3059,7 @@ function snote216MonthlyAdapter(ctx){
  };
 }
 async function snote216MonthlyModule(){
- if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.337'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
+ if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.372'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
  return snote216MonthlyModules;
 }
 async function snote216InitMonthly(){
