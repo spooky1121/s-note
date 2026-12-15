@@ -1,0 +1,34 @@
+name: Unit tests
+
+# Runs on every pull request. New failures, unexpected timeouts and known
+# failures that now pass all fail the check (see tests/ci/run-unit-tests.mjs).
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install test dependencies (tests/encar lockfile)
+        run: npm ci --prefix tests/encar --ignore-scripts --no-audit --no-fund
+      # SQL tests load PGlite through require() from tests/. The version matches
+      # docs/scanner-registration-batch-v2260.md. It is not in a lockfile yet.
+      - name: Install PGlite for SQL tests
+        run: npm install --prefix "$RUNNER_TEMP/sql-deps" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.5.14
+      - name: Run unit tests
+        env:
+          NODE_PATH: ${{ runner.temp }}/sql-deps/node_modules
+        run: node tests/ci/run-unit-tests.mjs --concurrency 2 --timeout 300
