@@ -10,7 +10,7 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);return {promise,resolve};};
 const COMPANY='company-a',OWNER='owner-a',KEY='cars:'+OWNER,STORAGE='cars-'+OWNER;
 function fixture({dataset='cars',initial=[{id:'car-a',status:'판매완료',soldAt:'2026-11-07',soldPrice:25000000,nested:{b:2,a:1}}],revision=7}={}){
- class Storage{constructor(){this.values=new Map();}getItem(k){return this.values.get(k)??null;}setItem(k,v){this.values.set(k,String(v));}}
+ class Storage{constructor(){this.values=new Map();}getItem(k){return this.values.get(k)??null;}setItem(k,v){this.values.set(k,String(v));}removeItem(k){this.values.delete(k);}}
  const storage=new Storage(),row={company_id:COMPANY,dataset,owner_id:OWNER,payload:clone(initial),revision};
  const calls=[],reads=[],alerts=[],failures=[],statuses=[];let mode='ok',readMode='ok',hold=null;
  const S={client:null,user:{id:'actor-a'},company:{id:COMPANY},ready:true,loading:false,revisions:new Map([[dataset+':'+OWNER,revision]]),queue:new Set(),saving:false,conflict:false};
@@ -73,7 +73,7 @@ test('equivalent JSON object key ordering recovers, while arrays stay ordered',a
  const different=fixture({initial:[{id:'a'},{id:'b'}]});different.write([{id:'b'},{id:'a'}]);different.setMode('lose');await different.flush();different.row.payload.reverse();
  assert.equal((await different.flush()).ok,false);assert.equal(different.S.conflict,true);
 });
-for(const change of [f=>{f.row.payload[0].memo='another device';},f=>{f.row.revision++;},f=>{f.row.revision=10;f.row.payload=edited();}])test('a different or newer server write is a real conflict and is never overwritten',async()=>{
+for(const [caseIndex,change] of [f=>{f.row.payload[0].memo='another device';},f=>{f.row.revision++;},f=>{f.row.revision=10;f.row.payload=edited();}].entries())test('a different or newer server write is a real conflict and is never overwritten: '+['different payload','new revision','new revision and edits'][caseIndex],async()=>{
  const f=fixture();f.write(edited());f.setMode('lose');await f.flush();change(f);const before=clone(f.row);f.setMode('ok');
  assert.equal((await f.flush()).ok,false);assert.equal(f.S.conflict,true);assert.equal(f.alerts.length,1);assert.equal(f.calls.length,1);assert.deepEqual(f.row,before);assert.equal(f.S.queue.size,1);
 });
@@ -152,14 +152,15 @@ test('a canonical restore epoch rejects stale ACKs even for the same authenticat
 
 function withActualRestore(f){
  const c=f.context;Object.assign(c,{
+  snoteCompanyPurchaseContext:()=>({companyId:f.S.company.id,role:'dealer',canRead:false}),
   LEGACY:{},NIL:'nil',currentUser:{username:OWNER},route:'sell',activeCarId:null,snote220CatalogEpoch:1,
   storageKey:(dataset,owner)=>dataset+'-'+owner,
   snote221ResetIncome(){},snote220InvalidateCatalog(){c.snote220CatalogEpoch++;},snote216ResetMonthly(){},snote216InitMonthly(){},
   snoteCompanyActor:()=>({role:'dealer'}),snoteCompanyOwnerRows:()=>[{user_id:OWNER}],
   snoteEncarLinksReset(){},snoteRefreshSalesOverview(){},snoteStartAccessTracking(){},snote220RefreshTaxonomy:async()=>{},snoteLoadDealerRates:async()=>true,
-  loadCarsForUser(){},loadCovers(){},refreshMedia:async()=>{},buildStats(){},navigate(){},window:{...c.window,snoteConfirm:async()=>true}
+  loadCarsForUser(){},loadCovers(){},refreshMedia:async()=>{},buildStats(){},navigate(){},window:{...c.window,SnoteStorageCompat:require('../assets/snote-storage-compat.js'),snoteConfirm:async()=>true}
  });f.S.companyOwners=new Map();f.S.members=[];
- vm.runInContext(between('function snote253MessageCurrent(','function snotePrepareRouteChange(')+between('async function restoreDatasets(){','async function prepareLegacyAccount(')+between('async function reload(){if(!S.ready)return;',"status.addEventListener('click',reload);"),c);
+ vm.runInContext(between('// Read company settings from the authenticated dataset snapshot','function snoteCompanyActor(){')+'\n'+between('function snote253MessageCurrent(','function snotePrepareRouteChange(')+between('function snoteIdleRecoveryScope(){','async function prepareLegacyAccount(')+between('async function reload(){if(!S.ready)return;',"status.addEventListener('click',reload);"),c);
  return f;
 }
 for(const mode of ['lose','fail'])test(`actual failed reload preserves pending ${mode} write and newer edits remain retryable`,async()=>{

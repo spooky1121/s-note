@@ -1,10 +1,83 @@
 'use strict';
-// Execute the shipped media query/commit function with synthetic SDK replies.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=require('./source-page.cjs').readSourcePage(path.resolve(__dirname,'../index.html')),start=source.indexOf('function snoteMediaScope(){'),end=source.indexOf('refreshMedia=async function()',start),actual=source.slice(start,end);
-const company='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',actor='11111111-1111-4111-8111-111111111111';
-// Queue cancellation is covered by the actual-browser media-demand suite. This
-// isolated query fixture supplies no image rows and exercises completeness only.
-const cancelQueue=()=>{};
-async function run(role,size,total,foreign=false,missingBody=false){const stats={selects:0,options:[],events:[],renders:0};let release;const ctx={console,Event,document:{},snoteMediaObserve(){},snoteMediaCancelPending:cancelQueue,URL:{revokeObjectURL(){},createObjectURL(){throw Error('No binary download expected');}},S:{user:{id:actor},company:{id:company},members:[{user_id:actor,company_id:company,active:true,role}],client:{from(table){assert.equal(table,'zc_media');const q={select(fields,options){assert.equal(fields,'*');stats.selects++;stats.options.push(options);return q;},eq(k,v){assert.equal(k,'company_id');assert.equal(v,company);return q;},limit(n){assert.equal(n,3000);return q;},then(resolve,reject){return Promise.resolve({data:missingBody?null:Array.from({length:size},(_,n)=>({id:'synthetic-'+n,company_id:foreign&&n===0?'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb':company,group_name:'companyLogo'})),count:total,error:null}).then(resolve,reject);}};return q;}}},currentUser:{username:'owner:'+actor,role},ownerAlias:id=>'owner:'+id,snoteCompanyActor:()=>({role}),snote220CatalogEpoch:1,snoteServerMediaEpoch:0,mediaObjectUrls:[],mediaByCar:{},snote174VehicleDocumentSnapshot:null,SNOTE174_DOCUMENT_GROUPS:new Set(['registration','inspection1','inspection2']),refreshModelPhotos:async()=>{},renderCars(){stats.renders++;},activeCarId:null,window:{dispatchEvent(event){stats.events.push(event.type);}}};vm.createContext(ctx);vm.runInContext(actual+'\nthis.run=serverMediaRefresh;',ctx);await ctx.run();return {complete:ctx.snote174VehicleDocumentSnapshot.complete,current:ctx.snote174VehicleDocumentSnapshot.current(),selects:stats.selects,countRequested:stats.options[0]?.count||null,events:stats.events,renders:stats.renders};}
-(async()=>{for(const [size,count,expected]of[[1000,5000,false],[3000,3500,false],[1000,null,false],[1000,1000,true],[0,0,true],[3000,3000,true]]){const result=await run('accountant',size,count);assert.equal(result.complete,expected);assert.equal(result.current,true);assert.equal(result.countRequested,'exact');assert.equal(result.selects,1);assert.deepEqual(result.events,['snote:vehicle-documents-ready']);}assert.equal((await run('accountant',0,0,false,true)).complete,false,'A null SDK body with count 0 is unknown, not a verified empty company response');assert.equal((await run('accountant',10,10,true)).complete,false);for(const role of['dealer','admin']){const result=await run(role,10,10);assert.equal(result.complete,true);assert.equal(result.countRequested,'exact');assert.equal(result.selects,1);assert.equal((await run(role,10,20)).complete,false,'A capped dealer/admin result cannot prove a document is missing');assert.equal((await run(role,0,0,false,true)).complete,false);assert.equal((await run(role,10,10,true)).complete,false);}console.log('PASS actual media query: exact-count completeness, cap1000/3000, null counts/body, foreign rows, single HTTP query and authoritative count for every document-summary role');})().catch(error=>{console.error(error.stack);process.exitCode=1;});
+// Execute the shipped media query and commit logic, including interrupted pages.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const vm = require('node:vm');
+const { JSDOM } = require('./encar/node_modules/jsdom');
+const source = require('./source-page.cjs').readSourcePage(path.resolve(__dirname, '../index.html'));
+const start = source.indexOf('function snoteMediaScope(){');
+const end = source.indexOf('refreshMedia=async function()', start);
+assert.ok(start >= 0 && end > start);
+const actual = source.slice(start, end);
+const paged = actual.includes('function snoteReadAllRows(');
+const company = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', actor = '11111111-1111-4111-8111-111111111111';
+
+async function run(role, size, total, { foreign = false, missingBody = false } = {}) {
+  const dom = new JSDOM('<main></main>');
+  const events = [], queries = [];
+  const rows = Array.from({ length: size }, (_, n) => ({
+    id: 'synthetic-' + n, owner_id: actor, company_id: foreign && !n ? 'another-company' : company,
+    group_name: 'registration', car_id: 'vehicle-' + n
+  }));
+  const client = { from(table) {
+    assert.equal(table, 'zc_media');
+    const order = [];
+    let from = 0, to = 2999;
+    const q = {
+      select(fields, options) { assert.equal(fields, '*'); assert.equal(options.count, 'exact'); return q; },
+      eq(key, value) { assert.equal(key, 'company_id'); assert.equal(value, company); return q; },
+      limit(n) { assert.equal(n, 3000); return q; },
+      order(key, options) { assert.equal(options.ascending, true); order.push(key); return q; },
+      range(a, b) { assert.deepEqual(order, ['owner_id', 'id']); from = a; to = b; return q; },
+      then(resolve, reject) {
+        queries.push([from, to]);
+        return Promise.resolve({ data: missingBody ? null : rows.slice(from, to + 1), count: total, error: null }).then(resolve, reject);
+      }
+    };
+    return q;
+  }};
+  const prior = { complete: null }, cache = {};
+  const ctx = {
+    console, Event, AbortController, setTimeout, clearTimeout, MutationObserver: dom.window.MutationObserver,
+    document: dom.window.document, byId: id => dom.window.document.getElementById(id),
+    snoteMediaObserve() {}, snoteMediaCancelPending() {},
+    S: { user: { id: actor }, company: { id: company }, members: [{ user_id: actor, company_id: company, active: true, role }], client },
+    currentUser: { username: 'owner:' + actor, role }, ownerAlias: id => 'owner:' + id,
+    snoteCompanyActor: () => ({ role }), snote220CatalogEpoch: 1, snoteServerMediaEpoch: 0,
+    mediaObjectUrls: [], mediaByCar: cache, snote174VehicleDocumentSnapshot: prior,
+    SNOTE174_DOCUMENT_GROUPS: new Set(['registration', 'inspection1', 'inspection2']),
+    refreshModelPhotos: async () => {}, renderCars() {}, activeCarId: null,
+    window: { addEventListener: dom.window.addEventListener.bind(dom.window), dispatchEvent(e) { events.push(e.type); } }
+  };
+  try {
+    vm.runInNewContext(actual + '\nthis.run = serverMediaRefresh;', ctx);
+    if (paged && (missingBody || (total !== null && total > size))) {
+      await assert.rejects(ctx.run(), { code: 'SNOTE_INCOMPLETE_READ', reason: missingBody ? 'no-data' : 'early-end' });
+      assert.equal(ctx.snote174VehicleDocumentSnapshot, prior);
+      assert.equal(ctx.mediaByCar, cache);
+      assert.deepEqual(events, []);
+      assert.equal(queries.length, missingBody ? 1 : Math.ceil(size / 1000) + 1);
+      return;
+    }
+    await ctx.run();
+    const snapshot = ctx.snote174VehicleDocumentSnapshot;
+    assert.equal(snapshot.current(), true);
+    assert.equal(snapshot.complete, !missingBody && !foreign && total === size);
+    assert.equal(snapshot.documentRows.length, size - Number(foreign));
+    assert.deepEqual(events, ['snote:vehicle-documents-ready']);
+    assert.deepEqual(queries, paged
+      ? Array.from({ length: Math.max(1, Math.ceil(size / 1000) + Number(total === null && size % 1000 === 0)) }, (_, i) => [1000 * i, 1000 * i + 999])
+      : [[0, 2999]]);
+  } finally { dom.window.close(); }
+}
+
+for (const role of ['accountant', 'dealer', 'admin']) {
+  test(role + ': only exact complete same-company reads can prove a document is absent', async () => {
+    for (const [size, total] of [[1000, 5000], [3000, 3500], [1000, null], [1000, 1000], [0, 0], [3000, 3000], [10, 20], [10, 10]]) {
+      await run(role, size, total);
+    }
+    await run(role, 0, 0, { missingBody: true });
+    await run(role, 10, 10, { foreign: true });
+  });
+}
