@@ -7,6 +7,9 @@ import vm from 'node:vm';
 // Actual profile application and quote-prefill code; only synthetic accounts.
 const source=readSourcePage(process.env.SNOTE_QUOTE_CONTACT_SOURCE||new URL('../index.html',import.meta.url));
 const apply=source.slice(source.indexOf('function snoteProfileApply(context,profile){'),source.indexOf('\nfunction snoteProfileAvatarPath('));
+// snoteProfileApply paints the header identity through this helper (added after this test was written).
+const paintIdentity=source.slice(source.indexOf('function snotePaintProfileIdentity(name,role){'),source.indexOf('\n}\n',source.indexOf('function snotePaintProfileIdentity(name,role){'))+2);
+assert(paintIdentity.startsWith('function snotePaintProfileIdentity'),'The actual identity painter must be present');
 const start=source.indexOf(' const quoteDealerAccount=dealerAccounts.find('),end=source.indexOf("\n $('quote-stamp').value=",start);
 assert(start>=0&&end>start,'The actual quote must provide the assigned dealer contact');
 const prefill='function prefill(c){'+source.slice(start,end)+'\n}';
@@ -20,7 +23,7 @@ function fixture(role='dealer'){
   snoteProfileAssert(ctx){assert.equal(ctx,context);assert.equal(ctx.actor,actor);},
   snoteProfileCheck(ctx,profile){assert.equal(profile.user_id,ctx.userId);assert.equal(profile.company_id,ctx.companyId);},
   snoteProfilePaintAvatar(){},snote95UpdateDocumentCompany(){}};
- vm.createContext(sandbox);vm.runInContext(apply+'\n'+prefill,sandbox);
+ vm.createContext(sandbox);vm.runInContext(paintIdentity+'\n'+apply+'\n'+prefill,sandbox);
  return{S,accounts,actor,context,get,apply(phone){sandbox.snoteProfileApply(context,{user_id:context.userId,company_id:context.companyId,company_name:'합성 상사',display_name:'새 합성 담당자',role,phone});},prefill(ownerId){sandbox.prefill({ownerId});return get('quote-dealer-phone').textContent;}};
 }
 test('a verified own profile contact is immediately used by a new quote without a reload',()=>{

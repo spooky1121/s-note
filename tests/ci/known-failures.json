@@ -95,60 +95,22 @@
   },
   "tests/mobile-media-completeness.test.cjs": {
     "crash": "ReferenceError: MutationObserver is not defined",
-    "reason": "jsdom 실행 환경에 MutationObserver 없음",
+    "reason": "테스트가 snote-app-cloud.js의 사진 처리 구간을 잘라 실행하는데, 그 구간에 실시간 동기화 연결 코드(관찰자·이벤트 등록)가 들어와 실행 환경이 맞지 않음. 테스트 구조 재작성 필요",
     "card": "S2-04 테스트 환경 보완"
   },
   "tests/optional-tools.test.cjs": {
     "subtests": {
       "administrator probe waits for both existing authorization context and settings host": "AssertionError: Expected values to be strictly deep-equal:"
     },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
-  },
-  "tests/popup-controls.test.cjs": {
-    "subtests": {
-      "actual status changes hide decision X but restore the same X for sale inputs without changing inputs or cancel paths": "ReferenceError: window is not defined"
-    },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
-  },
-  "tests/purchase-confirmation-entry.test.cjs": {
-    "subtests": {
-      "only the newest customer mount owns a host and its retry notice": "AssertionError: Expected values to be strictly equal:"
-    },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
-  },
-  "tests/quote-contact-cache.test.mjs": {
-    "subtests": {
-      "a verified own profile contact is immediately used by a new quote without a reload": "ReferenceError: snotePaintProfileIdentity is not defined",
-      "an administrator quote uses the selected owner contact and never the administrator fallback": "ReferenceError: snotePaintProfileIdentity is not defined",
-      "a rendered quotation keeps its registered contact snapshot until its next opening": "ReferenceError: snotePaintProfileIdentity is not defined",
-      "an explicit empty registered contact clears stale cache while missing profile fields preserve it": "ReferenceError: snotePaintProfileIdentity is not defined"
-    },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
-  },
-  "tests/render-work-idempotence-v2255.test.cjs": {
-    "subtests": {
-      "vehicle tabs avoid steady tabindex writes and retain mobile, desktop and accountant transitions": "TypeError: \"Cannot read properties of null (reading 'querySelectorAll')\""
-    },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
-  },
-  "tests/route-feature-loader.test.cjs": {
-    "subtests": {
-      "a failed first menu import exposes a fixed error and retries only that failed file": "AssertionError: Expected values to be strictly deep-equal:"
-    },
-    "reason": "오래된 버전 문자열 기대값, 개발 PC 경로(/workspace/work) 하드코딩",
-    "card": "S2-04 테스트 환경 보완"
+    "reason": "설정 화면의 차종 조회 점검 도구(taxonomy probe)를 optional-tools.js가 더 이상 불러오지 않음. 의도한 기능 제거인지 확인 필요 (기록 없음)",
+    "card": "S2-10 차종 조회 점검 도구 제거 여부 확인"
   },
   "tests/service-telemetry.test.mjs": {
     "subtests": {
-      "HTTP endpoint whitelist shares the observation registry and excludes public credential recovery": "AssertionError: Expected values to be strictly equal:"
+      "the database observation whitelist accepts every endpoint the server observes": "AssertionError: observed endpoints missing from the database whitelist"
     },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
+    "reason": "실제 불일치: 서버는 /api/purchase-confirmation 사용 기록을 남기지만 DB 관측 허용 목록(20261123120535 마이그레이션)에 없어 기록이 버려질 수 있음. DB 마이그레이션 필요",
+    "card": "S2-09 DB 관측 허용 목록에 매입 확인서 API 추가"
   },
   "tests/unused-model-photo-refresh-v2255.test.cjs": {
     "subtests": {
@@ -157,14 +119,7 @@
       "a held metadata response cannot download or render private data after the account changes": "ReferenceError: MutationObserver is not defined",
       "late downloaded bytes cannot overwrite another company or revoke its current photo URL": "ReferenceError: MutationObserver is not defined"
     },
-    "reason": "jsdom 실행 환경에 MutationObserver 없음",
+    "reason": "테스트가 snote-app-cloud.js의 사진 처리 구간을 잘라 실행하는데, 그 구간에 실시간 동기화 연결 코드(관찰자·이벤트 등록)가 들어와 실행 환경이 맞지 않음. 테스트 구조 재작성 필요",
     "card": "S2-04 테스트 환경 보완"
-  },
-  "tests/vehicle-workflow-core.test.cjs": {
-    "subtests": {
-      "accountant sold keeps PC column count and identifiers while swapping only authoritative price/date text": "ReferenceError: vehicleYearLabel is not defined"
-    },
-    "reason": "원인 미조사: v2.369에서 재현된 기존 실패",
-    "card": "S2-06 화면·기능 테스트 실패 원인 조사"
   }
 }
