@@ -4,7 +4,7 @@
 // cap, the requested range and an exact count. Synthetic rows only.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../snote-app-cloud.js'), 'utf8');
-const start = source.indexOf('async function snoteReadAllRows('), end = source.indexOf('let snote315MediaReadPending=null;', start);
+const start = source.indexOf('function snoteRowScopedKey('), end = source.indexOf('let snote315MediaReadPending=null;', start);
 assert.ok(start >= 0 && end > start, 'the shipped helper is present');
 
 function server(total, cap, { failAt = -1, shiftAfterFirst = 0 } = {}) {
@@ -25,7 +25,7 @@ function server(total, cap, { failAt = -1, shiftAfterFirst = 0 } = {}) {
   return { build, calls };
 }
 function helper() {
-  const context = { setTimeout, clearTimeout, AbortController, Promise, Number, Array, Set, Error };
+  const context = { setTimeout, clearTimeout, AbortController, Promise, Number, Array, Set, Error, JSON };
   vm.createContext(context);
   vm.runInContext(source.slice(source.indexOf('async function snote315BoundedRead('), source.indexOf('\n}\n', source.indexOf('async function snote315BoundedRead(')) + 3) + source.slice(start, end), context);
   return context.snoteReadAllRows;
@@ -56,10 +56,18 @@ test('rows inserted between pages never duplicate an id', async () => {
   assert.equal(new Set(result.data.map(row => row.id)).size, result.data.length);
 });
 
+test('rows with the same id under different owners are both kept', async () => {
+  const rows = [{ company_id: 'c', owner_id: 'a', id: 'm1' }, { company_id: 'c', owner_id: 'b', id: 'm1' }, { company_id: 'c', owner_id: 'b', id: 'm1' }];
+  const build = () => { const q = { range() { return q; }, then(res, rej) { return Promise.resolve({ data: rows, error: null, count: 2 }).then(res, rej); } }; return q; };
+  const result = await helper()(build);
+  assert.equal(result.data.length, 2, 'both owners kept, the exact repeat dropped');
+  assert.deepEqual([...result.data.map(r => r.owner_id)], ['a', 'b']);
+});
+
 test('the company media read uses the helper in a stable order and no fixed cap', () => {
   const media = source.slice(source.indexOf('const countDocuments=true;'), source.indexOf('const all=(r.data||[])', source.indexOf('const countDocuments=true;')));
   assert.match(media, /snoteReadAllRows\(\(\)=>base\.client\.from\('zc_media'\)/);
-  assert.match(media, /\.order\('id',\{ascending:true\}\)/);
+  assert.match(media, /\.order\('owner_id',\{ascending:true\}\)\.order\('id',\{ascending:true\}\)/);
   assert.doesNotMatch(media, /\.limit\(/);
 });
 

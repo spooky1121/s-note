@@ -1439,14 +1439,17 @@ async function snote315BoundedRead(query){
 // when the query asks for more. Read every page in a stable order instead and
 // report the server's total so callers can tell a complete list from a cut one.
 // buildQuery must return a fresh, ordered query on every call.
-async function snoteReadAllRows(buildQuery,{pageSize=1000,maxRows=50000}={}){
+// Rows are told apart by their full scoped key (company, owner, id): two
+// dealers can hold media with the same id, and both are real records.
+function snoteRowScopedKey(row){if(!row||row.id===undefined||row.id===null)return null;return JSON.stringify([row.company_id??null,row.owner_id??null,row.id]);}
+async function snoteReadAllRows(buildQuery,{pageSize=1000,maxRows=50000,keyOf=snoteRowScopedKey}={}){
  const rows=[],seen=new Set();let total=null,from=0;
  while(from<maxRows){
   const r=await snote315BoundedRead(buildQuery().range(from,from+pageSize-1));
   if(r.error)return {data:null,error:r.error,count:null};
   if(total===null&&Number.isSafeInteger(r.count))total=r.count;
   const page=Array.isArray(r.data)?r.data:[];
-  for(const row of page){const key=row?.id;if(key!==undefined&&key!==null){if(seen.has(key))continue;seen.add(key);}rows.push(row);}
+  for(const row of page){const key=keyOf(row);if(key!==undefined&&key!==null){if(seen.has(key))continue;seen.add(key);}rows.push(row);}
   if(!page.length)break;
   from+=page.length;
   if(total!==null?rows.length>=total:page.length<pageSize)break;
@@ -1466,7 +1469,7 @@ async function snote315ReadMedia(base){
  try{
   if(!current())throw snoteMediaScopeError();
   const countDocuments=true;
-  const r=await snoteReadAllRows(()=>base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).order('id',{ascending:true}));if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
+  const r=await snoteReadAllRows(()=>base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).order('owner_id',{ascending:true}).order('id',{ascending:true}));if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
   const all=(r.data||[]).filter(m=>m.company_id===base.companyId&&!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
   for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;if(!cached.has(snoteMediaFingerprint(metadata)))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
