@@ -616,7 +616,7 @@
 
 ### v2.58 배포
 
-- 앱 커밋 `92e3e84983ba4f30f9dc36815490fed665add6df`를 main에 정상 push했다. [Cloudflare Pages: s-note 체크126483991511](https://github.com/spooky1121/s-note/runs/126483991511)의 `succeeded / Deployed successfully`, Latest commit `92e3e84`를 확인했다. 완료 시각은2026-11-04 17:55:42 KST(08:55:42Z)다. 별도 zerocar-office 결과와 구분했다.
+- 앱 커밋 `92e3e84983ba4f30f9dc36815490fed665add6df`를 main에 정상 push했다. [Cloudflare Pages: s-note 체크126483991511](https://github.com/spooky1121/s-note/runs/126483991511)의 `succeeded / Deployed successfully`, Latest commit `92e3e84`를 확인했다. 완료 시각은2026-11-04 17:55:42 KST(08:55:42Z)다. 별도 이전 프로젝트 결과와 구분했다.
 - 서비스 https://s-note.pages.dev/?release=2.58 / 개별 배포 https://0a4db6d5.s-note.pages.dev . 운영 주소 직접 GET은403으로 차단돼 실제 운영 로그인 화면 확인은 미완료다. 실제 Chromium 합성 검증·정확한 Pages 배포 성공과 실제 휴대폰/Safari/운영 화면 직접 검증을 구분한다.
 - 최종 작업 브랜치 `feat/mobile-refinement-v258`, 앱 변경 뒤 작업 트리는 깨끗했다. 이 배포 기록의 후속 문서 전용 `[skip ci]` 커밋은 앱 코드를 변경하지 않으며 배포 앱 기준은 `92e3e84`다.
 
@@ -694,7 +694,7 @@
 - 수동/등록증 등록 프레임을 처음부터 뷰포트 오른쪽에 고정하고 진입 애니메이션 양방향 fill을 적용했다. 자동 포커스는 preventScroll로 처리하고 루트의 가로 스크롤을 막아 가운데 출현/포커스에 의한 이동을 제거했다. 기존 슬라이드 아웃·닫기 취소·reduced-motion 및 문서 가운데 팝업은 유지한다.
 - 검증: Node 엔카303/303, 숫자 서식3/3, 판매 진행/문서 복귀7/7 통과. 실제 Chromium의 신규 판매완료5묶음(1440/390/320px 콤마·첫 프레임 단조 슬라이드·저장 ACK 전 완료 효과 없음·ACK 후 완료/이동, 실패 재시도, 다른 차량에 늦은 응답 차단), 기존 drawer3묶음, 원 단위 계산/문자6묶음, 월정산3묶음 통과. 기존 전체 차량/엔카27묶음과 소득정산11묶음도 통과했다. 배포 정보는 아래에 기록한다. 검증은 가상 고객·차량 및 모의 외부 응답을 사용한다.
 
-- 배포: GitHub main 앱 커밋 `aefcf6ebfa65e0d1eec9824e47a96a7d779a75e6`의 Cloudflare **Pages: s-note** 체크 `126339071479`가 completed/success, 2026-11-04 11:03:00 KST(02:03:00Z)에 완료됐다. 서비스 https://s-note.pages.dev/?release=2.49 / 배포 https://c4edf6e9.s-note.pages.dev . 별도 Pages zerocar-office도 성공했다. 별도 Workers Builds zerocar-office 실패는 s-note Pages의 성공과 구분한다. 실제 운영 로그인 화면의 직접 검증은 환경 네트워크 제한으로 수행하지 않았다.
+- 배포: GitHub main 앱 커밋 `aefcf6ebfa65e0d1eec9824e47a96a7d779a75e6`의 Cloudflare **Pages: s-note** 체크 `126339071479`가 completed/success, 2026-11-04 11:03:00 KST(02:03:00Z)에 완료됐다. 서비스 https://s-note.pages.dev/?release=2.49 / 배포 https://c4edf6e9.s-note.pages.dev . 이전 Pages도 성공했다. 별도 Worker 빌드 실패는 s-note Pages의 성공과 구분한다. 실제 운영 로그인 화면의 직접 검증은 환경 네트워크 제한으로 수행하지 않았다.
 
 ## 2026-11-04 — v2.48 상세·등록 패널 슬라이드 아웃·단위 안내·서류 공유 하단 배치
 
@@ -706,7 +706,7 @@
 - 검증: Node Encar303/303와 판매 팝업 복귀7/7 통과. 새 Chromium1440/390/320에서 상세·수동 등록·OCR의 전체 높이/우측 정렬/실제 오른쪽 종료 이동/완료 전 창 유지/inert/중복 닫기/취소된 종료·재열기/reduced-motion, 하단 공유·정확한 tooltip 및 단위 안내 부재를 검증했다. 실제 로컬 등록 중 종료 애니메이션이 시작된 후 새 등록창을 열어도 새 차량번호를 보존하고 기존 등록은 남으며 정상 등록 종료 후 두 차량이 정확히 저장됨을 확인했다.
 - 기존 Chromium Encar/상세 저장·취소/실패 복구/사진·서류27묶음, 전체 팝업/페이지네이션3폭, 문서 인쇄·닫기3폭, 금융 자동이자·원 단위 수익/서버 ACK3폭 통과. MMS 실제 canvas→API→로컬 SQL→모의 SOLAPI3폭, OCR5묶음, 실제 차량 ACK→차종 RPC/ACK·다음 등록 선택·중복/누락 SQL/늦은 다른 상사 ACK 보호4묶음도 통과했다. 오래된 테스트에는 기존 날씨 모의 응답·정렬 헤더·애니메이션 완료 대기만 반영했다. 모든 기능 검사는 합성 자료이며 실제 고객/차량/문자/DB 변경은 없다.
 
-- GitHub main 앱 커밋 `7514329e3e57deefb0cff8bde85ce81124a7a320`. Cloudflare **Pages: s-note** 체크 `126300810341` completed/success, 2026-11-04 09:24:02 KST(2026-11-04T00:24:02Z)에 배포 완료했다. 서비스 https://s-note.pages.dev/?release=2.48 / 배포 https://002e4e64.s-note.pages.dev . 별도 Pages zerocar-office도 성공했다. 기존 별도 Workers Builds zerocar-office 실패는 s-note Pages 성공과 구분한다. 환경 접근 제한으로 실제 운영 로그인·실제 MMS 발송을 검증했다고 주장하지 않는다.
+- GitHub main 앱 커밋 `7514329e3e57deefb0cff8bde85ce81124a7a320`. Cloudflare **Pages: s-note** 체크 `126300810341` completed/success, 2026-11-04 09:24:02 KST(2026-11-04T00:24:02Z)에 배포 완료했다. 서비스 https://s-note.pages.dev/?release=2.48 / 배포 https://002e4e64.s-note.pages.dev . 이전 Pages도 성공했다. 기존 별도 Worker 빌드 실패는 s-note Pages 성공과 구분한다. 환경 접근 제한으로 실제 운영 로그인·실제 MMS 발송을 검증했다고 주장하지 않는다.
 
 ## 2026-11-04 — v2.47 목록 정렬·상단 날씨·설정 및 시각 정리
 
@@ -720,7 +720,7 @@
 - 검증: Node Encar303/303, 정렬·날씨·페이지네이션·고객·판매 복귀23/23 통과. 새 Chromium1440/390/320에서45대 전체 숫자·문자 정렬/페이지3/페이지1복귀/원본 완전 보존/열 교환/18px 광고·48px 사진·66px 상태/재고금융 가운데 정렬/메뉴 버전·날씨/12건 선재고 정렬·원본 보존/차량·별도 금융 원장 혼합 정렬/요약 카드와 작은 설정 입력을 검증했다. 날씨 실패 시 임의 온도 없는 표시 및 빈 검색 결과의 정렬 컨트롤 제거/복원도 확인했다.
 - 실제 고객 목록3폭과 삭제·대기창·광고 복원5묶음, 기존 Encar/저장/닫기/사진·서류27묶음도 통과했다. 주민번호 마스킹·통합검색·권한·원본 데이터 보존을 확인했다. Cloudflare Pages Functions(Wrangler4.152.0) 로컬 컴파일과 JS/diff 공백 검사를 통과했다. 모든 기능 검사는 합성 데이터/모의 외부 응답이며 실제 고객·DB·문자 데이터를 변경하지 않았다.
 
-- GitHub main 최종 앱 커밋 `7a5657feb337d5591f4ff25f0b9d3db1070c09fb`의 Cloudflare **Pages: s-note** 체크 `126090756858`가 completed/success, 2026-11-04 02:35:22 KST(2026-11-03T17:35:22Z)에 완료됐다. 서비스 https://s-note.pages.dev/?release=2.47 / 배포 https://806ebdca.s-note.pages.dev . 이전 앱 커밋 `0a18322`도 체크 `126090386203`에서 성공했다. 별도 Pages zerocar-office도 성공했다. 과거 v2.46을 포함한 최신 구현이 배포되어 운영 반영 확인 대기 상태는 해소됐다. 로그를 요청하던 중 성공이 확인되어 사용자에게 추가 로그가 필요 없다고 안내했다. 실제 운영 로그인·외부 날씨 실응답 검증은 환경 네트워크 제한으로 주장하지 않는다.
+- GitHub main 최종 앱 커밋 `7a5657feb337d5591f4ff25f0b9d3db1070c09fb`의 Cloudflare **Pages: s-note** 체크 `126090756858`가 completed/success, 2026-11-04 02:35:22 KST(2026-11-03T17:35:22Z)에 완료됐다. 서비스 https://s-note.pages.dev/?release=2.47 / 배포 https://806ebdca.s-note.pages.dev . 이전 앱 커밋 `0a18322`도 체크 `126090386203`에서 성공했다. 이전 Pages도 성공했다. 과거 v2.46을 포함한 최신 구현이 배포되어 운영 반영 확인 대기 상태는 해소됐다. 로그를 요청하던 중 성공이 확인되어 사용자에게 추가 로그가 필요 없다고 안내했다. 실제 운영 로그인·외부 날씨 실응답 검증은 환경 네트워크 제한으로 주장하지 않는다.
 
 ## 2026-11-04 — v2.46 차량 상세 오른쪽 전체 높이 패널·문서 팝업 정리
 
@@ -729,7 +729,7 @@
 - 계약서·견적서·인수증은 기존 가운데 팝업을 유지한다. 프레임 너비를 실제 A4 문서 너비794px에 맞춰 인쇄/닫기 아이콘이 문서 오른쪽 위에 가깝게 나란히 오도록 정렬한다(34px 아이콘 버튼/5px 간격). root와 내부 스크롤 영역의 스크롤바만 숨기고 실제 스크롤은 유지한다. 기존 인쇄 레이아웃·원본/사본 및 판매 진행 복귀 경로는 유지한다.
 - 검증: Node 엔카303/303, 판매 진행 복귀7/7 통과. 실제 Chromium 신규 패널5폭(1440/1024/768/390/320)에서 우측 정렬/뷰포트 전체 높이/넓은 화면2단·좁은 화면세로/가로 넘침 없음/실제 애니메이션 시작·중간·완료 이동방향/헤더 및 닫기 고정/reduced-motion/키보드 닫기를 확인했다. 문서 팝업3폭에서 숨긴 스크롤바의 실제 스크롤/고정 아이콘/문서 가장자리와 버튼 간격/실제 print 호출/원본·사본의 print 컨트롤 제외/기존 닫기 복귀를 확인했다. 공통 팝업/페이지네이션3폭과 기존 엔카/저장/닫기/사진·서류/모바일27묶음 회귀 통과. 320px 화면 높이640px로 변경 시 패널 높이도640px로 갱신됨을 확인했다. 기존 브라우저 검사에는 슬라이드 완료 대기와 새 배치의 기하값을 반영했다. 실제 고객·차량·DB 변경은 없다.
 
-- 첫 앱 커밋 `3dffbca3cc2892b3b4081fe3484984a8711243b2`를 main에 반영했다. s-note 배포 체크 `126058470106`이 장시간 in_progress로 남아 동일 기능 코드로 배포를 한 번 재실행한다. 기록 파일만 바뀐 재실행 커밋에는 새 Pages 체크가 생성되지 않아, 동일 스타일 파일의 캐시 버전만 갱신해 index 진입점을 다시 배포한다. 첫 체크의 성공/실패가 확인되지 않았으므로 운영 배포 성공으로 기록하지 않는다. 별도 zerocar-office 성공과 s-note 완료 여부를 구분한다. 환경 점검에서 Cloudflare 직접 조회용 네트워크/인증 설정이 없음을 확인했으며 정책을 우회하지 않고 GitHub 연동 배포 및 체크를 사용한다.
+- 첫 앱 커밋 `3dffbca3cc2892b3b4081fe3484984a8711243b2`를 main에 반영했다. s-note 배포 체크 `126058470106`이 장시간 in_progress로 남아 동일 기능 코드로 배포를 한 번 재실행한다. 기록 파일만 바뀐 재실행 커밋에는 새 Pages 체크가 생성되지 않아, 동일 스타일 파일의 캐시 버전만 갱신해 index 진입점을 다시 배포한다. 첫 체크의 성공/실패가 확인되지 않았으므로 운영 배포 성공으로 기록하지 않는다. 별도 이전 프로젝트 성공과 s-note 완료 여부를 구분한다. 환경 점검에서 Cloudflare 직접 조회용 네트워크/인증 설정이 없음을 확인했으며 정책을 우회하지 않고 GitHub 연동 배포 및 체크를 사용한다.
 
 - 최종 캐시 갱신 커밋 `7da50117f843d491eee6057fd598792676bd5471`도 main에 반영했다. 2026-11-03T16:55:29+00:00 확인 기준 새 s-note 체크 `126064737945` 및 최초 체크 `126058470106` 모두 in_progress이고 완료 결론이 없다. 새 배포 ID는 `311bcd6a-ef84-4042-82bd-448ddd2e38fc`. 구현·자동/실제 브라우저 검증·GitHub 반영은 완료했으나 s-note 운영 배포 성공은 아직 확인되지 않았다. 현재 환경은 Cloudflare 직접 조회 네트워크/인증이 없어 GitHub 체크 이상으로 빌드 로그나 큐를 진단할 수 없다. 다음 작업에서는 이 두 체크와 https://s-note.pages.dev 의 실제 버전을 먼저 확인한다.
 
@@ -739,7 +739,7 @@
 - 문서 overlay의 접근성 제목은 실제 문서 h1에 연결한다. 계약서 매도/매수 전환은 본문의 제목 부근으로 옮겨 기능을 유지한다. 화면용 전환은 원본과 인쇄 사본 모두 print에서 숨겨 기존 A4 내용과 인쇄 공간을 유지한다. 새로운 `document-actions.css`는 기존 전체 테마 뒤에 적용하며 세 문서 범위로만 한정한다.
 - Node 엔카303/303, 공통 popup/판매 복귀12/12 통과. 실제 Chromium1440/390/320에서 세 문서의 제목/설명/박스 제거, 아이콘2개·비겹침·실제 print handler 호출·매도/매수 전환·print 매체 컨트롤 제외(계약서 사본 포함)·실제 ×닫기/상세 복귀3묶음 통과. 전체 공통 팝업/페이지네이션 회귀3폭도 통과. 합성 자료만 사용하고 실제 고객/DB 수정은 없다. diff 공백 검사를 통과했다.
 
-- GitHub main 앱 커밋 `1373765821bf37c5dc3d5a5bda619716c9f7c980`. Cloudflare **Pages: s-note** 체크 `126052843184` completed/success, 2026-11-04 01:30:37 KST 배포 완료. 서비스 https://s-note.pages.dev/?release=2.45 / 배포 https://5c14f6de.s-note.pages.dev . 별도 Pages zerocar-office도 성공했다. 문서의 독립 아이콘에 적용한 흰 배경을 공통 브라우저 테스트 기대값에 반영한 뒤 전체3폭 검증을 완료했다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
+- GitHub main 앱 커밋 `1373765821bf37c5dc3d5a5bda619716c9f7c980`. Cloudflare **Pages: s-note** 체크 `126052843184` completed/success, 2026-11-04 01:30:37 KST 배포 완료. 서비스 https://s-note.pages.dev/?release=2.45 / 배포 https://5c14f6de.s-note.pages.dev . 이전 Pages도 성공했다. 문서의 독립 아이콘에 적용한 흰 배경을 공통 브라우저 테스트 기대값에 반영한 뒤 전체3폭 검증을 완료했다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
 
 ## 2026-11-04 — v2.44 전체 참고 이미지 테마·팝업 및 차량 서류 MMS 공유
 
@@ -755,7 +755,7 @@
 - Cloudflare Pages Functions 로컬 번들(Wrangler4.152.0) 컴파일과 JS 구문/diff 공백 검사를 통과했다.
 - 기존 브라우저 테스트의 빨간44px 외곽 닫기 기대를 최신30px 회색 inset 디자인으로 수정했다. 고객 테스트는 제거된 새로고침 대신 실제 visibility 자동조회, 하단 이동 서명과 아이콘 이름을 사용한다. 월결산 fixture는 새 공통 스타일/글꼴까지 로드하며 의도적으로 보류한 모의 저장 ACK를 명시적으로 해제해 타이밍 의존을 제거한다.
 
-- GitHub main 앱 커밋 `3bca1d3c9cd5d412e5e0b1df35d0a349e38ab882`. Cloudflare **Pages: s-note** 체크 `126046148849` completed/success, 2026-11-04 01:19:37 KST(2026-11-03T16:19:37Z)에 배포 완료했다. 서비스 https://s-note.pages.dev/?release=2.44 / 배포 https://265dc8ab.s-note.pages.dev . 별도 Pages zerocar-office도 성공했다. 실행 환경의 운영 URL 접근 제한으로 실제 운영 로그인/실제 MMS 발송을 검증했다고 주장하지 않는다.
+- GitHub main 앱 커밋 `3bca1d3c9cd5d412e5e0b1df35d0a349e38ab882`. Cloudflare **Pages: s-note** 체크 `126046148849` completed/success, 2026-11-04 01:19:37 KST(2026-11-03T16:19:37Z)에 배포 완료했다. 서비스 https://s-note.pages.dev/?release=2.44 / 배포 https://265dc8ab.s-note.pages.dev . 이전 Pages도 성공했다. 실행 환경의 운영 URL 접근 제한으로 실제 운영 로그인/실제 MMS 발송을 검증했다고 주장하지 않는다.
 
 ## 2026-11-04 — v2.43 선재고 목록 색상 제거 및 파란 추가 아이콘
 
@@ -763,7 +763,7 @@
 - 기존 선재고 추가 submit 버튼을 상세 화면과 같은 간결한 선형 SVG 더하기로 바꿨다. 파란 아이콘/옅은 파란 배경의40px 버튼이며, 접근성 이름과 title은 `선재고 내역 추가`로 제공한다. 기존 submit/유효성 검사/추가/목록 갱신/합계 계산 경로를 그대로 사용한다. 모바일은 기존 폼 흐름에서 오른쪽에 배치한다.
 - 7개 인라인 스크립트 구문 및 diff 공백 검사 통과. 합성 관리자·로컬 장부로 실제 Chromium1440/390/320에서5열·모바일 색상 부재/합계 정렬/파란 SVG/실제1원 추가/500,001원 합계/기존 색상 포함 원본 레코드 완전 보존/페이지 가로 넘침 부재를 검증하고 화면을 직접 검토했다. 실제 고객/차량/장부 수정이나 DB 변경은 없다.
 
-- GitHub main 앱 커밋 `0d66ac1d0c3cefc2b7ad0e07cbbe2da999be5557`. Cloudflare **Pages: s-note** 체크 `126011932039` completed/success, 2026-11-04 00:23:06 KST 배포 완료. 배포 https://6a7027f3.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.43 . 별도 Pages zerocar-office도 성공했다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
+- GitHub main 앱 커밋 `0d66ac1d0c3cefc2b7ad0e07cbbe2da999be5557`. Cloudflare **Pages: s-note** 체크 `126011932039` completed/success, 2026-11-04 00:23:06 KST 배포 완료. 배포 https://6a7027f3.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.43 . 이전 Pages도 성공했다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
 
 ## 2026-11-03 — v2.42 차량 상세 금액 입력 천 단위 콤마
 
@@ -772,7 +772,7 @@
 - 기존 금액 브라우저 검사의 입력 표시 기대값을 콤마 형식으로 바꾸고 포커스된 중간 입력/경계 삭제/구분된 값 입력/소수 거부를 확인했다. 저장 전에 실제 버튼 클릭과 같이 blur하고, 재조회는 실제 close/open 경로를 사용해 저장 기준과 화면 이동 보호를 올바르게 검증한다.
 - Node 엔카303/303, 실제 Chromium 엔카/저장/닫기/사진/서류/경리/모바일27묶음, 원 단위 금액6묶음(1440/390/320에서1원 저장 ACK·실제 재조회·견적/매입·판매계약/인수증/장부/고객화면), 자동이자3폭 통과. 자동 이자50,959원과 대출금10,000,000원이 표시·계산·저장되고 기존 원 단위 수익이 일치하는 화면을 직접 확인했다. 실제 고객/차량 데이터 수정이나 DB 변경은 없다.
 
-- GitHub main 앱 커밋 `8db585c328167ab0bb7340846fcd8451f37723dd`. Cloudflare **Pages: s-note** 체크 `125978974620` completed/success, 2026-11-03 14:27:41 UTC(23:27:41 KST) 배포 완료. 배포 https://a2be238d.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.42 . 별도 Pages zerocar-office도 성공했다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
+- GitHub main 앱 커밋 `8db585c328167ab0bb7340846fcd8451f37723dd`. Cloudflare **Pages: s-note** 체크 `125978974620` completed/success, 2026-11-03 14:27:41 UTC(23:27:41 KST) 배포 완료. 배포 https://a2be238d.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.42 . 이전 Pages도 성공했다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
 
 ## 2026-11-03 — v2.41 전체 금액 입력·계산·표시를 원 단위로 통일
 
@@ -785,7 +785,7 @@
 - Node 총433/433(엔카303 + 금액/이자/정산·API/인증83 + 고객/목록/닫기/복귀46 + 실제 SQL1), 최종 codec5 별도 통과. 신규 금액5검사는20회 읽기/저장 반복·1원·금융장부·구 수리 합계·과거 이자 보존을 검증한다. 인증 API 신규 검사는 정확한 sellWon과 구 클라이언트 호환을 확인한다. 기존 테스트 fixture는 실제 저장 경계와 원 입력값에 맞췄다.
 - 실제 Chromium: 엔카/저장/닫기/모바일27, 재고이자3폭, 신규 전체 금액6묶음(1440/390/320에서1원 차량가/비용/수리비·실제 bridge ACK·다시열기·다른차량 보존·금융사한도·장부·선재고·수익표·견적·매입/판매계약·인수증·고객 링크), 소득정산11(API27/저장13/CAS1), 고객식별8, 월정산6, 고객서명7, 상세3폭 통과. 화면과 고객320px 안내 금액을 직접 검토했다. 실제 운영 로그인/UI 검증과 실제 SMS 발송을 한 것으로 주장하지 않는다.
 
-- GitHub main 앱 커밋 `62f8b031161cac61933218a652f9b630d321587f`. Cloudflare **Pages: s-note** 체크 `125967180903` completed/success, 2026-11-03 14:07:07 UTC(23:07:07 KST) 배포 완료. 배포 https://dc9d7524.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.41 . 별도 Pages zerocar-office 성공, 기존 별도 Workers Builds zerocar-office 실패와 구분한다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
+- GitHub main 앱 커밋 `62f8b031161cac61933218a652f9b630d321587f`. Cloudflare **Pages: s-note** 체크 `125967180903` completed/success, 2026-11-03 14:07:07 UTC(23:07:07 KST) 배포 완료. 배포 https://dc9d7524.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.41 . 이전 Pages 성공, 기존 별도 Worker 빌드 실패와 구분한다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
 
 ## 2026-11-03 — v2.40 차량 상세 배치와 고객 목록 순서 정리
 
@@ -795,7 +795,7 @@
 - 고객관리 테이블 헤더와 실제 각 행을 차량→고객→식별번호→상태→주소→관리 순서로 옮겼다. 모바일은 차량 항목을 카드 첫 줄 전체 폭에 배치한다. 주민번호 마스킹·통합 검색·20개 페이지·관리 버튼은 유지한다.
 - Node 엔카303/303 및 고객목록6/6 통과. 기존 회귀 검사의 삭제된 안내문/선재고 편집 기대값을 새 UI에 맞췄다. 실제 Chromium 엔카27묶음, 고객관리·삭제·광고저장5묶음(1440/390/320 포함) 통과. 별도 3폭 화면 검토에서 차명 그룹 링크2개/불필요 문구·선재고 부재/요약 전체 폭/가로 넘침 부재, 합성 경리 금융 저장 후 기존 선재고500,000원 장부 문자열 보존을 확인했다. 실제 고객/차량/장부는 수정하지 않았다.
 
-- GitHub main 앱 커밋 `6b37ce1f2f30c93f2efcc0dff62f3fb8ae7453a6`. Cloudflare **Pages: s-note** 체크 `125950301426` completed/success, 2026-11-03 13:35:31 UTC(22:35:31 KST) 배포 완료. 배포 https://a62ae445.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.40 . 별도 Pages zerocar-office 성공, 기존 Workers Builds zerocar-office 실패와 구분한다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
+- GitHub main 앱 커밋 `6b37ce1f2f30c93f2efcc0dff62f3fb8ae7453a6`. Cloudflare **Pages: s-note** 체크 `125950301426` completed/success, 2026-11-03 13:35:31 UTC(22:35:31 KST) 배포 완료. 배포 https://a62ae445.s-note.pages.dev / 서비스 https://s-note.pages.dev/?release=2.40 . 이전 Pages 성공, 기존 Worker 빌드 실패와 구분한다. 운영 URL 접근 제한으로 실제 운영 로그인 검증은 주장하지 않는다.
 
 ## 2026-11-03 — v2.39 재고 이자 자동 계산 및 매입 목록 정리
 
@@ -808,7 +808,7 @@
 - Node 426/426 통과: 엔카303 + 고객/페이지/닫기/복귀81 + 금융/소득 모델·API42. 신규 6검사는 정확한 원 단위/윤년/0%와 누락/잘못된 날짜/판매일과 과거 금리 보존/정산 비용·수익·매입세액/출력 일치를 확인한다. API 신규 검사는 공유 금융사 범위/JWT와 금리 변경 시 저장 차단을 검증한다.
 - 실제 Chromium: 신규 금융3폭(1440/390/320) 자동 이자·원금/금리 변경·수익·실제 bridge 서버 ACK 스냅샷·단위/금융사/짧은 상태 선택·엔카 위치/클릭 분리 통과. 기존 상세3폭 사진/수리 추가·삭제·교체/요약 회귀, 엔카27회귀 통과. 실제 소득 정산11묶음도 합성 PostgreSQL의 등록 금융사 금리를 실제 API로 읽어 계산/암호화 저장/다시 열기/인쇄/충돌·권한/모바일 동작을 검증했다(27 API 요청,13 저장,1 CAS 충돌). 실제 고객/차량·금융 설정 데이터를 수정하지 않았다.
 
-- GitHub main 앱 커밋 `7d91620f8e978cc760d1d5efefc6990c054352d6`. Cloudflare **Pages: s-note** 체크 `125945470643`가 `completed/success`, 2026-11-03 13:26:11 UTC(22:26:11 KST)에 배포 완료했다. 배포 URL: https://aba5fcc7.s-note.pages.dev / 서비스: https://s-note.pages.dev/?release=2.39 . 별도 Pages zerocar-office도 성공했고 기존 별도 Workers Builds zerocar-office는 실패했으며 s-note Pages 성공과 구분한다. 실행 환경의 운영 URL 접근 제한으로 실제 운영 로그인 화면 검증은 주장하지 않는다.
+- GitHub main 앱 커밋 `7d91620f8e978cc760d1d5efefc6990c054352d6`. Cloudflare **Pages: s-note** 체크 `125945470643`가 `completed/success`, 2026-11-03 13:26:11 UTC(22:26:11 KST)에 배포 완료했다. 배포 URL: https://aba5fcc7.s-note.pages.dev / 서비스: https://s-note.pages.dev/?release=2.39 . 이전 Pages도 성공했고 기존 별도 Worker 빌드는 실패했으며 s-note Pages 성공과 구분한다. 실행 환경의 운영 URL 접근 제한으로 실제 운영 로그인 화면 검증은 주장하지 않는다.
 
 ## 2026-11-03 — v2.38 차량 상세 액션 아이콘과 한 줄 요약
 
@@ -825,7 +825,7 @@
 
 - 앱 `0d27c44a1ba22bf21c897a87c91b3eea9932aa6a`를 main에 정상 push했다. 2026-11-03 22:05:17 KST 완료된 [s-note Pages 체크 125934886119](https://github.com/spooky1121/s-note/runs/125934886119)의 `success / Deployed successfully`, Latest commit `0d27c44` 일치를 확인했다.
 - 개별 배포 https://8a9b98e1.s-note.pages.dev , 운영 주소 https://s-note.pages.dev/?release=2.38 . 검증은 실제 HTML/Chromium과 합성 HTTP·계정·PNG/IndexedDB 기준이며 운영 차량·고객·문자 발송은 사용하지 않았다. 기존 운영 URL 직접 조회403 제한은 반복하지 않았다.
-- 별도 Workers `zerocar-office` 빌드는 실패했고 Pages `zerocar-office`와 요청 대상 Pages `s-note`는 성공했다. 요청 대상 배포와 별도 Workers 결과를 구분한다. 후속 문서 전용 커밋은 앱을 변경하지 않는다.
+- 별도 Workers 이전 프로젝트 빌드는 실패했고 Pages 이전 프로젝트와 요청 대상 Pages `s-note`는 성공했다. 요청 대상 배포와 별도 Workers 결과를 구분한다. 후속 문서 전용 커밋은 앱을 변경하지 않는다.
 
 ## 2026-11-03 — v2.37 고객 검색·목록 정리·차량 삭제·엔카 로딩/복원
 
@@ -845,7 +845,7 @@
 - 기능 앱 `3d9b167`의 첫 s-note 배포 성공 후, 고객 검색어가 페이지 상태 키에도 원문으로 남지 않도록 view/검색 회차 번호만 사용하는 보완을 반영했다. 보완 후 Node81과 실제 PC/390/320·삭제·엔카 DB복원5묶음을 재검증했다. 고객 모듈 자산 키는 `2.37.1`, 화면 버전은 `2.37`이다.
 - 최종 앱 `0c24e36b0084e4728b8b5b9df5981413f391d45c`를 main에 정상 push했다. 2026-11-03 21:38:14 KST 완료된 [s-note Pages 체크 125921910620](https://github.com/spooky1121/s-note/runs/125921910620)의 `success / Deployed successfully`, Latest commit `0c24e36` 일치를 확인했다. 이전 Building/첫 앱 체크와 구분한다.
 - 최종 개별 배포 https://f83f2ef7.s-note.pages.dev , 운영 주소 https://s-note.pages.dev/?release=2.37 . 검증은 실제 전체 HTML/Chromium/기존 DB bridge/API 코드와 합성 HTTP·DB 데이터 기준이며 운영 고객정보/차량/문자 발송은 사용하지 않았다. 실제 운영 URL 직접 조회의 이전 환경403 제한은 이번에 반복하지 않았다.
-- 별도 `Workers Builds: zerocar-office` 빌드는 실패했고 Pages `zerocar-office`와 요청 대상 Pages `s-note`는 성공했다. 요청 대상 배포와 별도 Workers 결과를 구분한다. 이후 문서 전용 커밋은 앱을 변경하지 않는다.
+- 별도 기존 Worker 빌드는 실패했고 Pages 이전 프로젝트와 요청 대상 Pages `s-note`는 성공했다. 요청 대상 배포와 별도 Workers 결과를 구분한다. 이후 문서 전용 커밋은 앱을 변경하지 않는다.
 
 ## 2026-11-03 — v2.36 공통 팝업 닫기·차량 목록 페이지·메뉴 정리
 
@@ -863,7 +863,7 @@
 
 - 앱 `97234e4c82a3909f17ce35308e4105c761faa068`를 main에 정상 push했다. 2026-11-03 21:11:10 KST 완료된 [s-note Pages 체크 125908997801](https://github.com/spooky1121/s-note/runs/125908997801)의 `success / Deployed successfully`, Latest commit `97234e4` 일치를 확인했다. 이전 Building 체크 대신 새 완료 체크를 확인했다.
 - 개별 배포 https://d6c70ab2.s-note.pages.dev , 운영 주소 https://s-note.pages.dev/?release=2.36 . 실제 운영 로그인·데이터·문자 발송은 사용하지 않았다. 로컬 Chromium/합성 DB 검증과 배포 성공을 구분한다. 운영 URL 직접 조회는 이전과 같은 환경 접근 제한으로 이번에는 반복하지 않았다.
-- 같은 저장소의 별도 Workers `zerocar-office` 빌드는 실패했고 Pages `zerocar-office`와 요청 대상 Pages `s-note`는 성공했다. 요청 대상 s-note 배포와 별도 Workers 결과를 구분한다. 후속 문서 전용 커밋은 앱을 변경하지 않는다.
+- 같은 저장소의 별도 Workers 이전 프로젝트 빌드는 실패했고 Pages 이전 프로젝트와 요청 대상 Pages `s-note`는 성공했다. 요청 대상 s-note 배포와 별도 Workers 결과를 구분한다. 후속 문서 전용 커밋은 앱을 변경하지 않는다.
 
 ## 2026-11-03 — v2.35 판매 주소·서명 반반 배치와 문서 닫기 복귀
 
@@ -878,7 +878,7 @@
 
 - 앱 `30b30f1a41110bf833403fc8bb4a7f62724b36ee`를 main에 정상 push했다. 2026-11-03 20:50:54 KST 완료된 [s-note Pages 체크 125899598089](https://github.com/spooky1121/s-note/runs/125899598089)의 `success / Deployed successfully`, Latest commit `30b30f1` 일치를 확인했다.
 - 개별 배포 https://39c80521.s-note.pages.dev , 운영 주소 https://s-note.pages.dev/?release=2.35 . 로컬 Chromium/합성 DB 검증과 Pages 배포 성공을 확인했으며 운영 로그인·실제 고객 데이터·문자 발송은 사용하지 않았다. 이전 환경의 운영 URL 직접 조회 403 제한은 유지된다.
-- 같은 저장소의 별도 `Workers Builds: zerocar-office`는 실패했고 `Cloudflare Pages: zerocar-office`와 요청 대상 `Cloudflare Pages: s-note`는 성공했다. s-note 배포와 별도 Workers 작업의 결과를 구분한다. 문서 전용 후속 커밋은 앱을 변경하지 않는다.
+- 같은 저장소의 별도 기존 Worker는 실패했고 기존 Pages와 요청 대상 `Cloudflare Pages: s-note`는 성공했다. s-note 배포와 별도 Workers 작업의 결과를 구분한다. 문서 전용 후속 커밋은 앱을 변경하지 않는다.
 
 ## 2026-11-03 — v2.34 판매진행 팝업 정리
 
@@ -1116,7 +1116,7 @@ HTML 파서의 운영 구현은 Cloudflare의 native `HTMLRewriter`다. 독립 �
 
 ### 사용자 확인과 적용 대상 정정
 
-- 사용자가 `snote`라고 부른 운영 프로젝트의 실제 접속 주소를 **`https://s-note.pages.dev`**로 확인했다. 따라서 이번 배포 대상은 해당 주소와 대응하는 `Cloudflare Pages: s-note` 체크다. `zerocar-office`는 운영 대상에 포함하지 않는다.
+- 사용자가 `snote`라고 부른 운영 프로젝트의 실제 접속 주소를 **`https://s-note.pages.dev`**로 확인했다. 따라서 이번 배포 대상은 해당 주소와 대응하는 `Cloudflare Pages: s-note` 체크다. 이전 프로젝트는 운영 대상에 포함하지 않는다.
 - 사용자가 `0bf4637` 배포와 `TAVILY_API_KEY` Production 등록·재배포를 직접 확인했다. 키 미등록을 현재 장애 원인으로 단정하지 않는다.
 - 실제 증상은 `일치하는 현재 광고를 확인하지 못했습니다. 나중에 다시 확인해 주세요.`다. 기존 화면에서 이 문구는 정상 JSON `200 / unverified / listings: []`를 받은 경로다. 버튼·로그인·통신 실패 문구와 구분한다.
 - 공유 대화 링크는 실행 환경의 HTTPS 프록시 CONNECT 403으로 접근하지 못했다. 이후 사용자가 성공 사례의 차량번호, 원본·믿고 링크와 검색 출처를 텍스트로 제공했다. 공개 페이지도 같은 제한으로 읽지 못했으므로 과거 성공 사례를 현재 실차 검증 결과로 주장하지 않는다. 실제 차량번호나 매물 ID를 제품 코드·테스트에 고정하지 않는다.
@@ -1146,7 +1146,7 @@ HTML 파서의 운영 구현은 Cloudflare의 native `HTMLRewriter`다. 독립 �
 
 - 앱 릴리스 `8d5c11c00d91d3fc6d5f7d0d442864c57e900d5f`를 기존 main에 정상 push했다. 강제 갱신·DB 변경·운영 비밀값 변경은 없다.
 - 2026-11-03 00:54 KST, [Cloudflare Pages: s-note 완료 체크](https://github.com/spooky1121/s-note/runs/125382272893)에서 `succeeded / Deployed successfully`, Latest commit `8d5c11c`를 확인했다. 당시 원격 main의 전체 SHA도 정확히 일치했다.
-- 운영 주소: https://s-note.pages.dev . 해당 릴리스 배포 URL: https://8b91fd69.s-note.pages.dev . `zerocar-office`의 체크를 운영 성공 근거로 사용하지 않았다.
+- 운영 주소: https://s-note.pages.dev . 해당 릴리스 배포 URL: https://8b91fd69.s-note.pages.dev . 이전 프로젝트의 체크를 운영 성공 근거로 사용하지 않았다.
 - 배포 후 운영 HTML·JS·API의 읽기 요청을 다시 시도했으나 모두 실행 환경 프록시 CONNECT 403으로 차단됐다. 서비스의 실제 HTTP 응답이나 엔카 광고 상태를 읽은 결과가 아니다.
 - 실제 운영 검색 성공은 아직 확인하지 못했다. 사용자에게 v2.28 강력 새로고침 후 같은 차량 재조회와, 실패 시 안전한 진단 복사 결과 확인을 요청했다.
 - 이후 문서 전용 `[skip ci]` 기록 커밋은 앱 코드를 변경하지 않는다. 실제 앱 배포의 기준 SHA는 위 `8d5c11c`다.
@@ -1166,8 +1166,8 @@ HTML 파서의 운영 구현은 Cloudflare의 native `HTMLRewriter`다. 독립 �
 - 릴리스 커밋: `d540f3e31a9ea32c3079083d8f9c9c7f10a23635` — `Release Encar advertisement lookup in S-NOTE v2.27`.
 - `git push origin HEAD:main` 성공: 기존 `488d8d2`에서 강제 갱신 없이 정상 반영했다. 원격 main의 정확 SHA도 별도로 확인했다.
 - **s-note Pages 성공:** [Cloudflare GitHub 체크 125359432770](https://github.com/spooky1121/s-note/runs/125359432770), `succeeded` / `Deployed successfully` / `Deploy successful!`, Latest commit `d540f3e`. 배포 URL: https://25c23a0d.s-note.pages.dev .
-- **zerocar-office Pages 성공:** [체크 125359241058](https://github.com/spooky1121/s-note/runs/125359241058), 같은 릴리스 SHA 배포 성공. 배포 URL: https://7a57da1d.zerocar-office.pages.dev .
-- 별도 `Workers Builds: zerocar-office` 체크 125360240513은 실패했다. 공개 체크에 실패 원문은 없었으며 이번 웹 Pages 배포 성공과 구분한다. Workers 설정은 변경하지 않았다.
+- **이전 Pages 성공:** [체크 125359241058](https://github.com/spooky1121/s-note/runs/125359241058), 같은 릴리스 SHA 배포 성공.
+- 별도 기존 Worker 체크 125360240513은 실패했다. 공개 체크에 실패 원문은 없었으며 이번 웹 Pages 배포 성공과 구분한다. Workers 설정은 변경하지 않았다.
 - 배포 전 재검증: 독립 테스트 **66/66**, 실제 Chromium 검증 **8개 묶음** 통과. 서버·화면 JS 구문 검사와 `git diff --check`도 통과했다.
 - **검증 제한:** 운영 도메인과 Pages 주소로 보내는 읽기 요청은 현재 실행 환경의 HTTPS 프록시 CONNECT 단계에서 `403 Forbidden`으로 차단됐다. 네트워크 접근 허용 후 재시도도 동일했고 직접 접속은 DNS 해석에 실패했다. 서비스 자체의 403으로 해석하지 않는다. 따라서 공개 HTML·JS·API의 실제 HTTP 응답 및 로그인 후 운영 화면은 직접 확인하지 못했다.
 - **실제 검색 API 및 배포 환경 설정 연동은 미검증 상태다.** 서버 키의 값을 읽거나 변경하지 않았으며 실제 차량번호 검색·유료 크레딧 사용·데이터 변경을 하지 않았다. 사용자가 Production의 `TAVILY_API_KEY` 등록 여부를 확인하면 기존 Supabase 설정과 함께 실연동을 점검한다.

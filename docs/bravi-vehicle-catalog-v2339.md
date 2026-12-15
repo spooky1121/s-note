@@ -60,7 +60,7 @@
 
 임시 해제한 4개 행 변경 방지 트리거는 커밋 전에 복구한다. 검증 실패 시 활성화·삭제·트리거 변경을 함께 롤백한다. 실제 차량·고객·계약·회계·회원·사진 자료는 수정하지 않는다.
 
-브라우저도 새 파일 검증 후 `zerocar-office-v13-taxonomy`, `snote-research-20261107-custom-taxonomy` 두 분류 IndexedDB와 `snote-company-taxonomy-pending:research-20261107-v1:<회사 UUID>:<계정 UUID>` 형식의 이전 pending 키만 삭제한다. 전체 저장소를 비우지 않는다. 다른 탭이 삭제를 막으면 완료 처리하지 않고 재시도할 수 있다.
+브라우저도 새 파일 검증 후 `assets/snote-idb-compat.js`에서 지정한 구 버전 분류 IndexedDB 두 개와 `snote-company-taxonomy-pending:research-20261107-v1:<회사 UUID>:<계정 UUID>` 형식의 이전 pending 키만 삭제한다. 전체 저장소를 비우지 않는다. 다른 탭이 삭제를 막으면 완료 처리하지 않고 재시도할 수 있다.
 
 **영구 삭제 커밋 후에는 이전 DB 행이 없어 active 포인터만 되돌릴 수 없다.** 승인된 이전 회사 직접 입력 분류는 별도 백업을 만들지 않으며 사후 복구할 수 없다. 이전 글로벌 정적 자료를 다시 게시하려면 이전 Git 원본을 명시적으로 검증하고 별도 버전으로 restaging해야 한다. 이전 캐시·CSV·차량 문자열을 자동 복원하지 않는다.
 

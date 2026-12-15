@@ -75,10 +75,13 @@ test('refused or silently ignored navigation retains a visible current-service e
 });
 
 test('every public HTML entry point loads the guard synchronously before other executable scripts', () => {
-  for (const name of ['index.html', 'customer.html', 'monthly.html', 'income-settlement.html', 'operator.html', 'address-search.html']) {
+  for (const name of ['index.html', 'account-recovery.html', 'purchase-confirmation.html', 'service-introduction.html', 'customer.html', 'monthly.html', 'income-settlement.html', 'operator.html', 'address-search.html']) {
     const html = fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
     const first = html.match(/<script\b([^>]*)>/i); assert(first, name);
-    assert.match(first[1], /src=["']assets\/service-location\.js\?v=2\.200["']/);
+    if (html.includes('<meta name="referrer" content="no-referrer">')) {
+      assert(html.indexOf('<meta name="referrer"') < html.indexOf(first[0]), name);
+    }
+    assert.match(first[1], /src=["']\/?assets\/service-location\.js\?v=2\.369["']/);
     assert.doesNotMatch(first[1], /\b(?:async|defer|type\s*=\s*["']module)\b/i, name);
     assert(html.indexOf(first[0]) < html.indexOf('</head>'), name);
   }

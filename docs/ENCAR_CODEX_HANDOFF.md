@@ -174,7 +174,7 @@ Node 24 독립 **296/296 통과**(서버148 + 화면94 + 통합6 + 목록35 + �
 
 ## 2026-11-03 v2.28 — 실제 미확인 증상과 검색 누락 보완
 
-**운영 주소는 사용자가 확인한 `https://s-note.pages.dev`다.** 사용자가 `snote`라고 부른 대상의 실제 URL을 재확인해 `Cloudflare Pages: s-note` 체크와 연결했다. `zerocar-office`는 이번 운영 대상이 아니다. 사용자가 `0bf4637` 배포와 Tavily 키 등록·재배포도 확인했다.
+**운영 주소는 사용자가 확인한 `https://s-note.pages.dev`다.** 사용자가 `snote`라고 부른 대상의 실제 URL을 재확인해 `Cloudflare Pages: s-note` 체크와 연결했다. 이전 프로젝트는 이번 운영 대상이 아니다. 사용자가 `0bf4637` 배포와 Tavily 키 등록·재배포도 확인했다.
 
 사용자 화면의 `일치하는 현재 광고를 확인하지 못했습니다`는 HTTP 오류가 아닌 `200 / unverified` 응답이다. 기존 코드에서는 검색 결과 없음, 후보 추출 누락, 번호 불일치, 광고 비게시, 404/410을 모두 같은 안내로 표시했다. 공유 대화와 실제 공개 페이지는 프록시 CONNECT 403으로 읽지 못했고, 사용자가 성공 사례의 검색 방법·원본/믿고 링크를 텍스트로 제공했다. 이 과거 사례만으로 현재 광고 상태나 Tavily 검색 결과가 동일하다고 단정하지 않는다.
 
@@ -217,7 +217,7 @@ Node 24 독립 **296/296 통과**(서버148 + 화면94 + 통합6 + 목록35 + �
 
 - 릴리스 `d540f3e31a9ea32c3079083d8f9c9c7f10a23635`를 기존 main에 정상 push했다. 강제 push나 다른 작업 초기화는 하지 않았다.
 - 2026-11-03 00:17 KST에 정확한 릴리스 SHA의 **s-note Pages 성공**을 [체크 125359432770](https://github.com/spooky1121/s-note/runs/125359432770)에서 확인했다. 배포 URL은 https://25c23a0d.s-note.pages.dev 이다.
-- 같은 SHA의 **zerocar-office Pages 성공**도 [체크 125359241058](https://github.com/spooky1121/s-note/runs/125359241058)에서 확인했다. 배포 URL은 https://7a57da1d.zerocar-office.pages.dev 이다.
+- 같은 SHA의 **이전 Pages 성공**도 [체크 125359241058](https://github.com/spooky1121/s-note/runs/125359241058)에서 확인했다.
 - 별도 Workers Build의 실패는 Pages 결과와 구분한다. 실패 원문과 Workers 설정은 접근하지 못했고 변경하지 않았다.
 - 배포 전 **66개 테스트와 Chromium 8개 검증 묶음이 재통과**했다. 실제 운영 HTML·JS·API 읽기는 실행 환경 프록시의 CONNECT 403으로 차단되어 직접 검증하지 못했다. 이는 서비스 자체의 오류 응답을 확인한 것이 아니다.
 - **실제 검색 API 및 배포 환경 설정 연동은 미검증 상태다.** 운영 비밀값을 읽거나 변경하지 않았으며 실제 차량 조회도 하지 않았다. Production의 `TAVILY_API_KEY` 등록 여부와 기존 OCR Supabase 설정을 확인한 뒤 로그인 상태에서 실차 검증이 남아 있다.

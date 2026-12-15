@@ -743,9 +743,9 @@ function num(n){return Number(n).toLocaleString('ko-KR',{maximumFractionDigits:0
 const COST_FIELDS=[["bodywork", "차량판금비용"], ["polish", "차량광택비용"], ["performanceInspection", "성능보증보험료"], ["advertising", "광고비용"], ["purchaseFee", "매입수수료"], ["purchaseOther", "매입비"], ["acquisitionTax", "취득세"], ["incomeTax", "소득세"]];
 const DIRECT_COST_KEYS=['bodywork','polish','performanceInspection','repair','advertising','purchaseFee','purchaseOther','acquisitionTax','incomeTax','inventoryInterest'];
 let taxonomyDB=null, vehicleTaxonomy=[],snote2339TaxonomyCleanupTask=null,snote2339TaxonomyCleanupDone=false;
-const snote2339TaxonomyDeletes=new Set();
 function taxonomyOpen(){return new Promise((resolve,reject)=>{try{const req=indexedDB.open('snote-bravi-20261210-custom-taxonomy',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('entries'))db.createObjectStore('entries',{keyPath:'key'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)}catch(e){reject(e)}})}
 async function snote2339ClearLegacyTaxonomy(){
+ if(typeof window.SnoteIdbCompat?.clearTaxonomyCache!=='function')return false;
  if(snote2339TaxonomyCleanupDone)return true;if(snote2339TaxonomyCleanupTask)return snote2339TaxonomyCleanupTask;
  const catalog=window.SnoteVehicleCatalog;
  if(catalog?.version()!=='bravi-20261210-v1'||!catalog.rows().length||!/^[a-f0-9]{64}$/.test(catalog.manifestSha256()||''))return false;
@@ -756,11 +756,8 @@ async function snote2339ClearLegacyTaxonomy(){
    const keys=Array.from({length:localStorage.length},(_,index)=>localStorage.key(index));
    for(const key of keys)if(pending.test(key||''))localStorage.removeItem(key);
   }catch(e){localCleared=false;}
-  const results=await Promise.all(['zerocar-office-v13-taxonomy','snote-research-20261107-custom-taxonomy'].map(name=>new Promise(resolve=>{
-   if(snote2339TaxonomyDeletes.has(name)){resolve(false);return;}
-   try{const request=indexedDB.deleteDatabase(name);snote2339TaxonomyDeletes.add(name);request.onsuccess=()=>{snote2339TaxonomyDeletes.delete(name);resolve(true);};request.onerror=()=>{snote2339TaxonomyDeletes.delete(name);resolve(false);};request.onblocked=()=>resolve(false);}catch(e){snote2339TaxonomyDeletes.delete(name);resolve(false);}
-  })));
-  snote2339TaxonomyCleanupDone=localCleared&&results.every(Boolean);return snote2339TaxonomyCleanupDone;
+  const cleared=await window.SnoteIdbCompat.clearTaxonomyCache();
+  snote2339TaxonomyCleanupDone=localCleared&&cleared;return snote2339TaxonomyCleanupDone;
  })();
  snote2339TaxonomyCleanupTask=task;
  try{return await task;}finally{if(snote2339TaxonomyCleanupTask===task)snote2339TaxonomyCleanupTask=null;}

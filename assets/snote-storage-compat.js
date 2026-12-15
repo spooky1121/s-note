@@ -24,18 +24,19 @@
   });
   // Explicit old names are confined to this compatibility boundary. Do not
   // encode or rename these bytes: old cache/recovery records refer to them.
+  const legacyPrefix = 'zerocar-office-';
   const old = Object.freeze({
-    carsPrefix: 'zerocar-office-v12-cars-',
-    coversPrefix: 'zerocar-office-v12-covers-',
-    session: 'zerocar-office-v12-session',
-    companyOptions: 'zerocar-office-v12-company-options',
-    unionOptions: 'zerocar-office-v12-union-options',
-    finance: 'zerocar-office-v182-inventory-finance-ledger',
-    financeLimits: 'zerocar-office-v157-finance-companies',
-    prestock: 'zerocar-office-v148-prestock-ledger',
-    prestockPrevious: 'zerocar-office-v147-prestock-entries',
-    monthly: 'zerocar-office-v165-monthly-ledger',
-    categories: 'zerocar-office-v170-monthly-category-settings'
+    carsPrefix: legacyPrefix + 'v12-cars-',
+    coversPrefix: legacyPrefix + 'v12-covers-',
+    session: legacyPrefix + 'v12-session',
+    companyOptions: legacyPrefix + 'v12-company-options',
+    unionOptions: legacyPrefix + 'v12-union-options',
+    finance: legacyPrefix + 'v182-inventory-finance-ledger',
+    financeLimits: legacyPrefix + 'v157-finance-companies',
+    prestock: legacyPrefix + 'v148-prestock-ledger',
+    prestockPrevious: legacyPrefix + 'v147-prestock-entries',
+    monthly: legacyPrefix + 'v165-monthly-ledger',
+    categories: legacyPrefix + 'v170-monthly-category-settings'
   });
   const legacyCryptoSaltPrefix = 'ZEROCAR-RRN-v180:';
   const legacyMonthlyHeight = 'ZEROCAR_MONTHLY_HEIGHT';
