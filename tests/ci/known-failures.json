@@ -1,13 +1,13 @@
 {
-  "_note": "Failures that existed before the CI gate (S1-01). Each entry describes the failing subtests by full path with their error signature, a crash signature, or the subtest where the file times out, plus the reason and the card that will fix it. Remove an entry in the PR that fixes it. Adding an entry needs an independent review. Baseline: Node 24, main v2.369, CI run 49568646611 (2026-12-16).",
+  "_note": "Failures that existed before the CI gate (S1-01). Each entry describes the failing subtests by full path with their error signature, a crash signature, or the subtest where the file times out, plus the reason and the card that will fix it. Remove an entry in the PR that fixes it. Adding an entry needs an independent review. Baseline: Node 24, main v2.369, CI run 49570469283 (2026-12-16).",
   "tests/cloud-save-recovery.test.cjs": {
     "subtests": {
       "actual failed reload keeps a real conflict unresolved until canonical reload succeeds": "AssertionError: Expected values to be strictly equal:",
       "actual successful reload clears old recovery snapshots and later edits use the canonical revision": "AssertionError: Expected values to be strictly equal:",
       "successful restore invalidates a stale same-account in-flight ACK before it can replace canonical revision": "ReferenceError: snote184FinanceSettingsState is not defined"
     },
-    "timeoutAt": "(file start)",
-    "reason": "시간 초과 (새로고침·계정 전환 복구 하위 테스트)",
+    "timeoutAt": "(after the last test)",
+    "reason": "하위 테스트 3건 실패, 그리고 모든 테스트가 끝난 뒤 프로세스가 종료되지 않아 시간 초과",
     "card": "S2-05 저장 복구 테스트 시간 초과"
   },
   "tests/encar-auto-price.test.mjs": {
@@ -28,8 +28,8 @@
       "more than 1000 normalized amount markers reject the whole OCR result before parser truncation": "AssertionError: Expected values to be strictly equal:",
       "a verified current HTML amount can be reused without capture or Vision configuration": "AssertionError: Expected values to be strictly equal:"
     },
-    "timeoutAt": "(file start)",
-    "reason": "불안정: 실행마다 시간 초과 또는 하위 테스트 실패",
+    "timeoutAt": "(after the last test)",
+    "reason": "하위 테스트 15건 실패, 실행에 따라 모든 테스트가 끝난 뒤 프로세스가 종료되지 않아 시간 초과",
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar-id-client-deadline.test.mjs": {
@@ -59,17 +59,17 @@
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar/discovery.test.mjs": {
-    "crash": "ERR_UNSUPPORTED_RESOLVE_REQUEST(specifier, base);",
+    "crash": "TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve module specifier \"../_shared/api-security.js\" from \"data:text/javascript;base64,Ly8gUmV0aXJlZDogYWR2ZXJ0aXNlbWVudCBidXR0b25zIHVzZSB0aGUgc",
     "reason": "은퇴한 엔카 모듈을 data: URL로 불러오며 상대 경로 해석 실패",
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar/frontend.test.cjs": {
-    "crash": "exit 1",
+    "crash": "Error: ENOENT: no such file or directory, open 'assets/snote-encar-link.js'",
     "reason": "삭제된 assets/snote-encar-link.js를 읽음",
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar/integration.test.mjs": {
-    "crash": "exit 1",
+    "crash": "Error: ENOENT: no such file or directory, open 'assets/snote-encar-link.js'",
     "reason": "은퇴한 엔카 연동 경로 기준 테스트",
     "card": "S2-03 엔카 테스트 정리"
   },
@@ -84,12 +84,12 @@
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar/server-price.test.mjs": {
-    "crash": "ERR_UNSUPPORTED_RESOLVE_REQUEST(specifier, base);",
+    "crash": "TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve module specifier \"../_shared/api-security.js\" from \"data:text/javascript;base64,Ly8gUmV0aXJlZDogYWR2ZXJ0aXNlbWVudCBidXR0b25zIHVzZSB0aGUgc",
     "reason": "은퇴한 엔카 서버 모듈 기준 테스트",
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar/server.test.mjs": {
-    "crash": "ERR_UNSUPPORTED_RESOLVE_REQUEST(specifier, base);",
+    "crash": "TypeError [ERR_UNSUPPORTED_RESOLVE_REQUEST]: Failed to resolve module specifier \"../_shared/api-security.js\" from \"data:text/javascript;base64,Ly8gUmV0aXJlZDogYWR2ZXJ0aXNlbWVudCBidXR0b25zIHVzZSB0aGUgc",
     "reason": "은퇴한 엔카 모듈을 data: URL로 불러오며 상대 경로 해석 실패",
     "card": "S2-03 엔카 테스트 정리"
   },
