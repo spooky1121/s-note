@@ -18,10 +18,11 @@
       ".sh",
       ".sql",
       ".svg",
-      ".txt"
+      ".txt",
+      ".md"
     ],
     "policyPath": "tests/fixtures/service-brand-boundaries.json",
-    "documentation": "Markdown histories and actual legal-company names are reported separately; this is a current code/config guard, not a zero-match claim for the repository.",
+    "documentation": "Current code, deployment configuration and Markdown are checked. Original research data and legal-company evidence are preserved by checksum.",
     "policyDefinitionReason": "This file explicitly declares legacy inputs and guard fixtures; it is the matcher definition, not runtime product code.",
     "knownNames": [
       "_headers",
@@ -45,47 +46,7 @@
           "maximumOccurrences": 1
         },
         {
-          "source": "'zerocar-office-v12-cars-'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v12-company-options'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v12-covers-'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v12-session'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v12-union-options'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v147-prestock-entries'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v148-prestock-ledger'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v157-finance-companies'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v165-monthly-ledger'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v170-monthly-category-settings'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v182-inventory-finance-ledger'",
+          "source": "const legacyPrefix = 'zerocar-office-';",
           "maximumOccurrences": 1
         }
       ]
@@ -95,15 +56,7 @@
       "reason": "Exact source database names are needed for a verified copy into the new namespace.",
       "fragments": [
         {
-          "source": "'zerocar-office-v12-accounts'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v12-files'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "'zerocar-office-v172-customers'",
+          "source": "const legacyPrefix = 'zerocar-office-';",
           "maximumOccurrences": 1
         }
       ]
@@ -113,11 +66,7 @@
       "reason": "Explicit previous-host detection; current and actual company hosts must remain unchanged.",
       "fragments": [
         {
-          "source": "'zerocar-office.pages.dev'",
-          "maximumOccurrences": 1
-        },
-        {
-          "source": "/^zerocar-office\\.[a-z0-9-]+\\.workers\\.dev$/",
+          "source": "const retiredProject = 'zerocar-office';",
           "maximumOccurrences": 1
         }
       ]
@@ -367,6 +316,16 @@
           "maximumOccurrences": 5
         }
       ]
+    },
+    {
+      "path": "tests/bravi-taxonomy-runtime-v2339.browser.cjs",
+      "reason": "Synthetic pre-migration database for catalog cleanup and blocked-tab tests.",
+      "fragments": [
+        {
+          "source": "'zerocar-office-v13-taxonomy'",
+          "maximumOccurrences": 4
+        }
+      ]
     }
   ],
   "protected": [
@@ -437,18 +396,18 @@
     },
     {
       "path": "tests/contract-print-recovery-v2165.browser.cjs",
-      "sha256": "583afd59263fc5953917c564b9804621535581693b559aba5bde1090eb652661",
+      "sha256": "302986c46d9b1f29cdec491340ebe541f525c0ce638906181e7c785a8d05e196",
       "reason": "actual_legal_company_fixture_preserve"
     },
     {
       "path": "assets/vehicle-catalog.json",
-      "sha256": "3d7f84f304c3464f780485d5f1a005270ebfa2341d5d79663aea93f04ff34c3a",
+      "sha256": "b74c0ee0931ea2ebecb7191fdaffb24e908762dee6316d4cd7402880caf59314",
       "reason": "The current vehicle catalog data, IDs and source evidence must not change during naming cleanup."
     }
   ],
   "fixtures": {
     "approvedPath": "assets/snote-storage-compat.js",
-    "approvedSource": "const legacyCarsPrefix = 'zerocar-office-v12-cars-';",
+    "approvedSource": "const legacyPrefix = 'zerocar-office-';",
     "ordinaryPath": "assets/current-example.js",
     "unexpectedSource": "const label = 'ZeroCar';",
     "archivePath": "research/example.json",

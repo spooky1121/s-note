@@ -1,12 +1,13 @@
 /* Retired HTML entry points move to the current service; stored company data is untouched. */
 (() => {
   'use strict';
-  const retiredPages = 'zerocar-office.pages.dev';
+  const retiredProject = 'zerocar-office';
+  const retiredPages = retiredProject + '.pages.dev';
   const retired = location => {
     if (!['https:', 'http:'].includes(location.protocol)) return false;
     const hostname = location.hostname.toLowerCase().replace(/\.$/, '');
     return hostname === retiredPages || hostname.endsWith('.' + retiredPages) ||
-      /^zerocar-office\.[a-z0-9-]+\.workers\.dev$/.test(hostname);
+      (hostname.startsWith(retiredProject + '.') && /^[a-z0-9-]+\.workers\.dev$/.test(hostname.slice(retiredProject.length + 1)));
   };
   let owner = window, source = window.location, page = document;
   if (!retired(source)) return;

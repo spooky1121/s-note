@@ -139,7 +139,7 @@ async function register(p,state,id,index){
   {
    const {f,p}=await begin(browser,'blocked-cleanup');try{
     await seedCaches(p,{blocked:true});await openAdd(p);assert.equal(await p.evaluate(()=>snote2339TaxonomyCleanupDone),false,'A blocked old database deletion must not mark cleanup complete');
-    await p.evaluate(()=>{closeAdd();__braviBlockedLegacyDb.close();__braviBlockedLegacyDb=null;});await p.waitForFunction(()=>snote2339TaxonomyDeletes.size===0);await openAdd(p);
+    await p.evaluate(()=>{closeAdd();__braviBlockedLegacyDb.close();__braviBlockedLegacyDb=null;});await p.waitForFunction(async()=>!(await indexedDB.databases()).some(db=>db.name==='zerocar-office-v13-taxonomy'));await openAdd(p);
     assert.equal(await p.evaluate(()=>snote2339TaxonomyCleanupDone),true);assert.deepEqual((await inspectCaches(p)).oldDatabases,[]);await p.evaluate(()=>closeAdd());results.push('blocked old cache deletion keeps registration usable and retries successfully on the next open');
    }finally{await p.evaluate(()=>window.__braviBlockedLegacyDb?.close()).catch(()=>{});await f.finish();}
   }

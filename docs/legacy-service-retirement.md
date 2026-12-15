@@ -8,7 +8,7 @@
 - S-NOTE Pages: https://s-note.pages.dev/
 - 기존 Supabase 프로젝트는 `s-note-db`이며 그대로 사용한다.
 
-6개 HTML 진입점은 가장 먼저 `assets/service-location.js`를 실행한다. 예전 `zerocar-office.pages.dev` 및 해당 프로젝트의 미리보기 호스트, `zerocar-office.<계정>.workers.dev`에서 실행될 때만 공식 주소로 이동한다. 경로·쿼리·고객 링크의 fragment를 유지한다. 공식 주소, S-NOTE 미리보기, localhost 및 실제 상사 도메인은 변경하지 않는다.
+공개 HTML 진입점 9개는 첫 스크립트로 `assets/service-location.js`를 실행한다. 이전 Pages와 그 미리보기, 이전 Worker의 정확한 호스트만 공식 주소로 이동한다. 경로, 쿼리와 고객 링크의 fragment를 유지한다. S-NOTE, 개발 환경과 실제 상사 도메인에는 적용하지 않는다.
 
 이는 클라이언트의 HTML 이동 처리다. Cloudflare 프로젝트 삭제, DNS 해제 또는 서버 HTTP 리디렉션을 수행한 것이 아니다. 이전 Worker가 새 코드를 배포받지 못하는 상태라면 그 Worker 주소에는 이 변경도 적용되지 않는다.
 
@@ -37,15 +37,13 @@
 - 월정산은 새 주 메시지와 이전 호환 메시지, 현재 부모·자식의 저장·충돌·CSV·A4 인쇄를 별도 회귀 시험으로 검증했다.
 - 오래된 전체 화면 시험의 현재 UI 기대값 불일치는 변경 전 `main` 사본으로 대조하며, 이름 변경을 통과시키려고 관련 없는 UI 조건을 약화하지 않는다. 실제 운영 계정 로그인·서류 출력과 이전 호스트 HTTP 응답을 이번 합성 시험으로 검증했다고 보고하지 않는다.
 
-## Cloudflare에서 남은 작업
+## 운영 확인 절차
 
-공식 CLI 확인 결과 현재 실행환경에는 Cloudflare 인증 연결이 없다. 따라서 예전 프로젝트의 설정·라우트·배포와 연결을 확인하거나 프로젝트 자체를 삭제하지 않았다.
-
-Cloudflare **Workers & Pages**에서 이름이 정확히 `zerocar-office`인 Pages와 Worker를 확인한다. 현재 S-NOTE 프로젝트 `s-note` 및 `s-note.kr` 연결을 유지하고, 예전 프로젝트의 연결 도메인·라우트·Git 자동 빌드 연결을 확인한 뒤 사용하지 않는 프로젝트를 종료한다. 실제 제로카 상사의 별도 회사 사이트·자료는 이 작업에 포함하지 않는다.
-
-Pages의 `_redirects`는 도메인 단위 규칙과 Pages Functions 요청을 지원하지 않으므로, 확인되지 않은 호스트 규칙을 저장소에 추가하지 않았다. 서버에서 이전 호스트만 이동시키려면 Cloudflare 계정의 Redirect Rules/Bulk Redirects 또는 이전 프로젝트 전용 구성이 필요하다.
-
-근거: [Pages redirects](https://developers.cloudflare.com/pages/configuration/redirects/)
+- GitHub 저장소는 `spooky1121/s-note`다. Cloudflare Pages의 `s-note` 배포와 https://s-note.kr/ 응답을 확인한다. 이전 프로젝트의 빌드 결과를 운영 배포의 근거로 쓰지 않는다.
+- Supabase 조직은 S-NOTE이며 프로젝트는 `s-note-db`다. 표시명 변경 시 프로젝트 참조, 인증 설정, 저장 버킷과 데이터는 그대로 유지한다.
+- 이전 호스트의 자동 배포를 변경하기 전 사용자 지정 도메인, 라우트, 예약 실행, 바인딩과 기존 링크를 확인한다. 이전 주소에서 이동할 때 고객 링크를 로그에 남기지 않는다.
+- v2.369에서 분류 캐시 정리를 `assets/snote-idb-compat.js`로 옮겼다. 새 카탈로그 확인과 호환 모듈 준비가 모두 끝나야 실행한다. 다른 탭이 닫히길 기다리는 요청은 중복 실행하지 않는다.
+- `node --test tests/service-brand-boundaries.test.mjs tests/legacy-service-location.test.mjs tests/snote-storage-compat.test.cjs`로 새 코드와 문서, 주소 처리, 저장 이름을 검사한다. 과거 상사명과 원본 연구 자료는 근거 자료로 유지한다.
 
 ## v2.200 검증 기록
 

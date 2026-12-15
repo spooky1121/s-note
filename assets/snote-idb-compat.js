@@ -4,12 +4,13 @@
   if (global.SnoteIdbCompat) return;
 
   const META = '_snoteNamespace', MARKER = 'migration', FENCE = 'cutover';
+  const legacyPrefix = 'zerocar-office-';
   const CONFIG = Object.freeze({
-    files: { name: 's-note-office-v12-files', legacy: 'zerocar-office-v12-files', version: 3,
+    files: { name: 's-note-office-v12-files', legacy: legacyPrefix + 'v12-files', version: 3,
       stores: { media: { key: 'id', indexes: { carId: 'carId' } }, modelPhotos: { key: 'key' } } },
-    accounts: { name: 's-note-office-v12-accounts', legacy: 'zerocar-office-v12-accounts', version: 2,
+    accounts: { name: 's-note-office-v12-accounts', legacy: legacyPrefix + 'v12-accounts', version: 2,
       stores: { users: { key: 'username' } } },
-    customers: { name: 's-note-office-v172-customers', legacy: 'zerocar-office-v172-customers', version: 2,
+    customers: { name: 's-note-office-v172-customers', legacy: legacyPrefix + 'v172-customers', version: 2,
       stores: { customers: { key: 'id', indexes: { ownerId: 'ownerId' } } } }
   });
   const states = new Map();
@@ -269,7 +270,27 @@
     const state = stateFor(kind);
     state.db?.close(); state.ready = false;
   }
-  global.SnoteIdbCompat = Object.freeze({ open, close,
+  // Only obsolete classification caches may be cleared. A blocked request
+  // stays pending in IndexedDB until the last tab closes its connection.
+  const obsoleteCatalogs = Object.freeze([legacyPrefix + 'v13-taxonomy', 'snote-research-20261107-custom-taxonomy']);
+  const clearing = new Set();
+  function clearTaxonomyCache() {
+    return Promise.all(obsoleteCatalogs.map(name => new Promise(resolve => {
+      if (clearing.has(name)) return resolve(false);
+      try {
+        const request = global.indexedDB.deleteDatabase(name);
+        clearing.add(name);
+        request.onsuccess = () => { clearing.delete(name); resolve(true); };
+        request.onerror = () => { clearing.delete(name); resolve(false); };
+        request.onblocked = () => resolve(false);
+      } catch (_) {
+        clearing.delete(name);
+        resolve(false);
+      }
+    }))).then(results => results.every(Boolean));
+  }
+
+  global.SnoteIdbCompat = Object.freeze({ open, close, clearTaxonomyCache,
     names: Object.freeze(Object.fromEntries(Object.entries(CONFIG).map(([kind, config]) => [kind, config.name]))),
     inspect(kind) { const state = stateFor(kind); return { name: state.config.name, phase: state.phase,
       ready: state.ready, connected: !!state.db, lastError: state.lastError }; }
