@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractRegistrationDetails, registrationWords, REGISTRATION_EXTRA_KEYS, fillEmptyRegistrationFields } from '../functions/_shared/registration-extract.mjs';
 import { parseDocument } from '../functions/api/ocr.js';
+import { createRequire } from 'node:module';
+const { syntheticResidentNumber } = createRequire(import.meta.url)('./synthetic-resident-number.cjs');
+
+const SYNTHETIC_RRN = syntheticResidentNumber('840408', '200000');
 
 // Synthetic Vision-shaped annotations modelled on the 2019~2025 registration layouts.
 // No real owner, number or photo is used. Coordinates follow the printed grid.
@@ -73,12 +77,12 @@ test('unrecognised fields are null, never guessed', () => {
 test('owner name, resident/corporate number, birth date and address never appear, even when misprinted into a field', () => {
   const x = JSON.stringify(extractRegistrationDetails(formA()));
   for (const secret of ['가상상사', '000000-0000000', '가상로', '가상시']) assert(!x.includes(secret), secret);
-  const leak = formA({ extraLines: line(282, ['840408-2012811', 1140, 200]) });
+  const leak = formA({ extraLines: line(282, [SYNTHETIC_RRN, 1140, 200]) });
   const y = extractRegistrationDetails(leak);
   assert.equal(y.engineType, 'G6DN', 'Engine type stops before an adjacent misprint');
   assert(!JSON.stringify(y).includes('840408'), 'A resident-number shaped value is never returned');
-  const shifted = formA({ extraLines: line(281, ['840408-2012811', 1050, 200]) });
-  assert(!JSON.stringify(extractRegistrationDetails(shifted)).includes('2012811'));
+  const shifted = formA({ extraLines: line(281, [SYNTHETIC_RRN, 1050, 200]) });
+  assert(!JSON.stringify(extractRegistrationDetails(shifted)).includes(SYNTHETIC_RRN.slice(7)));
 });
 
 test('broken first-registration date: confirmed restoration only when a surviving digit agrees, otherwise a candidate', () => {
@@ -373,7 +377,7 @@ test('fix3: empty existing fields are filled only from confirmed cells; existing
   const f3 = { ...base }; fillEmptyRegistrationFields(f3, extractRegistrationDetails(mb)); assert.equal(f3.registrationFormat, '', 'Digit-only blocks are not filled (fix4)');
   const six = formA(); relabel(six, 'LX7EBE-52X-G3A', '840408');
   const f4 = { ...base }; fillEmptyRegistrationFields(f4, extractRegistrationDetails(six)); assert.equal(f4.registrationFormat, '', 'A bare 6-digit number is never a format');
-  const leak = formA({ extraLines: line(222, ['840408-2012811', 1050, 220]) }); relabel(leak, 'LX7EBE-52X-G3A', '');
+  const leak = formA({ extraLines: line(222, [SYNTHETIC_RRN, 1050, 220]) }); relabel(leak, 'LX7EBE-52X-G3A', '');
   const f5 = { ...base }; fillEmptyRegistrationFields(f5, extractRegistrationDetails(leak)); assert.equal(f5.registrationFormat, '');
 });
 
