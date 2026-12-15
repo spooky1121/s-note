@@ -1435,6 +1435,37 @@ async function snote315BoundedRead(query){
  const source=typeof query?.abortSignal==='function'?query.abortSignal(controller.signal):query;
  try{return await Promise.race([source,new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Object.assign(Error('서버 응답이 지연되고 있습니다. 잠시 후 다시 확인합니다.'),{code:'LIVE_READ_TIMEOUT'}));},12000);})]);}finally{clearTimeout(timer);}
 }
+// S2-07: a single read stops at the API row cap (Supabase default 1,000) even
+// when the query asks for more. Read every page in a stable order instead and
+// report the server's total so callers can tell a complete list from a cut one.
+// buildQuery must return a fresh, ordered query on every call.
+// Rows are told apart by their full scoped key (company, owner, id): two
+// dealers can hold media with the same id, and both are real records.
+function snoteRowScopedKey(row){if(!row||row.id===undefined||row.id===null)return null;return JSON.stringify([row.company_id??null,row.owner_id??null,row.id]);}
+async function snoteReadAllRows(buildQuery,{pageSize=1000,maxRows=50000,keyOf=snoteRowScopedKey,isCurrent=null}={}){
+ // A list is returned only when it is known to be whole. Anything else (a page
+ // with no data, an early empty page, the safety limit reached, the total
+ // changing mid-read, the account or company changing) is an error, so the
+ // caller keeps the list it already has instead of showing a short one.
+ const incomplete=reason=>({data:null,error:{message:'목록을 끝까지 읽지 못했습니다 ('+reason+')',code:'SNOTE_INCOMPLETE_READ',reason},count:null});
+ const rows=[],seen=new Set();let total=null,from=0;
+ for(;;){
+  if(isCurrent&&!isCurrent())return incomplete('scope');
+  if(from>=maxRows)return incomplete('limit');
+  const r=await snote315BoundedRead(buildQuery().range(from,from+pageSize-1));
+  if(r.error)return {data:null,error:r.error,count:null};
+  if(isCurrent&&!isCurrent())return incomplete('scope');
+  if(!Array.isArray(r.data))return incomplete('no-data');
+  if(Number.isSafeInteger(r.count)){if(total===null)total=r.count;else if(r.count!==total)return incomplete('total-changed');}
+  const page=r.data;
+  for(const row of page){const key=keyOf(row);if(key!==undefined&&key!==null){if(seen.has(key))continue;seen.add(key);}rows.push(row);}
+  if(!page.length){if(total!==null&&rows.length<total)return incomplete('early-end');break;}
+  from+=page.length;
+  if(total!==null){if(rows.length>=total)break;}else if(page.length<pageSize)break;
+ }
+ if(total!==null&&rows.length!==total)return incomplete('total-mismatch');
+ return {data:rows,error:null,count:total};
+}
 let snote315MediaReadPending=null;
 function serverMediaRefresh({afterPending=false}={}){
  const base=snoteMediaScope(),previous=snote315MediaReadPending;
@@ -1448,7 +1479,7 @@ async function snote315ReadMedia(base){
  try{
   if(!current())throw snoteMediaScopeError();
   const countDocuments=true;
-  const r=await snote315BoundedRead(base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).limit(3000));if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
+  const r=await snoteReadAllRows(()=>base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).order('owner_id',{ascending:true}).order('id',{ascending:true}),{isCurrent:current});if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
   const all=(r.data||[]).filter(m=>m.company_id===base.companyId&&!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
   for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;if(!cached.has(snoteMediaFingerprint(metadata)))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
@@ -1762,8 +1793,10 @@ window.snoteIntakeAdoptCustomerVersion=async function({car,requestId,isCurrent}=
 };
 zc72ReadOwner=async function(owner){if(!S.ready){if(S.user||String(owner).startsWith('cld_'))throw Error('온라인 고객정보 연결을 확인한 뒤 다시 시도해 주세요.');return originalReadOwner(owner);}
  const ctx=snote214CustomerContext(owner);
- const {data,error}=await ctx.client.from('zc_customers').select('payload,has_rrn,updated_at,restore_generation').eq('company_id',ctx.companyId).eq('owner_id',ctx.uid).limit(2000);
- snote214CheckCustomerContext(ctx);if(error)throw Error('고객 목록을 불러오지 못했습니다.');return (data||[]).map(r=>snote214CustomerMarker(r.payload,r.has_rrn,r.updated_at,r.restore_generation));
+ const {data,error,count}=await ctx.client.from('zc_customers').select('payload,has_rrn,updated_at,restore_generation',{count:'exact'}).eq('company_id',ctx.companyId).eq('owner_id',ctx.uid).limit(2000);
+ snote214CheckCustomerContext(ctx);if(error)throw Error('고객 목록을 불러오지 못했습니다.');
+ // S2-08: the row cap can cut this list silently. Tell the user when it did.
+ if(Number.isSafeInteger(count)&&Array.isArray(data)&&count>data.length)window.snoteNotify?.('고객 '+count+'명 중 '+data.length+'명만 불러왔습니다. 관리자에게 알려 주세요.',{tone:'error',key:'customers-truncated',returnFocus:false});return (data||[]).map(r=>snote214CustomerMarker(r.payload,r.has_rrn,r.updated_at,r.restore_generation));
 };
 zc72Write=async function(record,options={}){if(!S.ready){if(S.user||String(record?.ownerId).startsWith('cld_')||record?.rrnCipher?.serverPending||record?.rrnCipher?.serverIdentity||Object.hasOwn(record||{},'identityCipher'))throw Error('온라인 고객정보 연결을 확인한 뒤 다시 저장해 주세요.');return originalWriteCustomer(record);}
  if(!record?.carId)throw Error('차량 연결 정보가 없습니다');
@@ -3026,7 +3059,7 @@ function snote216MonthlyAdapter(ctx){
  };
 }
 async function snote216MonthlyModule(){
- if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.337'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
+ if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.372'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
  return snote216MonthlyModules;
 }
 async function snote216InitMonthly(){

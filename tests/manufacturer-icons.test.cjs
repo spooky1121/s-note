@@ -171,7 +171,7 @@ test('37 additional emblems are real transparent local PNGs, centered in unchang
 test('both entry points load the expanded registry version without changing the stylesheet version', () => {
   for (const [file, cssVersion] of [['index.html','2.316'], ['operator.html','2.271']]) {
     const html = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-    assert.equal((html.match(/assets\/manufacturer-icons\.js\?v=2\.340/g) || []).length, 1, file);
+    assert.equal((html.match(/assets\/manufacturer-icons\.js\?v=2\.372/g) || []).length, 1, file);
     assert(html.includes('assets/manufacturer-icons.css?v=' + cssVersion), file);
   }
 });
