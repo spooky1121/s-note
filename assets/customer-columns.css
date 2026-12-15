@@ -1,7 +1,4 @@
-/* v2.366: 고객 관리 — purchase and sales columns share one look: heading row (title · count ·
-   icons on the right), a full-width filled search, a borderless table with the same type scale,
-   and identical cards. Sort drop-downs / direction arrows and the two-button view switch are
-   hidden; one toggle icon and clickable table headings replace them. Screen only. */
+/* Customer management. Keep both search rows and their actions aligned. */
 @media screen{
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns{
   --cc-ink:#111827;--cc-text:#374151;--cc-muted:#8b95a1;--cc-line:#eef0f3;--cc-fill:rgba(17,19,24,.05);--cc-accent:#0066e0;
@@ -10,26 +7,24 @@
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-sort,.snote-mobile-sort,.pcf-customer-views,.snote-customer-view-toggle){display:none!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns #snote-customer-view-toolbar:not(:has(> :not(.snote-customer-view-toggle))){display:none!important}
 
- /* Heading row: title, count, then icons pushed to the right. */
+ /* Column title and count. */
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-head,.snote-customer-panel-heading){display:flex!important;align-items:center!important;gap:8px!important;min-height:36px;margin:0 0 14px!important;padding:0!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(#purchase-confirmation-customers-title,#snote-sales-customers-title){margin:0!important;font-size:17px!important;line-height:1.4!important;font-weight:650!important;letter-spacing:-.02em;color:var(--cc-ink)!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-count,#snote-sales-customers-count,#snote-customer-count){font-size:13px!important;font-weight:500!important;color:var(--cc-muted)!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-head,.snote-customer-panel-heading)>button:first-of-type{margin-left:auto!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-head,.snote-customer-panel-heading)>button{position:relative!important;inset:auto!important;display:grid!important;place-items:center;flex:none;width:36px!important;height:36px!important;min-width:36px!important;margin:0!important;padding:0!important;border:0!important;border-radius:10px!important;background:transparent!important;box-shadow:none!important;color:#6b7280!important;cursor:pointer;transition:background-color .15s ease,color .15s ease}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-head,.snote-customer-panel-heading)>button:is(:hover,:focus-visible){background:var(--cc-fill)!important;color:var(--cc-ink)!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-head,.snote-customer-panel-heading)>button svg{width:20px!important;height:20px!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns .pcf-customer-head>.pcf-archive-view[aria-pressed="true"]{background:var(--cc-fill)!important;color:var(--cc-accent)!important}
-
- /* Search: one full-width filled field in both columns. */
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns .pcf-customer-tools{display:block!important;margin:0 0 12px!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-search{margin:0 0 12px!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-search,.snote-customer-search){display:block!important;width:100%!important;max-width:none!important;flex:none!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search){display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:6px!important;width:100%!important;min-width:0!important;margin:0 0 12px!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>button:first-of-type{margin-left:auto!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>button{position:relative!important;inset:auto!important;display:grid!important;place-items:center;flex:none;width:36px!important;height:36px!important;min-width:36px!important;margin:0!important;padding:0!important;border:0!important;border-radius:10px!important;background:transparent!important;box-shadow:none!important;color:#6b7280!important;cursor:pointer;transition:background-color .15s ease,color .15s ease}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>button:is(:hover,:focus-visible){background:var(--cc-fill)!important;color:var(--cc-ink)!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>button svg{width:20px!important;height:20px!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>button[aria-pressed="true"]{background:var(--cc-fill)!important;color:var(--cc-accent)!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>:is(.pcf-search,label.search:not(.snote-search-active),.snote-search-placeholder){box-sizing:border-box;width:calc(100% / 3)!important;max-width:none!important;min-width:0!important;flex:none!important;margin:0!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns .pcf-search{display:block!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .pcf-search :is(.snote-search-frame){display:block;width:100%}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-search label.search:not(.snote-search-active){width:100%!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-search label.search input{min-width:0!important;width:100%;flex:1 1 0}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-search label.search{display:flex!important;align-items:center;gap:8px;box-sizing:border-box;height:44px!important;min-height:44px!important;padding:0 14px!important;border:0!important;border-radius:10px!important;background:var(--cc-fill)!important;box-shadow:none!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .pcf-search input{box-sizing:border-box;width:100%!important;height:44px!important;min-height:44px!important;padding:0 14px 0 38px!important;border:0!important;border-radius:10px!important;background-color:var(--cc-fill)!important;background-position:13px 50%!important;box-shadow:none!important;font-size:13px!important;color:var(--cc-ink)!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns #snote-customer-search{font-size:13px!important;color:var(--cc-ink)!important}
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-search input,#snote-customer-search)::placeholder{color:#9aa3ae!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-search input{font-size:13px!important;color:var(--cc-ink)!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-search input,.snote-customer-search input)::placeholder{color:#9aa3ae!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .pcf-search input:focus-visible,
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-search label.search:focus-within{outline:2px solid rgba(0,102,224,.35)!important;outline-offset:0}
 
@@ -46,7 +41,7 @@
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns thead th[aria-sort="none"] .snote-sort-arrow{display:none!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns thead th:is([aria-sort="ascending"],[aria-sort="descending"]){color:var(--cc-ink)!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns thead th:is([aria-sort="ascending"],[aria-sort="descending"]) .snote-sort-arrow{display:inline!important;color:var(--cc-accent)!important;font-size:12px}
- /* Sales search spans the column like the purchase one (its toolbar column is gone). */
+ /* Keep the sales toolbar and table in one column. */
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .zc72-customers{grid-template-columns:minmax(0,1fr)!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .zc72-customers>*{grid-column:1/-1!important}
  /* List view: the action column is as wide as its icons, so text never runs under them. */
@@ -91,7 +86,23 @@
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-sort-chip .snote-sort-arrow:empty{display:none}
 }
 @media screen and (max-width:760px){
- /* Touch targets: heading icons and sort chips are 44px on phones. */
- html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-head,.snote-customer-panel-heading)>button{width:44px!important;height:44px!important;min-width:44px!important}
+ /* Touch targets. */
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns :is(.pcf-customer-tools,.snote-customer-search)>button{width:44px!important;height:44px!important;min-width:44px!important}
  html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-sort-chip{min-height:44px;padding:0 14px}
+}
+@media screen{
+ #snote-app #alt-screen:has(#snote-customer-columns) .snote-alt-heading{display:none!important}
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-column-sales:not([data-archived="true"]) :is(.sales-trash-panel,.sales-trash-count,label.sales-trash-search),
+ html[data-snote-ui] #snote-customer-columns#snote-customer-columns .snote-customer-column-sales[data-archived="true"] :is(#snote-customer-count,#snote-customer-empty,#customer-pagination,.zc72-customers>.tablewrap,.zc72-customers>.snote-customer-sort-chips,.snote-customer-search>label.search:not(.sales-trash-search)){display:none!important}
+ #snote-customer-columns .sales-trash-items{list-style:none;padding:0;margin:0}
+ #snote-customer-columns .sales-trash-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 8px;border-bottom:1px solid var(--cc-line);overflow-wrap:anywhere;color:var(--cc-ink);font-size:14px}
+ #snote-customer-columns .sales-trash-info small{display:block;margin-top:4px;font-size:12px;color:var(--cc-text)}
+ #snote-customer-columns .sales-trash-row .sales-trash-restore{flex:none;width:44px;height:44px;color:var(--cc-accent)}
+ #snote-customer-columns .sales-trash-restore svg{width:20px;height:20px}
+ #snote-customer-columns [data-customer-view="cards"] .sales-trash-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+ #snote-customer-columns [data-customer-view="cards"] .sales-trash-row{border:1px solid var(--cc-line);border-radius:12px;padding:12px}
+ #snote-customer-columns .sales-trash-pages{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px;font-size:13px}
+ #snote-customer-columns .sales-trash-pages button{min-height:44px;background:none;border:0;color:var(--cc-accent);cursor:pointer}
+ #snote-customer-columns .sales-trash-pages button:disabled{opacity:.4;cursor:default}
+ #snote-customer-columns .sales-trash-error{color:#be3441;font-size:13px}
 }

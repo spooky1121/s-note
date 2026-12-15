@@ -141,17 +141,29 @@
  #vehicle-overlay .vehicle-identity-grid{gap:10px 8px}
  #vehicle-overlay .vehicle-body .car-identity-section .vehicle-identity-grid>label>:is(input,select:not([hidden])),#vehicle-overlay .vehicle-body .sold-info-section .sold-fields input,#vehicle-overlay #car-cost-section :is(input,.detail-lender-row select),#vehicle-overlay #detail-color-trigger.detail-color-trigger{font-size:16px;padding:7px 8px}
  #vehicle-overlay #detail-memo,#vehicle-overlay #acct-vehicle-memo{height:76px;min-height:76px;font-size:16px}
- #vehicle-overlay .vehicle-modal>.vehicle-body #car-cost-section{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+ /* The cost groups use display:contents. Align each control to the bottom of
+    its grid cell even when the rate or a custom field name takes two lines. */
+ #vehicle-overlay .vehicle-modal>.vehicle-body #car-cost-section{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+ #vehicle-overlay .vehicle-body #car-cost-section :is(.cost-edit,.detail-lender-row)>label{align-self:end;min-width:0;gap:5px}
+ #vehicle-overlay .vehicle-body #car-cost-section label:has(#detail-inventory-interest){grid-template-rows:auto 42px}
+ #vehicle-overlay .vehicle-body #car-cost-section :is(input,.detail-lender-row select,.snote-dropdown-trigger){box-sizing:border-box;min-width:0;width:100%;height:42px;min-height:42px;font-size:14px!important;padding:8px}
+ #vehicle-overlay .vehicle-body #car-cost-section input.detail-money-input{font-size:clamp(12px,3.75vw,14px)!important;padding-inline:6px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
  #vehicle-overlay #car-cost-section .core-cost-fields>label:has(:is(#detail-buy,#detail-sell)){grid-column:span 2}
- #vehicle-overlay #car-cost-section .detail-lender-row>label{grid-column:1/-1}
- #vehicle-overlay .detail-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #vehicle-overlay #car-cost-section .detail-lender-row>label{grid-column:auto}
+ #vehicle-overlay #car-cost-section .detail-summary{grid-template-columns:minmax(0,1fr)}
  #vehicle-overlay .detail-summary>.sum-cell:last-child{grid-column:1/-1}
  #vehicle-overlay .detail-summary .sum-cell strong{font-size:16px}
  #vehicle-overlay .vehicle-media-grid{grid-template-columns:1fr;gap:var(--vehicle-gap)}
  #vehicle-overlay .vehicle-media-grid .photo-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  #vehicle-overlay .vehicle-document-panel .doc-body{height:116px;min-height:116px;max-height:116px}
- #vehicle-overlay #car-cost-section .detail-repair .repair-row{grid-template-columns:minmax(0,1fr) minmax(86px,.65fr) 28px;gap:5px}
+ #vehicle-overlay .vehicle-body #car-cost-section .detail-repair .repair-row{grid-template-columns:minmax(0,1fr) 38px;gap:6px}
+ #vehicle-overlay .vehicle-body #car-cost-section .repair-row .repair-memo{grid-column:1/-1}
+ #vehicle-overlay .vehicle-body #car-cost-section .repair-row .repair-amount{grid-column:1}
+ #vehicle-overlay .vehicle-body #car-cost-section .repair-row .repair-remove{grid-column:2;grid-row:2;justify-self:center}
  #vehicle-overlay #car-cost-section .detail-repair .repair-row input{padding-inline:6px}
+}
+@media screen and (min-width:560px) and (max-width:760px){
+ #vehicle-overlay .vehicle-modal>.vehicle-body #car-cost-section{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 /* Sold details use the same fields, with a quieter memo to keep the final sale visible on laptops. */
 @media screen and (min-width:1100px) and (max-height:790px){

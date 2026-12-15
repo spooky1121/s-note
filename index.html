@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.366" data-snote-ui="2026">
+<html lang="ko" data-snote-release="2.367" data-snote-ui="2026">
 <head>
 <meta charset="utf-8" />
-<meta name="snote-deployment" content="2.366" />
+<meta name="snote-deployment" content="2.367" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -4055,7 +4055,7 @@ async function buildCustomerManagement(){
  window.SnoteCustomerList?.clear();
  const ownerId=currentUser.username,actor=currentUser,view=++snote214CustomerView,scope=window.snoteRecycleBinBridge?.context();
  const current=()=>currentUser===actor&&currentUser.username===ownerId&&!isAccountant()&&view===snote214CustomerView&&route==='users'&&(!scope||window.snoteRecycleBinBridge?.current(scope)===true);
- $('alt-title').textContent='고객 관리';$('alt-title').style.display='';$('alt-copy').textContent='고객과 차량 정보를 한곳에서 확인하세요.';
+ for(const id of ['alt-title','alt-copy']){$(id).textContent='';$(id).style.display='none';}
  const host=$('alt-content');host.innerHTML='<div id="snote-customer-columns" class="snote-customer-columns"><section class="snote-customer-column snote-customer-column-purchase" aria-label="매입 고객"><div id="snote-purchase-customers-host"><p class="empty" data-purchase-list-loading>매입 고객 정보를 불러오는 중…</p></div></section><section class="snote-customer-column snote-customer-column-sales" aria-labelledby="snote-sales-customers-title"><div class="snote-customer-panel-heading"><h2 id="snote-sales-customers-title">판매 고객</h2><span id="snote-sales-customers-count"></span></div><div id="snote-sales-customers-host"><div class="empty">판매 고객 정보를 불러오는 중…</div></div></section></div>';
  const salesHost=host.querySelector('#snote-sales-customers-host'),purchaseHost=host.querySelector('#snote-purchase-customers-host');let purchaseRequested=false;
  const mountPurchases=()=>{if(purchaseRequested||!current()||!window.SnotePurchaseConfirmationEntry)return;purchaseRequested=true;void window.SnotePurchaseConfirmationEntry.mountCustomers({host:purchaseHost,isCurrent:current,legacyRoot:salesHost.querySelector('#snote-customer-view')});};
@@ -4077,6 +4077,7 @@ async function buildCustomerManagement(){
     const visual=car?thumbHtml(car):'<svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 21 6-12h26l6 12M11 22h42v15H11zM15 37v4m34-4v4M17 27h6m18 0h6"/></svg>';
     return `<tr><td data-label="차량"><button type="button" class="snote202-car-open snote-customer-car" data-customer-car="${esc(r.carId)}" aria-label="${esc(car?.model||r.carModel||r.plate||'차량')} 차량 상세 보기"><span class="snote-customer-thumb" aria-hidden="true">${visual}</span><span class="snote-customer-car-copy"><strong>${esc(car?.model||r.carModel||'연결 차량 없음')}</strong><small>${esc(car?.plate||r.plate||'')}</small></span></button></td><td data-label="고객"><b>${esc(r.name||'')}</b><small>${esc(r.phone||'')}</small></td><td data-label="상태"><span class="zc75-status ${status==='판매완료'?'done':status==='계약중'?'contract':'selling'}">${status}</span></td><td data-label="주소">${esc(r.address||'미입력')}</td><td data-label="관리"><div class="zc75-actions">${action('records','data-customer-records','판매 확인 자료 보기')}${action('delete','data-customer-delete','고객 삭제')}</div></td></tr>`;
    }});
+  window.SnoteCustomerColumns?.mountSalesTrash(salesHost,scope,current);
   mountPurchases();
   await legacyMount;
  }catch(e){if(current()){salesHost.innerHTML='<div class="empty">판매 고객정보를 불러오지 못했습니다. 연결 상태를 확인해 주세요.</div>';mountPurchases();}}
@@ -4703,7 +4704,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.366" defer></script>
+<script src="assets/release-info.js?v=2.367" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.362">
 <script src="assets/encar-ad-input.js?v=2.362" defer></script>
 <script src="assets/encar-id.js?v=2.363" defer></script>
@@ -4741,7 +4742,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/contracting-vehicles.css?v=2.315" data-snote-type-scale>
 <link rel="stylesheet" href="assets/action-icons.css?v=2.162">
 
-<link rel="stylesheet" href="assets/vehicle-viewport.css?v=2.167">
+<link rel="stylesheet" href="assets/vehicle-viewport.css?v=2.367">
 <link rel="stylesheet" href="assets/document-viewport.css?v=2.346">
 <script src="assets/document-viewport.js?v=2.199" defer></script>
 <link rel="stylesheet" href="assets/quote-cost-editor.css?v=2.210" data-snote-type-scale>
@@ -4764,7 +4765,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/design-settings-office.css?v=2.179" data-snote-type-scale>
 <script src="assets/design-purchase.js?v=2.329" defer></script>
 <script src="assets/purchase-confirmation-entry.js?v=2.346" defer></script>
-<script src="assets/design-vehicle.js?v=2.323" defer></script>
+<script src="assets/design-vehicle.js?v=2.367" defer></script>
 <script src="assets/design-settings-office.js?v=2.251" defer></script>
 <link rel="stylesheet" href="assets/signup-registration.css?v=2.363">
 <script src="assets/signup-registration.js?v=2.363" defer></script>
@@ -4788,9 +4789,9 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <script src="assets/native-photo-picker.js?v=2.314" defer></script>
 <link rel="stylesheet" href="assets/mobile-button-density.css?v=2.348" data-snote-type-scale>
 <link rel="stylesheet" href="assets/ui-2026.css?v=2.364">
-<link rel="stylesheet" href="assets/vehicle-header-mobile.css?v=2.366">
+<link rel="stylesheet" href="assets/vehicle-header-mobile.css?v=2.367">
 <script src="assets/vehicle-swipe-close.js?v=2.366" defer></script>
-<link rel="stylesheet" href="assets/customer-columns.css?v=2.366">
-<script src="assets/customer-columns.js?v=2.366" defer></script>
+<link rel="stylesheet" href="assets/customer-columns.css?v=2.367">
+<script src="assets/customer-columns.js?v=2.367" defer></script>
 </body>
 </html>
