@@ -118,14 +118,26 @@ test('Encar saved list links retain native navigation and empty link state is id
  }finally{dom.window.close();}
 });
 
-test('vehicle tabs avoid steady tabindex writes and retain mobile, desktop and accountant transitions',async()=>{
- const dom=new JSDOM('<!doctype html><body><section id="vehicle-overlay"><div class="vehicle-modal"><div class="vehicle-heading"><span id="vehicle-meta">12가3456</span></div><div id="vehicle-overview"><div class="vehicle-metric"><label>판매예정가</label><strong>50,000,000원</strong></div></div><section class="vehicle-info-column"></section><section id="car-cost-section"><input id="detail-sell" value="50,000,000" disabled></section><section class="vehicle-media-grid"></section></div></section>',{runScripts:'outside-only',pretendToBeVisual:true,url:'https://example.invalid/'}),w=dom.window,media={matches:true,addEventListener(name,handler){this.changed=handler;}};
- w.matchMedia=()=>media;try{
-  w.eval(source('design-vehicle.js'));await settle(w);const nav=w.document.querySelector('#design-vehicle-tabs'),tabs=[...nav.querySelectorAll('button')],money=w.document.querySelector('#car-cost-section'),field=w.document.querySelector('#detail-sell');let writes=0;const observer=new w.MutationObserver(records=>writes+=records.length);observer.observe(nav,{subtree:true,attributes:true});
-  for(let i=0;i<4;i++){w.SnoteDesignVehicle.refresh();await settle(w);}assert.equal(writes,0);assert.equal(tabs[0].tabIndex,0);assert.equal(tabs[1].tabIndex,-1);
-  tabs[1].click();await settle(w);assert.equal(tabs[1].tabIndex,0);assert.equal(tabs[0].tabIndex,-1);assert.equal(money.classList.contains('design-vehicle-inactive'),false);assert.equal(field.disabled,true,'Presentation changes must preserve permission disabled flags');
-  media.matches=false;media.changed();await settle(w);assert.equal(nav.hidden,true);assert.equal(money.hasAttribute('role'),false);assert.equal(money.hasAttribute('aria-labelledby'),false);assert.equal(money.classList.contains('design-vehicle-inactive'),false);
-  media.matches=true;media.changed();await settle(w);assert.equal(nav.hidden,false);assert.equal(money.getAttribute('role'),'tabpanel');
-  w.document.body.classList.add('accountant-mode');await settle(w);assert.equal(nav.hidden,true);assert.equal(money.hasAttribute('role'),false);assert.equal(field.disabled,true);observer.disconnect();
+test('vehicle tab refresh preserves keyboard focus and disabled fields across view and role changes',async()=>{
+ const dom=new JSDOM('<!doctype html><body><section id="vehicle-overlay" class="open"><div class="vehicle-modal"><div class="vehicle-heading"><span id="vehicle-meta"></span><div id="vehicle-header-actions"></div></div><div class="vehicle-body"><div id="vehicle-overview"></div><section class="vehicle-info-column"></section><section id="car-cost-section"><input id="detail-sell" disabled></section><section class="vehicle-media-grid"><section class="vehicle-document-panel"></section></section></div></div></section>',{runScripts:'outside-only',pretendToBeVisual:true,url:'https://example.invalid/'}),w=dom.window;
+ const state={key:'synthetic-car',model:'테스트',accountant:false,documents:{}};
+ w.snoteVehicleDetailPresentation=()=>state;
+ try{
+  w.eval(source('design-vehicle.js'));await settle(w);
+  const nav=w.document.querySelector('#design-vehicle-tabs'),tabs=[...nav.querySelectorAll('button')],money=w.document.querySelector('#car-cost-section'),field=w.document.querySelector('#detail-sell');
+  const layout=()=>tabs.map(tab=>[tab.tabIndex,tab.getAttribute('aria-selected')]);
+  const refresh=async()=>{w.SnoteDesignVehicle.refresh();await settle(w);};
+  assert.deepEqual(layout(),[[0,'true'],[-1,'false'],[-1,'false']]);
+  tabs[1].click();tabs[1].focus();await settle(w);
+  assert.equal(money.getAttribute('aria-hidden'),'false');assert.equal(field.disabled,true);
+  let writes=0;
+  const watch=new w.MutationObserver(records=>writes+=records.length);watch.observe(nav,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
+  for(const width of [390,1440,390,1440]){w.innerWidth=width;await refresh();
+   assert.deepEqual(layout(),[[-1,'false'],[0,'true'],[-1,'false']]);assert.equal(w.document.activeElement,tabs[1]);
+   assert.equal(nav.hidden,false);assert.equal(money.getAttribute('role'),'tabpanel');assert.equal(field.disabled,true);
+  }
+  assert.equal(writes,0);watch.disconnect();
+  state.accountant=true;await refresh();assert.equal(nav.hidden,true);assert.equal(money.getAttribute('aria-hidden'),'true');assert.equal(field.disabled,true);
+  state.accountant=false;await refresh();assert.equal(nav.hidden,false);assert.deepEqual(layout(),[[0,'true'],[-1,'false'],[-1,'false']]);assert.equal(field.disabled,true);
  }finally{dom.window.close();}
 });
