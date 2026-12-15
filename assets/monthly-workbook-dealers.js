@@ -1,5 +1,5 @@
 /** Company-scoped dealer names and vehicle-date counts. No financial inputs are derived. */
-import { normalizeBook } from './monthly-workbook-model.js?v=2.337';
+import { normalizeBook } from './monthly-workbook-model.js?v=2.370';
 
 const NIL = '00000000-0000-0000-0000-000000000000';
 const PREFIX = 'dealer-member:';

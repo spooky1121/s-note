@@ -3093,7 +3093,7 @@ async function snote344SendMonthlyDealers(ctx,data){
  const key=ctx.key+':dealers:'+run;
  const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRun===run;
  try{
-  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.361').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
+  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.370').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
   const [module,source]=await Promise.all([snote344MonthlyDealerModule,snote344MonthlyDealerSource(ctx)]);
   if(!current())return;
   const dealerActivity=module.buildDealerActivity({companyId:ctx.companyId,month:data.month,key,...source});

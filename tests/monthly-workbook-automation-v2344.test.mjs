@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBook } from '../assets/monthly-workbook-model.js';
+import { createBook, calculate } from '../assets/monthly-workbook-model.js';
 import { createDealerAutomation } from '../assets/monthly-workbook-automation.js';
 
 // Pure child-side integration. No provider, database, storage, or real user data.
@@ -210,7 +210,10 @@ test('overflow and unavailable or inconsistent dealer data do not partially rewr
   const ambiguous = fixture(t, { book: ambiguousBook }); ambiguous.request();
   ambiguous.rates(ambiguous.snapshot());
   ambiguous.activity([member(FIRST, { name: '같은 이름' })]);
-  assert.equal(ambiguous.row(FIRST).buyFee, null, 'ambiguous names preserve the original manual fee rows');
-  for (const field of ['buyFee', 'sellFee', 'yardFee']) assert.equal(ambiguous.automation.locked(ambiguous.row(FIRST), field), false);
-  assert.deepEqual(ambiguous.automation.exportRates(), {}, 'ambiguous legacy association produces no derived export rates');
+  // v2.370 (user decision): the registered account is calculated; typed rows with the
+  // same name stay unchanged and are left out of the totals.
+  assert.equal(ambiguous.row(FIRST).buyFee, 200, 'the registered account is calculated from its own count and rate');
+  assert.deepEqual(ambiguous.state.book.dealers.filter(row => row.name === '같은 이름' && !row.id.startsWith('dealer-member:')).map(row => row.buyFee), [111, 222], 'typed rows are kept as typed');
+  assert.equal(calculate(ambiguous.state.book, []).buyFee, 200, 'typed same-name rows are not added to the account');
+  assert.ok(ambiguous.state.notices.at(-1).includes('합계에서 제외'), 'the user is told which rows were left out');
 });
