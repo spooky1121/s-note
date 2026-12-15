@@ -64,7 +64,8 @@ function parseTap(output) {
   for (const line of output.split('\n')) {
     const match = /^(?:    )?(not ok|ok) \d+ - (.*?)(?: # (SKIP|TODO).*)?$/.exec(line);
     if (!match || /^\s{8}/.test(line)) continue;
-    const name = match[2].trim();
+    // Crashed files are reported under their absolute path; keep names machine-independent.
+    const name = match[2].trim().split(root + '/').join('');
     if (match[3]) continue;
     (match[1] === 'ok' ? passed : failed).push(name);
   }

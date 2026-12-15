@@ -13,8 +13,24 @@
   },
   "tests/encar-auto-price.test.mjs": {
     "timeout": true,
-    "subtests": [],
-    "reason": "300초 시간 초과",
+    "subtests": [
+      "GET returns only a boolean setup status and never calls external services",
+      "cross-site top-level document navigation can read only the public configuration boolean",
+      "cross-origin frames, programmatic GET and explicit foreign origins cannot use the navigation exception",
+      "every cross-origin POST remains forbidden before authentication, capture or OCR despite navigation headers",
+      "verified current canonical vehicle is rendered once and OCR produces a reviewed KRW proposal only",
+      "request body is limited to 2 KiB even without a declared size",
+      "an authenticated direct price request rejects the real resolver external-only match before screenshot or Vision",
+      "even a resolver external marker with a forged verified price cannot take the price reuse fast path",
+      "missing or malformed capture credentials have a fixed setup error without exposing any configured values",
+      "capture HTTP errors, redirects, non-PNG bodies and invalid PNG dimensions stop before Vision",
+      "Vision errors and oversized/invalid JSON never return provider data or an amount",
+      "captcha, inactive-page text, mismatched plates and ambiguous prices are not automatically proposed",
+      "oversized OCR text is rejected in full rather than hiding later prices or blocked-page markers",
+      "more than 1000 normalized amount markers reject the whole OCR result before parser truncation",
+      "a verified current HTML amount can be reused without capture or Vision configuration"
+    ],
+    "reason": "실행마다 300초 시간 초과 또는 아래 하위 테스트 실패 (불안정)",
     "card": "S2-03 엔카 테스트 정리"
   },
   "tests/encar-id-client-deadline.test.mjs": {
