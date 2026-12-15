@@ -98,13 +98,6 @@
     "reason": "테스트가 snote-app-cloud.js의 사진 처리 구간을 잘라 실행하는데, 그 구간에 실시간 동기화 연결 코드(관찰자·이벤트 등록)가 들어와 실행 환경이 맞지 않음. 테스트 구조 재작성 필요",
     "card": "S2-04 테스트 환경 보완"
   },
-  "tests/optional-tools.test.cjs": {
-    "subtests": {
-      "administrator probe waits for both existing authorization context and settings host": "AssertionError: Expected values to be strictly deep-equal:"
-    },
-    "reason": "설정 화면의 차종 조회 점검 도구(taxonomy probe)를 optional-tools.js가 더 이상 불러오지 않음. 의도한 기능 제거인지 확인 필요 (기록 없음)",
-    "card": "S2-10 차종 조회 점검 도구 제거 여부 확인"
-  },
   "tests/service-telemetry.test.mjs": {
     "subtests": {
       "the database observation whitelist accepts every endpoint the server observes": "AssertionError: observed endpoints missing from the database whitelist"

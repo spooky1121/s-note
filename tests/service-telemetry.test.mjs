@@ -128,7 +128,7 @@ test('anonymous HTTP recorder emits only aggregate fields and drops identities, 
   assert.deepEqual(event,httpEvent());assert.equal(event.userId,null);assert.equal(event.adId,null);assert(!JSON.stringify(event).includes(JWT));assert(!JSON.stringify(event).includes('PRIVATE_OCR'));assert(!JSON.stringify(event).includes(COMPANY));
 });
 test('HTTP endpoint whitelist shares the observation registry and excludes public credential recovery', async () => {
-  assert(Object.isFrozen(API_OBSERVATION_PATHS));assert.equal(API_OBSERVATION_PATHS.length,15);assert.equal(API_OBSERVATION_PATHS.includes('/api/purchase-confirmation'),true);assert.equal(API_OBSERVATION_PATHS.includes('/api/account-recovery'),false);assert.equal(API_POLICIES['/api/account-recovery'].publicPost,true);
+  assert(Object.isFrozen(API_OBSERVATION_PATHS));assert.equal(API_OBSERVATION_PATHS.length,14);assert.equal(API_OBSERVATION_PATHS.includes('/api/vehicle-taxonomy-probe'),false);assert.equal(API_OBSERVATION_PATHS.includes('/api/purchase-confirmation'),true);assert.equal(API_OBSERVATION_PATHS.includes('/api/account-recovery'),false);assert.equal(API_POLICIES['/api/account-recovery'].publicPost,true);
   const observed=[];for(const endpoint of API_OBSERVATION_PATHS)await writeHttpTelemetry(ENV,httpEvent({endpoint}),{fetchImpl:async(input,options)=>{observed.push(JSON.parse(options.body).p_event.endpoint);return new Response(null,{status:204});}});
   assert.deepEqual(observed,API_OBSERVATION_PATHS);for(const method of ['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS']){let calls=0;await writeHttpTelemetry(ENV,httpEvent({method,httpStatus:405,ok:false}),{fetchImpl:async()=>{calls++;return new Response(null,{status:204});}});assert.equal(calls,1);}
 });
