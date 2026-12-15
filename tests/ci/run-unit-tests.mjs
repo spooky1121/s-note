@@ -171,14 +171,18 @@ export function baselineEntry({ timedOut, code, parsed }) {
 function run(file, timeoutMs) {
   return new Promise(resolve => {
     const started = Date.now();
-    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', file], { cwd: root, env: { ...process.env, CI: 'true' } });
+    // detached: the runner and the worker it spawns share a new process group,
+    // so a timeout can stop the worker too (killing only the runner leaves it alive).
+    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', file], { cwd: root, env: { ...process.env, CI: 'true' }, detached: true });
     let output = '';
     child.stdout.on('data', chunk => { output += chunk; });
     child.stderr.on('data', chunk => { output += chunk; });
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+    const killGroup = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } };
+    const timer = setTimeout(() => { timedOut = true; killGroup(); }, timeoutMs);
     child.on('close', code => {
       clearTimeout(timer);
+      if (timedOut) killGroup(); // anything left in the group after the runner closed
       resolve({ file, code, timedOut, seconds: Math.round((Date.now() - started) / 1000), parsed: parseTap(output) });
     });
   });
