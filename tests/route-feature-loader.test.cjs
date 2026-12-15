@@ -3,7 +3,10 @@
 // and stylesheet completion transports are replaced; routing, scope, state and retry logic are real.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'..'),SOURCE=fs.readFileSync(path.join(ROOT,'assets/feature-loader.js'),'utf8');
-const OUT=process.env.SNOTE_ROUTE_FEATURE_UNIT_DIR||'/workspace/work/loading-duplicate-audit-v2262';
+// Results go to a temporary folder unless a local audit folder is given (was a developer-PC path).
+const OUT=process.env.SNOTE_ROUTE_FEATURE_UNIT_DIR||path.join(require('node:os').tmpdir(),'snote-route-feature-unit');
+// The cache-busting version comes from the shipped loader, so a release bump does not break this test.
+const CUSTOMER_LIST=/customer-list\.js\?v=[0-9.]+/.exec(fs.readFileSync(path.join(__dirname,'../assets/feature-loader.js'),'utf8'))[0];
 const IMPORT='import(url.href)';assert.equal(SOURCE.split(IMPORT).length-1,1,'Only the known import transport may be replaced');
 const INSTRUMENTED=SOURCE.replace(IMPORT,'__import(url.href)');
 const checks=[];
@@ -52,7 +55,7 @@ run('a failed first menu import exposes a fixed error and retries only that fail
  await assert.rejects(()=>f.prepare('users',options),error=>error.code==='ROUTE_FEATURE_LOAD_FAILED'&&!/PRIVATE|https?:/u.test(error.message));
  assert.equal(states.at(-1).status,'error');assert.equal(states.at(-1).code,'ROUTE_FEATURE_LOAD_FAILED');
  assert.equal(await f.prepare('users',options),true);assert.equal(states.at(-1).status,'ready');assert.equal(f.counts['customer-list.js'],1);
- assert.deepEqual(f.requests,['/assets/customer-list.js?v=2.249','/assets/customer-list.js?v=2.249&snote_retry=1']);
+ assert.deepEqual(f.requests,['/assets/'+CUSTOMER_LIST,'/assets/'+CUSTOMER_LIST+'&snote_retry=1']);
 });
 run('an already stale actor or route starts no import and emits no loading state',async()=>{
  const f=fixture(),states=[];assert.equal(await f.prepare('users',f.role('dealer',{isCurrent:()=>false,onState:value=>states.push(value)})),false);assert.deepEqual(f.requests,[]);assert.deepEqual(states,[]);

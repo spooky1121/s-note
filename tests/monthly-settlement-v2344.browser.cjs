@@ -5,7 +5,7 @@ const {chromium}=require('playwright');
 const XLSX=require('../assets/vendor/sheetjs-0.20.3/xlsx.full.min.js');
 const ROOT=path.resolve(__dirname,'..'),OUT=process.env.SNOTE_UI_OUTPUT_DIR||path.join(os.tmpdir(),'snote-monthly-settlement-v2344');fs.mkdirSync(OUT,{recursive:true});
 const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',C='33333333-3333-4333-8333-333333333333';
-const fixtureScript=`import {createBook,fingerprint,mergeMonth} from '/assets/monthly-workbook-model.js?v=2.337';
+const fixtureScript=`import {createBook,fingerprint,mergeMonth} from '/assets/monthly-workbook-model.js?v=2.370';
 const A='${A}',B='${B}',C='${C}';
 const context={key:'fixture-company:user:frame-1',companyId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',userId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',companyName:'검증 상사',canEdit:true,mode:'cloud'};
 let payload=[],versions={};

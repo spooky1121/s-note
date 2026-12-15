@@ -82,37 +82,26 @@ function scenario(t, { order, reverse, past = false }) {
 }
 const unresolvedSameName = f => (f.automation.unresolved?.() ?? []).some(item => item.includes('동명이인'));
 
+// v2.370 (user decision): sales are counted per registered account. The typed
+// row stays as typed but is left out of every total, so one sale is counted once.
 for (const order of ['activity first', 'rates first']) for (const reverse of [false, true]) {
-  test(`same-name dealers beside a typed row (${order}${reverse ? ', reversed members' : ''})`, t => {
+  test(`same-name dealers beside a typed row are counted by account (${order}${reverse ? ', reversed members' : ''})`, t => {
     const f = scenario(t, { order, reverse });
-    // Before confirmation: nothing about the sale changes.
-    for (let round = 0; round < 3; round++) f.automation.apply();
-    let totals = calculate(f.state.book, []);
-    assert.equal(totals.sellCount, 1, 'before confirmation the typed sale is counted once');
-    assert.equal(totals.sellFee, 1000, 'before confirmation the typed 1,000 won is the only fee');
-    assert.ok(f.state.notices.at(-1)?.includes('동명이인'), 'the warning is shown before confirmation');
-    assert.ok(unresolvedSameName(f), 'the duplicate is listed as unresolved before confirmation');
-
-    // Explicit confirmation, then repeated apply.
-    const proposal = f.automation.pendingConfirmation?.();
-    if (proposal) f.automation.confirm(proposal.token);
-    totals = calculate(f.state.book, []);
-    const countAfterConfirm = totals.sellCount;
     for (let round = 0; round < 3; round++) {
       f.automation.apply();
-      const again = f.automation.pendingConfirmation?.();
-      if (again) f.automation.confirm(again.token);
+      const proposal = f.automation.pendingConfirmation?.();
+      if (proposal) f.automation.confirm(proposal.token);
     }
-    totals = calculate(f.state.book, []);
-    assert.equal(totals.sellFee, 1000, 'no automatic fee for an ambiguous member, ever');
-    for (const id of [FIRST, SECOND]) assert.equal(f.row(id)?.sellFee ?? null, null, 'ambiguous members get no automatic fee');
-    assert.equal(totals.sellCount, countAfterConfirm, 'repeated apply never increases the count further');
-    assert.ok(totals.sellCount <= 2, 'one typed sale plus one linked sale at most');
-    assert.equal(csvSellTotal(f.state.book), totals.sellCount, 'CSV shows the same count as the screen');
-    if (totals.sellCount > 1) {
-      assert.ok(unresolvedSameName(f), 'a doubled count is always listed as unresolved');
-      assert.ok(f.state.notices.at(-1)?.includes('동명이인'), 'a doubled count always keeps the warning');
-    }
+    const totals = calculate(f.state.book, []);
+    assert.equal(f.row(FIRST)?.sellCount, 1, 'the account with the sale carries it');
+    assert.equal(f.row(SECOND)?.sellCount, 0);
+    assert.equal(f.row(FIRST)?.sellFee, 1000, 'the account fee is its count × rate');
+    assert.equal(totals.sellCount, 1, 'one sale is counted once, not 2');
+    assert.equal(totals.sellFee, 1000, 'the typed 1,000 won is not added to the account fee');
+    assert.equal(csvSellTotal(f.state.book), 1, 'CSV shows the same count as the screen');
+    assert.equal(f.state.book.dealers.find(row => !row.id.startsWith('dealer-member:') && row.name === '가상 딜러')?.sellFee, 1000, 'the typed row is kept as typed');
+    assert.ok(f.state.notices.at(-1)?.includes('합계에서 제외'), 'the user is told the typed row was left out');
+    assert.equal(unresolvedSameName(f), false, 'an account-based total is final');
   });
 }
 
@@ -122,5 +111,4 @@ test('same-name dealers in a past month: repeated apply without confirmation nev
   for (let round = 0; round < 5; round++) f.automation.apply();
   assert.equal(f.state.commits.length, 0, 'no automatic save in a past month');
   assert.equal(JSON.stringify(f.state.book), before);
-  assert.ok(unresolvedSameName(f));
 });
