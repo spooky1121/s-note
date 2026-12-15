@@ -45,59 +45,53 @@ function fixture(t, { book = createBook(MONTH), month = MONTH, currentMonth = MO
 }
 const income = book => calculate(book, []).dealerIncome;
 
-test('a v2.360 duplicate (typed row + automatic row with the same name) is not re-applied and needs confirmation to clear', t => {
+// v2.370 (user decision): sales are counted per registered account. A typed row
+// with an account's name stays as typed but is left out of every total.
+test('a typed row beside an account row with the same name is kept but not added to the totals', t => {
   const book = createBook(MONTH);
   Object.assign(book.dealers[0], { name: '가상 딜러', buyFee: 5000, memo: '수기 입금' });
   Object.assign(book.dealers[1], { id: linkedId(FIRST), name: '가상 딜러', buyCount: 2, sellCount: 5, buyFee: 200, sellFee: 1000, yardFee: 1500 });
   const f = fixture(t, { book });
   f.rates(); f.activity();
   for (let index = 0; index < 3; index++) f.automation.apply();
-  assert.equal(f.state.commits.length, 0, 'repeated application never re-adds the automatic amount');
-  assert.equal(income(f.state.book), 7700, 'the existing double count is still visible, so it must be marked unresolved');
-  assert.match(f.automation.unresolved().join(' '), /동명이인 정리 필요\(가상 딜러\)/);
-  assert.match(f.state.notices.at(-1), /직접 입력 행을 삭제/);
-  const pending = f.automation.pendingConfirmation();
-  assert.deepEqual([pending.past, pending.manual, pending.clear, pending.counts, pending.count], [false, 0, 3, 0, 3]);
-  assert.deepEqual(pending.details.map(item => [item.field, item.from, item.to]), [['buyFee', 200, null], ['sellFee', 1000, null], ['yardFee', 1500, null]]);
-  assert.equal(f.automation.linked(f.row(FIRST)), false, 'the automatic row can be deleted while unresolved');
-  assert.equal(f.automation.confirm(), true);
-  assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [null, null, null]);
+  assert.equal(f.state.commits.length, 0, 'the account row already matches its count and rate');
+  assert.equal(income(f.state.book), 2700, 'only the account is counted; the typed 5,000 is not added');
   assert.equal(f.manual('가상 딜러')[0].buyFee, 5000, 'the typed deposit is never changed');
-  assert.equal(income(f.state.book), 5000);
-  f.automation.apply(); f.automation.apply();
-  assert.equal(f.state.commits.length, 1, 'later applications stay stopped while the typed same-name row remains');
+  assert.deepEqual(f.automation.unresolved(), [], 'an account-based total is final');
+  assert.match(f.state.notices.at(-1), /합계에서 제외/);
   assert.equal(f.automation.pendingConfirmation(), null);
+  assert.equal(f.automation.linked(f.row(FIRST)), true);
 });
 
-test('the ambiguity persists across re-application; v2.360 lost it after the first pass', t => {
+test('typed same-name rows never block the account: a new account row is calculated and stays stable', t => {
   const book = createBook(MONTH);
   Object.assign(book.dealers[0], { name: '같은 이름', buyFee: 111 });
   Object.assign(book.dealers[1], { name: '같은 이름', buyFee: 222 });
   const f = fixture(t, { book });
   f.rates(); f.activity([member(FIRST, { name: '같은 이름' })]);
-  assert.equal(f.state.commits.length, 1, 'only an empty linked row is created');
-  assert.deepEqual([f.row(FIRST).buyCount, f.row(FIRST).sellCount], [null, null], 'v2.361 review: counts are not duplicated beside typed same-name rows');
-  assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [null, null, null]);
-  for (let index = 0; index < 3; index++) {
-    f.automation.apply();
-    assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [null, null, null], 'pass ' + index);
-  }
   assert.equal(f.state.commits.length, 1);
-  assert.equal(income(f.state.book), 333);
+  assert.deepEqual([f.row(FIRST).buyCount, f.row(FIRST).sellCount], [2, 5], 'the account carries its own counts');
+  assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [200, 1000, 1500]);
+  for (let index = 0; index < 3; index++) f.automation.apply();
+  assert.equal(f.state.commits.length, 1, 'repeated application changes nothing');
+  assert.equal(income(f.state.book), 2700, 'typed 111 and 222 are not added to the account');
+  assert.deepEqual(f.manual('같은 이름').map(row => row.buyFee), [111, 222]);
   const merged = mergeDealerActivity(f.state.book, { companyId: COMPANY, month: MONTH, key: 'k', ready: true, dealers: [member(FIRST, { name: '같은 이름' })] }, { companyId: COMPANY });
-  assert.deepEqual(merged.ambiguousNames, ['같은 이름']); assert.deepEqual(merged.ambiguousMembers, [FIRST]);
+  assert.deepEqual(merged.ambiguousNames, ['같은 이름'], 'the same-name rows are still reported to the user');
 });
 
-test('deleting or renaming the typed same-name row resolves the conflict and only then resumes automatic fees', t => {
+test('renaming the typed row brings it back into the totals beside the account', t => {
   const book = createBook(MONTH);
   Object.assign(book.dealers[0], { name: '가상 딜러', buyFee: 5000 });
   Object.assign(book.dealers[1], { id: linkedId(FIRST), name: '가상 딜러', buyCount: 2, sellCount: 5 });
   const f = fixture(t, { book });
   f.rates(); f.activity();
-  assert.equal(f.row(FIRST).buyFee, null);
+  assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [200, 1000, 1500]);
+  assert.equal(income(f.state.book), 2700);
   f.state.book.dealers[0].name = '가상 딜러(이전 거래)';
   f.automation.apply();
   assert.deepEqual([f.row(FIRST).buyFee, f.row(FIRST).sellFee, f.row(FIRST).yardFee], [200, 1000, 1500]);
+  assert.equal(income(f.state.book), 7700, 'a differently named typed row is counted again');
   assert.deepEqual(f.automation.unresolved(), []);
 });
 
@@ -280,34 +274,29 @@ test('review ②: loading rates, failed rates and an application error are unres
   assert.ok(g.automation.unresolved().includes('자동 집계 오류'));
 });
 
-test('review ③: a typed count and a new automatic count for the same name are not added together', t => {
+test('review ③ (v2.370): a typed count is not added to same-name accounts; each account counts its own sales', t => {
   const book = createBook(MONTH);
   Object.assign(book.dealers[0], { name: '동명', buyCount: 1, sellCount: 1 });
   const f = fixture(t, { book });
-  f.rates({}); f.activity([member(FIRST, { name: '동명', buyCount: 1, sellCount: 1 }), member(SECOND, { name: '동명', buyCount: 1, sellCount: 1 })]);
+  f.rates({}); f.activity([member(FIRST, { name: '동명', buyCount: 1, sellCount: 1 }), member(SECOND, { name: '동명', buyCount: 1, sellCount: 0 })]);
   for (let index = 0; index < 3; index++) f.automation.apply();
   const total = calculate(f.state.book, []);
-  assert.deepEqual([total.buyCount, total.sellCount], [1, 1]);
-  assert.deepEqual([f.row(FIRST).buyCount, f.row(SECOND).buyCount], [null, null]);
-  assert.match(f.automation.unresolved().join(' '), /동명이인 정리 필요/);
+  assert.deepEqual([f.row(FIRST).buyCount, f.row(SECOND).buyCount, f.row(SECOND).sellCount], [1, 1, 0]);
+  assert.deepEqual([total.buyCount, total.sellCount], [2, 1], 'two accounts, the typed row left out');
+  assert.equal(f.automation.unresolved().some(item => item.includes('동명이인')), false);
 });
 
-test('review ③: an existing duplicated count keeps its warning and changes only with explicit confirmation', t => {
+test('review ③ (v2.370): an account count update applies to the account only, never added to a typed row', t => {
   const book = createBook(MONTH);
   Object.assign(book.dealers[0], { name: '가상 딜러', buyCount: 1 });
   Object.assign(book.dealers[1], { id: linkedId(FIRST), name: '가상 딜러', buyCount: 1, sellCount: 5 });
   const f = fixture(t, { book });
   f.rates({}); f.activity([member(FIRST, { buyCount: 2 })]);
-  f.automation.apply();
-  assert.equal(f.state.commits.length, 0);
-  assert.equal(calculate(f.state.book, []).buyCount, 2);
-  const pending = f.automation.pendingConfirmation();
-  assert.equal(pending.counts, 1);
-  assert.deepEqual(pending.details.map(item => [item.field, item.from, item.to]), [['buyCount', 1, 2]]);
-  assert.match(f.state.notices.at(-1), /합산될 수 있어 반영하지 않았습니다/);
-  assert.equal(f.automation.confirm(pending.token), true);
+  for (let index = 0; index < 3; index++) f.automation.apply();
   assert.equal(f.row(FIRST).buyCount, 2);
-  assert.match(f.automation.unresolved().join(' '), /동명이인 정리 필요/, 'the duplicate warning stays until the typed row is resolved');
+  assert.equal(calculate(f.state.book, []).buyCount, 2, 'the account count, not 1 + 2');
+  assert.equal(f.manual('가상 딜러')[0].buyCount, 1, 'the typed row is not changed');
+  assert.equal(f.automation.unresolved().some(item => item.includes('동명이인')), false);
 });
 
 test('review ①: an orphan is not released after its writer becomes active again', () => {

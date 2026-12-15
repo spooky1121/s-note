@@ -1,4 +1,4 @@
-import { normalizeBook, calculate } from './monthly-workbook-model.js?v=2.337';
+import { normalizeBook, calculate, shadowedDealerIds } from './monthly-workbook-model.js?v=2.370';
 
 const escaped = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const integer = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
@@ -46,11 +46,13 @@ export function renderPrint(value, allBooks = [], options = {}) {
   // v2.361: unresolved automation must never print as a final settlement.
   if (typeof unresolved === 'string' && unresolved.trim()) rows.push(`<p class="print-status" data-print-unresolved>${escaped(unresolved.trim().slice(0, 500))}</p>`);
   rows.push('<div class="print-grid-main">');
-  const dealerRows = book.dealers.map(row => {
+  const shadowed = shadowedDealerIds(book);
+  // Typed rows with a registered account's name are shown last and are not in the total.
+  const dealerRows = [...book.dealers.filter(row => !shadowed.has(row.id)), ...book.dealers.filter(row => shadowed.has(row.id))].map(row => {
     const values = [row.buyFee, row.sellFee, row.yardFee];
     const rowTotal = values.some(amount => amount !== null) ? values.reduce((sum, amount) => sum + (amount ?? 0), 0) : null;
     return '<tr>' + textCell(row.name) + numericCell(row.buyCount) + numericCell(row.sellCount)
-      + numericCell(row.buyFee) + numericCell(row.sellFee) + numericCell(row.yardFee) + numericCell(rowTotal) + textCell(row.memo, true) + '</tr>';
+      + numericCell(row.buyFee) + numericCell(row.sellFee) + numericCell(row.yardFee) + numericCell(rowTotal) + textCell(shadowed.has(row.id) ? ('[합계 제외: 등록 계정과 같은 이름] ' + row.memo).trim() : row.memo, true) + '</tr>';
   });
   rows.push(table('딜러별 입금', ['name', 'buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee', 'total', 'memo'].map(key => labels.dealers[key]), dealerRows,
     '<tr><th scope="row">합계</th>' + [total.buyCount, total.sellCount, total.buyFee, total.sellFee, total.yardFee, total.dealerIncome].map(value => numericCell(value)).join('') + textCell('') + '</tr>', 'dealers'));

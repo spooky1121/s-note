@@ -219,9 +219,24 @@ export function normalizeInventoryFinance(value, companyId) {
       || !Number.isSafeInteger(value.remaining) || value.remaining !== value.limit - value.used) return null;
   return { key: value.key, companyId: value.companyId, ready: true, limit: value.limit, used: value.used, remaining: value.remaining };
 }
+// v2.370 (user decision): sales are counted per registered account. A typed row
+// whose name equals a row linked to a registered account ("dealer-member:<uuid>")
+// is kept and shown, but it is excluded from every total so the same sale is
+// never counted twice. Renaming the typed row brings it back into the totals.
+const LINKED_DEALER = /^dealer-member:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const dealerName = value => String(value ?? '').trim().normalize('NFC');
+export function shadowedDealerIds(book) {
+  const linked = new Set((book?.dealers || []).filter(row => LINKED_DEALER.test(row.id) && dealerName(row.name)).map(row => dealerName(row.name)));
+  return new Set((book?.dealers || []).filter(row => !LINKED_DEALER.test(row.id) && dealerName(row.name) && linked.has(dealerName(row.name))).map(row => row.id));
+}
+export function countedDealers(book) {
+  const shadowed = shadowedDealerIds(book);
+  return book.dealers.filter(row => !shadowed.has(row.id));
+}
 function cashTotals(book) {
-  const buyCount = sum(book.dealers.map(row => row.buyCount)), sellCount = sum(book.dealers.map(row => row.sellCount));
-  const buyFee = sum(book.dealers.map(row => row.buyFee)), sellFee = sum(book.dealers.map(row => row.sellFee)), yardFee = sum(book.dealers.map(row => row.yardFee));
+  const dealers = countedDealers(book);
+  const buyCount = sum(dealers.map(row => row.buyCount)), sellCount = sum(dealers.map(row => row.sellCount));
+  const buyFee = sum(dealers.map(row => row.buyFee)), sellFee = sum(dealers.map(row => row.sellFee)), yardFee = sum(dealers.map(row => row.yardFee));
   const dealerIncome = sum([buyFee, sellFee, yardFee]), revenueIncome = sum(book.revenues.map(row => row.amount));
   const income = sum([dealerIncome, revenueIncome]), expense = sum(book.expenses.map(row => row.amount));
   const operatingNet = safe(income - expense), adjustment = sum(book.adjustments.map(row => row.amount));
@@ -306,7 +321,8 @@ export function exportCSV(value, allBooks = [], options = {}) {
     ['마감잔액', total.closing], ['입력 계좌잔액 합계', total.bankActual], ['통장-결산 차액', total.bankDifference], ['미수/정산 보조 합계', total.receivableTotal],
     ['금융 약정한도', total.financeLimit], ['금융 사용액', total.financeUsed], ['금융 잔여한도', total.financeRemaining], [],
     ['딜러별 입금'], Object.values(book.columnLabels.dealers)];
-  for (const row of book.dealers) rows.push([row.name, row.buyCount, row.sellCount, row.buyFee, row.sellFee, row.yardFee, sum([row.buyFee, row.sellFee, row.yardFee]), row.memo]);
+  const shadowed = shadowedDealerIds(book);
+  for (const row of book.dealers) rows.push([row.name, row.buyCount, row.sellCount, row.buyFee, row.sellFee, row.yardFee, sum([row.buyFee, row.sellFee, row.yardFee]), shadowed.has(row.id) ? ('[합계 제외: 등록 계정과 같은 이름] ' + row.memo).trim() : row.memo]);
   rows.push([], ['운영수익 · 딜러별 입금 외 추가 수입'], Object.values(book.columnLabels.revenues));
   for (const row of book.revenues) rows.push([row.description, row.amount, row.memo]);
   rows.push([], ['운영지출'], Object.values(book.columnLabels.expenses));

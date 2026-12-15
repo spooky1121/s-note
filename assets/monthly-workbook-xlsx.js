@@ -1,4 +1,4 @@
-import { normalizeBook, calculate } from './monthly-workbook-model.js?v=2.337';
+import { normalizeBook, calculate, shadowedDealerIds } from './monthly-workbook-model.js?v=2.370';
 
 // This small writer uses uncompressed ZIP entries, so exporting needs no vendor
 // library, network request, or asynchronous compression step.
@@ -160,8 +160,9 @@ export function buildXLSX(value, allBooks = [], options = {}) {
   fullRow('딜러별 입금', 3, 26);
   const dealerHeaders = ['name', 'buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee', 'total', 'memo'].map(key => labels.dealers[key]);
   row(dealerHeaders, 4, rowHeight(dealerHeaders.map((header, index) => [header, widths[index]]), 32));
-  const dealerStart = nextRow;
-  for (const entry of book.dealers) {
+  const dealerStart = nextRow, shadowed = shadowedDealerIds(book);
+  // Typed rows with a registered account's name are listed below the total, outside the SUM range.
+  const dealerRowFor = entry => {
     const number = nextRow, fees = [entry.buyFee, entry.sellFee, entry.yardFee];
     const entered = fees.some(amount => amount !== null), receipt = entered ? fees.reduce((sum, amount) => sum + (amount ?? 0), 0) : null;
     const setting = dealerRates.get(entry.id);
@@ -171,12 +172,17 @@ export function buildXLSX(value, allBooks = [], options = {}) {
       return numeric(entry[field], `IF(COUNT(${countCell},${rateCell})=2,${countCell}*${rateCell},"")`);
     };
     row([entry.name, numeric(entry.buyCount), numeric(entry.sellCount), fee('buyFee', 'buyRate', 'B', 'B'), fee('sellFee', 'sellRate', 'C', 'C'), fee('yardFee', 'yardRate', 'C', 'D'),
-      numeric(receipt, `IF(COUNT(D${number}:F${number})=0,"",SUM(D${number}:F${number}))`), entry.memo], 5, rowHeight([[entry.name, 24], [entry.memo, 42]]));
-  }
+      numeric(receipt, `IF(COUNT(D${number}:F${number})=0,"",SUM(D${number}:F${number}))`), shadowed.has(entry.id) ? ('[합계 제외: 등록 계정과 같은 이름] ' + entry.memo).trim() : entry.memo], 5, rowHeight([[entry.name, 24], [entry.memo, 42]]));
+  };
+  for (const entry of book.dealers) if (!shadowed.has(entry.id)) dealerRowFor(entry);
   const dealerEnd = nextRow - 1;
   const sectionSum = (column, start, end) => end >= start ? `SUM(${column}${start}:${column}${end})` : 'SUM(0)';
   const dealerTotal = row(['합계', ...['buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee', 'dealerIncome'].map((key, index) =>
     numeric(total[key], sectionSum(columns[index + 1], dealerStart, dealerEnd), 8)), ''], 7, 29);
+  if (shadowed.size) {
+    fullRow('합계 제외: 등록 계정과 이름이 같은 직접 입력 행 (다른 사람이면 성명을 구분해 주세요)', 3, 26);
+    for (const entry of book.dealers) if (shadowed.has(entry.id)) dealerRowFor(entry);
+  }
 
   function operatingTable(title, entries, keys, columnLabels, cachedTotal) {
     row([], 0, 12);
