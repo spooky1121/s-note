@@ -50,10 +50,45 @@ test('a read error is returned, not a partial list', async () => {
   assert.equal(result.error.message, 'offline');
 });
 
-test('rows inserted between pages never duplicate an id', async () => {
+test('rows shifting between pages are reported as incomplete', async () => {
   const { build } = server(2500, 1000, { shiftAfterFirst: 3 });
   const result = await helper()(build);
-  assert.equal(new Set(result.data.map(row => row.id)).size, result.data.length);
+  assert.equal(result.data, null);
+  assert.equal(result.error.code, 'SNOTE_INCOMPLETE_READ');
+});
+
+function scripted(pages) {
+  let call = 0;
+  return () => { const q = { range() { return q; }, then(res, rej) { const page = pages[Math.min(call++, pages.length - 1)]; return Promise.resolve(page).then(res, rej); } }; return q; };
+}
+const rowsOf = (n, start = 0) => Array.from({ length: n }, (_, i) => ({ id: start + i + 1 }));
+
+for (const [name, pages, options, reason] of [
+  ['a page with no data and no error', [{ data: null, error: null, count: 0 }], {}, 'no-data'],
+  ['an empty page before the total is reached', [{ data: rowsOf(1000), error: null, count: 1500 }, { data: [], error: null, count: 1500 }], {}, 'early-end'],
+  ['a total that changes mid-read', [{ data: rowsOf(1000), error: null, count: 1500 }, { data: rowsOf(500, 1000), error: null, count: 1600 }], {}, 'total-changed'],
+  ['the safety limit', [{ data: rowsOf(1000), error: null, count: 5000 }, { data: rowsOf(1000, 1000), error: null, count: 5000 }], { maxRows: 2000 }, 'limit'],
+]) {
+  test(`${name} is reported as incomplete, never as a short list`, async () => {
+    const result = await helper()(scripted(pages), options);
+    assert.equal(result.data, null);
+    assert.equal(result.error.reason, reason);
+  });
+}
+
+test('a changed account or company stops the read', async () => {
+  let live = true, calls = 0;
+  const build = () => { const q = { range() { return q; }, then(res, rej) { calls++; live = false; return Promise.resolve({ data: rowsOf(1000), error: null, count: 3000 }).then(res, rej); } }; return q; };
+  const result = await helper()(build, { isCurrent: () => live });
+  assert.equal(result.error.reason, 'scope');
+  assert.equal(calls, 1, 'no further page is read for the old scope');
+});
+
+test('an empty table is a complete empty list', async () => {
+  const result = await helper()(scripted([{ data: [], error: null, count: 0 }]));
+  assert.equal(result.error, null);
+  assert.equal(result.data.length, 0);
+  assert.equal(result.count, 0);
 });
 
 test('rows with the same id under different owners are both kept', async () => {
@@ -67,6 +102,7 @@ test('rows with the same id under different owners are both kept', async () => {
 test('the company media read uses the helper in a stable order and no fixed cap', () => {
   const media = source.slice(source.indexOf('const countDocuments=true;'), source.indexOf('const all=(r.data||[])', source.indexOf('const countDocuments=true;')));
   assert.match(media, /snoteReadAllRows\(\(\)=>base\.client\.from\('zc_media'\)/);
+  assert.match(media, /\{isCurrent:current\}\)/);
   assert.match(media, /\.order\('owner_id',\{ascending:true\}\)\.order\('id',\{ascending:true\}\)/);
   assert.doesNotMatch(media, /\.limit\(/);
 });

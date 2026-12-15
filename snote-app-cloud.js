@@ -1442,18 +1442,28 @@ async function snote315BoundedRead(query){
 // Rows are told apart by their full scoped key (company, owner, id): two
 // dealers can hold media with the same id, and both are real records.
 function snoteRowScopedKey(row){if(!row||row.id===undefined||row.id===null)return null;return JSON.stringify([row.company_id??null,row.owner_id??null,row.id]);}
-async function snoteReadAllRows(buildQuery,{pageSize=1000,maxRows=50000,keyOf=snoteRowScopedKey}={}){
+async function snoteReadAllRows(buildQuery,{pageSize=1000,maxRows=50000,keyOf=snoteRowScopedKey,isCurrent=null}={}){
+ // A list is returned only when it is known to be whole. Anything else (a page
+ // with no data, an early empty page, the safety limit reached, the total
+ // changing mid-read, the account or company changing) is an error, so the
+ // caller keeps the list it already has instead of showing a short one.
+ const incomplete=reason=>({data:null,error:{message:'목록을 끝까지 읽지 못했습니다 ('+reason+')',code:'SNOTE_INCOMPLETE_READ',reason},count:null});
  const rows=[],seen=new Set();let total=null,from=0;
- while(from<maxRows){
+ for(;;){
+  if(isCurrent&&!isCurrent())return incomplete('scope');
+  if(from>=maxRows)return incomplete('limit');
   const r=await snote315BoundedRead(buildQuery().range(from,from+pageSize-1));
   if(r.error)return {data:null,error:r.error,count:null};
-  if(total===null&&Number.isSafeInteger(r.count))total=r.count;
-  const page=Array.isArray(r.data)?r.data:[];
+  if(isCurrent&&!isCurrent())return incomplete('scope');
+  if(!Array.isArray(r.data))return incomplete('no-data');
+  if(Number.isSafeInteger(r.count)){if(total===null)total=r.count;else if(r.count!==total)return incomplete('total-changed');}
+  const page=r.data;
   for(const row of page){const key=keyOf(row);if(key!==undefined&&key!==null){if(seen.has(key))continue;seen.add(key);}rows.push(row);}
-  if(!page.length)break;
+  if(!page.length){if(total!==null&&rows.length<total)return incomplete('early-end');break;}
   from+=page.length;
-  if(total!==null?rows.length>=total:page.length<pageSize)break;
+  if(total!==null){if(rows.length>=total)break;}else if(page.length<pageSize)break;
  }
+ if(total!==null&&rows.length!==total)return incomplete('total-mismatch');
  return {data:rows,error:null,count:total};
 }
 let snote315MediaReadPending=null;
@@ -1469,7 +1479,7 @@ async function snote315ReadMedia(base){
  try{
   if(!current())throw snoteMediaScopeError();
   const countDocuments=true;
-  const r=await snoteReadAllRows(()=>base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).order('owner_id',{ascending:true}).order('id',{ascending:true}));if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
+  const r=await snoteReadAllRows(()=>base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).order('owner_id',{ascending:true}).order('id',{ascending:true}),{isCurrent:current});if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
   const all=(r.data||[]).filter(m=>m.company_id===base.companyId&&!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
   for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;if(!cached.has(snoteMediaFingerprint(metadata)))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
