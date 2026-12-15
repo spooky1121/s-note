@@ -977,6 +977,7 @@ function snote239DetailInterest(){
  if(result.ready){field.value=result.amountWon.toLocaleString('ko-KR');field.dataset.lastValidMoney=field.value;field.dataset.snoteInterestAutomatic='true';}
  else if(field.dataset.snoteInterestAutomatic==='true'){field.value='';field.dataset.lastValidMoney='';field.dataset.snoteInterestAutomatic='false';}
  field.placeholder=result.ready?'—':result.reason||'—';field.title=result.ready?'':result.reason||'';
+ const help=$('detail-interest-help');if(help&&help.textContent!==field.title)help.textContent=field.title;
  const note=$('detail-interest-basis');if(note){const lender=snoteInventoryLendersFor(draft).find(row=>row[0]===draft.inventoryLender),raw=result.ready&&draft.inventoryLoan>0?result.annualRate:lender?.[2],rate=raw==null||raw===''?null:Number(raw);note.textContent=rate!==null&&Number.isFinite(rate)&&rate>=0&&rate<=100?`연 ${rate}%`:'연 —%';}
  for(const [id,label] of [['detail-inventory-start-trigger','재고이자'],['detail-inventory-loan-start-trigger','재고대출금']]){const trigger=$(id);if(trigger){const start=globalThis.SnoteInventoryInterest?.startDate(draft)||'';if(id==='detail-inventory-start-trigger')trigger.dataset.tooltip='재고 시작일: '+(start||'미설정');trigger.setAttribute('aria-label',label+' · 재고 시작일 '+(start||'미설정')+' 설정');trigger.disabled=car.status==='판매완료'||isAccountant();}}
  return {draft,result};

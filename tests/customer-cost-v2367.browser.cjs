@@ -51,6 +51,15 @@ async function costs(width){
  try{
   await p.locator('#design-vehicle-tab-money').click();
   await p.locator('#detail-inventory-loan').waitFor();
+  await p.locator('#detail-inventory-loan').fill('9000000');
+  const hint=p.locator('#detail-interest-help');
+  await hint.waitFor({timeout:3500});
+  assert.equal(await hint.innerText(),await p.locator('#detail-inventory-interest').getAttribute('title'));
+  assert(await hint.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1));
+  assert(await hint.evaluate(e=>e.getBoundingClientRect().bottom<=document.querySelector('#detail-cost-fields input').getBoundingClientRect().top));
+  if(width<560)assert(await hint.evaluate(e=>e.getBoundingClientRect().bottom<=document.querySelector('#detail-inventory-lender').getBoundingClientRect().top));
+  await p.locator('#detail-inventory-loan').fill('0');
+  await hint.waitFor({state:'hidden',timeout:2000});
   const prices=await p.evaluate(async()=>{
    const inputs=[...document.querySelectorAll('.vehicle-header-prices .detail-money-input')];
    for(const input of inputs)input.value='1,000,000,000,000';
