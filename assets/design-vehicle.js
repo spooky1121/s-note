@@ -56,6 +56,16 @@
   const contractDate=byId('design-vehicle-contract-date'),contractTime=byId('design-vehicle-contract-day'),contracting=value.status==='계약중',day=contracting?contractDay(value.contractAt):'';contractDate.hidden=!contracting;text(contractTime,contracting?day||'확인 필요':'');if(day)contractTime.setAttribute('datetime',day);else contractTime.removeAttribute('datetime');
   const meta=byId('vehicle-meta');if(meta&&value.plate)text(meta,meta.textContent.split(/\s*·\s*/).filter(part=>part.trim()!==value.plate.trim()).join(' · '));
   const states=documentKinds.map(kind=>(value.documents||value.docs)?.[kind]),documentsPending=states.some(status=>status!=='present'&&status!=='missing'),count=states.filter(status=>status==='present').length,documentTab=byId('design-vehicle-tab-documents');text(documentCount,documentsPending?'…':count);documentTab.setAttribute('aria-busy',String(documentsPending));documentTab.setAttribute('aria-label',documentsPending?'사진·서류 등록 현황 확인 중':'사진·서류 · 서류 3개 중 '+count+'개 등록');
+  // Budget both price columns for the wider value, including grouping marks.
+  // The mobile stylesheet alone consumes this estimate. Keep the amounts intact.
+  const prices=root.querySelector('.vehicle-header-prices');
+  if(prices){
+   const ems=[...prices.querySelectorAll('.detail-money-input')].map(input=>{
+    const digits=input.value.replace(/\D/g,'').length;
+    return digits*.64+(input.value.length-digits)*.30;
+   });
+   prices.style.setProperty('--price-ems',String(Math.max(5,...ems)));
+  }
   labelActions();applyTabs(value);
   const accountingSave=root.querySelector('#acct-readonly-panel .acct-edit-actions button');accountingSave?.classList.add('design-vehicle-proxy-source');
   const target=primaryTarget(value),pending=value.busy===true&&!primary.hidden;primary.hidden=!target&&!pending;primary.disabled=!!value.busy||!target;if(target){const sale=target===actions.querySelector('.contract-launch'),saleLabel=typeof value.saleLabel==='string'&&value.saleLabel.trim()?value.saleLabel.trim():value.status==='판매완료'?'계약·고객 보기':value.status==='계약중'?'계약 이어가기':'판매 진행';text(primaryCaption,sale?saleLabel:'변경사항 저장');primary.dataset.action=sale?'sale':'save';}
