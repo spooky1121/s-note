@@ -39,7 +39,8 @@ test('only explicit status and OAuth callback policies permit external top-level
     assert.equal(called,true);assert.equal(res.status,200);assert.equal(res.headers.get('Access-Control-Allow-Origin'),null);
     assert.match(res.headers.get('Cache-Control'),/no-store/);assert.equal(res.headers.get('X-Frame-Options'),'DENY');
     assert.equal(inspectAPIRequest(request('/api/ocr',{headers})).response.status,403);
-    assert.equal(inspectAPIRequest(request('/api/vehicle-taxonomy-probe',{headers})).response.status,403);
+    // /api/vehicle-taxonomy-probe was removed with the taxonomy probe tool (v2.370).
+    assert.equal(inspectAPIRequest(request('/api/vehicle-taxonomy-probe',{headers})).response.status,404);
   }
 });
 test('configuration navigation never grants cross-origin script, iframe, explicit Origin or POST access', async () => {
@@ -57,7 +58,6 @@ test('method, auth, length, encoding and media type are checked before providers
   assert.equal(inspectAPIRequest(post({ 'Content-Type': 'text/plain' })).response.status, 415);
   assert.equal(inspectAPIRequest(post({ 'Content-Encoding': 'gzip' })).response.status, 415);
   assert.equal(inspectAPIRequest(request('/api/customer-intake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).response, undefined);
-  assert.equal(inspectAPIRequest(request('/api/vehicle-taxonomy-probe?companyId=example')).response.status, 401);
 });
 test('registration dispatch permits its public JSON and two-image multipart flow without weakening other routes', async () => {
   for (const contentType of ['application/json', 'multipart/form-data; boundary=synthetic-registration']) {
