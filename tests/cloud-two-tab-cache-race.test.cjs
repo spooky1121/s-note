@@ -63,18 +63,32 @@ function setup() {
 
 const memoOf = (list, id) => list.find(item => item.id === id)?.memo;
 
-test('two tabs editing different vehicles: both edits are kept or the loss is reported', async () => {
-  const { backend, A, B } = setup();
-  // Tab A edits car-a from its memory; tab B then rewrites the shared key from
-  // its own memory, which still holds the original car-a.
-  A.write([car('car-a', 'edited in tab A'), car('car-b', 'original B')]);
-  B.write([car('car-a', 'original A'), car('car-b', 'edited in tab B')]);
-  const a = await A.flush(), b = await B.flush();
-  const kept = memoOf(backend.row.payload, 'car-a') === 'edited in tab A' && memoOf(backend.row.payload, 'car-b') === 'edited in tab B';
-  const reported = a.ok === false || b.ok === false || A.S.conflict || B.S.conflict;
-  assert.ok(kept || reported, 'tab A\'s edit is gone from the server while both tabs report a clean save: '
-    + JSON.stringify({ server: backend.row.payload.map(item => item.memo), tabA: a, tabB: b, writes: backend.writes.length }));
-});
+// Every write order and save order. The tab whose snapshot was replaced in the
+// shared cache must report TAB_CACHE (and the user must be warned); the other
+// tab saves normally; the server holds the surviving tab's list; exactly one
+// write reaches the server.
+for (const writeFirst of ['A', 'B']) for (const flushFirst of ['A', 'B']) {
+  test(`two tabs editing different vehicles: write ${writeFirst} first, save ${flushFirst} first`, async () => {
+    const { backend, A, B } = setup();
+    const tabs = { A, B }, writeSecond = writeFirst === 'A' ? 'B' : 'A';
+    const edits = { A: [car('car-a', 'edited in tab A'), car('car-b', 'original B')], B: [car('car-a', 'original A'), car('car-b', 'edited in tab B')] };
+    tabs[writeFirst].write(edits[writeFirst]);
+    tabs[writeSecond].write(edits[writeSecond]);
+    const flushSecond = flushFirst === 'A' ? 'B' : 'A', results = {};
+    results[flushFirst] = await tabs[flushFirst].flush();
+    results[flushSecond] = await tabs[flushSecond].flush();
+    const replaced = writeFirst, survivor = writeSecond;
+    assert.equal(results[replaced].ok, false, 'the replaced tab does not report a clean save');
+    assert.match(String(results[replaced].error), /TAB_CACHE/, 'the replaced tab reports the shared-cache conflict, not a generic error');
+    assert.equal(tabs[replaced].S.conflict, true);
+    assert.ok(tabs[replaced].failures.some(message => /TAB_CACHE/.test(message)), 'the user is warned in the replaced tab');
+    assert.equal(results[survivor].ok, true, 'the other tab saves normally');
+    assert.equal(tabs[survivor].S.conflict, false);
+    assert.deepEqual(backend.row.payload, edits[survivor], 'the server holds exactly the surviving tab\'s list');
+    assert.equal(backend.row.revision, 8);
+    assert.equal(backend.writes.length, 1, 'no extra write carries the other tab\'s snapshot');
+  });
+}
 
 test('control: one tab editing alone saves its edit at the next revision', async () => {
   const { backend, A } = setup();
