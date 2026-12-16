@@ -40,21 +40,40 @@ const assert=require('node:assert/strict'),path=require('node:path');
    assert.equal(calls.length,0);
    const overflow=await p.locator('#zc72-sale-modal .zc72-dialog').evaluate(e=>e.scrollWidth-e.clientWidth);
    assert.ok(overflow<=2,'dialog overflow '+overflow);
-   await p.locator('.sale-doc-open').first().click();
-   await p.locator('.snote-id-panel .snote-id-actions button').first().waitFor();
-   assert.deepEqual(calls,['list']);
-   for(const [i,name] of ['차주 신분증','공동명의자 신분증','사업자등록증'].entries()){
-    await p.locator('.snote-id-panel').getByRole('button',{name,exact:true}).click();
-    await p.locator('.snote-id-panel img:not([hidden])').waitFor();
-    assert.equal(await p.locator('.snote-id-panel img').getAttribute('alt'),name);
+   assert.equal(await p.locator('.sale-doc-open').first().innerText(),'이미지 보기');
+   const sheetOpen=async()=>{await p.locator('.sale-doc-open').first().click();await p.locator('.sale-doc-sheet .sale-doc-item').first().waitFor();};
+   await sheetOpen();
+   assert.deepEqual(calls,['list']);await snap('sheet');
+   assert.equal(await p.evaluate(()=>document.activeElement?.classList.contains('sale-doc-item')),true,'focus starts on the first image');
+   for(const name of ['차주 신분증','공동명의자 신분증','사업자등록증']){
+    const row=p.locator('.sale-doc-sheet').getByRole('button',{name:name+' 크게 보기',exact:true});
+    await row.click();
+    await p.locator('#zoom-overlay.open #zoom-image:not([hidden])').waitFor();
+    assert.equal(await p.locator('#zoom-image').getAttribute('alt'),name);
+    assert.equal(await p.locator('#zoom-download').isHidden(),true,'ID images never offer a download');
+    assert.equal(await p.locator('#zoom-print').isHidden(),true);assert.equal(await p.locator('#zoom-share').isHidden(),true);
+    const hit=await p.evaluate(()=>{const r=document.getElementById('zoom-image').getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.id;});
+    assert.equal(hit,'zoom-image','the shared viewer is on top of the sale popup and the sheet');
+    if(name==='사업자등록증')await snap('viewer');
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(()=>!document.getElementById('zoom-overlay').classList.contains('open'));
+    assert.equal(await p.locator('#zoom-image').getAttribute('src'),null,'the image source is cleared');
+    assert.equal(await p.locator('.sale-doc-sheet').count(),1,'Escape closes only the viewer');
+    assert.equal(await p.evaluate(()=>document.activeElement?.getAttribute('aria-label')),name+' 크게 보기','focus returns to the row');
    }
-   assert.deepEqual(calls,['list','owner','joint','business']);await snap('document');
-   await p.locator('.snote-id-panel img').click();assert.ok(await p.locator('.snote-id-panel img.is-large').count());
-   await p.keyboard.press('Escape');await p.locator('.snote-id-panel').waitFor({state:'detached'});
-   assert.ok(await p.locator('#zc72-sale-modal').isVisible());
+   assert.deepEqual(calls,['list','owner','joint','business']);
+   assert.equal(await p.evaluate(()=>document.getElementById('zoom-download').hidden),false,'the shared viewer restores its download button for other callers');
+   await p.keyboard.press('Escape');await p.locator('.sale-doc-sheet').waitFor({state:'detached'});
+   assert.ok(await p.locator('#zc72-sale-modal').isVisible(),'Escape on the sheet keeps the sale popup open');
+   assert.equal(await p.evaluate(()=>document.activeElement?.classList.contains('sale-doc-open')),true,'focus returns to 이미지 보기');
+   // The 10-second refresh redraws the request rows while the sheet is open.
+   await sheetOpen();
+   await p.evaluate(()=>{const list=document.querySelector('#snote-intake-panel .snote-intake-list');const old=list.querySelector('.sale-doc-open');const copy=old.cloneNode(true);old.replaceWith(copy);});
+   await p.keyboard.press('Escape');await p.locator('.sale-doc-sheet').waitFor({state:'detached'});
+   assert.equal(await p.evaluate(()=>document.activeElement?.tagName),'BUTTON','focus never falls to the page body');
    await p.evaluate(()=>closeSaleProgress());
    await finish(f);
-   console.log('PASS dealer documents, zoom, Escape, no automatic image download',width);
+   console.log('PASS 이미지 보기 sheet → shared viewer on top, no download, Escape order, focus return',width);
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.message.slice(0,340));process.exitCode=1;});

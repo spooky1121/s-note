@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.376" data-snote-ui="2026">
+<html lang="ko" data-snote-release="2.377" data-snote-ui="2026">
 <head>
 <meta charset="utf-8" />
   <script src="assets/service-location.js?v=2.369"></script>
-<meta name="snote-deployment" content="2.376" />
+<meta name="snote-deployment" content="2.377" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -3765,7 +3765,7 @@ button, input, select, textarea { font-family: inherit; }
 <!-- v1.72 판매 진행 · 고객 정보 -->
 <div class="zc72-overlay" id="zc72-sale-modal" hidden role="presentation">
  <div class="snote-sale-frame" role="dialog" aria-modal="true" aria-labelledby="zc72-title"><button class="zc72-close" onclick="closeSaleProgress()" type="button" aria-label="판매 진행 닫기">×</button><section class="zc72-dialog">
-  <header class="zc72-head"><div class="snote-sale-heading"><div class="snote196-sale-heading"><h2 id="zc72-title">판매 진행</h2><button type="button" id="snote196-reset-btn" onclick="snote196ResetSaleForm()" title="현재 입력칸을 모두 비웁니다">↺ 입력 초기화</button></div><p id="zc72-car-title"></p></div><div class="snote-sale-actions" role="group" aria-label="고객정보 저장 및 출력"><button type="button" class="snote-sale-action" id="snote214-save-customer" onclick="saleProgressContract(event,'save')" aria-label="고객정보 저장" data-tooltip="고객정보 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12l4 4v14H3V3z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg></button><button type="submit" form="zc72-sale-form" class="snote-sale-action" id="zc72-print-button" aria-label="계약서 출력" data-tooltip="계약서 출력"><svg class="snote-action-glyph" data-snote-action-icon="contract" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 3H4v18h15v-6M7 7h5M7 10h3m-3 6 2 2 3-3"/><path d="m18 5 3 3-7 7-3 1 1-3Z"/></svg></button><button type="button" class="snote-sale-action" onclick="saleProgressContract(event,'receipt')" aria-label="인수증 출력" data-tooltip="인수증 출력"><svg class="snote-action-glyph" data-snote-action-icon="receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 8H5l-2 4v7h6M3 12h5M5 19v2M5.5 15h.01M14 4h-3v17h10V4h-3"/><rect x="14" y="2" width="4" height="4" rx=".7"/><path d="m13 10 1 1 2-2m1 1h2m-6 5 1 1 2-2m1 1h2"/></svg></button></div></header>
+  <header class="zc72-head"><div class="snote-sale-heading"><div class="snote196-sale-heading"><h2 id="zc72-title">판매 진행</h2><button type="button" id="snote196-reset-btn" onclick="snote196ResetSaleForm()" title="현재 입력칸을 모두 비웁니다">↺ 입력 초기화</button></div><p id="zc72-car-title"></p></div><div class="snote-sale-actions" role="group" aria-label="고객정보 저장 및 출력"><button type="button" class="snote-sale-action" id="snote214-save-customer" onclick="saleProgressContract(event,'save')" aria-label="고객정보 저장" data-tooltip="고객정보 저장" data-label="저장"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12l4 4v14H3V3z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg><span class="snote-sale-action-label">저장</span></button><button type="submit" form="zc72-sale-form" class="snote-sale-action" id="zc72-print-button" aria-label="계약서 출력" data-tooltip="계약서 출력" data-label="계약서"><svg class="snote-action-glyph" data-snote-action-icon="contract" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 3H4v18h15v-6M7 7h5M7 10h3m-3 6 2 2 3-3"/><path d="m18 5 3 3-7 7-3 1 1-3Z"/></svg><span class="snote-sale-action-label">계약서</span></button><button type="button" class="snote-sale-action" onclick="saleProgressContract(event,'receipt')" aria-label="인수증 출력" data-tooltip="인수증 출력" data-label="인수증"><svg class="snote-action-glyph" data-snote-action-icon="receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 8H5l-2 4v7h6M3 12h5M5 19v2M5.5 15h.01M14 4h-3v17h10V4h-3"/><rect x="14" y="2" width="4" height="4" rx=".7"/><path d="m13 10 1 1 2-2m1 1h2m-6 5 1 1 2-2m1 1h2"/></svg><span class="snote-sale-action-label">인수증</span></button></div></header>
   <section id="snote-intake-panel" class="snote-intake-panel" aria-label="휴대폰으로 고객정보 받기"></section>
   <form id="zc72-sale-form" class="zc72-form" novalidate onsubmit="saleProgressContract(event)">
     <h3 class="sale-form-title">고객 정보</h3>
@@ -4114,7 +4114,7 @@ document.addEventListener('click',async event=>{
   finally{if(snoteCustomerDeleteRequests.get(key)===operation)snoteCustomerDeleteRequests.delete(key);window.SnoteCustomerList?.setPending(selection,false);}}
 });
 document.addEventListener('keydown',e=>{if(window.SnoteMessages?.active())return;
- if(e.key==='Escape'&&!$('zc72-sale-modal').hidden&&!document.querySelector('dialog.snote-id-panel[open]')){e.stopImmediatePropagation();closeSaleProgress();}
+ if(e.key==='Escape'&&!$('zc72-sale-modal').hidden&&!document.querySelector('.snote-id-panel')){e.stopImmediatePropagation();closeSaleProgress();}
 },true);
 </script>
 
@@ -4695,7 +4695,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/login-autofill-form.js?v=2.345"></script>
 <script src="snote-app-cloud.js?v=2.375" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
-<script src="assets/snote-customer-intake.js?v=2.376" defer></script>
+<script src="assets/snote-customer-intake.js?v=2.377" defer></script>
 <script src="assets/optional-tools.js?v=2.346" defer></script>
 <script src="assets/vehicle-sharing.js?v=2.318" defer></script>
 <script src="assets/shared-vehicle-markers.js?v=2.315" defer></script>
@@ -4705,7 +4705,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.376" defer></script>
+<script src="assets/release-info.js?v=2.377" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.362">
 <script src="assets/encar-ad-input.js?v=2.362" defer></script>
 <script src="assets/encar-id.js?v=2.363" defer></script>
@@ -4756,7 +4756,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">
 <link rel="stylesheet" href="assets/vehicle-image-viewer.css?v=2.346">
-<script src="assets/vehicle-image-viewer.js?v=2.283" defer></script>
+<script src="assets/vehicle-image-viewer.js?v=2.377" defer></script>
 
 <!-- Explicit screen typography; new feature sheets are not enlarged a second time. -->
 <link rel="stylesheet" href="assets/design-system.css?v=2.184" data-snote-type-scale>
@@ -4794,6 +4794,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <script src="assets/vehicle-swipe-close.js?v=2.366" defer></script>
 <link rel="stylesheet" href="assets/customer-columns.css?v=2.367">
 <link rel="stylesheet" href="assets/dealer-finance-detail.css?v=2.373">
+<link rel="stylesheet" href="assets/sale-progress.css?v=2.377">
 <script src="assets/customer-columns.js?v=2.367" defer></script>
 </body>
 </html>
