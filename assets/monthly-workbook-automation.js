@@ -122,7 +122,10 @@ export function createDealerAutomation(api){
   if(!linked(row))return false;if(['name','buyCount','sellCount'].includes(field))return true;
   const unit=rates?.rates[dealerMemberId(row.id)],counts=activity.dealers.find(member=>member.memberId===dealerMemberId(row.id));
   const map={buyFee:['buyRate','buyCount'],sellFee:['sellRate','sellCount'],yardFee:['yardRate','sellCount']},pair=map[field];
-  return !!pair&&!!unit&&unit[pair[0]]!==null&&counts[pair[1]]!==null&&row[pair[1]]===counts[pair[1]]&&row[field]===unit[pair[0]]*counts[pair[1]];
+  if(!pair||!unit||unit[pair[0]]===null||counts[pair[1]]===null||row[pair[1]]!==counts[pair[1]])return false;
+  // v2.379: a manual rule keeps the field editable; otherwise the amount must equal the rule result.
+  const rules=api.entry()?.book.rules,rule={buyFee:'buy',sellFee:'sell',yardFee:'yard'}[field];if(rules?.[rule]?.mode==='manual')return false;
+  let fees;try{fees=dealerFees(row,unit,rules);}catch{return false;}return fees[field]!==null&&row[field]===fees[field];
  }
  function exportRates(){const out={};for(const row of api.entry()?.book.dealers||[]){const unit=rates?.rates[dealerMemberId(row.id)];if(!unit)continue;const entry={buyRate:locked(row,'buyFee')?unit.buyRate:null,sellRate:locked(row,'sellFee')?unit.sellRate:null,yardRate:locked(row,'yardFee')?unit.yardRate:null};if(Object.values(entry).some(value=>value!==null))out[row.id]=entry;}return out;}
  /** Short labels for outputs. Any entry means the totals must not be presented as final. */
@@ -136,5 +139,17 @@ export function createDealerAutomation(api){
   if(applyError)result.push('자동 집계 오류');
   return result;
  }
- return Object.freeze({request,receive,apply,reset,saved,linked,locked,exportRates,unresolved,confirm:token=>apply({confirmed:true,token}),pendingConfirmation:()=>proposal?structuredClone(proposal):null,ready:()=>matching()&&activity.ready,dealers:()=>matching()&&activity.ready?activity.dealers.map(({memberId,name})=>({memberId,name})):[],snapshot:()=>rates});
+ /** v2.379: a rule or exemption change keeps automatic amounts automatic. Fields that were
+  * rule-derived before the change get the new rule result; typed amounts stay as typed. */
+ function retarget(change){
+  const entry=api.entry();if(!entry)return change();
+  const before=new Map();for(const row of entry.book.dealers)before.set(row.id,['buyFee','sellFee','yardFee'].filter(field=>locked(row,field)));
+  const result=change();
+  for(const row of entry.book.dealers){const fields=before.get(row.id);if(!fields?.length)continue;const unit=rates?.rates[dealerMemberId(row.id)];if(!unit)continue;
+   let fees;try{fees=dealerFees(row,unit,entry.book.rules);}catch{continue;}
+   const rule={buyFee:'buy',sellFee:'sell',yardFee:'yard'};
+   for(const field of fields){if(entry.book.rules[rule[field]].mode==='manual')continue;if(fees[field]!==null)row[field]=fees[field];}}
+  return result;
+ }
+ return Object.freeze({request,receive,apply,reset,saved,linked,locked,retarget,exportRates,unresolved,confirm:token=>apply({confirmed:true,token}),pendingConfirmation:()=>proposal?structuredClone(proposal):null,ready:()=>matching()&&activity.ready,dealers:()=>matching()&&activity.ready?activity.dealers.map(({memberId,name})=>({memberId,name})):[],snapshot:()=>rates});
 }
