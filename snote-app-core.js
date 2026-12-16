@@ -500,9 +500,16 @@ function snotePageFromLocation(){
  return page&&Object.prototype.hasOwnProperty.call(pages,page)?page:null;
 }
 let snotePendingPage=null;
+const snoteScannerMobile=window.matchMedia('(max-width:760px), (pointer:coarse) and (max-height:540px) and (max-width:1024px)');
+snoteScannerMobile.addEventListener?.('change',()=>{
+ if(!isAccountant()||!snoteWorkspaceVisible())return;
+ buildMenus();
+ // Preserve a running desktop capture when the window is temporarily narrowed.
+});
 function snotePageAllowed(page){
  return !!currentUser&&Object.prototype.hasOwnProperty.call(pages,page)&&
   (!['inventoryFinance','prestock','monthly','acctFinance'].includes(page)||isFinanceManager())&&
+  (page!=='acctScanner'||!snoteScannerMobile.matches)&&
   (!snote239AccountantPage(page)||isAccountant())&&
   (page!=='dealerLookup'||currentUser.role==='dealer')&&(page!=='dealerForms'||['dealer','admin','accountant'].includes(currentUser.role))&&(page!=='settings'||!isAccountant())&&(page!=='users'||!isAccountant())&&(page!=='recycle'||!isAccountant())&&(page!=='vehicleInspection'||currentUser.role==='dealer')&&(page!=='companyBuy'||snoteCanCompanyPurchase())&&(!['contractOffice','contractArchive'].includes(page)||isAccountant());
 }
@@ -1291,7 +1298,7 @@ function buildMenus(){
  const nav=$('desktop-nav');
  if(acct){
   nav.dataset.accountantNavigation='true';
-  if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.renderMenu(nav,{route,navigate:page=>navigate(page)});else nav.replaceChildren();
+  if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.renderMenu(nav,{route,hideScanner:snoteScannerMobile.matches,navigate:page=>navigate(page)});else nav.replaceChildren();
  }else{
  delete nav.dataset.accountantNavigation;
  nav.innerHTML=Object.entries(pages).filter(([id])=>allowed.includes(id)&&(id!=='companyBuy'||snoteCanCompanyPurchase())).map(([id,p])=>{
@@ -1303,7 +1310,7 @@ function buildMenus(){
  [['dashboard','홈','home'],['buy','매입','buy'],['sell','판매','sold'],['finance','정산','profit'],['add','등록','plus']];
  $('bottom-nav').innerHTML=items.map(([id,label,icon])=>`<button data-snote-icon-sizing="static" aria-label="${label}" class="${id==='add'?'plus-tab ':''}${id===route||acct&&(id==='buy'&&['sell','acctCustomers'].includes(route)||id==='inventoryFinance'&&route==='prestock'||id==='contractArchive'&&['contractOffice','acctOperations'].includes(route))?'active':''}" onclick="${id==='add'?'openAdd()':`navigate('${id}')`}">${id==='add'?`<span class="mobile-plus">${snoteMenuIcon(id,icon)}</span>`:snoteMenuIcon(id,icon)}<span>${label}</span>${id==='finance'?zc81DashboardLockMark(id):''}</button>`).join('');
  const drawer=$('mobile-drawer-nav');if(drawer){
-  if(acct){drawer.dataset.accountantNavigation='true';if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.renderMenu(drawer,{route,navigate:page=>navigate(page)});else drawer.replaceChildren();}
+  if(acct){drawer.dataset.accountantNavigation='true';if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.renderMenu(drawer,{route,hideScanner:true,navigate:page=>navigate(page)});else drawer.replaceChildren();}
   else{delete drawer.dataset.accountantNavigation;drawer.innerHTML=nav.innerHTML+`<button class="mobile-new-car" data-snote-icon-sizing="static" onclick="closeMobileDrawer();openAdd()">${snoteMenuIcon('add','plus')}<span>차량 신규 등록</span></button>`;}
   $('mobile-drawer-name').textContent=currentUser?.name||'사용자';
   $('mobile-drawer-role').textContent=adm?'관리자 · 모든 업무 권한':acct?'경리 · 상사 업무 관리':'딜러 · 내 차량 관리';
@@ -4718,7 +4725,17 @@ function renderVehiclePhotos(car){
  $('photo-grid').innerHTML=tiles+(photos.length<5?`<button type="button" class="photo-tile add-tile snote-detail-icon is-add" onclick="triggerMediaInput('photos')" aria-label="실차 사진 ${photos.length?'추가':'등록'}">${snote238VehicleIcon('add')}</button>`:'');
  $('zc-reference-hint').textContent='';
 }
-function renderDocTab(){if(!activeCarId)return;const all=carFiles(activeCarId);for(const kind of ['registration','inspection']){const el=$('doc-tab-'+kind);el.classList.toggle('active',activeDocTab===kind);el.setAttribute('aria-selected',activeDocTab===kind?'true':'false')}
+function renderDocTab(){if(!activeCarId)return;
+ const attachments=$('scanner-attached');
+ if(attachments){
+  attachments.hidden=!isAccountant()||!window.snoteScannerBridge?.review;
+  attachments.onclick=async()=>{
+   const id=activeCarId,client=window.snoteScannerBridge.review(null,()=>activeCarId===id&&!attachments.hidden);
+   try{await window.SnoteFeatures.load('scanReview');if(client.current())window.SnoteScannerReview.attached(client,String(id));}
+   catch{if(client.current())alert('스캔 서류 화면을 불러오지 못했습니다.');}
+  };
+ }
+ const all=carFiles(activeCarId);for(const kind of ['registration','inspection']){const el=$('doc-tab-'+kind);el.classList.toggle('active',activeDocTab===kind);el.setAttribute('aria-selected',activeDocTab===kind?'true':'false')}
  const entries=activeDocTab==='registration'?[['registration','자동차등록증']]:[['inspection1','성능·상태점검기록부 · 1페이지'],['inspection2','성능·상태점검기록부 · 2페이지']];
  $('doc-grid').innerHTML=entries.map(([group,title])=>{const item=all.find(x=>x.group===group);return `<article class="doc-card${item?' snote-media-document':''}"><div class="doc-title">${title}</div><div class="doc-body">${item?`<button type="button" class="doc-thumb" data-snote-media-id="${esc(item.id)}" aria-label="${title} 확대 보기" onclick="${snoteVehicleMediaClick('openZoom',item.id)}"><img src="${esc(snoteMediaImageSource(item))}"${snoteMediaImageAttributes(item)} alt="${title}" loading="lazy" /></button>`:`<div class="doc-placeholder" aria-hidden="true">${ico('clipboard')}</div>`}</div><div class="doc-footer"><button type="button" class="small-action primary snote-detail-icon ${item?'is-replace':'is-add'}" onclick="triggerMediaInput('${group}')" aria-label="${title} ${item?'이미지 교체':'사진 등록'}" title="${title} ${item?'이미지 교체':'사진 등록'}">${snote238VehicleIcon(item?'replace':'add')}</button>${item?`<button type="button" class="small-action danger snote-detail-icon is-delete" onclick="${snoteVehicleMediaClick('removeMedia',item.id)}" aria-label="${title} 삭제" title="${title} 삭제">${snote238VehicleIcon('delete')}</button>`:''}</div></article>`}).join('');
  updateVinOcrTab();updateVehicleVINAction();

@@ -13,13 +13,13 @@ function revision(v){if(!Number.isInteger(v)||v<0||v>=2147483647)fail('INVALID_R
 function config(env={}){let url;try{url=new URL(env.SUPABASE_URL);}catch{fail('SETUP_REQUIRED');}const pub=env.SUPABASE_PUBLISHABLE_KEY,service=env.SUPABASE_SERVICE_ROLE_KEY;
  if(url.protocol!=='https:'||!/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)||url.pathname!=='/'||url.search||url.hash||url.username||url.password||url.port||typeof pub!=='string'||typeof service!=='string'||!pub||!service||pub===service||[pub,service].some(v=>v.length>8192||/[\r\n]/.test(v)))fail('SETUP_REQUIRED');return {url:url.origin,pub,service};}
 function dbError(status,data){if(status===401)fail('UNAUTHORIZED');if(status===403||data?.code==='42501')fail('FORBIDDEN');if(status===409||['40001','23505'].includes(data?.code))fail('CONFLICT');if(data?.code==='54000')fail('BUSY');if(data?.code==='22023')fail('INVALID_REQUEST');if(['PGRST202','PGRST204','42P01','42703','42883','55000'].includes(data?.code))fail('SETUP_REQUIRED');fail('NETWORK');}
-async function upstream(c,path,{jwt,body,method='POST',binary=false,mime,storage=false}={}){
+async function upstream(c,path,{jwt,body,method='POST',binary=false,mime,storage=false,limit=0}={}){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
  try{const key=jwt?c.pub:c.service,response=await fetch(c.url+path,{method,redirect:'manual',cache:'no-store',signal:controller.signal,
   headers:{apikey:key,Authorization:'Bearer '+(jwt||c.service),...(body===undefined?{}:{'Content-Type':mime||'application/json'}),...(storage&&method==='POST'?{'x-upsert':'false'}:{})},
   ...(body===undefined?{}:{body:storage&&mime?body:JSON.stringify(body)})});
   if(response.status>=300&&response.status<400){void response.body?.cancel().catch(()=>{});fail('NETWORK');}
-  const raw=await readBoundedBytes(response,binary&&response.ok?MAX_FILE:65536,{timeoutMs:18000});
+  const raw=await readBoundedBytes(response,response.ok&&limit?limit:binary&&response.ok?MAX_FILE:65536,{timeoutMs:18000});
   if(binary&&response.ok)return {bytes:raw,mimeType:(response.headers.get('Content-Type')||'').split(';')[0].toLowerCase()};
   let data;try{data=raw.length?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)):null;}catch{fail('NETWORK');}
   if(!response.ok){if(storage&&[404,409].includes(response.status))return {status:response.status,data};dbError(response.status,data);}return {status:response.status,data};
@@ -48,6 +48,27 @@ export async function openScannerScope(env,jwt,companyId){
  if(typeof jwt!=='string'||jwt.length>8193||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt))fail('UNAUTHORIZED');
  const c=config(env),scope=await authorize(c,jwt,uuid(companyId));
  return Object.freeze({...scope,async check(){const current=await authorize(c,jwt,scope.companyId);if(current.actorId!==scope.actorId||current.sessionId!==scope.sessionId||current.companyId!==scope.companyId)fail('FORBIDDEN');return current;}});
+}
+// Service-role transport shared only by the scanner review route.
+export function scannerReviewStorage(env,scope){
+ const c=config(env),base='/storage/v1/object/snote-scanner-review/'+scope.companyId+'/';
+ function path(source,object){return base+uuid(source)+'/'+(object==='original.pdf'?object:uuid(object));}
+ return {
+  async rpc(action,payload){
+   return (await upstream(c,'/rest/v1/rpc/snote_scanner_review',{limit:4*1024*1024,body:{
+    p_actor:scope.actorId,p_session:scope.sessionId,p_company:scope.companyId,p_action:action,p_payload:payload
+   }})).data;
+  },
+  async put(source,object,bytes,mime){
+   const r=await upstream(c,path(source,object),{storage:true,body:bytes,mime});
+   if(r.status!==200&&r.status!==201)fail('CONFLICT');
+  },
+  async read(source,object,sha){
+   const r=await upstream(c,path(source,object),{method:'GET',storage:true,binary:true,limit:16*1024*1024});
+   if(!r.bytes||await hash(r.bytes)!==sha)fail('CONFLICT');
+   return r.bytes;
+  }
+ };
 }
 // Server-only reader for derived scanner features. Callers can never provide a
 // Storage path; every use resolves the live office ACL and immutable scan first.
