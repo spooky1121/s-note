@@ -357,13 +357,14 @@ async function runBrowser(){await initialize();browser=await chromium.launch({he
  const customer=await browser.newPage({viewport:{width:390,height:900}});const submit=await mobile(customer,link,{receipt:{children:'two',business:'cash'}});const row=(await db.query('select * from public.snote_customer_intake')).rows[0];const canonical=await saved();assert.equal(row.submission_payload.name,'모바일 단계 고객');assert.equal(row.submission_payload.addressBase,'서울시 강남구 테스트로 1');assert.equal(row.submission_payload.mailingBase,'부산시 등기로 2');assert.equal(row.submission_payload.refundAccount,'1234567890123');assert.equal(row.submission_payload.flowVersion,'wizard-v1');assert.deepEqual(row.submission_payload.receiptDetails,submit.customer.receiptDetails);assert.deepEqual(canonical.payload.receiptDetails,submit.customer.receiptDetails);assert.match(row.submission_payload.identityCipher,/^smi1\.[a-f0-9]{24}\.[a-f0-9]{58}$/);assert.deepEqual(canonical.payload.customerSignature,row.submission_payload.signature);assert.equal(canonical.payload.customerSignatureSignedAt,row.submission_payload.signedAt);assert.equal(canonical.payload.intakeSource.requestId,row.id);assert(!JSON.stringify(row.submission_payload).includes(RAW13));assert(!JSON.stringify(canonical.payload).includes(RAW13));
  const duplicate=await requestIntake(submit);assert.equal(duplicate.alreadySubmitted,true);assert.deepEqual((await saved()).payload,canonical.payload);const view=apiResults.find(r=>r.action==='info').result;assert.equal(view.rrnEnabled,true);assert.equal(view.flowVersion,'wizard-v1');
  const writesBefore=counters.writes.length;await dealer.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await dealer.waitForFunction(()=>document.getElementById('zc72-name').value==='모바일 단계 고객'&&document.getElementById('zc72-rrn').value==='000101-3000000');assert.equal(counters.writes.length,writesBefore,'Auto-fill must not overwrite canonical');assert.equal(await dealer.locator('#zc72-phone').inputValue(),'010-1234-5678');assert.equal(await dealer.locator('#zc74-refund-account').inputValue(),'1234567890123');
- await panel.getByRole('button',{name:'첨부 서류 보기',exact:true}).first().click();
- const viewer=dealer.locator('dialog.snote-id-panel');
+ await panel.getByRole('button',{name:'이미지 보기',exact:true}).first().click();
+ const viewer=dealer.locator('.sale-doc-sheet');
  for(const slot of ['차주 신분증','공동명의자 신분증']){
-   await viewer.getByRole('button',{name:slot,exact:true}).click();
-   await viewer.locator('img[alt="'+slot+'"]').waitFor({state:'visible'});
+   await viewer.getByRole('button',{name:slot+' 크게 보기',exact:true}).click();
+   await dealer.locator('#zoom-overlay.open #zoom-image[alt="'+slot+'"]').waitFor({state:'visible'});
+   await dealer.keyboard.press('Escape');await dealer.waitForFunction(()=>!document.getElementById('zoom-image').getAttribute('src'));
  }
- await viewer.getByRole('button',{name:'닫기'}).click();assert.equal(await viewer.count(),0);
+ await viewer.getByRole('button',{name:'이미지 보기 닫기'}).click();assert.equal(await viewer.count(),0);
  console.log('PASS on-demand dealer-only ID viewer clears both images');
  console.log('PASS actual API+SQL+390px three-stage wizard, popup, signature clear/draw, final-only atomic submit, false company flag, idempotence, pristine auto-fill');
  await dealer.locator('#snote-sale-signature .snote-intake-signature-canvas').waitFor({state:'visible'});assert.match(await dealer.locator('#snote-sale-signature').textContent(),/고객 서명/);

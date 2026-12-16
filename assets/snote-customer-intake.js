@@ -394,80 +394,113 @@
 
   // Never preload an ID image during polling. Recheck the owner for every view.
   const photoNames = Object.freeze({owner:'차주 신분증', joint:'공동명의자 신분증', business:'사업자등록증'});
+  const photoNotes = Object.freeze({owner:'차주 제출 · 휴대전화 인증은 실명 확인이 아닙니다', joint:'차주가 제공 허락 확인 · 공동명의자 본인 인증·서명 없음', business:'세금계산서 발급용'});
   const inPhotoWindow = item => !!item.submittedAt && !item.revokedAt && item.status==='submitted' &&
     Date.parse(item.submittedAt) + 30 * 86400000 > Date.now();
-  async function showDocuments(s,item) {
+  const svg = (paths) => { const box=document.createElementNS('http://www.w3.org/2000/svg','svg'); box.setAttribute('viewBox','0 0 24 24'); box.setAttribute('aria-hidden','true'); box.setAttribute('focusable','false'); box.innerHTML=paths; return box; };
+  const DOC_ICON = '<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.7-1.6 1.9-2.4 3.2-2.4s2.5.8 3.2 2.4M14.5 10h4M14.5 13.5h3"/>';
+  const BIZ_ICON = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 11h6M9 14.5h6M9 18h4"/>';
+  async function showDocuments(s,item,opener) {
     if (!isCurrent(s) || s.photoPanel || !inPhotoWindow(item)) return;
-    const panel=node('dialog','snote-id-panel'), title=node('h3','','첨부 서류');
-    panel.setAttribute('aria-label','접수 첨부 서류');
-    const top=node('div','sale-doc-top'),timerBar=node('div','sale-doc-timer');
-    const note=node('small','sale-doc-note','담당자 전용 · 접수 후 30일 이내 열람 · 90초 후 자동 닫힘');
-    const status=node('p','','첨부 목록 확인 중…'), choices=node('div','snote-id-actions');
-    const image=node('img','snote-id-preview');
+    // A sheet inside the page (not a top-layer <dialog>) so the shared image viewer can open above it.
+    const panel=node('div','snote-id-panel sale-doc-sheet');
+    panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true'); panel.setAttribute('aria-labelledby','sale-doc-title');
+    const card=node('div','sale-doc-card'), timerBar=node('div','sale-doc-timer');
+    const top=node('div','sale-doc-top'), title=node('h3','','이미지 보기'); title.id='sale-doc-title';
+    const closeButton=node('button','sale-doc-close'); closeButton.type='button'; closeButton.setAttribute('aria-label','이미지 보기 닫기'); closeButton.textContent='×';
+    const note=node('p','sale-doc-note','담당자 전용 · 접수 후 30일까지 열람 · 90초 뒤 자동으로 닫힙니다');
+    const status=node('p','sale-doc-status','첨부 목록 확인 중…'), choices=node('ul','snote-id-actions sale-doc-list');
+    choices.setAttribute('aria-label','첨부 이미지');
+    let viewing=false;
+    const viewer=()=>window.SnoteVehicleImageViewer;
     const closePanel=()=>{
       if (s.photoPanel!==closePanel) return;
+      s.photoPanel=null;
       clearTimeout(timer); clearInterval(guard);
       window.removeEventListener('pagehide',closePanel);
       document.removeEventListener('visibilitychange',onVisibility);
-      image.removeAttribute('src');
-      if (panel.open) panel.close();
+      window.removeEventListener('keydown',onKey,true);
+      if (viewing && viewer()?.active()) window.closeZoom?.({restoreFocus:false});
+      viewing=false;
       panel.remove();
-      if (s.photoPanel===closePanel) s.photoPanel=null;
+      // The 10-second refresh redraws the rows; return to this request's new button, else to the header.
+      const target=[opener,...document.querySelectorAll('#snote-intake-panel .sale-doc-open')].find(b=>b?.isConnected&&!b.disabled&&b.getClientRects().length&&(b===opener||b.dataset.requestId===String(item.id)))||byId('snote214-save-customer');
+      if (target?.isConnected && byId('zc72-sale-modal')?.hidden===false) target.focus({preventScroll:true});
     };
     const onVisibility=()=>{ if(document.hidden)closePanel(); };
-    const active=()=>s.photoPanel===closePanel && isCurrent(s) &&
+    const active=()=>s.photoPanel===closePanel && isCurrent(s) && panel.isConnected &&
       s.requests.some(r=>r.id===item.id && r.submittedAt===item.submittedAt && inPhotoWindow(r));
+    const onKey=event=>{
+      if (s.photoPanel!==closePanel || viewer()?.active()) return;
+      // Window capture runs before the page's own Escape handlers (sale popup, vehicle drawer).
+      if (event.key==='Escape') { event.preventDefault(); event.stopImmediatePropagation(); closePanel(); return; }
+      if (event.key!=='Tab') return;
+      const focusable=[...panel.querySelectorAll('button:not([disabled])')];
+      if (!focusable.length) return;
+      const first=focusable[0], last=focusable[focusable.length-1];
+      if (!panel.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+      else if (event.shiftKey && document.activeElement===first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement===last) { event.preventDefault(); first.focus(); }
+    };
     const timer=setTimeout(closePanel,90000), guard=setInterval(()=>{ if(!active())closePanel(); },400);
     s.photoPanel=closePanel;
-    image.hidden=true;
-    top.append(title,button('닫기','snote-intake-button',closePanel));
-    status.setAttribute('role','status');
-    image.tabIndex=0;
-    image.setAttribute('role','button');
-    image.setAttribute('aria-label','이미지 확대 또는 축소');
-    const toggleZoom=()=>image.classList.toggle('is-large');
-    image.addEventListener('click',toggleZoom);
-    image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleZoom();}});
-    const viewport=node('div','sale-doc-viewport');viewport.append(image);
-    panel.append(timerBar,top,note,choices,status,viewport);
-    panel.addEventListener('close',closePanel,{once:true});
+    closeButton.addEventListener('click',closePanel);
+    panel.addEventListener('click',event=>{ if(event.target===panel)closePanel(); });
+    status.setAttribute('role','status'); status.setAttribute('aria-live','polite');
+    // Fallback only when the shared viewer is not on this page.
+    const image=node('img','snote-id-preview'); image.hidden=true;
+    const viewport=node('div','sale-doc-viewport'); viewport.hidden=true; viewport.append(image);
+    top.append(title,closeButton);
+    card.append(timerBar,top,note,status,choices,viewport);
+    panel.append(card);
     window.addEventListener('pagehide',closePanel);
     document.addEventListener('visibilitychange',onVisibility);
-    document.body.append(panel);
+    window.addEventListener('keydown',onKey,true);
+    (byId('zc72-sale-modal')||document.body).append(panel);
+    closeButton.focus({preventScroll:true});
     try {
-      panel.showModal();
       const {slots}=await request(s,'read-photo',{id:item.id,slot:'list'});
       if(!active())return closePanel();
-      status.textContent=slots.length?'열람할 서류를 선택해 주세요.':'첨부된 서류가 없습니다.';
-      for (const slot of slots) {
-        if(!Object.hasOwn(photoNames,slot))continue;
-        const label=photoNames[slot];
-        choices.append(button(label,'snote-intake-button',async()=>{
+      const known=slots.filter(slot=>Object.hasOwn(photoNames,slot));
+      status.textContent=known.length?'볼 이미지를 눌러 주세요.':'첨부된 이미지가 없습니다.';
+      status.classList.toggle('is-empty',!known.length);
+      for (const slot of known) {
+        const label=photoNames[slot], row=node('li','sale-doc-row');
+        const open=node('button','snote-intake-button sale-doc-item'); open.type='button'; open.dataset.slot=slot; open.setAttribute('aria-label',label+' 크게 보기');
+        const icon=node('span','sale-doc-icon'); icon.append(svg(slot==='business'?BIZ_ICON:DOC_ICON));
+        const words=node('span','sale-doc-words'); words.append(node('strong','',label),node('small','',photoNotes[slot]));
+        const chevron=node('span','sale-doc-chevron'); chevron.setAttribute('aria-hidden','true'); chevron.textContent='›';
+        open.append(icon,words,chevron); row.append(open); choices.append(row);
+        open.addEventListener('click',async()=>{
           if(!active())return closePanel();
-          image.hidden=true;image.removeAttribute('src');image.classList.remove('is-large');
-          choices.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===label)));
-          choices.querySelectorAll('button').forEach(b=>b.disabled=true);
-          status.textContent='사진 확인 중…';
+          const buttons=[...choices.querySelectorAll('button')];
+          buttons.forEach(b=>{b.disabled=true;b.removeAttribute('aria-current');});
+          open.setAttribute('aria-busy','true'); status.textContent=label+' 불러오는 중…';
           try {
             const {jpeg}=await request(s,'read-photo',{id:item.id,slot});
             if(!active())return closePanel();
-            image.alt=label;
-            image.src='data:image/jpeg;base64,'+jpeg;
-            await image.decode();
-            if(!active())return closePanel();
-            image.hidden=false;
-            viewport.scrollTo(0,0);
-            status.textContent=slot==='business'?'세금계산서 발급용 사업자등록증입니다. 사진을 누르면 확대됩니다.':slot==='joint'?'차주가 제공 허락을 확인했습니다. 공동명의자 본인 인증·서명은 받지 않았습니다.':'차주 제출 사진입니다. 휴대전화 인증은 실명 확인이 아닙니다.';
-          } catch { if(active())status.textContent='사진을 열 수 없습니다. 권한과 접수일을 확인해 주세요.'; }
-          finally { choices.querySelectorAll('button').forEach(b=>b.disabled=false); }
-        }));
+            const src='data:image/jpeg;base64,'+jpeg;
+            open.setAttribute('aria-current','true');
+            status.textContent=label+' · '+photoNotes[slot];
+            if (viewer()) {
+              viewing=true;
+              const shown=await viewer().open({src,origin:open,isCurrent:()=>viewing&&active(),alt:label});
+              if(!shown&&active())status.textContent='이미지를 열 수 없습니다. 다시 눌러 주세요.';
+            } else {
+              image.alt=label; image.src=src; await image.decode();
+              if(!active())return closePanel();
+              image.hidden=false; viewport.hidden=false; viewport.scrollTo(0,0);
+            }
+          } catch { if(active())status.textContent='이미지를 열 수 없습니다. 권한과 접수일을 확인해 주세요.'; }
+          finally { open.removeAttribute('aria-busy'); if(active())buttons.forEach(b=>b.disabled=false); }
+        });
       }
+      choices.querySelector('button')?.focus({preventScroll:true});
     } catch {
-      if(!panel.open || !active())return closePanel();
+      if(!active())return closePanel();
       status.textContent='첨부를 조회할 수 없습니다. 담당자 권한과 30일 열람 기간을 확인해 주세요.';
     }
   }
-
 
   function renderRequests(s) {
     if (!isCurrent(s)) return;
@@ -494,9 +527,9 @@
       row.append(summary);
       const actions = node('div', 'snote-intake-row-actions');
       if (inPhotoWindow(item)) {
-        actions.append(button('첨부 서류 보기','snote-intake-button sale-doc-open',()=>showDocuments(s,item)));
+        const view=button('이미지 보기','snote-intake-button sale-doc-open',()=>showDocuments(s,item,view));view.dataset.requestId=String(item.id);actions.append(view);
       } else if (item.submittedAt && !item.revokedAt && item.status==='submitted') {
-        summary.append(node('small','snote-intake-meta','서류 열람 기간 만료'));
+        summary.append(node('small','snote-intake-meta','이미지 열람 기간(30일) 만료'));
       }
       if (item.submission && (item.submittedAt || item.status === 'submitted')) {
         actions.append(button('입력정보 불러오기', 'snote-intake-button is-load', () => loadSubmission(s, item)));
