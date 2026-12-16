@@ -86,7 +86,7 @@
   const svg=icon(name);svg.classList.add('snote-menu-icon');svg.dataset.snoteMenuIcon=page;svg.setAttribute('width','20');svg.setAttribute('height','20');svg.setAttribute('stroke-width','1.5');svg.setAttribute('focusable','false');return svg;
  }
  function selected(item,route){return item.page===route||item.aliases?.includes(route);}
- function renderMenu(host,{route,navigate}={}){
+ function renderMenu(host,{route,navigate,hideScanner=false}={}){
   if(!(host instanceof Element))return false;
   finishMotions(host);
   let state=hosts.get(host);if(!state){state={id:++sequence,closed:new Set(menu.filter(item=>item.group).map(item=>item.group)),route:null};hosts.set(host,state);}
@@ -101,6 +101,7 @@
    e.append(menuIcon(item.page,info.icon),node('span','snote-nav-label',info.label));e.addEventListener('click',()=>go(item.page));return e;
   }
   for(const item of menu){
+   if(hideScanner&&item.page==='acctScanner')continue;
    if(!item.group){const wrap=node('div','snote-acct-nav-entry');wrap.append(button(item));fragment.append(wrap);continue;}
    const active=item.children.some(child=>selected(child,route));if(!first&&changed&&active)state.closed.delete(item.group);
    const wrap=node('div','snote-acct-nav-group'),trigger=node('button','snote-acct-nav-group-trigger'+(active?' contains-current':'')),children=node('div','snote-acct-nav-children');

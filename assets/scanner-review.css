@@ -1,0 +1,45 @@
+.sr-entry,.sr-tools,.sr-source,.sr-dialog header,.sr-dialog footer,.sr-dialog label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sr-entry{margin:8px 0 16px}.sr-entry small,.sr-dialog small,.sr-dialog p{color:#61728a;font-size:13px;line-height:1.55}
+.sr-dialog,.sr-zoom{margin:auto;border:none;background:#fff;color:#172c47;border-radius:20px;padding:0;box-shadow:0 20px 72px #10274736}
+.sr-dialog::backdrop,.sr-zoom::backdrop{background:#11273d85}
+.sr-dialog{width:min(940px,96vw);max-width:96vw;font-size:14px;max-height:92dvh}
+.sr-dialog[open]{display:flex;flex-direction:column}
+.sr-dialog :is(header,footer),.sr-body{padding:18px 24px}
+.sr-dialog :is(header,footer),.sr-tools,.sr-source{justify-content:space-between}
+.sr-dialog h2{font-size:19px;color:inherit;margin:0}
+.sr-dialog h3{font-size:15px;margin:22px 0 8px;overflow-wrap:anywhere;color:inherit}
+.sr-dialog footer{border-top:1px solid #e2e9f2;font-weight:600}
+.sr-dialog footer span{flex:1 0 145px;line-height:1.5}
+.sr-body{min-height:180px;overflow:auto;overscroll-behavior:contain;background:#f5f8fc}
+.sr-body label{font-size:14px;color:inherit;cursor:pointer;min-height:38px;overflow-wrap:anywhere}
+.sr-body input[type=checkbox]{height:18px;width:18px;accent-color:#076de1;cursor:pointer;margin:0}
+.sr-dialog button,.sr-dialog select,.sr-zoom button{border:1px solid #d7e0eb;background:white;color:#213958;cursor:pointer;border-radius:11px;min-height:40px;padding:7px 13px;font:inherit;font-weight:600}
+.sr-dialog button:hover{border-color:#0875ed}.sr-dialog button:disabled{opacity:.52;cursor:default}
+.sr-dialog .sr-primary{background:#086cdc;color:#fff;border-color:transparent}
+.sr-row,.sr-source,.sr-attachment{padding:11px 16px;background:white;margin:5px 0;border-radius:13px}
+.sr-source label{flex:1;min-width:165px}
+.sr-body .sr-attachment{width:100%;text-align:left;min-height:54px}
+.sr-row{display:grid;grid-template-columns:1fr 1.2fr minmax(165px,1.28fr);align-items:center;gap:10px}
+.sr-row small{display:block;overflow-wrap:anywhere}
+.sr-row select{width:100%;min-width:0;font-size:13px}
+.sr-row .sr-view{font-weight:700;color:#095bbf;border:0;padding:0;text-align:left;min-height:30px}
+.sr-tag{font-size:12px;font-weight:700;padding:3px 8px;display:inline-block;border-radius:7px;margin:0 3px 4px 0;background:#edf1f6;color:#3e556c}
+.sr-tag[data-tone="번호 일치"]{color:#056447;background:#dcf7ee}
+.sr-tag[data-tone="순서로 추정"]{color:#095bbf;background:#e5efff}
+.sr-tag[data-tone="확인 필요"],.sr-warn{background:#fff1d4;color:#8b5105}
+.sr-zoom{width:95vw;height:94dvh;overflow:auto;background:#263548}
+.sr-zoom img{margin:auto;display:block;max-width:100%;max-height:83dvh;cursor:zoom-in}
+.sr-zoom img.full{max-height:none;max-width:none;cursor:zoom-out}
+.sr-zoom button{position:sticky;left:10px;top:10px;margin:8px}
+@media(max-width:710px){
+ .sr-dialog :is(header,footer),.sr-body{padding:12px}
+ .sr-dialog h2{font-size:16px}
+ .sr-row{grid-template-columns:1fr 1fr}
+ .sr-row select{grid-column:span 2;min-height:44px}
+ .sr-dialog footer{font-size:13px;gap:6px}
+ .sr-dialog footer span{flex-basis:100%}
+}
+.sr-strip{display:flex;gap:12px;overflow-x:auto;padding:10px 0}
+.sr-strip img{display:block;background:white;object-fit:contain;width:92px;max-width:none;height:126px;border:1px solid #d7e0eb;border-radius:7px}
+.sr-strip div{text-align:center}
+.sr-tools{margin-top:18px}

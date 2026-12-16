@@ -356,7 +356,30 @@ function snote247Scans(){
   closeViewer:url=>{if($('zoom-image')?.getAttribute('src')===url)void window.SnoteVehicleImageViewer?.close({restoreFocus:false});}});}
  return snote247ScannerClient;
 }
-window.snoteScannerBridge=Object.freeze({context:snote247ScannerContext,current:snote247ScannerCurrent,
+// The vehicle viewer can read attachments without opening the scanner route.
+function snoteReviewClient(context,active){
+ const office=snote130OfficeContext(),profile=snoteProfileContext(),sessionId=snoteIdleVerifiedSessions.get(S.client)?.sessionId;
+ const current=()=>!!(office?.ready&&profile&&sessionId&&profile.companyId===office.companyId&&profile.userId===office.userId&&
+  snote130OfficeCurrent(office)&&snoteProfileCurrent(profile)&&snoteIdleVerifiedSessions.get(S.client)?.sessionId===sessionId&&active()&&
+  (context?snote247ScannerCurrent(context)&&office.companyId===context.companyId:isAccountant()&&snoteWorkspaceVisible()));
+ const assert=()=>{if(!current())throw snote247ScannerError('SCANNER_CONTEXT_CHANGED');};
+ async function request(value,blob,signal){
+  assert();
+  if(!context&&!['attached','image'].includes(value.action))throw snote247ScannerError('FORBIDDEN');
+  const bound=await snoteProfilePinned(profile);assert();
+  if(bound.user.id!==office.userId||snoteIdleSessionId(bound.session)!==sessionId)throw snote247ScannerError('SCANNER_CONTEXT_CHANGED');
+  const body=JSON.stringify({...value,companyId:office.companyId}),headers={Authorization:'Bearer '+bound.token,'Content-Type':blob?.type||'application/json'};
+  if(blob)headers['X-Snote-Review']=body;
+  const res=await fetch('/api/scanner-review',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',headers,body:blob||body,signal});
+  assert();
+  if(res.ok&&['image','original'].includes(value.action)){const file=await res.blob();assert();return file;}
+  const json=await res.json();assert();
+  if(!res.ok||!json.ok||json.companyId!==office.companyId)throw snote247ScannerError(json.code||'NETWORK');
+  return json.result;
+ }
+ return {current,request};
+}
+window.snoteScannerBridge=Object.freeze({context:snote247ScannerContext,current:snote247ScannerCurrent,review:snoteReviewClient,
  draft(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);if(!value||!['analyze','registration'].includes(value.phase)||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value.requestId||'')||!(value.file instanceof Blob)||value.file.size<1||value.file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(value.file.type)||value.phase==='registration'&&(value.file.type!=='image/jpeg'||typeof value.proof!=='string'||!value.proof||value.proof.length>4096 )||value.previousProof!==undefined&&(value.phase!=='analyze'||typeof value.previousProof!=='string'||value.previousProof.length<3||value.previousProof.length>4096||!/^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+$/.test(value.previousProof)))throw snote247ScannerError('INVALID_REQUEST');return snote247ScannerRequest(context,value,isCurrent,'draft');},
  async saveDraft(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);if(typeof value?.proof!=='string'||!value.proof||value.proof.length>4096)throw snote247ScannerError('INVALID_REQUEST');const ack=await snote247Scans().upload(context,value,isCurrent);snote247ScannerAssert(context,isCurrent);if(ack.linkage?.status==='linked'){snote238RegistrationReset();snote174VehicleDocumentSnapshot=null;}return ack;},
  listScannerTransfers(context,value,isCurrent){snote247ScannerAssert(context,isCurrent);return snote247Scans().listTransfers(context,value,isCurrent);},
