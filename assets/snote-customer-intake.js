@@ -98,6 +98,7 @@
     choices.textContent='다자녀: '+({none:'없음',two:'2자녀',three:'3자녀'}[receipt.children]||'미선택')+' · 사업자: '+({invoice:'세금계산서',cash:'현금영수증'}[receipt.business]||'미선택');panel.append(choices);
     const list=node('ul','snote-sale-receipt-checks');
     for(const [key,label] of [['privacyConsent','개인정보 수집 동의'],['insuranceConfirmed','차량 인수·보증보험 확인'],['delegationConfirmed','이전등록 대행 위임'],['cashConfirmed','현금영수증 발급 동의']]){
+      if (key==='cashConfirmed' && receipt.business==='invoice') continue;
       const item=node('li',receipt[key]?'is-confirmed':'',label+' · '+(receipt[key]?'확인':'미확인'));list.append(item);
     }
     panel.append(list);
@@ -392,26 +393,43 @@
   }
 
   // Never preload an ID image during polling. Recheck the owner for every view.
+  const photoNames = Object.freeze({owner:'차주 신분증', joint:'공동명의자 신분증', business:'사업자등록증'});
+  const inPhotoWindow = item => !!item.submittedAt && !item.revokedAt && item.status==='submitted' &&
+    Date.parse(item.submittedAt) + 30 * 86400000 > Date.now();
   async function showDocuments(s,item) {
-    if (!isCurrent(s) || s.photoPanel || item.revokedAt || !item.submittedAt) return;
-    const panel=node('dialog','snote-id-panel'), title=node('h3','','신분증 확인');
-    panel.setAttribute('aria-label','접수 신분증 확인');
+    if (!isCurrent(s) || s.photoPanel || !inPhotoWindow(item)) return;
+    const panel=node('dialog','snote-id-panel'), title=node('h3','','첨부 서류');
+    panel.setAttribute('aria-label','접수 첨부 서류');
+    const top=node('div','sale-doc-top'),timerBar=node('div','sale-doc-timer');
+    const note=node('small','sale-doc-note','담당자 전용 · 접수 후 30일 이내 열람 · 90초 후 자동 닫힘');
     const status=node('p','','첨부 목록 확인 중…'), choices=node('div','snote-id-actions');
     const image=node('img','snote-id-preview');
     const closePanel=()=>{
+      if (s.photoPanel!==closePanel) return;
       clearTimeout(timer); clearInterval(guard);
       window.removeEventListener('pagehide',closePanel);
       document.removeEventListener('visibilitychange',onVisibility);
-      image.removeAttribute('src'); panel.remove();
+      image.removeAttribute('src');
+      if (panel.open) panel.close();
+      panel.remove();
       if (s.photoPanel===closePanel) s.photoPanel=null;
     };
     const onVisibility=()=>{ if(document.hidden)closePanel(); };
     const active=()=>s.photoPanel===closePanel && isCurrent(s) &&
-      s.requests.some(r=>r.id===item.id && r.submittedAt===item.submittedAt && !r.revokedAt);
+      s.requests.some(r=>r.id===item.id && r.submittedAt===item.submittedAt && inPhotoWindow(r));
     const timer=setTimeout(closePanel,90000), guard=setInterval(()=>{ if(!active())closePanel(); },400);
     s.photoPanel=closePanel;
     image.hidden=true;
-    panel.append(title,status,choices,image,button('닫기','snote-intake-button',closePanel));
+    top.append(title,button('닫기','snote-intake-button',closePanel));
+    status.setAttribute('role','status');
+    image.tabIndex=0;
+    image.setAttribute('role','button');
+    image.setAttribute('aria-label','이미지 확대 또는 축소');
+    const toggleZoom=()=>image.classList.toggle('is-large');
+    image.addEventListener('click',toggleZoom);
+    image.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleZoom();}});
+    const viewport=node('div','sale-doc-viewport');viewport.append(image);
+    panel.append(timerBar,top,note,choices,status,viewport);
     panel.addEventListener('close',closePanel,{once:true});
     window.addEventListener('pagehide',closePanel);
     document.addEventListener('visibilitychange',onVisibility);
@@ -420,12 +438,14 @@
       panel.showModal();
       const {slots}=await request(s,'read-photo',{id:item.id,slot:'list'});
       if(!active())return closePanel();
-      status.textContent=slots.length?'열람할 신분증을 선택해 주세요. 90초 후 자동으로 닫힙니다.':'첨부된 신분증이 없습니다.';
+      status.textContent=slots.length?'열람할 서류를 선택해 주세요.':'첨부된 서류가 없습니다.';
       for (const slot of slots) {
-        const label=slot==='owner'?'차주 신분증':'공동명의자 신분증';
+        if(!Object.hasOwn(photoNames,slot))continue;
+        const label=photoNames[slot];
         choices.append(button(label,'snote-intake-button',async()=>{
           if(!active())return closePanel();
-          image.hidden=true;image.removeAttribute('src');
+          image.hidden=true;image.removeAttribute('src');image.classList.remove('is-large');
+          choices.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===label)));
           choices.querySelectorAll('button').forEach(b=>b.disabled=true);
           status.textContent='사진 확인 중…';
           try {
@@ -436,7 +456,8 @@
             await image.decode();
             if(!active())return closePanel();
             image.hidden=false;
-            status.textContent=slot==='joint'?'차주가 제공 허락을 확인했습니다. 공동명의자 본인 인증·서명은 받지 않았습니다.':'차주 제출 사진입니다. 휴대전화 인증은 실명 확인이 아닙니다.';
+            viewport.scrollTo(0,0);
+            status.textContent=slot==='business'?'세금계산서 발급용 사업자등록증입니다. 사진을 누르면 확대됩니다.':slot==='joint'?'차주가 제공 허락을 확인했습니다. 공동명의자 본인 인증·서명은 받지 않았습니다.':'차주 제출 사진입니다. 휴대전화 인증은 실명 확인이 아닙니다.';
           } catch { if(active())status.textContent='사진을 열 수 없습니다. 권한과 접수일을 확인해 주세요.'; }
           finally { choices.querySelectorAll('button').forEach(b=>b.disabled=false); }
         }));
@@ -451,8 +472,12 @@
   function renderRequests(s) {
     if (!isCurrent(s)) return;
     s.list.replaceChildren();
+    const active=s.requests.find(item=>!item.revokedAt&&item.status!=='revoked');
+    const [caption,tone]=active?requestStatus(active):[s.loaded?'발송 전':'확인 중','muted'];
+    s.indicator.textContent=caption;
+    s.indicator.className='snote-intake-badge is-'+tone;
     if (!s.requests.length) {
-      s.list.append(node('p', 'snote-intake-empty', s.loaded ? '고객 작성 완료시 자동 입력 됩니다.' : '요청 내역을 아직 확인하지 못했습니다.'));
+      s.list.append(node('p', 'snote-intake-empty', s.loaded ? '고객이 제출하면 입력 정보가 여기에 표시됩니다.' : '요청 내역을 아직 확인하지 못했습니다.'));
       return;
     }
     for (const item of s.requests.slice(0, 5)) {
@@ -462,15 +487,18 @@
       const heading = node('div', 'snote-intake-request-heading');
       heading.append(node('strong', '', phoneFormat(text(item.phone)) || '연락처 확인 필요'), node('span', 'snote-intake-badge is-' + tone, label));
       summary.append(heading);
-      const detail = [deliveryLabel(item.deliveryStatus)];
+      const detail = [item.submittedAt ? '접수 '+timestamp(item.submittedAt) : deliveryLabel(item.deliveryStatus)];
       const expiry = timestamp(item.expiresAt);
-      if (expiry) detail.push('만료 ' + expiry);
+      if (expiry && !item.submittedAt) detail.push('만료 ' + expiry);
       summary.append(node('p', 'snote-intake-meta', detail.join(' · ')));
       row.append(summary);
       const actions = node('div', 'snote-intake-row-actions');
+      if (inPhotoWindow(item)) {
+        actions.append(button('첨부 서류 보기','snote-intake-button sale-doc-open',()=>showDocuments(s,item)));
+      } else if (item.submittedAt && !item.revokedAt && item.status==='submitted') {
+        summary.append(node('small','snote-intake-meta','서류 열람 기간 만료'));
+      }
       if (item.submission && (item.submittedAt || item.status === 'submitted')) {
-        if (item.submittedAt && !item.revokedAt && item.status==='submitted')
-          actions.append(button('신분증 확인','snote-intake-button',()=>showDocuments(s,item)));
         actions.append(button('입력정보 불러오기', 'snote-intake-button is-load', () => loadSubmission(s, item)));
       }
       if (!item.revokedAt && item.status !== 'revoked' && label !== '만료됨') {
@@ -803,7 +831,8 @@
     if (typeof customer?.intakeSource?.requestId === 'string') s.appliedIds.add(customer.intakeSource.requestId);
     state = s;
     const head = node('div', 'snote-intake-head');
-    head.append(node('h3', 'snote-intake-heading', '고객 직접 입력'));
+    s.indicator=node('span','snote-intake-badge','확인 중');
+    head.append(node('h3', 'snote-intake-heading', '고객 직접 입력'),s.indicator);
     s.retry = button('다시 확인', 'snote-intake-button is-quiet', () => retry(s));
     s.retry.id = 'snote-intake-retry';
     head.append(s.retry);
@@ -831,7 +860,7 @@
     s.signature = byId('snote-sale-signature');
     if (!s.signature) return;
     s.signature.setAttribute('aria-label', '고객 서명');
-    panel.append(head, line, s.message, s.list);
+    panel.append(head, line, s.message, node('h4','sale-log-title','접수 내역'),s.list);
     if (!s.canCreate) message(s, '판매완료 차량은 새 링크를 보낼 수 없습니다. 기존 요청 내역만 확인할 수 있습니다.');
     renderRequests(s);
     renderSignature(s, customer?.customerSignature, customer?.customerSignatureSignedAt);

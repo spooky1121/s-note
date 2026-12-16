@@ -17,9 +17,9 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="theme-color" content="#f5f7fb">
   <title>S-NOTE | 고객정보 입력</title>
-  <link rel="stylesheet" href="assets/customer-intake.css?v=2.374">
+  <link rel="stylesheet" href="assets/customer-intake.css?v=2.376">
   <script src="assets/vehicle-year-label.js?v=2.316" defer></script>
-  <script src="assets/customer-intake.js?v=2.374" defer></script>
+  <script src="assets/customer-intake.js?v=2.376" defer></script>
 <link rel="stylesheet" href="assets/reference-theme.css?v=2.59">
 <script src="assets/icon-feedback.js?v=2.178" defer></script>
 <script src="assets/action-controls.js?v=2.172" defer></script>
@@ -83,6 +83,13 @@
                 <h3 id="receipt-details-heading">인수증 작성 정보 <small>선택</small></h3>
                 <fieldset class="receipt-choice-group"><legend>다자녀 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-children" value="none" checked> 없음</label><label><input type="radio" name="receipt-children" value="two"> 2자녀</label><label><input type="radio" name="receipt-children" value="three"> 3자녀</label></div></fieldset>
                 <fieldset class="receipt-choice-group"><legend>사업자 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-business" value="invoice"> 사업자 · 세금계산서</label><label><input type="radio" name="receipt-business" value="cash" checked> 개인 · 현금영수증</label></div></fieldset>
+              <div class="photo-row" data-photo-slot="business" id="business-photo-row" hidden>
+                <strong>사업자등록증 <small>선택</small></strong>
+                <label><span class="photo-label">사진 선택</span><input id="photo-business" aria-label="사업자등록증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+                <button type="button" aria-label="사업자등록증 삭제" hidden>삭제</button>
+                <img alt="사업자등록증 미리보기" hidden>
+                <span class="photo-state" role="status">첨부하지 않음</span>
+              </div>
               </section>
             </section>
             <section data-wizard-step="documents" aria-labelledby="photo-heading" hidden>
@@ -113,7 +120,7 @@
                 <h3>매매계약 조건</h3>
                 <label class="check-row receipt-consent-all"><input id="receipt-privacy-consent" type="checkbox" aria-describedby="all-scope"><span>모두 동의</span></label>
               </div>
-              <p id="all-scope" class="consent-brief">아래 계약 조건, 개인정보, 해당하는 환급계좌·첨부 신분증 및 인수증 항목을 한 번에 선택합니다. 실제로 확인하거나 수령한 항목만 체크해 주세요. 개별로 해제할 수 있습니다.</p>
+              <p id="all-scope" class="consent-brief">아래 계약 조건, 개인정보, 해당하는 환급계좌·첨부 서류 및 인수증 항목을 한 번에 선택합니다. 실제로 확인하거나 수령한 항목만 체크해 주세요. 개별로 해제할 수 있습니다.</p>
               <div class="sale-terms">
                 <section class="sale-clause"><h4>제1조 (당사자표시)</h4><p>양도인을 &quot;갑&quot;이라 하고, 양수인을 &quot;을&quot;이라 한다.</p></section>
                 <section class="sale-clause"><h4>제2조 (동시이행등)</h4><p>①&quot;갑&quot;은 잔금수령과 상환으로 소유권이전등록에 필요한 서류와 매매목적물을 &quot;을&quot;에게 인도하기로 한다. 다만, &quot;갑&quot;과 &quot;을&quot;의 합의에 의하여 매매금액의 2/3 이상의 상당액을 지급한 때에는 매매 목적물을 인도할 수 있다.</p><p>②&quot;을&quot;은 &quot;갑&quot;에게 잔금을 지급함과 동시에 소유권이전등록의 절차에 필요한 서류와 등록비용을 자동차매매업자(이하 &quot;매매업자&quot;라 한다)에게 교부하여야 한다. 다만 매매업자가 매수할 때에는 그러하지 아니한다.</p></section>
@@ -133,8 +140,8 @@
               <div id="refund-consent-section" class="consent-card" hidden><label class="check-row"><input id="refund-consent" type="checkbox"><span>환급계좌 수집·이용에 동의합니다. <em>계좌 입력 시 필수</em></span></label><p class="consent-brief">입력한 계좌정보를 이전비 환급 업무에 사용합니다.</p><details class="consent-details" open><summary>수집·이용 안내 보기</summary><p class="consent-copy">입력한 은행명·계좌번호·예금주는 <span data-company-name>담당 상사</span>의 이전비 환급 업무에 사용합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이전 단계에서 환급계좌를 비워 두실 수 있습니다.</p></details></div>
               <div class="consent-card" id="id-consent-box" hidden>
                 <strong id="id-attachments"></strong>
-                <p class="consent-copy">차량 계약 및 이전등록 서류 확인을 위해 선택한 신분증 이미지를 <span data-company-name>담당 상사</span>에 제공합니다. 사진은 별도로 암호화해 보관하며 담당자만 접수 후 30일간 열람할 수 있습니다. 접수 원본의 정기 삭제 시 함께 삭제합니다. 동의하지 않으시면 이전 단계에서 첨부를 삭제하고 접수할 수 있습니다.</p>
-                <label class="check-row"><input type="checkbox" id="id-consent"><span>첨부한 신분증의 수집·이용에 동의합니다.</span></label>
+                <p class="consent-copy">차량 계약·이전등록 또는 세금계산서 발급을 위해 선택한 서류 이미지를 <span data-company-name>담당 상사</span>에 제공합니다. 사진은 별도로 암호화해 보관하며 담당자만 접수 후 30일간 열람할 수 있습니다. 접수 원본의 정기 삭제 시 함께 삭제합니다. 동의하지 않으시면 이전 단계에서 첨부를 삭제하고 접수할 수 있습니다.</p>
+                <label class="check-row"><input type="checkbox" id="id-consent"><span>첨부 서류의 수집·이용에 동의합니다.</span></label>
                 <label class="check-row" id="joint-permission-row" hidden><input type="checkbox" id="joint-permission"><span>공동명의자에게 위 내용을 알리고 신분증 제공 허락을 받았습니다.</span></label>
               </div>
               <div class="consent-card receipt-consent-items" aria-label="인수증 확인 항목">

@@ -50,15 +50,17 @@
       const w = img.naturalWidth, h = img.naturalHeight;
       if (w*h > 52000000 || Math.min(w,h)<120) throw Error('resolution');
       const surface = document.createElement('canvas');
-      const scale = Math.min(1, 1660/Math.max(w,h));
-      surface.width=Math.round(w*scale); surface.height=Math.round(h*scale);
-      if (Math.min(surface.width,surface.height)<100) throw Error('shape');
-      const brush=surface.getContext('2d',{alpha:false});
-      brush.fillStyle='white'; brush.fillRect(0,0,surface.width,surface.height);
-      brush.drawImage(img,0,0,surface.width,surface.height);
-      for(const quality of [.88,.78,.68,.56,.44]) {
-        const data=surface.toDataURL('image/jpeg',quality);
-        if (data.startsWith('data:image/jpeg;base64,') && data.length<=737303) return data;
+      for (const side of [1660, 1360, 1120]) {
+        const scale = Math.min(1, side/Math.max(w,h));
+        surface.width=Math.round(w*scale); surface.height=Math.round(h*scale);
+        if (Math.min(surface.width,surface.height)<100) throw Error('shape');
+        const brush=surface.getContext('2d',{alpha:false});
+        brush.fillStyle='white'; brush.fillRect(0,0,surface.width,surface.height);
+        brush.drawImage(img,0,0,surface.width,surface.height);
+        for(const quality of [.88,.78,.68,.56,.44]) {
+          const data=surface.toDataURL('image/jpeg',quality);
+          if (data.startsWith('data:image/jpeg;base64,') && data.length<=737303) return data;
+        }
       }
       throw Error('size');
     } finally { img.removeAttribute('src'); }
@@ -70,7 +72,7 @@
     });
     input.addEventListener('change',async()=>{
       const file=input.files[0];
-      if(!file || busy || uncertainSubmission) return;
+      if(!file || busy || uncertainSubmission || (slot==='business' && !invoiceSelected())) return;
       resetPhoto(row,'사진을 준비하고 있습니다…');
       invalidateAttestation();
       const version=revisions.get(slot);
@@ -96,7 +98,7 @@
   function syncPhotoConsent() {
     $('id-consent-box').hidden = photos.size === 0;
     $('joint-permission-row').hidden = !photos.has('joint');
-    $('id-attachments').textContent = Array.from(photos.keys(),slot=>slot==='joint'?'공동명의자 신분증':'차주 신분증').join(' · ');
+    $('id-attachments').textContent = Array.from(photos.keys(),slot=>({joint:'공동명의자 신분증',owner:'차주 신분증',business:'사업자등록증'})[slot]).join(' · ');
   }
 
 
@@ -213,9 +215,10 @@
   async function request(action, values) {
     const controller = new AbortController();
     activeController = controller;
-    const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+    const timeout = window.setTimeout(() => controller.abort(), values?.photos ? 60000 : REQUEST_TIMEOUT);
     try {
       const response = await fetch(API, {method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', headers: {'Content-Type': 'application/json', ...(values?.photos ? {'X-Snote-Photos':'1'} : {})}, body: JSON.stringify({action, flowVersion: FLOW, ...values}), signal: controller.signal});
+      if (response.status === 413) throw new ApiError('첨부 용량 초과', 'PAYLOAD_TOO_LARGE', 413, 0, false);
       let body;
       try { body = await response.json(); } catch (_) { throw new ApiError('서비스 응답을 확인하지 못했습니다.', 'SERVER_ERROR', response.status, 0, true); }
       if (!response.ok || !body || body.ok !== true) throw new ApiError(typeof body?.error === 'string' ? body.error.slice(0, 240) : '요청을 처리하지 못했습니다.', body?.code, response.status, body?.retryAfter, response.status >= 500);
@@ -274,6 +277,15 @@
       else cooldownUntil = Date.now() + delay * 1000;
       message('요청이 잠시 제한되었습니다. ' + delay + '초 후 다시 시도해 주세요.', 'error', true); return;
     }
+    if (action === 'submit' && (error.status === 413 || error.code === 'PAYLOAD_TOO_LARGE')) {
+      if (uncertainSubmission) {
+        message('이전 접수 결과를 먼저 확인해 주세요. 확인 요청의 용량이 너무 큽니다.', 'error', true);
+        return;
+      }
+      pendingSubmission = null;
+      message('첨부 용량이 너무 큽니다. 이전 단계에서 사진을 작은 파일로 바꾸거나 삭제한 후 다시 접수해 주세요. 입력 내용은 유지됩니다.', 'error', true);
+      return;
+    }
     if (action === 'submit' && uncertainSubmission) {
       message('접수 결과를 아직 확인하지 못했습니다. 입력 내용을 바꾸지 않고 같은 요청의 결과를 다시 확인해 주세요. 계속 확인되지 않으면 담당자에게 문의해 주세요.', 'error', true); return;
     }
@@ -294,7 +306,7 @@
       cooldownUntil = Math.max(cooldownUntil, Date.now() + 60000);
       message('문자 접수 결과를 확인하지 못했습니다. 1분 뒤 인증번호를 다시 요청해 주세요.', 'error', true); return;
     }
-    if (action === 'submit' && ['DB_SETUP_REQUIRED', 'RRN_SETUP_REQUIRED', 'RRN_NOT_AVAILABLE', 'SERVICE_UNAVAILABLE'].includes(error.code)) {
+    if (action === 'submit' && ['DB_SETUP_REQUIRED', 'RRN_SETUP_REQUIRED', 'RRN_NOT_AVAILABLE', 'SERVER_SETUP_REQUIRED', 'SERVICE_UNAVAILABLE'].includes(error.code)) {
       pendingSubmission = null;
       message('접수 설정을 확인해야 합니다. 입력 내용은 유지됩니다. 담당자에게 문의한 뒤 다시 접수해 주세요.', 'error', true); return;
     }
@@ -302,7 +314,16 @@
       uncertainSubmission = true;
       message('접수 결과를 아직 확인하지 못했습니다. 입력 내용은 이 화면에 보관 중입니다. 아래 버튼으로 같은 요청의 접수 여부를 다시 확인해 주세요.', 'error', true); return;
     }
-    if (action === 'submit') pendingSubmission = null;
+    if (action === 'submit') {
+      pendingSubmission = null;
+      const note = error.code === 'ORIGIN_NOT_ALLOWED'
+        ? '문자로 받은 원래 주소에서 접수해 주세요. 계속되면 담당자에게 문의해 주세요.'
+        : error.code === 'VALIDATION_ERROR'
+        ? '이전 단계에서 생년월일과 주민번호, 연락처, 첨부 서류를 확인해 주세요.'
+        : '접수를 완료하지 못했습니다. 연결 상태를 확인한 뒤 다시 접수해 주세요. 계속되면 담당자에게 문의해 주세요.';
+      message('입력 내용은 이 화면에 남아 있습니다. ' + note, 'error', true);
+      return;
+    }
     message(error.code === 'VALIDATION_ERROR' ? error.message : '요청을 처리하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.', 'error', true);
   }
 
@@ -460,6 +481,12 @@
   function hasRefund() { return ['refund-bank', 'refund-account', 'refund-holder'].some(id => $(id).value.trim()); }
   function syncRefundConsent() {
     const invoice = invoiceSelected();
+    const row = $('business-photo-row');
+    if (!invoice && !row.hidden) {
+      resetPhoto(row);
+      syncPhotoConsent();
+    }
+    row.hidden = !invoice;
     $('cash-disclosure').hidden = invoice;
     $('invoice-note').hidden = !invoice;
     if (invoice) $('receipt-cash-confirmed').checked = false;
@@ -482,7 +509,7 @@
     return false;
   }
   function validateStep(which) {
-    if (processing.size) { message('신분증 사진 준비가 끝날 때까지 잠시 기다려 주세요.', 'info', false); return false; }
+    if (processing.size) { message('서류 사진 준비가 끝날 때까지 잠시 기다려 주세요.', 'info', false); return false; }
     if (which === 'name') {
       const value = $('customer-name').value.trim();
       if (value.length < 2 || value.length > 50) return invalid('customer-name', '성함을 2~50자로 입력해 주세요.');
@@ -508,7 +535,7 @@
       if (!$('contract-reviewed').checked) return invalid('contract-reviewed', '거래 내용과 매매계약 조건을 확인해 주세요.');
       if (!$('required-consent').checked) return invalid('required-consent', '개인정보 수집·이용에 동의해 주세요.');
       if (hasRefund() && !$('refund-consent').checked) return invalid('refund-consent', '환급계좌 수집·이용에 동의해 주세요.');
-      if (photos.size && !$('id-consent').checked) return invalid('id-consent','신분증 수집에 동의하거나 이전 단계에서 사진을 삭제해 주세요.');
+      if (photos.size && !$('id-consent').checked) return invalid('id-consent','첨부 서류 수집에 동의하거나 이전 단계에서 사진을 삭제해 주세요.');
       if (photos.has('joint') && !$('joint-permission').checked) return invalid('joint-permission','공동명의자의 제공 허락을 확인하거나 이전 단계에서 사진을 삭제해 주세요.');
       if (!signatureValid()) return invalid('signature-canvas', signatureOverflow ? '서명이 너무 길어졌습니다. 다시 서명을 눌러 간단히 서명해 주세요.' : '손가락이나 마우스로 직접 서명해 주세요.');
     }
@@ -683,6 +710,14 @@
   }
   $('verify-button').addEventListener('click', verifyCode);
   $('verification-code').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); verifyCode(); } });
+  for (const choice of document.querySelectorAll('[name="receipt-business"]')) {
+    choice.addEventListener('change', () => {
+      if (busy || uncertainSubmission) return;
+      invalidateAttestation();
+      syncRefundConsent();
+      updateControls();
+    });
+  }
   $('same-address').addEventListener('change', () => { clearValidation(); invalidateAttestation(); syncMailing(); updateControls(); });
   form.addEventListener('input', event => {
     clearValidation();
@@ -726,7 +761,7 @@
     if (!pendingSubmission) return;
     if (!uncertainSubmission && photos.size) {
       pendingSubmission.photos = Object.fromEntries(photos);
-      pendingSubmission.photoNotice = photos.has('joint') ? 'id-photo-v1:joint-permission' : 'id-photo-v1';
+      pendingSubmission.photoNotice = (photos.has('business') ? 'sales-docs-v2' : 'id-photo-v1') + (photos.has('joint') ? ':joint-permission' : '');
     }
     const epoch = pageEpoch;
     activePointer = null; closeAddressSearch(false); message(''); setBusy('submit');

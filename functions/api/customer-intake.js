@@ -1,9 +1,8 @@
 import { sealPhotos, openPhoto } from '../_shared/intake-photos.mjs';
-const PHOTO_LIMIT = 1550000;
+import { PHOTO_LIMIT, FORM_LIMIT as MAX_BODY, hasPhotoHeader } from '../_shared/intake-limits.mjs';
 import '../../assets/money.js';
 /** Customer phone-possession confirmation. This is not a legal-name identity check. */
 import { encryptIdentityCipher, decryptIdentityCipher } from '../_shared/customer-identity-codec.js';
-const MAX_BODY = 64 * 1024;
 const LEGACY_MAX_BODY = 16 * 1024;
 const FLOW_VERSION = 'wizard-v1';
 const CONSENT_VERSION = '2026-11-01';
@@ -232,7 +231,7 @@ async function boundedJson(request, limit = MAX_BODY) {
       for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.byteLength; }
       try { return { body: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(all)), size }; } catch { fail('INVALID_REQUEST'); }
     };
-    return await Promise.race([read(), new Promise((_, reject) => { timer = setTimeout(() => { void reader.cancel().catch(() => {}); reject(new IntakeError('INVALID_REQUEST')); }, 5000); })]);
+    return await Promise.race([read(), new Promise((_, reject) => { timer = setTimeout(() => { void reader.cancel().catch(() => {}); reject(new IntakeError('INVALID_REQUEST')); }, limit === PHOTO_LIMIT ? 30000 : 5000); })]);
   } finally { clearTimeout(timer); }
 }
 function hex(bytes) { return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join(''); }
@@ -427,11 +426,11 @@ async function perform(request, config, body, rrnEncryption) {
   if (action === 'revoke') { const data = await rpc(config, 'snote_intake_revoke', { p_id: uuid(body.id) }, jwt); if (data.ok !== true) fail('UPSTREAM_ERROR'); return { ok: true }; }
   if (action === 'read-photo') {
     const id=uuid(body.id), slot=body.slot;
-    if (!['list','owner','joint'].includes(slot)) fail('VALIDATION_ERROR');
+    if (!['list','owner','joint','business'].includes(slot)) fail('VALIDATION_ERROR');
     const row=await rpc(config,'snote_intake_read_id_image',{p_id:id,p_slot:slot},jwt);
     if (row.ok !== true) fail('FORBIDDEN');
     if (slot === 'list') {
-      if (!Array.isArray(row.slots) || !row.slots.every(k=>k==='owner'||k==='joint')) fail('UPSTREAM_ERROR');
+      if (!Array.isArray(row.slots) || !row.slots.every(k=>k==='owner'||k==='joint'||k==='business')) fail('UPSTREAM_ERROR');
       return {ok:true,slots:row.slots};
     }
     if (row.id !== id || row.slot !== slot) fail('FORBIDDEN');
@@ -519,9 +518,12 @@ async function perform(request, config, body, rrnEncryption) {
     if (wizard) {
       args.p_signature = signature(body.signature);
       const withPhotos = Object.hasOwn(body,'photos');
+      const business = withPhotos && object(body.photos) && Object.hasOwn(body.photos,'business');
+      const notice = business ? 'sales-docs-v2' : 'id-photo-v1';
+      if (business && (receipt?.business !== 'invoice' || receipt.cashConfirmed !== false)) fail('VALIDATION_ERROR');
       if (withPhotos !== Object.hasOwn(body,'photoNotice') ||
           (withPhotos && (!receipt || !receipt.privacyConsent || !object(body.photos) ||
-            body.photoNotice !== (Object.hasOwn(body.photos,'joint') ? 'id-photo-v1:joint-permission' : 'id-photo-v1')))) fail('VALIDATION_ERROR');
+            body.photoNotice !== notice + (Object.hasOwn(body.photos,'joint') ? ':joint-permission' : '')))) fail('VALIDATION_ERROR');
       const scope = await rpc(config, withPhotos ? 'snote_intake_submit_context_v5' : 'snote_intake_submit_context_v3',
         {p_token_hash:tokenHash,p_session_hash:args.p_session_hash});
       const context = verifiedContext(scope);
@@ -562,8 +564,9 @@ export async function onRequestPost({ request, env }) {
   try {
     sameOrigin(request);
     const config = configuration(env); if (!config) fail('SERVICE_UNAVAILABLE'); sameOrigin(request, config);
-    const withPhotos = request.headers.get('X-Snote-Photos') === '1';
+    const withPhotos = hasPhotoHeader(request);
     const parsed = await boundedJson(request, withPhotos ? PHOTO_LIMIT : MAX_BODY);
+    if (!withPhotos && parsed.body && Object.hasOwn(parsed.body,'photos')) fail('INVALID_REQUEST');
     if (withPhotos) {
       const { photos, ...rest } = parsed.body || {};
       if (rest.action !== 'submit' || rest.flowVersion !== FLOW_VERSION || !object(photos)) fail('INVALID_REQUEST');

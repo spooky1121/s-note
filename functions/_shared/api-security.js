@@ -1,3 +1,4 @@
+import { PHOTO_LIMIT, FORM_LIMIT, hasPhotoHeader } from './intake-limits.mjs';
 // Defense in depth for Pages APIs. These isolate-local counters are a bounded
 // burst brake, NOT a distributed quota or a replacement for Cloudflare WAF.
 export const API_POLICIES = Object.freeze({
@@ -12,7 +13,7 @@ export const API_POLICIES = Object.freeze({
   '/api/encar-id': { methods: ['GET', 'POST'], limit: null, maximum: 2048, publicNavigationGet: true },
   '/api/encar-ad-price': { methods: ['POST'], limit: null, maximum: 2048 },
   '/api/encar-auto-price': { methods: ['GET', 'POST'], limit: 30, maximum: 2048, publicNavigationGet: true },
-  '/api/customer-intake': { methods: ['GET', 'POST'], limit: 120, maximum: 64 * 1024, publicPost: true },
+  '/api/customer-intake': { methods: ['GET', 'POST'], limit: 120, maximum: FORM_LIMIT, publicPost: true },
   '/api/purchase-confirmation': { methods: ['GET', 'POST'], limit: 120, maximum: 64 * 1024, publicPost: true },
   '/api/customer-identity': { methods: ['GET', 'POST'], limit: 240, maximum: 32 * 1024 },
   '/api/registration': { methods: ['GET', 'POST'], limit: 120, maximum: 12 * 1024 * 1024, publicPost: true, contentTypes: ['application/json', 'multipart/form-data'] },
@@ -92,7 +93,8 @@ export function inspectAPIRequest(request) {
   }
   if (request.method === 'POST') {
     const length = request.headers.get('Content-Length');
-    if (length !== null && (!/^\d+$/.test(length) || Number(length) > policy.maximum)) return { response: securityResponse('PAYLOAD_TOO_LARGE') };
+    const maximum = url.pathname === '/api/customer-intake' && hasPhotoHeader(request) ? PHOTO_LIMIT : policy.maximum;
+    if (length !== null && (!/^\d+$/.test(length) || Number(length) > maximum)) return { response: securityResponse('PAYLOAD_TOO_LARGE') };
     if (request.headers.has('Content-Encoding') && request.headers.get('Content-Encoding') !== 'identity') return { response: securityResponse('UNSUPPORTED_MEDIA_TYPE') };
     const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
     if (!(policy.contentTypes ? policy.contentTypes.includes(type) : policy.image ? ['image/jpeg', 'image/png', 'image/webp'].includes(type) : type === 'application/json')) return { response: securityResponse('UNSUPPORTED_MEDIA_TYPE') };
