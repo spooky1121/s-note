@@ -164,3 +164,105 @@ input[aria-invalid="true"], canvas[aria-invalid="true"] { border-color: #cb6170;
 .receipt-consent-all .check-row{font-size:13px}
 .receipt-consent-items .check-row:not(:first-child){margin-top:19px;padding-top:17px;border-top:1px solid #edf1f6}
 .receipt-consent-items .consent-copy{padding-left:27px}
+
+/* Keep the customer link in a single phone column on every device. */
+body.phone-intake { color:#152844; background:#f3f7fc; word-break:keep-all; overflow-wrap:anywhere; }
+.phone-intake .site-header, .phone-intake .page-shell { width:100%; max-width:486px; margin:auto; padding-inline:16px; }
+.phone-intake .site-header { min-height:58px; padding-block:10px; }
+.phone-intake .site-header .wordmark { width:96px; height:29px; }
+.phone-intake .page-shell { padding-top:0; padding-bottom:calc(env(safe-area-inset-bottom) + 18px); }
+.phone-intake .intake-card { padding:0; background:none; border:0; box-shadow:none; }
+.phone-intake .card-header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:6px 1px 14px; border:0; }
+.phone-intake .card-header h1 { flex:none; font-size:17px; }
+.phone-intake .card-header span { text-align:right; font-size:14px; color:#516887; }
+.intake-steps { display:flex; list-style:none; gap:6px; margin:0; padding:0; counter-reset:phone; }
+.intake-steps li { flex:1; padding-top:7px; border-top:3px solid #d9e4f1; text-align:center; font-size:13px; color:#61728a; counter-increment:phone; }
+.intake-steps li::before { content:counter(phone) ". "; }
+.intake-steps li[aria-current],.intake-steps li.passed { border-color:#0a7cff; color:#0662c6; font-weight:700; }
+.intake-steps li.passed::before { content:"✓ "; }
+.phone-intake .stage { margin-top:18px; }
+.phone-intake .section-heading { margin-bottom:15px; }
+.phone-intake .section-heading h2 { font-size:19px; line-height:1.42; font-weight:720; }
+.phone-intake .section-heading p { margin-top:5px; font-size:14px; line-height:1.55; }
+.phone-intake #stage-car .section-heading { text-align:center; }
+.phone-intake #stage-car h2 { font-size:23px; }
+.phone-intake .vehicle-card,.phone-intake [data-wizard-step]:not([data-wizard-step="consent"]),.phone-intake .consent-card,.phone-intake .input-summary,.sale-terms,.phone-intake .signature-field {
+ background:white; padding:18px; border:1px solid #e1e9f3; border-radius:19px; margin:0 0 12px; min-width:0;
+}
+.phone-intake .vehicle-caption { font-size:12px; color:#066bda; }
+.phone-intake #car-model { font-size:22px; margin:6px 0 12px; }
+.phone-intake .vehicle-grid { display:grid; grid-template-columns:1fr; margin:10px 0; gap:10px; }
+.phone-intake .vehicle-grid > div { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.phone-intake .vehicle-grid dt { font-size:14px; flex:none; }
+.phone-intake .vehicle-grid dd { text-align:right; font-size:16px; margin:0; }
+.phone-intake #car-plate { border:1.5px solid #213859; box-shadow:inset 6px 0 #0a7cff; border-radius:6px; padding:2px 10px 2px 16px; font-size:18px; font-weight:770; }
+.phone-intake .vehicle-price { display:flex; align-items:baseline; justify-content:space-between; margin-top:14px; padding-top:14px; }
+.phone-intake .vehicle-price strong { color:#0569d7; font-size:23px; text-align:right; }
+.phone-intake .check-row { display:flex; min-height:44px; gap:10px; align-items:center; font-size:15px; line-height:1.53; cursor:pointer; }
+.phone-intake .check-row input { width:22px; height:22px; margin:0; flex:none; accent-color:#0873e8; }
+.phone-intake .vehicle-check { margin-top:5px; }
+.phone-intake .button { min-height:50px; font-size:16px; border-radius:14px; }
+.phone-intake .button.primary { background:#0873e8; color:#fff; }
+.phone-intake .button.primary:disabled { background:#dce6f3; opacity:1; color:#526984; }
+.phone-intake .form-fields { display:block; margin:0; padding:0; min-inline-size:0; }
+.phone-intake .field input { min-width:0; width:100%; font-size:16px; min-height:48px; border-radius:11px; }
+.phone-intake .address-input-row { grid-template-columns:minmax(0,1fr) auto; }
+.phone-intake .address-search-button,.phone-intake .receipt-choices label { min-height:44px; }
+.phone-intake .receipt-choices { display:flex; flex-wrap:wrap; }
+.phone-intake .receipt-choices label { padding:8px; flex:1 1 auto; font-size:14px; }
+.phone-intake .wizard-actions { margin-top:14px; display:flex; gap:8px; }
+.phone-intake .wizard-actions button { padding-inline:10px; min-width:0; white-space:normal; }
+.phone-intake .wizard-actions > #wizard-prev { flex:0 0 24%; }
+.phone-intake .input-summary { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 14px; font-size:15px; }
+.phone-intake .input-summary dt { color:#506783; }
+.phone-intake .input-summary dd { text-align:right; margin:0; overflow-wrap:anywhere; }
+.phone-intake #transaction-summary dd:last-child { color:#0769d6; font-size:18px; font-weight:750; }
+.customer-subhead,.agreement-heading h3 { margin:20px 0 10px; font-size:17px; font-weight:710; }
+.agreement-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:14px 0 5px; }
+.agreement-heading h3 { margin:0; }
+.phone-intake .receipt-consent-all { flex:none; color:#085ec3; background:#e2efff; padding:8px 12px; border-radius:12px; font-weight:720; }
+.phone-intake .consent-copy,.sale-clause p { color:#344863; line-height:1.73; font-size:15px; margin:6px 0 10px; }
+.phone-intake .consent-brief { font-size:14px; line-height:1.6; color:#516780; margin:8px 0 14px; }
+.sale-clause { padding-bottom:6px; margin-bottom:16px; border-bottom:1px solid #e9eff6; }
+.sale-clause h4 { margin:0; font-size:16px; }
+.phone-intake .consent-card .check-row,.sale-terms .check-row { font-weight:650; font-size:15px; }
+.phone-intake .check-row:has(input:checked) span { color:#075dbd; }
+.phone-intake #signature-canvas { height:148px; max-width:100%; }
+.phone-intake .signature-label button { min-height:44px; }
+.photo-row { border-top:1px solid #e1eaf6; padding:14px 0 4px; display:flex; gap:9px; align-items:center; font-size:14px; flex-wrap:wrap; }
+.photo-row strong { margin-right:auto; }
+.photo-row input { position:absolute; width:1px; height:1px; opacity:0; }
+.photo-row label,.photo-row button { display:inline-flex; align-items:center; background:#eff6ff; padding:8px 12px; border:0; border-radius:12px; min-height:44px; color:#075ebd; font:inherit; cursor:pointer; }
+.photo-row label:focus-within { outline:2px solid #1878de; }
+.photo-row img { max-width:100%; width:100%; object-fit:contain; max-height:200px; border-radius:9px; }
+.photo-row .photo-state { width:100%; font-size:13px; color:#4f6580; }
+.photo-row .photo-state[role=alert] { color:#ad362b; }
+@media(max-width:355px), (max-height:710px){
+ .phone-intake .site-header { min-height:42px; padding-block:5px; }
+ .phone-intake .page-shell { padding-inline:12px; }
+ .phone-intake .card-header { padding:0 0 8px; }
+ .phone-intake #stage-car { margin-top:12px; }
+ .phone-intake #stage-car h2 { font-size:20px; }
+ .phone-intake .section-heading { margin-bottom:10px; }
+ .phone-intake .vehicle-card { padding:14px; margin-bottom:4px; }
+ .phone-intake .vehicle-grid { gap:6px; }
+ .phone-intake .vehicle-price { margin-top:9px; padding-top:9px; }
+ .phone-intake .check-row { font-size:14px; }
+ .phone-intake .vehicle-check + p { margin:0; }
+ .phone-intake #vehicle-next { margin-top:10px; }
+ .phone-intake .agreement-heading h3 { font-size:16px; }
+ .phone-intake .receipt-consent-all { padding-inline:9px; }
+}
+
+
+/* The global desktop density sheet must not shrink phone fields or actions. */
+html body.phone-intake .intake-card .vehicle-grid dd { font-size:16px; }
+html body.phone-intake .intake-card #car-model { font-size:21px; }
+html body.phone-intake .intake-card .vehicle-price strong { font-size:22px; }
+html body.phone-intake .intake-card :is(.section-heading p,.field,.receipt-choice-group legend,.field-help,.consent-brief) { font-size:14px; }
+html body.phone-intake .intake-card :is(.field input,.verification-form input) { font-size:16px !important; }
+html body.phone-intake .intake-card :is(.button,.address-search-button) { min-height:46px !important; height:auto !important; border-radius:12px !important; }
+html body.phone-intake .intake-card .button { font-size:16px !important; }
+html body.phone-intake .intake-card .button.primary { border:0 !important; }
+html body.phone-intake .intake-card #car-plate { font-size:18px; }
+.phone-intake .photo-row label { position:relative; }

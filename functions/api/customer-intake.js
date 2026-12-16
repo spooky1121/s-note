@@ -1,3 +1,5 @@
+import { sealPhotos, openPhoto } from '../_shared/intake-photos.mjs';
+const PHOTO_LIMIT = 1550000;
 import '../../assets/money.js';
 /** Customer phone-possession confirmation. This is not a legal-name identity check. */
 import { encryptIdentityCipher, decryptIdentityCipher } from '../_shared/customer-identity-codec.js';
@@ -16,7 +18,7 @@ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const CUSTOMER_FIELDS = ['name', 'addressBase', 'addressDetail', 'mailingBase', 'mailingDetail', 'sameAddress', 'refundBank', 'refundAccount', 'refundHolder'];
 const RECEIPT_FIELDS = ['children', 'business', 'privacyConsent', 'insuranceConfirmed', 'delegationConfirmed', 'cashConfirmed', 'consentVersion'];
 const ACTION_FIELDS = {
-  create: ['carId', 'phone'], list: ['carId'], revoke: ['id'], 'read-rrn': ['id'], info: ['token'],
+  'read-photo': ['id', 'slot'], create: ['carId', 'phone'], list: ['carId'], revoke: ['id'], 'read-rrn': ['id'], info: ['token'],
   'send-code': ['token'], verify: ['token', 'challengeId', 'code'],
   submit: ['token', 'session', 'vehicleConfirmed', 'consent', 'refundConsent', 'customer', 'rrn', 'rrnNoticeAccepted']
 };
@@ -210,10 +212,10 @@ function verifiedContext(data) {
   if (data.ok !== true || !UUID.test(data.companyId || '') || !UUID.test(data.ownerId || '') || !['string', 'number'].includes(typeof data.carId) || (typeof data.carId === 'number' && !Number.isFinite(data.carId)) || !String(data.carId) || String(data.carId).length > 200 || typeof data.phone !== 'string' || !/^(?:010\d{8}|01[16789]\d{7,8})$/.test(data.phone)) fail('UPSTREAM_ERROR');
   return { company: data.companyId, owner: data.ownerId, carId: String(data.carId), phone: data.phone };
 }
-async function boundedJson(request) {
+async function boundedJson(request, limit = MAX_BODY) {
   if ((request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase() !== 'application/json') fail('UNSUPPORTED_MEDIA_TYPE');
   const length = request.headers.get('Content-Length');
-  if (length !== null && (!/^\d+$/.test(length) || Number(length) > MAX_BODY)) fail('PAYLOAD_TOO_LARGE');
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > limit)) fail('PAYLOAD_TOO_LARGE');
   if (!request.body) fail('INVALID_REQUEST');
   const reader = request.body.getReader();
   let timer;
@@ -223,7 +225,7 @@ async function boundedJson(request) {
       while (true) {
         const { done, value } = await reader.read(); if (done) break;
         size += value.byteLength;
-        if (size > MAX_BODY) { void reader.cancel().catch(() => {}); fail('PAYLOAD_TOO_LARGE'); }
+        if (size > limit) { void reader.cancel().catch(() => {}); fail('PAYLOAD_TOO_LARGE'); }
         chunks.push(value);
       }
       const all = new Uint8Array(size); let offset = 0;
@@ -307,7 +309,7 @@ async function rpc(config, name, args, jwt) {
   try {
     ({ response, data } = await fetchJson(`${config.supabase}/rest/v1/rpc/${name}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: jwt ? config.publishable : config.serviceRole, Authorization: `Bearer ${jwt || config.serviceRole}` }, body: JSON.stringify(args)
-    }, 15000));
+    }, 15000, name === 'snote_intake_read_id_image' ? 750000 : 256 * 1024));
   } catch { fail('UPSTREAM_ERROR'); }
   if (!response.ok) {
     if (object(data) && DB_SETUP_CODES.has(data.code)) fail('DB_SETUP_REQUIRED');
@@ -382,9 +384,9 @@ async function perform(request, config, body, rrnEncryption) {
   const action = body.action;
   const wizard = body.flowVersion !== undefined;
   if (wizard && (body.flowVersion !== FLOW_VERSION || !['info', 'send-code', 'verify', 'submit'].includes(action))) fail('INVALID_REQUEST');
-  const extra = wizard ? ['flowVersion', ...(action === 'send-code' ? ['phone'] : action === 'submit' ? ['signature'] : [])] : [];
+  const extra = wizard ? ['flowVersion', ...(action === 'send-code' ? ['phone'] : action === 'submit' ? ['signature', 'photos', 'photoNotice'] : [])] : [];
   whitelist(body, ['action', ...ACTION_FIELDS[action], ...extra]);
-  const jwt = ['create', 'list', 'revoke', 'read-rrn'].includes(action) ? auth(request) : undefined;
+  const jwt = ['create', 'list', 'revoke', 'read-rrn', 'read-photo'].includes(action) ? auth(request) : undefined;
   if (action === 'create') {
     const carId = text(body.carId, 200); const recipient = phone(body.phone); const rawToken = randomToken();
     const data = await rpc(config, 'snote_intake_create', { p_car_id: carId, p_phone: recipient, p_token_hash: await sha(rawToken) }, jwt);
@@ -423,6 +425,19 @@ async function perform(request, config, body, rrnEncryption) {
     }) };
   }
   if (action === 'revoke') { const data = await rpc(config, 'snote_intake_revoke', { p_id: uuid(body.id) }, jwt); if (data.ok !== true) fail('UPSTREAM_ERROR'); return { ok: true }; }
+  if (action === 'read-photo') {
+    const id=uuid(body.id), slot=body.slot;
+    if (!['list','owner','joint'].includes(slot)) fail('VALIDATION_ERROR');
+    const row=await rpc(config,'snote_intake_read_id_image',{p_id:id,p_slot:slot},jwt);
+    if (row.ok !== true) fail('FORBIDDEN');
+    if (slot === 'list') {
+      if (!Array.isArray(row.slots) || !row.slots.every(k=>k==='owner'||k==='joint')) fail('UPSTREAM_ERROR');
+      return {ok:true,slots:row.slots};
+    }
+    if (row.id !== id || row.slot !== slot) fail('FORBIDDEN');
+    try { return {ok:true,jpeg:await openPhoto(row,rrnEncryption.keys)}; }
+    catch { fail('UPSTREAM_ERROR'); }
+  }
   if (action === 'read-rrn') {
     const id = uuid(body.id);
     if (!rrnEncryptionKey) fail('RRN_SETUP_REQUIRED');
@@ -503,11 +518,22 @@ async function perform(request, config, body, rrnEncryption) {
     const args = { p_token_hash: tokenHash, p_session_hash: await sha(body.session), p_customer: details, p_consent_version: CONSENT_VERSION };
     if (wizard) {
       args.p_signature = signature(body.signature);
-      const context = verifiedContext(await rpc(config, 'snote_intake_submit_context_v3', { p_token_hash: tokenHash, p_session_hash: args.p_session_hash }));
+      const withPhotos = Object.hasOwn(body,'photos');
+      if (withPhotos !== Object.hasOwn(body,'photoNotice') ||
+          (withPhotos && (!receipt || !receipt.privacyConsent || !object(body.photos) ||
+            body.photoNotice !== (Object.hasOwn(body.photos,'joint') ? 'id-photo-v1:joint-permission' : 'id-photo-v1')))) fail('VALIDATION_ERROR');
+      const scope = await rpc(config, withPhotos ? 'snote_intake_submit_context_v5' : 'snote_intake_submit_context_v3',
+        {p_token_hash:tokenHash,p_session_hash:args.p_session_hash});
+      const context = verifiedContext(scope);
       if (details.phone !== context.phone) fail('VALIDATION_ERROR');
       args.p_identity_cipher = await encryptIdentityCipher(rrnEncryption, context, context.carId, rrn);
       if (receipt !== undefined) args.p_receipt_details = receipt;
-      const data = await rpc(config, receipt === undefined ? 'snote_intake_submit_v3' : 'snote_intake_submit_v4', args);
+      if (withPhotos) {
+        args.p_request_id = uuid(scope.id);
+        try { args.p_documents = await sealPhotos(body.photos,scope,rrnEncryption.key); }
+        catch { fail('VALIDATION_ERROR'); }
+      }
+      const data = await rpc(config, withPhotos ? 'snote_intake_submit_v5' : receipt === undefined ? 'snote_intake_submit_v3' : 'snote_intake_submit_v4', args);
       if (data.ok !== true || typeof data.submittedAt !== 'string' || typeof data.canonicalApplied !== 'boolean') fail('UPSTREAM_ERROR');
       return { ok: true, submittedAt: data.submittedAt, ...(data.alreadySubmitted === true ? { alreadySubmitted: true } : {}), canonicalApplied: data.canonicalApplied };
     }
@@ -536,7 +562,13 @@ export async function onRequestPost({ request, env }) {
   try {
     sameOrigin(request);
     const config = configuration(env); if (!config) fail('SERVICE_UNAVAILABLE'); sameOrigin(request, config);
-    const parsed = await boundedJson(request);
+    const withPhotos = request.headers.get('X-Snote-Photos') === '1';
+    const parsed = await boundedJson(request, withPhotos ? PHOTO_LIMIT : MAX_BODY);
+    if (withPhotos) {
+      const { photos, ...rest } = parsed.body || {};
+      if (rest.action !== 'submit' || rest.flowVersion !== FLOW_VERSION || !object(photos)) fail('INVALID_REQUEST');
+      if (new TextEncoder().encode(JSON.stringify(rest)).length > MAX_BODY) fail('PAYLOAD_TOO_LARGE');
+    }
     if (parsed.body?.flowVersion !== FLOW_VERSION && (parsed.size > LEGACY_MAX_BODY || Number(request.headers.get('Content-Length') || 0) > LEGACY_MAX_BODY)) fail('PAYLOAD_TOO_LARGE');
     return json(await perform(request, config, parsed.body, await inspectRrnConfiguration(env)));
   } catch (error) { return errorResponse(error); }

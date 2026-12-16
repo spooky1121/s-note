@@ -181,6 +181,7 @@
       state.observer?.disconnect();
       for (const controller of state.controllers) controller.abort();
       state.controllers.clear();
+      state.photoPanel?.();
       state.link = null;
       state.requests = [];
     }
@@ -390,6 +391,63 @@
     return '문자 접수 대기';
   }
 
+  // Never preload an ID image during polling. Recheck the owner for every view.
+  async function showDocuments(s,item) {
+    if (!isCurrent(s) || s.photoPanel || item.revokedAt || !item.submittedAt) return;
+    const panel=node('dialog','snote-id-panel'), title=node('h3','','신분증 확인');
+    panel.setAttribute('aria-label','접수 신분증 확인');
+    const status=node('p','','첨부 목록 확인 중…'), choices=node('div','snote-id-actions');
+    const image=node('img','snote-id-preview');
+    const closePanel=()=>{
+      clearTimeout(timer); clearInterval(guard);
+      window.removeEventListener('pagehide',closePanel);
+      document.removeEventListener('visibilitychange',onVisibility);
+      image.removeAttribute('src'); panel.remove();
+      if (s.photoPanel===closePanel) s.photoPanel=null;
+    };
+    const onVisibility=()=>{ if(document.hidden)closePanel(); };
+    const active=()=>s.photoPanel===closePanel && isCurrent(s) &&
+      s.requests.some(r=>r.id===item.id && r.submittedAt===item.submittedAt && !r.revokedAt);
+    const timer=setTimeout(closePanel,90000), guard=setInterval(()=>{ if(!active())closePanel(); },400);
+    s.photoPanel=closePanel;
+    image.hidden=true;
+    panel.append(title,status,choices,image,button('닫기','snote-intake-button',closePanel));
+    panel.addEventListener('close',closePanel,{once:true});
+    window.addEventListener('pagehide',closePanel);
+    document.addEventListener('visibilitychange',onVisibility);
+    document.body.append(panel);
+    try {
+      panel.showModal();
+      const {slots}=await request(s,'read-photo',{id:item.id,slot:'list'});
+      if(!active())return closePanel();
+      status.textContent=slots.length?'열람할 신분증을 선택해 주세요. 90초 후 자동으로 닫힙니다.':'첨부된 신분증이 없습니다.';
+      for (const slot of slots) {
+        const label=slot==='owner'?'차주 신분증':'공동명의자 신분증';
+        choices.append(button(label,'snote-intake-button',async()=>{
+          if(!active())return closePanel();
+          image.hidden=true;image.removeAttribute('src');
+          choices.querySelectorAll('button').forEach(b=>b.disabled=true);
+          status.textContent='사진 확인 중…';
+          try {
+            const {jpeg}=await request(s,'read-photo',{id:item.id,slot});
+            if(!active())return closePanel();
+            image.alt=label;
+            image.src='data:image/jpeg;base64,'+jpeg;
+            await image.decode();
+            if(!active())return closePanel();
+            image.hidden=false;
+            status.textContent=slot==='joint'?'차주가 제공 허락을 확인했습니다. 공동명의자 본인 인증·서명은 받지 않았습니다.':'차주 제출 사진입니다. 휴대전화 인증은 실명 확인이 아닙니다.';
+          } catch { if(active())status.textContent='사진을 열 수 없습니다. 권한과 접수일을 확인해 주세요.'; }
+          finally { choices.querySelectorAll('button').forEach(b=>b.disabled=false); }
+        }));
+      }
+    } catch {
+      if(!panel.open || !active())return closePanel();
+      status.textContent='첨부를 조회할 수 없습니다. 담당자 권한과 30일 열람 기간을 확인해 주세요.';
+    }
+  }
+
+
   function renderRequests(s) {
     if (!isCurrent(s)) return;
     s.list.replaceChildren();
@@ -411,6 +469,8 @@
       row.append(summary);
       const actions = node('div', 'snote-intake-row-actions');
       if (item.submission && (item.submittedAt || item.status === 'submitted')) {
+        if (item.submittedAt && !item.revokedAt && item.status==='submitted')
+          actions.append(button('신분증 확인','snote-intake-button',()=>showDocuments(s,item)));
         actions.append(button('입력정보 불러오기', 'snote-intake-button is-load', () => loadSubmission(s, item)));
       }
       if (!item.revokedAt && item.status !== 'revoked' && label !== '만료됨') {

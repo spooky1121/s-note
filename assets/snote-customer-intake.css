@@ -155,3 +155,11 @@
  #zc72-sale-modal #zc72-sale-form .zc74-account-fields>.zc72-field:last-child{grid-column:auto;max-width:none}
  #zc72-sale-modal .snote-sale-receipt-checks{grid-template-columns:minmax(0,1fr)}
 }
+
+dialog.snote-id-panel { border:0; border-radius:18px; padding:20px; color:#152743; width:min(94vw,640px); max-height:90dvh; overflow:auto; }
+dialog.snote-id-panel::backdrop { background:#10213b99; }
+.snote-id-panel h3 { margin:0; font-size:19px; }
+.snote-id-panel p { font-size:15px; line-height:1.6; white-space:normal; }
+.snote-id-panel .snote-id-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.snote-id-panel button { min-height:44px; }
+.snote-id-panel .snote-id-preview:not([hidden]) { display:block; width:100%; max-height:55dvh; object-fit:contain; margin-bottom:14px; }

@@ -17,9 +17,9 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="theme-color" content="#f5f7fb">
   <title>S-NOTE | 고객정보 입력</title>
-  <link rel="stylesheet" href="assets/customer-intake.css?v=2.227">
+  <link rel="stylesheet" href="assets/customer-intake.css?v=2.374">
   <script src="assets/vehicle-year-label.js?v=2.316" defer></script>
-  <script src="assets/customer-intake.js?v=2.346" defer></script>
+  <script src="assets/customer-intake.js?v=2.374" defer></script>
 <link rel="stylesheet" href="assets/reference-theme.css?v=2.59">
 <script src="assets/icon-feedback.js?v=2.178" defer></script>
 <script src="assets/action-controls.js?v=2.172" defer></script>
@@ -32,35 +32,37 @@
   <link rel="manifest" href="/manifest.webmanifest?v=2.226">
 <link rel="stylesheet" href="assets/workspace-density.css?v=2.228" data-snote-type-scale>
 </head>
-<body>
+<body class="phone-intake">
   <header class="site-header"><span class="wordmark" data-snote-service-brand><img src="assets/snote-brand.png" alt="snote" width="1149" height="301"></span><span>고객정보 입력</span></header>
   <main class="page-shell" id="main-content">
     <article class="intake-card">
-      <header class="card-header"><h1>거래에 필요한 정보를 입력해 주세요</h1><p><span data-company-name>담당 상사</span>에 전달할 정보를 차례로 확인합니다.</p></header>
-      <div id="progress" class="wizard-progress" hidden><div><span id="progress-label">성함</span><span id="progress-count">1 / 6</span></div><progress id="progress-bar" max="6" value="1" aria-label="고객정보 입력 진행"></progress></div>
+      <header class="card-header"><h1>판매 고객 확인</h1><span data-company-name>담당 상사</span></header>
+      <ol id="progress" class="intake-steps" aria-label="고객정보 입력 진행" hidden>
+        <li>차량 확인</li><li>정보 입력</li><li>확인·서명</li>
+      </ol>
       <div id="status-message" class="status-box" role="status" aria-live="polite" aria-atomic="true" tabindex="-1" hidden></div>
       <section id="load-state" class="load-state" aria-live="polite"><p>안내받으신 차량을 확인하고 있습니다.</p></section>
       <noscript><p class="status-box" data-tone="error">문자로 받은 입력 링크를 JavaScript가 허용된 브라우저에서 열어 주세요.</p></noscript>
       <section id="stage-car" class="stage" aria-labelledby="vehicle-heading" hidden>
-        <div class="section-heading"><h2 id="vehicle-heading" tabindex="-1">안내받은 차량이 맞나요?</h2><p>차량을 확인한 뒤 정보 입력을 시작합니다.</p></div>
+        <div class="section-heading"><h2 id="vehicle-heading" tabindex="-1">구매하실 차량이 맞나요?</h2><p>차량번호와 안내 금액을 확인해 주세요.</p></div>
         <div class="vehicle-card"><p class="vehicle-caption">구매 상담 차량</p><h3 id="car-model"></h3><dl class="vehicle-grid"><div><dt>차량번호</dt><dd id="car-plate"></dd></div><div><dt>연식</dt><dd id="car-year"></dd></div><div><dt>주행거리</dt><dd id="car-km"></dd></div><div><dt>색상</dt><dd id="car-color"></dd></div></dl><div class="vehicle-price"><span>안내 금액</span><strong id="car-price"></strong></div></div>
         <label class="check-row vehicle-check"><input id="vehicle-confirmed" type="checkbox"><span>위 차량이 안내받은 차량임을 확인했습니다.</span></label>
-        <p class="field-help">차량이 다르면 담당자에게 문의해 주세요.</p><button id="vehicle-next" class="button primary" type="button" disabled>정보 입력 시작</button><p id="link-expiry" class="privacy-note"></p>
+        <p class="field-help">차량이 다르면 담당자에게 문의해 주세요.</p><button id="vehicle-next" class="button primary" type="button" disabled>확인하고 계속</button><p id="link-expiry" class="privacy-note"></p>
       </section>
       <section id="stage-details" class="stage" aria-label="고객정보 단계별 입력" hidden>
         <form id="customer-form" novalidate>
           <fieldset id="customer-fields" class="form-fields"><legend class="sr-only">고객정보 입력</legend>
             <section data-wizard-step="name" aria-labelledby="details-heading" hidden>
-              <div class="section-heading"><h2 id="details-heading" tabindex="-1">성함을 입력해 주세요</h2><p>계약서에 기재할 고객 성함입니다.</p></div>
+              <div class="section-heading"><h2 id="details-heading" tabindex="-1">본인 정보</h2><p>계약서에 기재할 고객 성함입니다.</p></div>
               <label class="field" for="customer-name"><span>성함 <em>필수</em></span><input id="customer-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="50" required placeholder="고객 성함"></label>
             </section>
             <section id="rrn-section" data-wizard-step="rrn" aria-labelledby="rrn-heading" hidden>
-              <div class="section-heading"><h2 id="rrn-heading" tabindex="-1">주민등록번호를 입력해 주세요</h2><p>차량 계약·이전등록 업무에 사용합니다.</p></div>
+              <div class="section-heading"><h2 id="rrn-heading" tabindex="-1">주민등록번호</h2><p>차량 계약·이전등록 업무에 사용합니다.</p></div>
               <div class="rrn-fields"><label class="field" for="rrn-front"><span>앞 6자리 <em>필수</em></span><input id="rrn-front" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="생년월일 6자리" aria-describedby="rrn-help" required></label><span class="rrn-separator" aria-hidden="true">－</span><label class="field" for="rrn-back"><span>뒤 7자리 <em>필수</em></span><input id="rrn-back" type="password" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="뒤 7자리" aria-describedby="rrn-help" required></label></div>
               <p id="rrn-help" class="field-help">주민번호는 암호화해 저장합니다. 접수 전 입력은 이 화면에만 임시로 보관합니다.</p>
             </section>
             <section data-wizard-step="address" aria-labelledby="address-heading" hidden>
-              <div class="section-heading"><h2 id="address-heading" tabindex="-1">등본상 주소를 입력해 주세요</h2><p>주소를 검색한 뒤 동·호수 등 상세주소를 확인해 주세요.</p></div>
+              <div class="section-heading"><h2 id="address-heading" tabindex="-1">등본상 주소</h2><p>주소를 검색한 뒤 동·호수 등 상세주소를 확인해 주세요.</p></div>
               <div id="address-search-status" class="address-search-status" hidden><p id="address-search-message" role="status" aria-live="polite" aria-atomic="true"></p><div class="address-search-actions"><button id="address-search-focus" type="button">검색창 다시 보기</button><button id="address-search-cancel" type="button">주소 검색 취소</button></div></div>
               <div class="field"><label for="address-base">기본주소 <em>필수</em></label><div class="address-input-row"><input id="address-base" name="addressBase" type="text" autocomplete="section-residence address-line1" maxlength="200" required placeholder="도로명 또는 지번 주소"><button class="address-search-button" type="button" data-address-search="residence" aria-label="등본상 주소 검색 (새 창)">주소 검색</button></div></div>
               <label class="field" for="address-detail"><span>상세주소</span><input id="address-detail" name="addressDetail" type="text" autocomplete="section-residence address-line2" maxlength="100" placeholder="동·호수 등 상세주소"></label>
@@ -68,14 +70,14 @@
               <div id="mailing-fields" hidden><div class="field"><label for="mailing-base">등기 기본주소</label><div class="address-input-row"><input id="mailing-base" name="mailingBase" type="text" autocomplete="section-mailing address-line1" maxlength="200" placeholder="등기받을 주소"><button class="address-search-button" type="button" data-address-search="mailing" aria-label="등기받을 주소 검색 (새 창)">주소 검색</button></div></div><label class="field" for="mailing-detail"><span>등기 상세주소</span><input id="mailing-detail" name="mailingDetail" type="text" autocomplete="section-mailing address-line2" maxlength="100" placeholder="동·호수 등 상세주소"></label><p class="field-help">별도 등기주소가 없으면 비워 두셔도 됩니다.</p></div>
             </section>
             <section id="stage-verify" data-wizard-step="phone" aria-labelledby="verify-heading" hidden>
-              <div class="section-heading"><h2 id="verify-heading" tabindex="-1">휴대전화번호를 확인해 주세요</h2><p>입력 링크를 받으신 번호로 문자를 보내드립니다.</p></div>
+              <div class="section-heading"><h2 id="verify-heading" tabindex="-1">휴대전화 확인</h2><p>입력 링크를 받으신 번호로 문자를 보내드립니다.</p></div>
               <label class="field" for="customer-phone"><span>휴대전화번호 <em>필수</em></span><input id="customer-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" required placeholder="010-0000-0000" aria-describedby="phone-help"></label><p id="phone-help" class="field-help">받으신 번호: <strong id="masked-phone"></strong><br>문자로 휴대전화 소유 여부를 확인하며, 실명 본인확인 서비스는 아닙니다.</p>
               <button id="request-code" class="button secondary" type="button">인증번호 받기</button><p id="send-timing" class="countdown"></p>
               <div id="verify-form" class="verification-form" hidden><label class="field" for="verification-code"><span>인증번호 6자리</span><input id="verification-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="code-timing"></label><p id="code-timing" class="countdown"></p><button id="verify-button" class="button primary" type="button" disabled>인증번호 확인</button></div>
               <div id="verified-note" class="verified-note" hidden>휴대전화 확인 완료 <strong id="verified-phone"></strong></div>
             </section>
             <section data-wizard-step="refund" aria-labelledby="refund-heading" hidden>
-              <div class="section-heading"><h2 id="refund-heading" tabindex="-1">환급계좌와 인수증 정보를 입력해 주세요</h2><p>필요한 항목만 입력해 주세요. 선택하지 않고 다음으로 넘어갈 수 있습니다.</p></div>
+              <div class="section-heading"><h2 id="refund-heading" tabindex="-1">이전비 환급계좌</h2><p>환급받을 계좌가 있을 때만 세 항목을 모두 입력해 주세요.</p></div>
               <label class="field" for="refund-bank"><span>은행명 <small>선택</small></span><input id="refund-bank" name="refundBank" type="text" autocomplete="off" maxlength="35" placeholder="예: 신한은행"></label><label class="field" for="refund-account"><span>계좌번호 <small>선택</small></span><input id="refund-account" name="refundAccount" type="text" inputmode="numeric" autocomplete="off" maxlength="32" placeholder="숫자 또는 하이픈(-)"></label><label class="field" for="refund-holder"><span>예금주 <small>선택</small></span><input id="refund-holder" name="refundHolder" type="text" autocomplete="off" maxlength="50" placeholder="예금주 성함"></label>
               <section class="receipt-details-fields" aria-labelledby="receipt-details-heading">
                 <h3 id="receipt-details-heading">인수증 작성 정보 <small>선택</small></h3>
@@ -83,21 +85,68 @@
                 <fieldset class="receipt-choice-group"><legend>사업자 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-business" value="invoice"> 사업자 · 세금계산서</label><label><input type="radio" name="receipt-business" value="cash" checked> 개인 · 현금영수증</label></div></fieldset>
               </section>
             </section>
+            <section data-wizard-step="documents" aria-labelledby="photo-heading" hidden>
+              <div class="section-heading"><h2 id="photo-heading">신분증 첨부 <small>선택</small></h2>
+              <p>담당자가 요청한 경우에만 첨부해 주세요. 공동명의자 신분증은 본인의 허락을 먼저 받아 주세요. 필요하지 않은 정보는 가려 주세요.</p>
+              <p>사진마다 한 장씩 선택하세요. 아직 준비되지 않았다면 사진 없이 접수하고 담당자에게 별도로 전달할 수 있습니다.</p></div>
+              <div class="photo-row" data-photo-slot="owner">
+                <strong>차주 신분증</strong>
+                <label><span class="photo-label">사진 선택</span><input id="photo-owner" aria-label="차주 신분증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+                <button type="button" aria-label="차주 신분증 삭제" hidden>삭제</button>
+                <img alt="차주 신분증 미리보기" hidden>
+                <span class="photo-state" role="status">첨부하지 않음</span>
+              </div>
+              <div class="photo-row" data-photo-slot="joint">
+                <strong>공동명의자 신분증</strong>
+                <label><span class="photo-label">사진 선택</span><input id="photo-joint" aria-label="공동명의자 신분증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
+                <button type="button" aria-label="공동명의자 신분증 삭제" hidden>삭제</button>
+                <img alt="공동명의자 신분증 미리보기" hidden>
+                <span class="photo-state" role="status">첨부하지 않음</span>
+              </div>
+            </section>
             <section data-wizard-step="consent" aria-labelledby="consent-heading" hidden>
-              <div class="section-heading"><h2 id="consent-heading" tabindex="-1">내용을 확인하고 서명해 주세요</h2><p>동의와 서명을 마친 뒤 한 번에 접수합니다.</p></div>
+              <div class="section-heading"><h2 id="consent-heading" tabindex="-1">거래 내용과 인수증 확인</h2><p>아래로 내려 거래 내용과 동의 항목을 확인해 주세요.</p></div>
+              <dl id="transaction-summary" class="input-summary"></dl>
+              <h3 class="customer-subhead">내 입력 정보</h3>
               <dl id="input-summary" class="input-summary"></dl>
-              <div class="consent-card receipt-consent-all"><label class="check-row"><input id="receipt-privacy-consent" type="checkbox"><span>개인정보 수집 동의함</span></label><p class="consent-brief">선택하면 아래 개인정보 수집·이용, 환급계좌 및 인수증 확인 항목을 모두 체크합니다. 각 항목의 내용을 확인한 뒤 선택해 주세요.</p></div>
-              <div class="consent-card"><label class="check-row"><input id="required-consent" type="checkbox" required><span>개인정보 수집·이용에 동의합니다. <em>필수</em></span></label><p class="consent-brief">입력정보와 서명을 계약·이전등록 업무에 사용합니다.</p><details class="consent-details"><summary>수집·이용 안내 보기</summary><p class="consent-copy"><span data-company-name>담당 상사</span>에서 차량 계약·이전등록, 계약서·인수증 작성과 거래 안내를 위해 성함, 주민번호, 인증한 휴대전화번호, 주소 및 입력한 등기주소, 다자녀·사업자 여부, 인수증 확인·동의 내용과 서명을 수집·이용합니다. 주민번호는 별도로 암호화해 저장합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이 화면에서 접수할 수 없습니다.</p></details></div>
-              <div id="refund-consent-section" class="consent-card" hidden><label class="check-row"><input id="refund-consent" type="checkbox"><span>환급계좌 수집·이용에 동의합니다. <em>계좌 입력 시 필수</em></span></label><p class="consent-brief">입력한 계좌정보를 이전비 환급 업무에 사용합니다.</p><details class="consent-details"><summary>수집·이용 안내 보기</summary><p class="consent-copy">입력한 은행명·계좌번호·예금주는 <span data-company-name>담당 상사</span>의 이전비 환급 업무에 사용합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이전 단계에서 환급계좌를 비워 두실 수 있습니다.</p></details></div>
+              <div class="agreement-heading">
+                <h3>매매계약 조건</h3>
+                <label class="check-row receipt-consent-all"><input id="receipt-privacy-consent" type="checkbox" aria-describedby="all-scope"><span>모두 동의</span></label>
+              </div>
+              <p id="all-scope" class="consent-brief">아래 계약 조건, 개인정보, 해당하는 환급계좌·첨부 신분증 및 인수증 항목을 한 번에 선택합니다. 실제로 확인하거나 수령한 항목만 체크해 주세요. 개별로 해제할 수 있습니다.</p>
+              <div class="sale-terms">
+                <section class="sale-clause"><h4>제1조 (당사자표시)</h4><p>양도인을 &quot;갑&quot;이라 하고, 양수인을 &quot;을&quot;이라 한다.</p></section>
+                <section class="sale-clause"><h4>제2조 (동시이행등)</h4><p>①&quot;갑&quot;은 잔금수령과 상환으로 소유권이전등록에 필요한 서류와 매매목적물을 &quot;을&quot;에게 인도하기로 한다. 다만, &quot;갑&quot;과 &quot;을&quot;의 합의에 의하여 매매금액의 2/3 이상의 상당액을 지급한 때에는 매매 목적물을 인도할 수 있다.</p><p>②&quot;을&quot;은 &quot;갑&quot;에게 잔금을 지급함과 동시에 소유권이전등록의 절차에 필요한 서류와 등록비용을 자동차매매업자(이하 &quot;매매업자&quot;라 한다)에게 교부하여야 한다. 다만 매매업자가 매수할 때에는 그러하지 아니한다.</p></section>
+                <section class="sale-clause"><h4>제3조 (공과금부담)</h4><p>이 자동차에 대한 제세공과금은 자동차 인도일을 기준으로 하여, 그 기준일까지의 분은 &quot;갑&quot;이 부담하고, 기준일 다음날부터의 분은 &quot;을&quot;이 부담한다.</p></section>
+                <section class="sale-clause"><h4>제4조 (하자담보 및 보증)</h4><p>차량의 하자·성능·상태에 관한 매매업자의 고지 및 보증 의무와 매수인의 법정 권리는 관련 법령을 따른다.</p></section>
+                <section class="sale-clause"><h4>제5조 (사고책임)</h4><p>&quot;을&quot;은 이 자동차를 인수한 때부터 발생하는 모든 사고에 대하여 자기를 위하여 운행하는 자로서의 책임을 진다.</p></section>
+                <section class="sale-clause"><h4>제6조 (법률상의 하자책임)</h4><p>①자동차 인도일 이전에 발생한 행정처분 또는 이전등록 요건의 불비등의 하자에 대하여는 &quot;갑&quot;이 그 책임을 진다.</p><p>②매매업자는 자동차관리법 제58조 제1항의 규정에 의하여 자동차의 성능상태의 점검 내용을 &quot;을&quot;에게 고지하여야 한다.</p></section>
+                <section class="sale-clause"><h4>제7조 (해약금)</h4><p>&quot;갑&quot;이 이 계약을 위반한 때에는 &quot;갑&quot;은 해약금으로 계약금의 2배액을 &quot;을&quot;에게 배상하여야 하며, &quot;을&quot;이 위약한 때에는 &quot;을&quot;은 &quot;갑&quot;에게 계약금의 반환을 요구할 수 없다. 그러나 손해배상의 청구는 이를 방해하지 아니한다.</p></section>
+                <section class="sale-clause"><h4>제8조 (매매업자의 책임)</h4><p>매매업자의 고지·보증 및 법정 책임에 관하여 관련 법령을 우선 적용한다.</p></section>
+                <section class="sale-clause"><h4>제9조 (등록지체책임)</h4><p>&quot;갑&quot;과 &quot;을&quot;이 매매업자에게 이전등록의 대행에 필요한 서류등의 교부 또는 권한의 위임을 한 후 매매업자가 이전등록신청을 대행하지 아니할 때에는 이에 대한 모든 책임을 매매업자가 진다</p></section>
+                <section class="sale-clause"><h4>제10조 (할부승계특약)</h4><p>&quot;갑&quot;이 자동차를 할부로 구입하여 할부금을 완납하지 않은 상태에서 &quot;을&quot;에게 양도하는 경우에는 잔여할부금을 &quot;을&quot;이 승계하여 부담 할 것인지의 여부를 특약사항란에 기재하여야 한다.</p></section>
+                <section class="sale-clause"><h4>제11조 (계약서)</h4><p>계약서는 당사자와 등록절차를 대행하는 매매업자가 각자의 필요에 따라 작성·보관한다.</p></section>
+                <label class="check-row"><input type="checkbox" id="contract-reviewed" required><span>거래 내용과 매매계약 조건 11개 조항을 확인하고 동의합니다. <em>필수</em></span></label>
+              </div>
+              <h3 class="customer-subhead">개인정보 수집·이용 및 차량 인수증</h3>
+              <div class="consent-card"><label class="check-row"><input id="required-consent" type="checkbox" required><span>개인정보 수집·이용에 동의합니다. <em>필수</em></span></label><p class="consent-brief">입력정보와 서명을 계약·이전등록 업무에 사용합니다.</p><details class="consent-details" open><summary>수집·이용 안내 보기</summary><p class="consent-copy"><span data-company-name>담당 상사</span>에서 차량 계약·이전등록, 계약서·인수증 작성과 거래 안내를 위해 성함, 주민번호, 인증한 휴대전화번호, 주소 및 입력한 등기주소, 다자녀·사업자 여부, 인수증 확인·동의 내용과 서명을 수집·이용합니다. 주민번호는 별도로 암호화해 저장합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이 화면에서 접수할 수 없습니다.</p></details></div>
+              <div id="refund-consent-section" class="consent-card" hidden><label class="check-row"><input id="refund-consent" type="checkbox"><span>환급계좌 수집·이용에 동의합니다. <em>계좌 입력 시 필수</em></span></label><p class="consent-brief">입력한 계좌정보를 이전비 환급 업무에 사용합니다.</p><details class="consent-details" open><summary>수집·이용 안내 보기</summary><p class="consent-copy">입력한 은행명·계좌번호·예금주는 <span data-company-name>담당 상사</span>의 이전비 환급 업무에 사용합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이전 단계에서 환급계좌를 비워 두실 수 있습니다.</p></details></div>
+              <div class="consent-card" id="id-consent-box" hidden>
+                <strong id="id-attachments"></strong>
+                <p class="consent-copy">차량 계약 및 이전등록 서류 확인을 위해 선택한 신분증 이미지를 <span data-company-name>담당 상사</span>에 제공합니다. 사진은 별도로 암호화해 보관하며 담당자만 접수 후 30일간 열람할 수 있습니다. 접수 원본의 정기 삭제 시 함께 삭제합니다. 동의하지 않으시면 이전 단계에서 첨부를 삭제하고 접수할 수 있습니다.</p>
+                <label class="check-row"><input type="checkbox" id="id-consent"><span>첨부한 신분증의 수집·이용에 동의합니다.</span></label>
+                <label class="check-row" id="joint-permission-row" hidden><input type="checkbox" id="joint-permission"><span>공동명의자에게 위 내용을 알리고 신분증 제공 허락을 받았습니다.</span></label>
+              </div>
               <div class="consent-card receipt-consent-items" aria-label="인수증 확인 항목">
                 <label class="check-row"><input id="receipt-insurance-confirmed" type="checkbox" data-receipt-consent><span>차량 인수 및 보증보험증권 사본 수령 내용을 확인했습니다.</span></label><p class="consent-copy">차량을 인수받은 시점 이후의 제세공과금, 사고·차량손해 및 행정처분에 관한 책임을 확인하고, 인수 전 발생한 문제는 매도인에게 책임이 있음을 확인합니다. 보험 가입 후 출고하며 인허가 보증보험증권 사본을 제공받았음을 확인합니다.</p>
                 <label class="check-row"><input id="receipt-delegation-confirmed" type="checkbox" data-receipt-consent><span>이전등록 대행과 양도증명서 작성을 위임합니다.</span></label><p class="consent-copy">자동차 이전등록에 관한 사항과 양도증명서 매수인란의 인장날인 등 작성 권한을 매매업자에게 위임합니다.</p>
-                <label class="check-row"><input id="receipt-cash-confirmed" type="checkbox" data-receipt-consent><span>현금영수증 발급 및 이전등록 신고에 동의합니다.</span></label><p class="consent-copy">양도증명서에 명시된 차량의 이전등록 신고와 현금영수증 발급에 동의합니다. 매수금액과 양도증명서 금액 차이로 인한 책임은 알선종사원 및 알선상사에 있음을 확인합니다.</p>
+                <div id="cash-disclosure"><label class="check-row"><input id="receipt-cash-confirmed" type="checkbox" data-receipt-consent><span>현금영수증 발급 및 이전등록 신고에 동의합니다.</span></label><p class="consent-copy">양도증명서에 명시된 차량의 이전등록 신고와 현금영수증 발급에 동의합니다. 매수금액과 양도증명서 금액 차이로 인한 책임은 알선종사원 및 알선상사에 있음을 확인합니다.</p></div>
+                <p id="invoice-note" class="consent-copy" hidden>세금계산서 발급을 선택했습니다. 현금영수증 발급 동의는 적용되지 않습니다.</p>
               </div>
               <div class="signature-field"><div class="signature-label"><label for="signature-canvas">손서명 <em>필수</em></label><button id="signature-clear" type="button">다시 서명</button></div><canvas id="signature-canvas" width="600" height="240" tabindex="0" role="img" aria-label="손서명 입력 영역. 손가락이나 마우스로 직접 서명해 주세요." aria-describedby="signature-help signature-status">손서명을 지원하는 브라우저에서 입력해 주세요.</canvas><p id="signature-help" class="field-help">위 영역에 손가락이나 마우스로 직접 서명해 주세요.</p><p id="signature-status" class="signature-status" role="status" aria-live="polite">아직 서명하지 않았습니다.</p></div>
             </section>
           </fieldset>
-          <div class="wizard-actions"><button id="wizard-prev" class="button secondary" type="button">이전</button><button id="wizard-next" class="button primary" type="button">다음</button><button id="submit-customer" class="button primary" type="submit" hidden>동의하고 접수하기</button></div>
+          <div class="wizard-actions"><button id="wizard-prev" class="button secondary" type="button">이전</button><button id="wizard-next" class="button primary" type="button">거래 내용 확인</button><button id="submit-customer" class="button primary" type="submit" hidden>동의하고 접수하기</button></div>
           <p class="privacy-note">입력 내용은 마지막에 접수하기 전까지 저장되지 않습니다.<br>화면을 닫거나 새로고침하면 입력 중인 내용이 사라집니다.</p>
         </form>
       </section>
