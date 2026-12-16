@@ -128,7 +128,9 @@ async function routeContext(page){
    if(holdIdentity&&holdIdentity.match(body)){const held=holdIdentity;holdIdentity=null;held.entered();await held.wait;}
    const result=await api.onRequestPost({request:new Request(req.url(),{method:'POST',headers:req.headers(),body:req.postData()}),env});return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()});
   }
-  if(u.pathname==='/api/customer-intake'){const body=JSON.parse(req.postData());requests.push(body);const result=await intakeApi.onRequestPost({request:new Request(req.url(),{method:'POST',headers:req.headers(),body:req.postData()}),env});const text=await result.text();apiResults.push({action:body.action,status:result.status,result:JSON.parse(text)});return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:text});}
+  if(u.pathname==='/api/customer-intake'){const body=JSON.parse(req.postData());requests.push(body);const {inspectAPIRequest}=await import(pathToFileURL(ROOT+'/functions/_shared/api-security.js').href);
+   const request=new Request(req.url(),{method:'POST',headers:{...req.headers(),'Content-Length':String(Buffer.byteLength(req.postData()))},body:req.postData()});
+   const result=inspectAPIRequest(request).response||await intakeApi.onRequestPost({request,env});const text=await result.text();apiResults.push({action:body.action,status:result.status,result:JSON.parse(text)});return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:text});}
   if(u.pathname==='/customer.html'||u.pathname==='/address-search.html')return route.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(ROOT+u.pathname,'utf8'),headers:headersFor(u.pathname==='/customer.html'?'/customer*':'/address-search*')});
   if(u.pathname==='/__fixture/canonical')return route.fulfill({contentType:'application/json',body:JSON.stringify(await canonical(JSON.parse(req.postData())))});
   if(u.pathname==='/__fixture/rpc')return route.fulfill({contentType:'application/json',body:JSON.stringify(await uiRpc(JSON.parse(req.postData())))});
@@ -160,12 +162,14 @@ async function saved(carId='test-car-1'){return (await db.query('select * from p
 async function apiCall(body,jwt=JWT){const result=await api.onRequestPost({request:new Request(ORIGIN+'/api/customer-identity',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify(body)}),env});return {status:result.status,...await result.json()}}
 async function initialize(){
  db=await bootstrapCurrent();await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/20261216103027_sales_intake_id_images.sql','utf8'));
+ const documents=fs.readdirSync(ROOT+'/supabase/migrations').find(file=>file.endsWith('_sales_intake_business_document.sql'));
+ await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+documents,'utf8'));
  api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);intakeApi=await import(pathToFileURL(ROOT+'/functions/api/customer-intake.js').href);source=require('./source-page.cjs').readSourcePage(ROOT+'/index.html');global.fetch=serverFetch;
 }
 
 const headersFor=prefix=>Object.fromEntries(fs.readFileSync(ROOT+'/_headers','utf8').split(/\r?\n\s*\r?\n/).find(block=>block.startsWith(prefix+'\n')).split(/\r?\n/).slice(1).filter(line=>/^\s+/.test(line)).map(line=>{const split=line.indexOf(':');return [line.slice(0,split).trim(),line.slice(split+1).trim()]}));
 const mockSdk="window.daum={Postcode:function(options){this.embed=function(root,settings){if(window.top!==window||location.protocol!=='https:'||window.opener!==null)throw Error('Invalid SDK execution context');const button=document.createElement('button');button.id='sdk-test-select-address';button.textContent='테스트 주소 선택';button.onclick=function(){options.oncomplete({userSelectedType:'R',roadAddress:'서울시 강남구 테스트로 1',zonecode:'12345'})};root.appendChild(button)}}};";
-async function requestIntake(body,{jwt=null}={}){const r=await intakeApi.onRequestPost({request:new Request(ORIGIN+'/api/customer-intake',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body)}),env});return {status:r.status,...await r.json()};}
+async function requestIntake(body,{jwt=null}={}){const r=await intakeApi.onRequestPost({request:new Request(ORIGIN+'/api/customer-intake',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',...(body.photos?{'X-Snote-Photos':'1'}:{}),...(jwt?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body)}),env});return {status:r.status,...await r.json()};}
 
 const H=value=>crypto.createHash('sha256').update(String(value)).digest('hex');let serial=0;
 const SIGNATURE={version:1,strokes:[[[.1,.2],[.7,.8]]]};const CIPHER='smi1.'+'1'.repeat(24)+'.'+'a'.repeat(58);
@@ -253,10 +257,18 @@ async function mobile(page,link,{name='모바일 단계 고객',refund=true,popu
  assert.equal(await page.locator('input[name=receipt-children][value=none]').isChecked(),true);assert.equal(await page.locator('input[name=receipt-business][value=cash]').isChecked(),true);
  if(receipt){await page.locator('input[name=receipt-children][value='+receipt.children+']').check();await page.locator('input[name=receipt-business][value='+receipt.business+']').check();}
  if(refund){await page.locator('#refund-bank').fill('신한은행');await page.locator('#refund-account').fill('1234567890123');await page.locator('#refund-holder').fill(name);}
- const images=receipt?.business==='cash';
+ const images=!!receipt;
+ const withBusiness=receipt?.business==='invoice';
+ const slots=withBusiness?['owner','joint','business']:['owner','joint'];
  if(images){
-   for(const slot of ['owner','joint']){
-     const fixture=await page.evaluate(slot=>{const c=document.createElement('canvas');c.width=640;c.height=420;const ctx=c.getContext('2d');ctx.fillStyle=slot==='owner'?'navy':'green';ctx.fillRect(0,0,640,420);return c.toDataURL('image/png').split(',')[1]},slot);
+   for(const slot of slots){
+     const fixture=await page.evaluate(slot=>{const c=document.createElement('canvas');c.width=640;c.height=420;const ctx=c.getContext('2d');ctx.fillStyle=slot==='owner'?'navy':'green';ctx.fillRect(0,0,640,420);
+       if(slot==='owner'){
+         const data=ctx.getImageData(0,0,c.width,c.height);
+         for(let i=0;i<data.data.length;i+=4)data.data[i]=(i*17+Math.floor(i/43)*29)%256;
+         ctx.putImageData(data,0,0);
+       }
+       return c.toDataURL('image/png').split(',')[1]},slot);
      await page.locator('#photo-'+slot).setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')});
      await page.locator('[data-photo-slot='+slot+'] img').waitFor({state:'visible'});
    }
@@ -284,13 +296,14 @@ async function mobile(page,link,{name='모바일 단계 고객',refund=true,popu
  } else await page.locator('#contract-reviewed').check();
  const beforeSubmit=requests.filter(r=>r.action==='submit').length;await draw(page,signatureVariant);await page.locator('#signature-clear').click();await page.locator('#submit-customer').click();assert.equal(requests.filter(r=>r.action==='submit').length,beforeSubmit);await draw(page,signatureVariant);await page.locator('#submit-customer').click();await page.locator('#stage-success').waitFor({state:'visible'});assert.equal(requests.filter(r=>r.action==='submit').length,beforeSubmit+1);assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  const submit=requests.filter(r=>r.action==='submit').at(-1);assert.equal(submit.flowVersion,'wizard-v1');assert.equal(submit.customer.phone,'01012345678');assert.equal(submit.rrn,RAW13);assert.equal(submit.signature.version,1);assert(submit.signature.strokes[0].length>=2);assert.deepEqual(submit.customer.receiptDetails,{children:receipt?.children??'none',business:receipt?.business??'cash',privacyConsent:true,insuranceConfirmed:!!receipt,delegationConfirmed:!!receipt,cashConfirmed:!!receipt&&receipt.business!=='invoice',consentVersion:'receipt-v1'});if(images) {
-   assert.equal(submit.photoNotice,'id-photo-v1:joint-permission');
-   const savedImages=(await db.query('select intake_id from snote_intake_private.id_images order by accepted_at desc limit 2')).rows;
-   assert.equal(savedImages.length,2);
-   for(const slot of ['list','owner','joint']){
+   assert.equal(submit.photoNotice,(withBusiness?'sales-docs-v2':'id-photo-v1')+':joint-permission');
+   assert.ok(Buffer.byteLength(JSON.stringify(submit))>65536);
+   const savedImages=(await db.query('select intake_id from snote_intake_private.id_images order by accepted_at desc limit $1',[slots.length])).rows;
+   assert.equal(savedImages.length,slots.length);
+   for(const slot of ['list',...slots]){
      const result=await intakeApi.onRequestPost({request:new Request(ORIGIN+'/api/customer-intake',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+JWT},body:JSON.stringify({action:'read-photo',id:savedImages[0].intake_id,slot})}),env});
      const json=await result.json();assert.equal(result.status,200);
-     if(slot==='list')assert.deepEqual(json.slots,['owner','joint']);else assert.equal(json.jpeg,submit.photos[slot]);
+     if(slot==='list')assert.deepEqual(json.slots,slots);else assert.ok(json.jpeg===submit.photos[slot]);
    }
  }
  return submit;
@@ -344,7 +357,7 @@ async function runBrowser(){await initialize();browser=await chromium.launch({he
  const customer=await browser.newPage({viewport:{width:390,height:900}});const submit=await mobile(customer,link,{receipt:{children:'two',business:'cash'}});const row=(await db.query('select * from public.snote_customer_intake')).rows[0];const canonical=await saved();assert.equal(row.submission_payload.name,'모바일 단계 고객');assert.equal(row.submission_payload.addressBase,'서울시 강남구 테스트로 1');assert.equal(row.submission_payload.mailingBase,'부산시 등기로 2');assert.equal(row.submission_payload.refundAccount,'1234567890123');assert.equal(row.submission_payload.flowVersion,'wizard-v1');assert.deepEqual(row.submission_payload.receiptDetails,submit.customer.receiptDetails);assert.deepEqual(canonical.payload.receiptDetails,submit.customer.receiptDetails);assert.match(row.submission_payload.identityCipher,/^smi1\.[a-f0-9]{24}\.[a-f0-9]{58}$/);assert.deepEqual(canonical.payload.customerSignature,row.submission_payload.signature);assert.equal(canonical.payload.customerSignatureSignedAt,row.submission_payload.signedAt);assert.equal(canonical.payload.intakeSource.requestId,row.id);assert(!JSON.stringify(row.submission_payload).includes(RAW13));assert(!JSON.stringify(canonical.payload).includes(RAW13));
  const duplicate=await requestIntake(submit);assert.equal(duplicate.alreadySubmitted,true);assert.deepEqual((await saved()).payload,canonical.payload);const view=apiResults.find(r=>r.action==='info').result;assert.equal(view.rrnEnabled,true);assert.equal(view.flowVersion,'wizard-v1');
  const writesBefore=counters.writes.length;await dealer.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await dealer.waitForFunction(()=>document.getElementById('zc72-name').value==='모바일 단계 고객'&&document.getElementById('zc72-rrn').value==='000101-3000000');assert.equal(counters.writes.length,writesBefore,'Auto-fill must not overwrite canonical');assert.equal(await dealer.locator('#zc72-phone').inputValue(),'010-1234-5678');assert.equal(await dealer.locator('#zc74-refund-account').inputValue(),'1234567890123');
- await panel.getByRole('button',{name:'신분증 확인',exact:true}).first().click();
+ await panel.getByRole('button',{name:'첨부 서류 보기',exact:true}).first().click();
  const viewer=dealer.locator('dialog.snote-id-panel');
  for(const slot of ['차주 신분증','공동명의자 신분증']){
    await viewer.getByRole('button',{name:slot,exact:true}).click();

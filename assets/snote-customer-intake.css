@@ -163,3 +163,93 @@ dialog.snote-id-panel::backdrop { background:#10213b99; }
 .snote-id-panel .snote-id-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
 .snote-id-panel button { min-height:44px; }
 .snote-id-panel .snote-id-preview:not([hidden]) { display:block; width:100%; max-height:55dvh; object-fit:contain; margin-bottom:14px; }
+
+/* Sale review. Keep the editable form and signed documents in their existing DOM. */
+#zc72-sale-modal.zc72-overlay .snote-sale-frame { width:min(880px,100%);max-width:100%; }
+#zc72-sale-modal #zc72-sale-form #zc72-phone { width:100%;max-width:none; }
+#zc72-sale-modal .snote-sale-frame > .zc72-dialog {
+  display:grid;grid-template-columns:280px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+  max-height:min(88dvh,880px);overflow:hidden;border-radius:16px;background:#fff;color:#182b46;
+}
+#zc72-sale-modal .zc72-dialog > .zc72-head {
+  grid-column:1/-1;min-height:64px;padding:12px 20px;background:#fff;border-bottom:1px solid #e4ebf3;
+}
+#zc72-sale-modal .zc72-dialog .zc72-head p { margin-top:3px;color:#5d7089;font-size:13px; }
+#zc72-sale-modal .zc72-dialog #snote-intake-panel {
+  min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
+  margin:0;padding:20px 16px;background:#f6f9fd;border:0;border-right:1px solid #e6edf6;border-radius:0;
+}
+#zc72-sale-modal .zc72-dialog #zc72-sale-form {
+  min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 22px 22px;
+}
+#zc72-sale-modal :is(.sale-form-title,.snote-intake-heading) { font-size:16px;font-weight:720;color:#182b46;margin:0; }
+#zc72-sale-modal #zc72-sale-form .sale-form-title { margin-bottom:14px; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-head { gap:6px;margin-bottom:16px;flex-wrap:wrap; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-badge { font-size:12px;padding:4px 9px;border-radius:99px;white-space:nowrap; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-badge.is-success { color:#076647;background:#dff6eb; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-compose { display:grid;grid-template-columns:1fr;gap:7px; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-phone-label { font-size:13px;min-width:0; }
+#zc72-sale-modal #snote-intake-panel #snote-intake-phone { min-height:42px;height:42px;font-size:15px;padding-inline:12px; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-button { min-height:40px;font-size:13px;border-radius:9px;font-weight:620; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-button.is-primary { min-height:44px;background:#176fe5;color:white;border:0; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-compose button:not(.is-primary):disabled { display:none; }
+#zc72-sale-modal #snote-intake-panel .sale-log-title { font-size:13px;margin:16px 0 8px;color:#526781; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-list { display:grid;gap:10px;max-height:none;overflow:visible;margin:0; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-request { display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid #e1e8f1;background:white;padding:12px;border-radius:12px; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-request-heading { gap:6px;flex-wrap:wrap;font-size:14px; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-meta { font-size:12px;line-height:1.5;color:#5c6f85; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-row-actions { display:grid;grid-template-columns:1fr;gap:6px; }
+#zc72-sale-modal #snote-intake-panel .sale-doc-open { color:#0e58b9;background:#eef5ff;border:1px solid #cce1ff; }
+#zc72-sale-modal #snote-intake-panel .snote-intake-row-actions .is-quiet { color:#657388;background:transparent;border:0;min-height:32px; }
+#zc72-sale-modal #zc72-sale-form .zc72-grid { gap:13px 10px; }
+#zc72-sale-modal #zc72-sale-form .snote-sale-addresses { grid-template-columns:1fr;gap:10px; }
+#zc72-sale-modal #zc72-sale-form .snote-sale-addresses textarea { height:50px;min-height:50px; }
+#zc72-sale-modal #zc72-sale-form :is(.zc72-field input:not([type=checkbox]),.zc72-field select) { min-height:38px;height:38px;font-size:14px;padding:7px 9px; }
+#zc72-sale-modal #zc72-sale-form .snote-sale-bottom { gap:10px; }
+#zc72-sale-modal #zc72-sale-form .snote-sale-bottom > .zc74-account-fields { background:#f6f9fd;border-color:#edf1f6;border-radius:12px;padding:12px; }
+#zc72-sale-modal #zc72-sale-form .snote-sale-signature-empty { min-height:36px; }
+dialog.snote-id-panel[open] { width:min(94vw,700px);max-height:92dvh;margin:auto;padding:18px;overflow:auto;border:0;border-radius:16px; }
+dialog.snote-id-panel .sale-doc-top { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+dialog.snote-id-panel .sale-doc-note { display:block;font-size:12px;color:#56677e;margin:5px 0;line-height:1.55; }
+dialog.snote-id-panel .sale-doc-timer { height:3px;background:#1974ec;transform-origin:left;animation:sale-doc-time 90s linear forwards;margin:-8px 0 9px; }
+@keyframes sale-doc-time { to { transform:scaleX(0) } }
+dialog.snote-id-panel button.snote-intake-button {
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  background:#f3f7fd;color:#254367;padding:8px 11px;border-radius:10px;border:1px solid #d6e2f1;
+  font-family:inherit;font-size:14px;font-weight:650;cursor:pointer;
+}
+dialog.snote-id-panel button.snote-intake-button[aria-pressed=true] { color:white;background:#116be3;border-color:#116be3; }
+@media (max-width:460px) {
+  dialog.snote-id-panel[open] { padding:14px 12px; }
+  dialog.snote-id-panel .snote-id-actions { gap:4px; }
+  dialog.snote-id-panel .snote-id-actions button.snote-intake-button { flex:1 1 0;padding:6px 3px;font-size:13px;line-height:1.3;word-break:keep-all; }
+}
+dialog.snote-id-panel p { font-size:13px;line-height:1.5;margin:6px 0 12px; }
+dialog.snote-id-panel .sale-doc-viewport { overflow:auto;max-height:55dvh;border-radius:10px;background:#f0f3f8; }
+dialog.snote-id-panel .snote-id-preview:not([hidden]) { cursor:zoom-in;margin:0; }
+dialog.snote-id-panel .snote-id-preview.is-large:not([hidden]) { width:max(175%,1000px);max-width:none;max-height:none;cursor:zoom-out; }
+@media (max-width:850px) {
+  #zc72-sale-modal .snote-sale-frame > .zc72-dialog { display:block;overflow:auto;max-height:92dvh; }
+  #zc72-sale-modal .zc72-dialog > .zc72-head { position:sticky;top:0;z-index:4;display:flex;align-items:center;flex-wrap:nowrap;gap:6px;padding:12px 15px; }
+  #zc72-sale-modal .zc72-dialog .snote-sale-heading { flex:1; }
+  #zc72-sale-modal .zc72-dialog :is(#snote-intake-panel,#zc72-sale-form) { overflow:visible;padding:15px; }
+  #zc72-sale-modal .zc72-dialog #snote-intake-panel { border-right:0;border-bottom:1px solid #e1e8f1; }
+  #zc72-sale-modal #snote-intake-panel .snote-intake-head { margin-bottom:8px; }
+  #zc72-sale-modal #snote-intake-panel .snote-intake-row-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #zc72-sale-modal #snote-intake-panel .snote-intake-row-actions .is-quiet { grid-column:1/-1; }
+  #zc72-sale-modal #snote-intake-panel .snote-intake-button { min-height:44px; }
+  #zc72-sale-modal #zc72-sale-form .zc72-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #zc72-sale-modal #zc72-sale-form .zc72-grid > label:nth-child(3) { grid-column:1/-1; }
+  #zc72-sale-modal #zc72-sale-form .zc72-field :is(input:not([type=checkbox]),select,textarea) { font-size:16px;min-height:44px; }
+}
+@media (max-width:600px) {
+  #zc72-sale-modal.zc72-overlay { padding:0;align-items:flex-end; }
+  #zc72-sale-modal .snote-sale-frame > .zc72-dialog { border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom); }
+  #zc72-sale-modal .snote-sale-frame .zc72-close { top:8px;right:9px;z-index:6;width:40px;min-width:40px;height:40px;border:0;background:#eff3f8;color:#364864;box-shadow:none; }
+  #zc72-sale-modal .zc72-dialog > .zc72-head { padding-right:54px; }
+  #zc72-sale-modal .zc72-dialog .snote-sale-action { width:34px;flex-basis:34px;height:40px; }
+  #zc72-sale-modal .zc72-dialog .snote-sale-actions { gap:3px; }
+  #zc72-sale-modal .zc72-dialog .snote196-sale-heading { flex-wrap:wrap; }
+  #zc72-sale-modal .zc72-dialog #zc72-car-title { font-size:12px;white-space:normal;line-height:1.3; }
+  #zc72-sale-modal #zc72-sale-form .zc72-grid { grid-template-columns:1fr; }
+}

@@ -266,3 +266,23 @@ html body.phone-intake .intake-card .button { font-size:16px !important; }
 html body.phone-intake .intake-card .button.primary { border:0 !important; }
 html body.phone-intake .intake-card #car-plate { font-size:18px; }
 .phone-intake .photo-row label { position:relative; }
+
+/* Compact the phone contract text without shortening the terms or touch targets. */
+@media screen {
+  .phone-intake #business-photo-row { margin-top:10px; padding:10px 12px; border:1px solid #c8def9; background:#f4f9ff; border-radius:12px; }
+  .phone-intake #business-photo-row small { font-weight:500; color:#526781; }
+  .phone-intake #business-photo-row label { background:#1269d9; color:white; }
+  .phone-intake .photo-row :is(label,button) { min-height:44px; }
+  html body.phone-intake .intake-card [data-wizard-step="consent"] :is(.sale-clause p,.consent-copy,.consent-brief) {
+    font-size:12px; line-height:1.45; color:#53637a; margin:3px 0 6px; word-break:normal; overflow-wrap:anywhere;
+  }
+  .phone-intake .sale-terms,.phone-intake .consent-card { padding:11px 13px; margin:8px 0; }
+  .phone-intake .sale-clause { padding:0 0 4px; margin:0 0 7px; }
+  .phone-intake .sale-clause p:last-child { margin-bottom:2px; }
+  .phone-intake .sale-clause h4 { font-size:13px; line-height:1.4; }
+  .phone-intake .consent-card .check-row,.phone-intake .sale-terms .check-row { font-size:14px; line-height:1.42; min-height:44px; }
+  .phone-intake .receipt-consent-items .check-row:not(:first-child) { padding-top:5px; margin-top:4px; }
+  .phone-intake .receipt-consent-items .consent-copy { padding-left:0; }
+  .phone-intake .agreement-heading { margin:10px 0 3px; }
+  .phone-intake .customer-subhead { margin:14px 0 6px; }
+}
