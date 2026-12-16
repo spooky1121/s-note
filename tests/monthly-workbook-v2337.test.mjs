@@ -41,7 +41,7 @@ test('v1 reading supplies deterministic v2 metadata without changing raw financi
   assert.deepEqual(normalizeBook(old), upgraded);
   assert.deepEqual(normalizeBook(upgraded), upgraded);
   assert.equal(await fingerprint(normalizeBook(old)), await fingerprint(upgraded));
-  assert.equal(VERSION, 2); assert.equal(upgraded.version, 2); assert.deepEqual(upgraded.revenues, []);
+  assert.equal(VERSION, 3); assert.equal(upgraded.version, 3); // v2.379: reading upgrades in memory to the current version assert.deepEqual(upgraded.revenues, []);
   assert.deepEqual(upgraded.columnLabels, DEFAULT_COLUMN_LABELS);
   assert.equal(upgraded.dealers[0].memo, ''); assert.equal(upgraded.expenses[0].memo, '');
   for (const group of ['opening', 'adjustments', 'accounts', 'finance', 'receivables', 'note', 'updatedAt', 'writeId']) assert.deepEqual(upgraded[group], old[group], group);
@@ -94,7 +94,7 @@ test('v1/v2 month replacement upgrades only selected raw record and rejects cros
   const payload = [legacy, old, other], before = clone(payload), next = normalizeBook(old);
   next.columnLabels.dealers.name = '수정 제목'; next.dealers[0].memo = '월 메모';
   const merged = mergeMonth(payload, next);
-  assert.equal(merged.length, 3); assert.equal(merged[1].version, 2); assert.strictEqual(merged[0], legacy); assert.strictEqual(merged[2], other);
+  assert.equal(merged.length, 3); assert.equal(merged[1].version, 3); assert.strictEqual(merged[0], legacy); assert.strictEqual(merged[2], other);
   assert.deepEqual(payload, before); assert.equal(listBooks(merged).length, 2);
   for (const bad of [[old, next], [{ ...old, version: VERSION + 1 }]]) {
     invalid(() => listBooks(bad)); invalid(() => mergeMonth(bad, next)); invalid(() => calculate(next, bad));
@@ -122,7 +122,7 @@ test('load does not write or canonicalize raw v1; selected save upgrades using o
   const edited = normalizeBook(old); edited.columnLabels.dealers.name = '입금자'; edited.dealers[0].memo = '확인';
   edited.revenues.push({ id: 'extra', description: '별도 수익', amount: 0, memo: '0원' });
   const saved = await f.store.save(request(edited, loaded.versions[old.month]));
-  assert.equal(saved.book.version, 2); assert.equal(saved.book.columnLabels.dealers.name, '입금자'); assert.equal(saved.book.dealers[0].memo, '확인');
+  assert.equal(saved.book.version, 3); assert.equal(saved.book.columnLabels.dealers.name, '입금자'); assert.equal(saved.book.dealers[0].memo, '확인');
   assert.deepEqual(f.state.payload.slice(1), before.slice(1)); assert.equal(f.state.payload.length, 3);
   assert.equal(saved.baseVersion, await fingerprint(f.state.payload[0]));
 });

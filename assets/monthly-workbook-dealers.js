@@ -1,5 +1,5 @@
 /** Company-scoped dealer names and vehicle-date counts. No financial inputs are derived. */
-import { normalizeBook } from './monthly-workbook-model.js?v=2.370';
+import { normalizeBook } from './monthly-workbook-model.js?v=2.379';
 
 const NIL = '00000000-0000-0000-0000-000000000000';
 const PREFIX = 'dealer-member:';
@@ -101,7 +101,7 @@ export function mergeDealerActivity(value, activity, { companyId } = {}) {
   const before = JSON.stringify(book), names = new Map(), rows = book.dealers.map(row => ({ ...row })), unconfirmed = [];
   const originalIds = new Map(rows.map(row => [row, row.id]));
   for (const dealer of snapshot.dealers) names.set(dealer.name, (names.get(dealer.name) || 0) + 1);
-  const blank = row => !row.name && ['buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee'].every(field => row[field] === null) && !row.memo && !dealerMemberId(row.id);
+  const blank = row => !row.name && ['buyCount', 'sellCount', 'buyExempt', 'yardExempt', 'lightCount', 'buyFee', 'sellFee', 'yardFee'].every(field => row[field] === null || row[field] === undefined) && !row.memo && !dealerMemberId(row.id);
   const manualSameName = name => rows.filter(item => !dealerMemberId(item.id) && sameName(item.name) === name);
   for (const dealer of snapshot.dealers) {
     const stableId = PREFIX + dealer.memberId;
@@ -113,7 +113,7 @@ export function mergeDealerActivity(value, activity, { companyId } = {}) {
         row = rows.find(blank);
         if (!row) {
           if (rows.length >= 50) return unchanged('limit');
-          row = { id: stableId, name: '', buyCount: null, sellCount: null, buyFee: null, sellFee: null, yardFee: null, memo: '' }; rows.push(row);
+          row = { id: stableId, name: '', buyCount: null, sellCount: null, buyExempt: null, yardExempt: null, lightCount: null, buyFee: null, sellFee: null, yardFee: null, memo: '' }; rows.push(row);
         }
       }
       row.id = stableId;

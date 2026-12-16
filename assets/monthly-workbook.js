@@ -1,8 +1,8 @@
 import './snote-storage-compat.js?v=2.201';
-import {createDealerAutomation} from './monthly-workbook-automation.js?v=2.370';
+import {createDealerAutomation} from './monthly-workbook-automation.js?v=2.379';
 import {createDraftStore} from './monthly-workbook-drafts.js?v=2.361';
 import {formatNumberInput} from './number-format.js?v=2.49';
-import {createBook,normalizeBook,validateBook,calculate,parseNumber,listBooks,mergeMonth,fingerprint,exportCSV,normalizeInventoryFinance,shadowedDealerIds,DEFAULT_COLUMN_LABELS} from './monthly-workbook-model.js?v=2.370';
+import {createBook,normalizeBook,validateBook,calculate,parseNumber,listBooks,mergeMonth,fingerprint,exportCSV,normalizeInventoryFinance,shadowedDealerIds,DEFAULT_COLUMN_LABELS} from './monthly-workbook-model.js?v=2.379';
 
 const $=id=>document.getElementById(id);
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -148,14 +148,14 @@ $('csv-button').addEventListener('click',exportCurrent);$('export-draft').addEve
 let printRenderer=null;
 async function exportExcel(){
  dealerAutomation.apply();const context=scope,month=activeMonth;if(!scope||xlsxBusy||firstInvalid(current()))return;xlsxBusy=true;controlState();
- try{const {buildXLSX}=await import('./monthly-workbook-xlsx.js?v=2.370');if(scope!==context||activeMonth!==month||hidden)return;
+ try{const {buildXLSX}=await import('./monthly-workbook-xlsx.js?v=2.379');if(scope!==context||activeMonth!==month||hidden)return;
   dealerAutomation.apply();const e=current();if(!e||firstInvalid(e))return;
   const label=unresolvedLabel(),bytes=buildXLSX(e.book,booksForCalculation(),{inventoryFinance,companyName:scope.companyName,dealerRates:dealerAutomation.exportRates(),note:[label,$('dealer-source-status').textContent].filter(Boolean).join('\n')}),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   const link=document.createElement('a');link.href=url;link.download='운영 정산_'+month+(e.dirty||e.pending||e.conflict?'_작성본':'')+(label?'_미확정':'')+'.xlsx';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(error){if(scope===context)message(error.message||'엑셀 파일을 만들지 못했습니다.','error');}finally{xlsxBusy=false;controlState();}
 }
 $('xlsx-button').addEventListener('click',exportExcel);
-async function printCurrent(){dealerAutomation.apply();const e=current(),contextKey=scope?.key,month=activeMonth;if(!scope||!e||firstInvalid(e))return;try{if(!printRenderer)printRenderer=(await import('./monthly-workbook-print.js?v=2.370')).renderPrint;if(scope?.key!==contextKey||month!==activeMonth)return;const latest=current();if(firstInvalid(latest))return;const saved=scope.mode==='cloud'&&latest.persisted&&![...entries.values()].some(value=>value.dirty||value.pending||value.conflict||value.recovery||value.invalid.size||value.calcError);$('print-snapshot').innerHTML=printRenderer(latest.book,booksForCalculation(),{inventoryFinance,companyName:scope.companyName+(scope.mode==='demo'?' (브라우저 전용)':''),saved,unresolved:unresolvedLabel(),printedAt:new Date().toISOString()});window.print();}catch(error){message(error.message||'인쇄할 자료를 준비하지 못했습니다.','error');}}
+async function printCurrent(){dealerAutomation.apply();const e=current(),contextKey=scope?.key,month=activeMonth;if(!scope||!e||firstInvalid(e))return;try{if(!printRenderer)printRenderer=(await import('./monthly-workbook-print.js?v=2.379')).renderPrint;if(scope?.key!==contextKey||month!==activeMonth)return;const latest=current();if(firstInvalid(latest))return;const saved=scope.mode==='cloud'&&latest.persisted&&![...entries.values()].some(value=>value.dirty||value.pending||value.conflict||value.recovery||value.invalid.size||value.calcError);$('print-snapshot').innerHTML=printRenderer(latest.book,booksForCalculation(),{inventoryFinance,companyName:scope.companyName+(scope.mode==='demo'?' (브라우저 전용)':''),saved,unresolved:unresolvedLabel(),printedAt:new Date().toISOString()});window.print();}catch(error){message(error.message||'인쇄할 자료를 준비하지 못했습니다.','error');}}
 $('print-button').addEventListener('click',printCurrent);
 window.addEventListener('beforeprint',()=>{const e=current();if(!scope||!e||e.invalid.size||e.calcError){$('print-snapshot').innerHTML='<h1>운영 정산 인쇄</h1><p>입력값과 저장 연결을 확인한 뒤 화면의 인쇄 버튼을 사용해 주세요.</p>';}else if(!printRenderer){$('print-snapshot').innerHTML='<h1>운영 정산 인쇄</h1><p>운영 정산 화면의 인쇄 버튼으로 현재 자료를 준비해 주세요.</p>';}});
 window.addEventListener('beforeunload',event=>{if(scope&&[...entries.values()].some(e=>e.dirty||e.pending)){event.preventDefault();event.returnValue='';}});

@@ -1,4 +1,4 @@
-import { normalizeBook, calculate, shadowedDealerIds } from './monthly-workbook-model.js?v=2.370';
+import { normalizeBook, calculate, shadowedDealerIds } from './monthly-workbook-model.js?v=2.379';
 
 // This small writer uses uncompressed ZIP entries, so exporting needs no vendor
 // library, network request, or asynchronous compression step.

@@ -1,4 +1,4 @@
-import { normalizeBook, calculate, shadowedDealerIds } from './monthly-workbook-model.js?v=2.370';
+import { normalizeBook, calculate, shadowedDealerIds } from './monthly-workbook-model.js?v=2.379';
 
 const escaped = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const integer = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 0 });
