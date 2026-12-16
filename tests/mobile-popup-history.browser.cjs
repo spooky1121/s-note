@@ -146,16 +146,16 @@ async function standaloneCustomer(browser,width){
  });
  try{
   await p.goto('https://popup-customer.example/customer.html#'+'a'.repeat(64),{waitUntil:'networkidle'});await p.locator('#stage-car').waitFor({state:'visible'});
-  await p.locator('#vehicle-confirmed').check();await p.locator('#vehicle-next').click();await p.locator('#customer-name').fill('모바일 보존 고객');await p.locator('#wizard-next').click();await p.locator('[data-wizard-step="rrn"]').waitFor({state:'visible'});
+  await p.locator('#vehicle-confirmed').check();await p.locator('#vehicle-next').click();await p.locator('#customer-name').fill('모바일 보존 고객');await p.locator('[data-wizard-step="rrn"]').waitFor({state:'visible'});
   await p.evaluate(()=>{window.__customerBack='pending';snoteConfirm('단독 화면 확인').then(v=>window.__customerBack=v);});await depth(p,1);await back(p);await p.waitForFunction(()=>__customerBack===null);await depth(p,0);
-  assert.equal(await p.locator('[data-wizard-step="rrn"]').isVisible(),true);assert.equal(await p.locator('#customer-name').inputValue(),'모바일 보존 고객');assert.equal(await p.evaluate(()=>history.state.screen),'details');assert.equal(await p.evaluate(()=>history.state.step),'rrn');
+  assert.equal(await p.locator('[data-wizard-step="rrn"]').isVisible(),true);assert.equal(await p.locator('#customer-name').inputValue(),'모바일 보존 고객');assert.equal(await p.evaluate(()=>history.state.screen),'details');assert.equal(await p.evaluate(()=>history.state.step),'entry');
   await p.locator('#wizard-next').click();await p.locator(MESSAGE+'[open]').waitFor();await depth(p,1);await back(p);await depth(p,0);assert.equal(await p.locator('[data-wizard-step="rrn"]').isVisible(),true,'Back closes validation only, without invoking the wizard popstate handler');
-  await back(p);await p.locator('[data-wizard-step="name"]').waitFor({state:'visible'});assert.equal(await p.locator('#customer-name').inputValue(),'모바일 보존 고객');assert.equal(await p.evaluate(()=>history.state.step),'name');
+  await back(p);await p.locator('#stage-car').waitFor({state:'visible'});assert.equal(await p.locator('#customer-name').inputValue(),'모바일 보존 고객');assert.equal(await p.evaluate(()=>history.state.screen),'car');
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log('PASS standalone customer popup Back preserves wizard '+width);
  }finally{await context.close();}
 }
 (async()=>{
  const b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});setBrowser(b);
- try{for(const width of [390,320]){const f=await ready(width,width===320);await nested(f);await explicitAndQueued(f);await menusAndNativeGuards(f);await dirty(f);await overlayRoots(f);await frames(f);await routeGuard(f);await navigationDuringCleanup(f,width);await rapidAndReset(f);await finish(f);console.log('PASS mobile popup history '+width+(width===320?' without Navigation API':''));await standaloneCustomer(b,width);}}
+ try{for(const width of [390,320]){if(process.env.SNOTE_ONLY_CUSTOMER){await standaloneCustomer(b,width);continue;}const f=await ready(width,width===320);await nested(f);await explicitAndQueued(f);await menusAndNativeGuards(f);await dirty(f);await overlayRoots(f);await frames(f);await routeGuard(f);await navigationDuringCleanup(f,width);await rapidAndReset(f);await finish(f);console.log('PASS mobile popup history '+width+(width===320?' without Navigation API':''));await standaloneCustomer(b,width);}}
  finally{await b.close();}
 })().catch(error=>{console.error(error.stack||error);process.exitCode=1;});

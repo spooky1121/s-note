@@ -159,7 +159,7 @@ async function fill(page,value,name='수동 검증 고객'){
 async function saved(carId='test-car-1'){return (await db.query('select * from public.zc_customers where company_id=$1 and owner_id=$2 and car_id=$3',[COMPANY,ACTOR,carId])).rows[0]}
 async function apiCall(body,jwt=JWT){const result=await api.onRequestPost({request:new Request(ORIGIN+'/api/customer-identity',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify(body)}),env});return {status:result.status,...await result.json()}}
 async function initialize(){
- db=await bootstrapCurrent();await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));
+ db=await bootstrapCurrent();await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/20261216103027_sales_intake_id_images.sql','utf8'));
  api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);intakeApi=await import(pathToFileURL(ROOT+'/functions/api/customer-intake.js').href);source=require('./source-page.cjs').readSourcePage(ROOT+'/index.html');global.fetch=serverFetch;
 }
 
@@ -244,19 +244,56 @@ async function unsubmitted(){const rows=(await db.query('select submitted_at,sub
 async function draw(page,variant=0){await page.locator('#signature-canvas').scrollIntoViewIfNeeded();const box=await page.locator('#signature-canvas').boundingBox();assert(box);const ys=variant===1?[.75,.2,.65]:variant===2?[.4,.8,.15]:[.25,.7,.3];await page.mouse.move(box.x+box.width*.15,box.y+box.height*ys[0]);await page.mouse.down();await page.mouse.move(box.x+box.width*.5,box.y+box.height*ys[1],{steps:10});await page.mouse.move(box.x+box.width*.85,box.y+box.height*ys[2],{steps:10});await page.mouse.up();}
 async function mobile(page,link,{name='모바일 단계 고객',refund=true,popup=true,wrongPhone=true,signatureVariant=0,receipt=null}={}){
  await routeContext(page);await page.goto(link,{waitUntil:'networkidle'});await page.locator('#stage-car').waitFor({state:'visible'});assert.equal(new URL(page.url()).hash,'');await page.locator('#vehicle-confirmed').check();await page.locator('#vehicle-next').click();await stage(page,'name').waitFor({state:'visible'});
- await page.locator('#customer-name').fill(name);await page.locator('#wizard-next').click();await stage(page,'rrn').waitFor({state:'visible'});await unsubmitted();assert.equal(await page.locator('#rrn-section').isVisible(),true);await page.locator('#rrn-front').fill('000101');await page.locator('#rrn-back').fill('3000000');await page.locator('#wizard-prev').click();assert.equal(await page.locator('#customer-name').inputValue(),name);await page.locator('#wizard-next').click();assert.equal(await page.locator('#rrn-front').inputValue(),'000101');await page.locator('#wizard-next').click();await stage(page,'address').waitFor({state:'visible'});await unsubmitted();
+ await page.locator('#customer-name').fill(name);await stage(page,'rrn').waitFor({state:'visible'});await unsubmitted();assert.equal(await page.locator('#rrn-section').isVisible(),true);await page.locator('#rrn-front').fill('000101');await page.locator('#rrn-back').fill('3000000');await page.locator('#wizard-prev').click();await page.locator('#vehicle-next').click();assert.equal(await page.locator('#customer-name').inputValue(),name);assert.equal(await page.locator('#rrn-front').inputValue(),'000101');await stage(page,'address').waitFor({state:'visible'});await unsubmitted();
  if(popup){const opened=page.waitForEvent('popup');await page.locator('[data-address-search="residence"]').click();const helper=await opened;await helper.locator('#sdk-test-select-address').waitFor();assert.equal(await helper.evaluate(()=>window.opener===null),true);const closed=helper.waitForEvent('close');await helper.locator('#sdk-test-select-address').click();await closed;await page.waitForFunction(()=>document.getElementById('address-base').value==='서울시 강남구 테스트로 1');}
  else await page.locator('#address-base').fill('서울시 강남구 테스트로 1');
- await page.locator('#address-detail').fill('301호');await page.locator('#same-address').uncheck();await page.locator('#mailing-base').fill('부산시 등기로 2');await page.locator('#mailing-detail').fill('202호');await page.locator('#wizard-next').click();await stage(page,'phone').waitFor({state:'visible'});await unsubmitted();
+ await page.locator('#address-detail').fill('301호');await page.locator('#same-address').uncheck();await page.locator('#mailing-base').fill('부산시 등기로 2');await page.locator('#mailing-detail').fill('202호');await stage(page,'phone').waitFor({state:'visible'});await unsubmitted();
  if(wrongPhone){const before=messages.length;await page.locator('#customer-phone').fill('01099998888');await page.locator('#request-code').click();await page.locator('#status-message[data-tone="error"]').waitFor({state:'attached'});assert.equal(messages.length,before);}
- await page.locator('#customer-phone').fill('01012345678');await page.locator('#request-code').click();await page.locator('#verification-code').waitFor({state:'visible'});const otp=/인증번호: (\d{6})/.exec(messages.at(-1).text)[1];await page.locator('#verification-code').fill(otp==='000000'?'111111':'000000');await page.locator('#verify-button').click();await page.locator('#status-message[data-tone="error"]').waitFor({state:'attached'});await page.locator('#verification-code').fill(otp);await page.locator('#verify-button').click();await stage(page,'refund').waitFor({state:'visible'});await unsubmitted();
+ await page.locator('#customer-phone').fill('01012345678');await page.locator('#request-code').click();await page.locator('#verification-code').waitFor({state:'visible'});const otp=/인증번호: (\d{6})/.exec(messages.at(-1).text)[1];await page.locator('#verification-code').fill(otp==='000000'?'111111':'000000');await page.locator('#verify-button').click();await page.locator('#status-message[data-tone="error"]').waitFor({state:'attached'});await page.locator('#verification-code').fill(otp);await page.locator('#verify-button').click();await page.locator('#verified-note').waitFor({state:'visible'});await stage(page,'refund').waitFor({state:'visible'});await unsubmitted();
  assert.equal(await page.locator('input[name=receipt-children][value=none]').isChecked(),true);assert.equal(await page.locator('input[name=receipt-business][value=cash]').isChecked(),true);
  if(receipt){await page.locator('input[name=receipt-children][value='+receipt.children+']').check();await page.locator('input[name=receipt-business][value='+receipt.business+']').check();}
  if(refund){await page.locator('#refund-bank').fill('신한은행');await page.locator('#refund-account').fill('1234567890123');await page.locator('#refund-holder').fill(name);}
+ const images=receipt?.business==='cash';
+ if(images){
+   for(const slot of ['owner','joint']){
+     const fixture=await page.evaluate(slot=>{const c=document.createElement('canvas');c.width=640;c.height=420;const ctx=c.getContext('2d');ctx.fillStyle=slot==='owner'?'navy':'green';ctx.fillRect(0,0,640,420);return c.toDataURL('image/png').split(',')[1]},slot);
+     await page.locator('#photo-'+slot).setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')});
+     await page.locator('[data-photo-slot='+slot+'] img').waitFor({state:'visible'});
+   }
+ }
  await page.locator('#wizard-next').click();await stage(page,'consent').waitFor({state:'visible'});await unsubmitted();await page.locator('#required-consent').check();if(refund)await page.locator('#refund-consent').check();
- if(receipt){assert.equal(await page.locator('#receipt-privacy-consent').isChecked(),false);assert.equal(await page.locator('[data-receipt-consent]:checked').count(),0);await page.locator('#receipt-privacy-consent').check();assert.equal(await page.locator('[data-receipt-consent]:checked').count(),3);assert.equal(await page.locator('#required-consent').isChecked(),true);if(refund)assert.equal(await page.locator('#refund-consent').isChecked(),true);await page.locator('#receipt-privacy-consent').uncheck();assert.equal(await page.locator('[data-receipt-consent]:checked').count(),0);assert.equal(await page.locator('#required-consent').isChecked(),false);await page.locator('#receipt-privacy-consent').check();await page.screenshot({path:path.join(ARTIFACTS,'receipt-mobile-consent.png')});}
+ assert.equal(await page.locator('.sale-clause').count(),11);
+ const master=page.locator('#receipt-privacy-consent');
+ assert.equal(await master.isChecked(),false);
+ assert.equal(await master.evaluate(el=>el.indeterminate),true);
+ if(receipt){
+   assert.equal(await page.locator('[data-receipt-consent]:checked').count(),0);
+   await master.check();
+   assert.equal(await page.locator('[data-receipt-consent]:checked').count(),receipt.business==='invoice'?2:3);
+   assert.equal(await page.locator('#required-consent').isChecked(),true);
+   assert.equal(await page.locator('#refund-consent').isChecked(),refund);
+   assert.equal(await page.locator('#joint-permission').isChecked(),images);
+   await master.uncheck();
+   assert.equal(await page.locator('[data-receipt-consent]:checked').count(),0);
+   assert.equal(await page.locator('#required-consent').isChecked(),false);
+   await master.check();
+   await page.locator('#receipt-delegation-confirmed').uncheck();
+   assert.equal(await master.isChecked(),false);assert.equal(await master.evaluate(el=>el.indeterminate),true);
+   await master.check();
+   await page.screenshot({path:path.join(ARTIFACTS,'receipt-mobile-consent.png')});
+ } else await page.locator('#contract-reviewed').check();
  const beforeSubmit=requests.filter(r=>r.action==='submit').length;await draw(page,signatureVariant);await page.locator('#signature-clear').click();await page.locator('#submit-customer').click();assert.equal(requests.filter(r=>r.action==='submit').length,beforeSubmit);await draw(page,signatureVariant);await page.locator('#submit-customer').click();await page.locator('#stage-success').waitFor({state:'visible'});assert.equal(requests.filter(r=>r.action==='submit').length,beforeSubmit+1);assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
- const submit=requests.filter(r=>r.action==='submit').at(-1);assert.equal(submit.flowVersion,'wizard-v1');assert.equal(submit.customer.phone,'01012345678');assert.equal(submit.rrn,RAW13);assert.equal(submit.signature.version,1);assert(submit.signature.strokes[0].length>=2);assert.deepEqual(submit.customer.receiptDetails,{children:receipt?.children??'none',business:receipt?.business??'cash',privacyConsent:true,insuranceConfirmed:!!receipt,delegationConfirmed:!!receipt,cashConfirmed:!!receipt,consentVersion:'receipt-v1'});return submit;
+ const submit=requests.filter(r=>r.action==='submit').at(-1);assert.equal(submit.flowVersion,'wizard-v1');assert.equal(submit.customer.phone,'01012345678');assert.equal(submit.rrn,RAW13);assert.equal(submit.signature.version,1);assert(submit.signature.strokes[0].length>=2);assert.deepEqual(submit.customer.receiptDetails,{children:receipt?.children??'none',business:receipt?.business??'cash',privacyConsent:true,insuranceConfirmed:!!receipt,delegationConfirmed:!!receipt,cashConfirmed:!!receipt&&receipt.business!=='invoice',consentVersion:'receipt-v1'});if(images) {
+   assert.equal(submit.photoNotice,'id-photo-v1:joint-permission');
+   const savedImages=(await db.query('select intake_id from snote_intake_private.id_images order by accepted_at desc limit 2')).rows;
+   assert.equal(savedImages.length,2);
+   for(const slot of ['list','owner','joint']){
+     const result=await intakeApi.onRequestPost({request:new Request(ORIGIN+'/api/customer-intake',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+JWT},body:JSON.stringify({action:'read-photo',id:savedImages[0].intake_id,slot})}),env});
+     const json=await result.json();assert.equal(result.status,200);
+     if(slot==='list')assert.deepEqual(json.slots,['owner','joint']);else assert.equal(json.jpeg,submit.photos[slot]);
+   }
+ }
+ return submit;
 }
 async function twoSubmissionSignatures(dealer){
  const carId='test-car-3',panel=dealer.locator('#snote-intake-panel');
@@ -284,8 +321,13 @@ async function twoSubmissionSignatures(dealer){
  await dealer.evaluate(async()=>{window.__selectedSignaturePrints=0;window.print=()=>++window.__selectedSignaturePrints;const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;const ink=canvas.getContext('2d');ink.strokeStyle='#b92b43';ink.lineWidth=7;ink.strokeRect(12,12,72,72);window.__selectedSignatureStamp=URL.createObjectURL(await new Promise(resolve=>canvas.toBlob(resolve,'image/png')));window.snoteLoadDocumentStamp=async()=>window.__selectedSignatureStamp;});
  const first=await send('첫 번째 접수 고객',0);await choose(0,first);await dealer.locator('#snote214-save-customer').click();await dealer.waitForFunction(()=>!zc72SaleLoading);assert.equal((await saved(carId)).payload.intakeSource.requestId,first.id);
  const second=await send('두 번째 접수 고객',1);assert.equal(second.submission_payload.canonicalApplied,false);assert.equal((await saved(carId)).payload.intakeSource.requestId,first.id,'A second submission alone must preserve the original canonical customer');await choose(0,second);const secondImage=await expectContract(second,{print:true,label:'second'});
- await dealer.evaluate(async()=>{await closeContractPreview({discard:true});openContractPreview();await snote251ContractCustomerTask;});assert.equal(await dealer.locator('#contract-paper [data-customer-contract-signature-image=buyer]').getAttribute('src')===secondImage,true,'Reopening must retain the saved selected signature');
- await dealer.evaluate(async()=>{await closeContractPreview({discard:true});closeSaleProgress();await openSaleProgress();});await panel.locator('.snote-intake-request').nth(1).waitFor();await choose(1,first);await expectContract(first,{label:'first'});
+ await dealer.evaluate(async()=>{await closeContractPreview({discard:true});await openContractPreview();await snote251ContractCustomerTask;});assert.equal(await dealer.locator('#contract-paper [data-customer-contract-signature-image=buyer]').getAttribute('src')===secondImage,true,'Reopening must retain the saved selected signature');
+ await dealer.evaluate(async()=>{await closeContractPreview({discard:true});closeSaleProgress();await openSaleProgress();});await panel.locator('.snote-intake-request').nth(1).waitFor();// The earlier auto-applied request must not adopt a newer request's customer version.
+ await panel.getByRole('button',{name:'입력정보 불러오기',exact:true}).nth(1).click();
+ await panel.locator('.snote-intake-message.is-error').waitFor({state:'attached'});
+ assert.match(await panel.locator('.snote-intake-message').textContent(),/최신 고객 입력 상태/);
+ assert.equal((await saved(carId)).payload.intakeSource.requestId,second.id);
+ assert.notEqual(await dealer.evaluate(async carId=>snoteIntakeSignatureForSave(await zc72ReadCar(currentUser.username,carId))?.intakeSource?.requestId,carId),first.id);
  await dealer.evaluate(async()=>{await closeContractPreview({discard:true});closeSaleProgress();await openSaleProgress();});await choose(0,second);await dealer.locator('#snote214-save-customer').click();await dealer.waitForFunction(()=>!zc72SaleLoading);
  const sameName=await send('두 번째 접수 고객',2);assert.notDeepEqual(sameName.submission_payload.signature,second.submission_payload.signature);assert.equal((await saved(carId)).payload.intakeSource.requestId,second.id);await choose(0,sameName);await expectContract(sameName,{print:true,label:'same-name'});
  await dealer.evaluate(async()=>{await closeContractPreview({discard:true});closeSaleProgress();await openSaleProgress();});await panel.locator('.snote-intake-request').nth(2).waitFor();await choose(1,second);
@@ -294,7 +336,7 @@ async function twoSubmissionSignatures(dealer){
  await dealer.locator('#snote196-reset-btn').click();assert.equal(await dealer.evaluate(async carId=>snoteIntakeSignatureForSave(await zc72ReadCar(currentUser.username,carId)),carId),null,'Reset must clear pending selected signature');await choose(1,second);
  await dealer.evaluate(()=>closeSaleProgress());assert.equal(await dealer.evaluate(async carId=>snoteIntakeSignatureForSave(await zc72ReadCar(currentUser.username,carId)),carId),null,'Closing must erase the pending selected signature');
  await dealer.evaluate(async()=>{openVehicle('test-car-2');await openSaleProgress();});assert.equal(await dealer.evaluate(async carId=>snoteIntakeSignatureForSave(await zc72ReadCar(currentUser.username,carId)),carId),null,'A different vehicle cannot reuse the pending selected signature');
- console.log('PASS same-car second submission → selected original signature persisted → contract/reopened contract/both A4 print copies; first reselect; same name+phone uses explicit request ID; edit/reset/close/vehicle change clear pending selection');
+ console.log('PASS same-car second submission → selected original signature persisted → contract/reopened contract/both A4 print copies; stale reselect rejected; same name+phone uses explicit request ID; edit/reset/close/vehicle change clear pending selection');
 }
 
 async function runBrowser(){await initialize();browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});try{
@@ -302,11 +344,19 @@ async function runBrowser(){await initialize();browser=await chromium.launch({he
  const customer=await browser.newPage({viewport:{width:390,height:900}});const submit=await mobile(customer,link,{receipt:{children:'two',business:'cash'}});const row=(await db.query('select * from public.snote_customer_intake')).rows[0];const canonical=await saved();assert.equal(row.submission_payload.name,'모바일 단계 고객');assert.equal(row.submission_payload.addressBase,'서울시 강남구 테스트로 1');assert.equal(row.submission_payload.mailingBase,'부산시 등기로 2');assert.equal(row.submission_payload.refundAccount,'1234567890123');assert.equal(row.submission_payload.flowVersion,'wizard-v1');assert.deepEqual(row.submission_payload.receiptDetails,submit.customer.receiptDetails);assert.deepEqual(canonical.payload.receiptDetails,submit.customer.receiptDetails);assert.match(row.submission_payload.identityCipher,/^smi1\.[a-f0-9]{24}\.[a-f0-9]{58}$/);assert.deepEqual(canonical.payload.customerSignature,row.submission_payload.signature);assert.equal(canonical.payload.customerSignatureSignedAt,row.submission_payload.signedAt);assert.equal(canonical.payload.intakeSource.requestId,row.id);assert(!JSON.stringify(row.submission_payload).includes(RAW13));assert(!JSON.stringify(canonical.payload).includes(RAW13));
  const duplicate=await requestIntake(submit);assert.equal(duplicate.alreadySubmitted,true);assert.deepEqual((await saved()).payload,canonical.payload);const view=apiResults.find(r=>r.action==='info').result;assert.equal(view.rrnEnabled,true);assert.equal(view.flowVersion,'wizard-v1');
  const writesBefore=counters.writes.length;await dealer.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await dealer.waitForFunction(()=>document.getElementById('zc72-name').value==='모바일 단계 고객'&&document.getElementById('zc72-rrn').value==='000101-3000000');assert.equal(counters.writes.length,writesBefore,'Auto-fill must not overwrite canonical');assert.equal(await dealer.locator('#zc72-phone').inputValue(),'010-1234-5678');assert.equal(await dealer.locator('#zc74-refund-account').inputValue(),'1234567890123');
- console.log('PASS actual API+SQL+390px six-stage wizard, popup, signature clear/draw, final-only atomic submit, false company flag, idempotence, pristine auto-fill');
+ await panel.getByRole('button',{name:'신분증 확인',exact:true}).first().click();
+ const viewer=dealer.locator('dialog.snote-id-panel');
+ for(const slot of ['차주 신분증','공동명의자 신분증']){
+   await viewer.getByRole('button',{name:slot,exact:true}).click();
+   await viewer.locator('img[alt="'+slot+'"]').waitFor({state:'visible'});
+ }
+ await viewer.getByRole('button',{name:'닫기'}).click();assert.equal(await viewer.count(),0);
+ console.log('PASS on-demand dealer-only ID viewer clears both images');
+ console.log('PASS actual API+SQL+390px three-stage wizard, popup, signature clear/draw, final-only atomic submit, false company flag, idempotence, pristine auto-fill');
  await dealer.locator('#snote-sale-signature .snote-intake-signature-canvas').waitFor({state:'visible'});assert.match(await dealer.locator('#snote-sale-signature').textContent(),/고객 서명/);
  await dealer.getByRole('button',{name:'인수증 출력',exact:true}).click();await dealer.locator('#zc76-receipt-overlay').waitFor({state:'visible'});await dealer.locator('#snote215-receipt-signature').waitFor({state:'visible'});
  assert.equal(await dealer.locator('input[name=zc76-children][value=two]').isChecked(),true);assert.equal(await dealer.locator('input[name=zc76-biz][value=cash]').isChecked(),true);assert.equal(await dealer.locator('input[name=zc76-privacy-consent][value=yes]').isChecked(),true);for(const id of ['zc76-confirm-insurance','zc76-delegation','zc76-cash-confirm'])assert.equal(await dealer.locator('#'+id).isChecked(),true,'An expressly signed receipt choice must populate its matching receipt field');await dealer.screenshot({path:path.join(ARTIFACTS,'receipt-explicit-consent-preview.png')});await dealer.evaluate(async()=>{await zc76CloseReceipt({discard:true});await openSaleProgress();});await dealer.locator('#zc72-name').waitFor({state:'visible'});
- console.log('PASS public master checkbox/children/business → actual API v4 → canonical signed receipt fields → receipt preview');
+ console.log('PASS public master checkbox/children/business → actual API v5 → canonical signed receipt fields → receipt preview');
  const preserved={signature:canonical.payload.customerSignature,signedAt:canonical.payload.customerSignatureSignedAt,source:canonical.payload.intakeSource};
  await dealer.locator('#zc72-name').fill('딜러 후속 수정');await dealer.locator('#snote214-save-customer').click();await dealer.waitForFunction(()=>!zc72SaleLoading);let after=await saved();assert.equal(after.payload.name,'딜러 후속 수정');assert.deepEqual(after.payload.customerSignature,preserved.signature);assert.equal(after.payload.customerSignatureSignedAt,preserved.signedAt);assert.deepEqual(after.payload.intakeSource,preserved.source);
  await dealer.getByRole('button',{name:'인수증 출력',exact:true}).click();await dealer.locator('#zc76-receipt-overlay').waitFor({state:'visible'});await dealer.evaluate(()=>snote252ReceiptSignatureTask);assert.equal(await dealer.locator('#snote215-receipt-signature').isHidden(),true,'A manually renamed customer cannot inherit a signature already observed under another name');assert.equal(await dealer.locator('#snote215-receipt-signature-image').getAttribute('src'),null);assert.equal(await dealer.locator('#zc76-receipt-overlay input[type="checkbox"]:checked').count(),0);await dealer.evaluate(()=>zc76CloseReceipt());
@@ -320,21 +370,77 @@ async function runBrowser(){await initialize();browser=await chromium.launch({he
  if(process.env.SNOTE_INTAKE_WIZARD_CRITICAL_ONLY==='1'){console.log('PASS focused sales intake: 320/390px actual submit, atomic storage, receipt consent/defaults, dirty import and reset');return;}
  // Reproduce the production gap: the customer row exists but the signature lives only in its intake.
  await db.query("update public.zc_customers set payload=payload-'customerSignature'-'customerSignatureSignedAt'-'intakeSource' where car_id='test-car-2'");
- await dealer.setViewportSize({width:390,height:900});await dealer.evaluate(async()=>{closeSaleProgress();openVehicle('test-car-2');openContractPreview();await snote251ContractCustomerTask;});
- await dealer.locator('#contract-overlay.open').waitFor();await dealer.locator('#contract-paper [data-customer-contract-signature-image=buyer]').waitFor({state:'visible'});await dealer.evaluate(()=>snote251ContractCustomerTask);
+ await dealer.setViewportSize({width:390,height:900});await dealer.evaluate(async()=>{closeSaleProgress();openVehicle('test-car-2');await openContractPreview();await snote251ContractCustomerTask;});
+ await dealer.locator('#contract-overlay.open').waitFor();await dealer.evaluate(()=>snote251ContractCustomerTask);
+ // The phone editor hides the A4 source. Verify the actual print copies, then its visible desktop preview.
+ await dealer.waitForFunction(()=>document.querySelector('#contract-paper [data-customer-contract-signature-image=buyer]:not([hidden])')?.src.startsWith('data:image/png'));
+ const mobileSources=await dealer.evaluate(()=>{buildContractPrintPages();return [...document.querySelectorAll('#contract-print-pages [data-customer-contract-signature-image=buyer]')].map(img=>img.src)});
+ const mobileOriginal=await dealer.locator('#contract-paper [data-customer-contract-signature-image=buyer]').getAttribute('src');
+ assert.equal(mobileSources.length,2);assert(mobileSources.every(source=>source===mobileOriginal));
  assert.match(await dealer.locator('#contract-paper [data-customer-contract-signature-image=buyer]').getAttribute('src'),/^data:image\/png/);
  assert.equal((await saved('test-car-2')).payload.customerSignature,undefined,'Display fallback must not blindly rewrite the saved customer');
  const wrongMatches=await dealer.evaluate(async()=>{const person=await zc72ReadCar(currentUser.username,'test-car-2');return Promise.all([{...person,name:'다른 고객'},{...person,phone:'01099998888'},{...person,intakeSource:{requestId:'unrelated-request'}}].map(async value=>(await window.snoteResolveDocumentCustomer(value)).customerSignature||null));});assert.deepEqual(wrongMatches,[null,null,null]);
  const repair=fs.readFileSync(ROOT+'/docs/repair-customer-intake-signature.sql','utf8');const beforeRepair=(await saved('test-car-2')).payload;
  assert.equal((await db.query(repair)).rows[0].repaired_customers,1);const repaired=(await saved('test-car-2')).payload;
  for(const key of Object.keys(beforeRepair))assert.deepEqual(repaired[key],beforeRepair[key]);assert.deepEqual(repaired.customerSignature,requests.filter(r=>r.action==='submit').at(-1).signature);assert.equal((await db.query(repair)).rows[0].repaired_customers,0);
- await dealer.screenshot({path:'/tmp/snote-v252-real-intake-mobile-contract.png'});
+ await dealer.screenshot({path:path.join(ARTIFACTS,'snote-v252-real-intake-mobile-contract.png')});
  console.log('PASS actual 390px mobile submission → existing unsigned customer → authenticated intake fallback → contract (인); metadata repair preserves all customer fields and is idempotent');
 
 
+ await dealer.setViewportSize({width:1280,height:1000});
  await twoSubmissionSignatures(dealer);
  assert(counters.pinned.includes('snote_customer_save'),'Post-submission dealer edits must use the actor-pinned HTTP RPC transport');
  assert(popupMessages.some(message=>message.kind==='notify'&&message.tone==='error'),'Public validation failures must use shared message popups');assert(popupMessages.some(message=>message.kind==='confirm'),'Explicit dealer decisions must use shared confirmation popups');assert.deepEqual(counters.external,[]);assert.deepEqual(counters.errors,[]);console.log('COUNTERS',JSON.stringify({browserRequests:requests.length,uiWrites:counters.writes.length,pinnedRpc:counters.pinned.length,smsMocks:messages.length,apiResults:apiResults.map(r=>({action:r.action,status:r.status}))}));
  }finally{await browser.close();global.fetch=originalFetch;await db.close();}}
 
-(async()=>{await runSql(false);await runSql(true);await runBrowser();console.log('TOTAL SQL PASS',passed);})().catch(error=>{console.error(error.name,error.message);process.exitCode=1;});
+async function runImageChecks(){
+ const local=await bootstrapCurrent();
+ try{
+  await local.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));
+  await local.exec(fs.readFileSync(ROOT+'/supabase/migrations/20261216101520_sales_intake_id_images.sql','utf8'));
+  const link=await verified(local), call=(name,args)=>rpc(local,'service_role',null,name,args);
+  const read=(slot,actor=ACTOR)=>rpc(local,'authenticated',actor,'snote_intake_read_id_image',{p_id:link.id,p_slot:slot});
+  const base={p_token_hash:link.hash,p_session_hash:link.session}, context=await call('snote_intake_submit_context_v5',base);
+  assert.equal(context.id,link.id);
+  const {sealPhotos,openPhoto}=await import('../functions/_shared/intake-photos.mjs');
+  const key=crypto.randomBytes(32);
+  // Synthetic JPEG framing is used for codec tests. Browser tests use real canvas JPEGs.
+  const photo=Buffer.concat([Buffer.from('ffd8ffc00008080064006401ffda0002','hex'),crypto.randomBytes(1000),Buffer.from('ffd9','hex')]).toString('base64');
+  const docs=await sealPhotos({owner:photo,joint:photo},context,key);
+  assert.notEqual(docs.owner,docs.joint);
+  await assert.rejects(sealPhotos({owner:'AA=='},context,key));
+  await assert.rejects(sealPhotos({other:photo},context,key));
+  const args={...base,p_customer:CUSTOMER,p_consent_version:'2026-11-01',p_identity_cipher:CIPHER,p_signature:SIGNATURE,
+    p_receipt_details:{children:'two',business:'cash',privacyConsent:true,insuranceConfirmed:true,delegationConfirmed:true,cashConfirmed:true,consentVersion:'receipt-v1'},
+    p_request_id:link.id,p_documents:docs};
+  const save=over=>call('snote_intake_submit_v5',{...args,...over});
+  assert.equal((await save({p_session_hash:H('wrong')})).ok,false);
+  assert.equal((await save({p_request_id:crypto.randomUUID()})).ok,false);
+  assert.equal((await save({p_documents:{extra:docs.owner}})).ok,false);
+  await assert.rejects(save({p_documents:{owner:docs.owner,joint:'!'.repeat(300)}}));
+  assert.equal((await row(local,link)).submitted_at,null);
+  assert.equal((await read('owner')).ok,false);
+  const result=await save({});assert.equal(result.ok,true,result.code);
+  assert(!(JSON.stringify(await row(local,link)).includes(docs.owner)));
+  const retry=await save({p_documents:{owner:docs.joint}}); assert(!retry.ok||retry.alreadySubmitted);
+  assert.deepEqual((await read('list')).slots,['owner','joint']);
+  const owner=await read('owner');
+  assert.equal(owner.ciphertext,docs.owner);assert.equal(await openPhoto(owner,[key]),photo);
+  assert.equal(await openPhoto(await read('joint'),[key]),photo);
+  for(const diff of [{slot:'joint'},{id:crypto.randomUUID()},{ownerId:OTHER},{companyId:OTHER_COMPANY},{carId:'other'}])
+    await assert.rejects(openPhoto({...owner,...diff},[key]));
+  assert.equal((await read('owner',OTHER)).ok,false);
+  assert.equal((await read('list',OTHER)).ok,false);
+  for(const role of ['anon','authenticated','service_role']){
+    const access=await local.query("select has_table_privilege($1,'snote_intake_private.id_images','select,insert,update,delete') as direct",[role]);
+    assert.equal(access.rows[0].direct,false);
+  }
+  await local.query("update snote_intake_private.id_images set accepted_at=now()-interval '31 days'");
+  assert.equal((await read('owner')).ok,false);
+  await local.query("delete from public.snote_customer_intake where id=$1",[link.id]);
+  assert.equal((await local.query('select count(*)::int as n from snote_intake_private.id_images')).rows[0].n,0);
+  console.log('PASS encrypted ID images, phone session, rollback, retries, permissions, owner/slot binding, expiry and deletion');
+ }finally{await local.close()}
+}
+
+(async()=>{await runImageChecks();if(process.env.SNOTE_IMAGES_ONLY)return;await runSql(false);await runSql(true);await runBrowser();console.log('TOTAL SQL PASS',passed);})().catch(error=>{console.error(error.name,error.message);process.exitCode=1;});

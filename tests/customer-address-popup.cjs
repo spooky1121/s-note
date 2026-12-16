@@ -66,7 +66,7 @@ async function fixture(custom, hash=token, width=320){
  return {context,page,calls,external,errors,notifications};
 }
 async function layout(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
-async function begin(page){await page.locator('#stage-car').waitFor({state:'visible'});await page.locator('#vehicle-confirmed').check();await page.locator('#vehicle-next').click();await page.locator('#customer-name').fill('김테스트');await page.locator('#wizard-next').click();await page.locator('#rrn-front').fill('900101');await page.locator('#rrn-back').fill('1234567');await page.locator('#wizard-next').click();await page.locator('[data-wizard-step=address]').waitFor({state:'visible'});}
+async function begin(page){await page.locator('#stage-car').waitFor({state:'visible'});await page.locator('#vehicle-confirmed').check();await page.locator('#vehicle-next').click();await page.locator('#customer-name').fill('김테스트');await page.locator('#rrn-front').fill('900101');await page.locator('#rrn-back').fill('1234567');await page.locator('[data-wizard-step=address]').waitFor({state:'visible'});}
 async function fill(page){await page.locator('#address-base').fill('서울특별시 강남구 테스트로 10');await page.locator('#address-detail').fill('101동 202호');}
 async function finishFixture(f){assert.deepEqual(f.external,[]);assert.deepEqual(f.errors,[]);await f.context.close();}
 
