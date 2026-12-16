@@ -22,6 +22,11 @@
 #zc72-sale-modal.zc72-overlay .zc72-dialog .snote-sale-action#zc72-print-button:hover{background:#185fcb}
 #zc72-sale-modal.zc72-overlay .zc72-dialog .snote-sale-action:focus-visible{outline:2px solid var(--sp-blue);outline-offset:2px}
 
+/* Larger touch areas for the small header controls, without changing how they look. */
+#zc72-sale-modal.zc72-overlay .zc72-close::before{content:'';position:absolute;inset:-7px;border-radius:50%}
+#zc72-sale-modal.zc72-overlay .zc72-dialog #snote196-reset-btn{position:relative}
+#zc72-sale-modal.zc72-overlay .zc72-dialog #snote196-reset-btn::before{content:'';position:absolute;inset:-8px -4px}
+
 /* Left: customer text-message intake */
 #zc72-sale-modal.zc72-overlay .zc72-dialog #snote-intake-panel{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:20px 18px 24px;border:0;border-right:1px solid var(--sp-line);border-radius:0;background:var(--sp-soft)}
 #zc72-sale-modal.zc72-overlay #snote-intake-panel .snote-intake-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px}
@@ -99,7 +104,7 @@
  #zc72-sale-modal.zc72-overlay .zc72-dialog #snote-intake-panel{overflow:visible;padding:16px;border-right:0;border-bottom:1px solid var(--sp-line)}
  #zc72-sale-modal.zc72-overlay .zc72-dialog #zc72-sale-form{overflow:visible;padding:18px 16px 24px}
  #zc72-sale-modal.zc72-overlay #snote-intake-panel .snote-intake-compose{grid-template-columns:minmax(0,1fr) auto;align-items:end}
- #zc72-sale-modal.zc72-overlay #snote-intake-panel .snote-intake-compose .is-primary{min-height:42px;padding:0 14px}
+ #zc72-sale-modal.zc72-overlay #snote-intake-panel .snote-intake-compose .is-primary{align-self:end;height:42px;min-height:42px;margin:0!important;padding:0 14px}
  #zc72-sale-modal.zc72-overlay #snote-intake-panel .snote-intake-compose button:not(.is-primary){grid-column:1/-1}
  #zc72-sale-modal.zc72-overlay #zc72-sale-form .zc72-field :is(input:not([type=checkbox]),select),#zc72-sale-modal.zc72-overlay #zc72-sale-form textarea,#zc72-sale-modal.zc72-overlay #snote-intake-panel #snote-intake-phone{font-size:16px}
  #zc72-sale-modal.zc72-overlay #zc72-sale-form .zc72-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
