@@ -1,5 +1,5 @@
-import {mergeDealerActivity,dealerMemberId,normalizeDealerActivity} from './monthly-workbook-dealers.js?v=2.370';
-import {normalizeBook,validateBook,calculate} from './monthly-workbook-model.js?v=2.370';
+import {mergeDealerActivity,dealerMemberId,normalizeDealerActivity} from './monthly-workbook-dealers.js?v=2.379';
+import {normalizeBook,validateBook,calculate,dealerFees} from './monthly-workbook-model.js?v=2.379';
 
 const fields=['buyRate','sellRate','yardRate'],MAX=999999999999;
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -30,11 +30,16 @@ export function planDealerUpdate({book,activity,rates,priorRates=null,companyId,
   // row with the same name stays visible but the model leaves it out of the totals.
   if(!prev||prev.id!==row.id||prev.name!==row.name||prev.buyCount!==row.buyCount||prev.sellCount!==row.sellCount)changes.push({row:row.id,kind:'link'});
   const counts=byMember.get(member),unit=rates?.rates[member],priorUnit=priorRates?.rates[member];if(!counts||!unit)continue;
-  const derived=(field,rate,count)=>wasLinked&&prev[field]!==null&&prev[count]!==null&&[unit,priorUnit].some(value=>value&&value[rate]!==null&&prev[field]===value[rate]*prev[count]);
-  for(const [field,rate,count]of FEES){
-   const old=prev?prev[field]:null,auto=old===null||derived(field,rate,count);
-   if(unit[rate]===null||counts[count]===null)continue;
-   const amount=unit[rate]*counts[count];if(!Number.isSafeInteger(amount)||amount<0||amount>MAX)throw Error('단가와 대수의 계산 금액을 확인해 주세요. 기존 입력은 유지했습니다.');
+  // v2.379: fees follow the company rules (exemptions, light cars, monthly cap, manual modes).
+  let fees,priorFees=[];
+  try{fees=dealerFees(row,unit,next.rules);priorFees=[unit,priorUnit].filter(Boolean).map(value=>wasLinked?dealerFees(prev,value,book.rules):null);}catch{throw Error('단가와 대수의 계산 금액을 확인해 주세요. 기존 입력은 유지했습니다.');}
+  const derived=field=>wasLinked&&prev[field]!==null&&priorFees.some(value=>value&&value[field]===prev[field]);
+  for(const [field,,count]of FEES){
+   const old=prev?prev[field]:null,auto=old===null||derived(field);
+   // An unconfirmed source count (missing dates) never replaces a typed amount.
+   if(counts[count]===null)continue;
+   const amount=fees[field];if(amount===null)continue;
+   if(!Number.isSafeInteger(amount)||amount<0||amount>MAX)throw Error('단가와 대수의 계산 금액을 확인해 주세요. 기존 입력은 유지했습니다.');
    if(row[field]!==amount){row[field]=amount;changes.push({row:row.id,field,kind:auto?'auto':'manual',name:row.name,from:old,to:amount});}
   }
  }
@@ -117,7 +122,10 @@ export function createDealerAutomation(api){
   if(!linked(row))return false;if(['name','buyCount','sellCount'].includes(field))return true;
   const unit=rates?.rates[dealerMemberId(row.id)],counts=activity.dealers.find(member=>member.memberId===dealerMemberId(row.id));
   const map={buyFee:['buyRate','buyCount'],sellFee:['sellRate','sellCount'],yardFee:['yardRate','sellCount']},pair=map[field];
-  return !!pair&&!!unit&&unit[pair[0]]!==null&&counts[pair[1]]!==null&&row[pair[1]]===counts[pair[1]]&&row[field]===unit[pair[0]]*counts[pair[1]];
+  if(!pair||!unit||unit[pair[0]]===null||counts[pair[1]]===null||row[pair[1]]!==counts[pair[1]])return false;
+  // v2.379: a manual rule keeps the field editable; otherwise the amount must equal the rule result.
+  const rules=api.entry()?.book.rules,rule={buyFee:'buy',sellFee:'sell',yardFee:'yard'}[field];if(rules?.[rule]?.mode==='manual')return false;
+  let fees;try{fees=dealerFees(row,unit,rules);}catch{return false;}return fees[field]!==null&&row[field]===fees[field];
  }
  function exportRates(){const out={};for(const row of api.entry()?.book.dealers||[]){const unit=rates?.rates[dealerMemberId(row.id)];if(!unit)continue;const entry={buyRate:locked(row,'buyFee')?unit.buyRate:null,sellRate:locked(row,'sellFee')?unit.sellRate:null,yardRate:locked(row,'yardFee')?unit.yardRate:null};if(Object.values(entry).some(value=>value!==null))out[row.id]=entry;}return out;}
  /** Short labels for outputs. Any entry means the totals must not be presented as final. */
@@ -131,5 +139,17 @@ export function createDealerAutomation(api){
   if(applyError)result.push('자동 집계 오류');
   return result;
  }
- return Object.freeze({request,receive,apply,reset,saved,linked,locked,exportRates,unresolved,confirm:token=>apply({confirmed:true,token}),pendingConfirmation:()=>proposal?structuredClone(proposal):null,ready:()=>matching()&&activity.ready,dealers:()=>matching()&&activity.ready?activity.dealers.map(({memberId,name})=>({memberId,name})):[],snapshot:()=>rates});
+ /** v2.379: a rule or exemption change keeps automatic amounts automatic. Fields that were
+  * rule-derived before the change get the new rule result; typed amounts stay as typed. */
+ function retarget(change){
+  const entry=api.entry();if(!entry)return change();
+  const before=new Map();for(const row of entry.book.dealers)before.set(row.id,['buyFee','sellFee','yardFee'].filter(field=>locked(row,field)));
+  const result=change();
+  for(const row of entry.book.dealers){const fields=before.get(row.id);if(!fields?.length)continue;const unit=rates?.rates[dealerMemberId(row.id)];if(!unit)continue;
+   let fees;try{fees=dealerFees(row,unit,entry.book.rules);}catch{continue;}
+   const rule={buyFee:'buy',sellFee:'sell',yardFee:'yard'};
+   for(const field of fields){if(entry.book.rules[rule[field]].mode==='manual')continue;if(fees[field]!==null)row[field]=fees[field];}}
+  return result;
+ }
+ return Object.freeze({request,receive,apply,reset,saved,linked,locked,retarget,exportRates,unresolved,confirm:token=>apply({confirmed:true,token}),pendingConfirmation:()=>proposal?structuredClone(proposal):null,ready:()=>matching()&&activity.ready,dealers:()=>matching()&&activity.ready?activity.dealers.map(({memberId,name})=>({memberId,name})):[],snapshot:()=>rates});
 }

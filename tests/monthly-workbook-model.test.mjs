@@ -255,14 +255,15 @@ test('CSV round-trips Korean text/quotes/newlines and guards text formulas witho
   const csv = exportCSV(book);
   assert(csv.startsWith('\uFEFF')); assert(csv.endsWith('\r\n'));
   const rows = csvRows(csv);
-  assert(rows.some(row => row[0] === "'=HYPERLINK(\"test\")" && row[1] === '0' && row[3] === '-123'));
+  // v2.379: the three exemption columns sit between the counts and the fees.
+  assert(rows.some(row => row[0] === "'=HYPERLINK(\"test\")" && row[1] === '0' && row[6] === '-123'));
   assert(rows.some(row => row[0] === "'@SUM(test)" && row[1] === '-7'));
   assert(rows.some(row => row[0] === "'+unsafe")); assert(rows.some(row => row[0] === "'-unsafe"));
   assert(rows.some(row => row[0] === book.note));
   assert(rows.some(row => row[0] === '재고금융')); assert(rows.some(row => row[0] === '미수/정산 보조'));
   assert.equal(csv.includes("'-123"), false);
   assert(rows.some(row => row[0] === '담당자명') === false);
-  assert(rows.some(row => row.length === 8 && row[0] === '' && row[1] === '' && row[6] === '0' && row[7] === ''));
+  assert(rows.some(row => row.length === 11 && row[0] === '' && row[1] === '' && row[9] === '0' && row[10] === ''));
   const invalidBook = clone(book); invalidBook.dealers[0].buyFee = 0.1;
   invalid(() => exportCSV(invalidBook));
 });

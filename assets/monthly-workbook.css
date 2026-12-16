@@ -103,3 +103,45 @@
 @media(max-width:480px){[data-operating-settlement] .settlement-breakdown{padding:15px;margin-top:13px}[data-operating-settlement] .settlement-breakdown dl>div{font-size:12px}[data-operating-settlement] .settlement-breakdown dd{font-size:15px}}
 
 [data-operating-settlement] .settlement-breakdown dl>div{flex-wrap:wrap}[data-operating-settlement] .settlement-breakdown dd{max-width:100%;margin-left:auto}
+
+/* v2.379 · 정산 규칙·면제 열·통장 대조 */
+[data-operating-settlement] .dealer-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+[data-operating-settlement] .fee-rules-button{min-height:27px;padding:0 10px;border:1px solid #cfe4f2;border-radius:7px;background:#f3f9fd;color:#2a7fae;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+[data-operating-settlement] .fee-rules-button:hover:not(:disabled){background:#e6f3fb}
+[data-operating-settlement] .fee-rules-button:disabled{opacity:.45;cursor:default}
+[data-operating-settlement] .fee-rules-line,[data-operating-settlement] .charged-line{margin:6px 0 0;font-size:12px;line-height:1.55;color:#5d7389}
+[data-operating-settlement] .fee-rules-label{display:inline-block;padding:1px 7px;border-radius:99px;background:#eaf5fb;color:#2a7fae;font-weight:650}
+[data-operating-settlement] .charged-line b{font-weight:650;color:#294969;font-variant-numeric:tabular-nums}
+[data-operating-settlement] .dealer-table .exempt-head,[data-operating-settlement] .dealer-table td:nth-child(4),[data-operating-settlement] .dealer-table td:nth-child(5),[data-operating-settlement] .dealer-table td:nth-child(6){background:#fbfdff}
+[data-operating-settlement] .reconcile-panel{grid-column:1/-1}
+[data-operating-settlement] .reconcile-panel .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+[data-operating-settlement] .difference-state{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:650;background:#f1f5f9;color:#5d7389}
+[data-operating-settlement] .difference-state[data-state="ok"]{background:#e3f6ee;color:#16805f}
+[data-operating-settlement] .difference-state[data-state="warn"]{background:#fff1e0;color:#a5630d}
+[data-operating-settlement] .reconcile-grid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start}
+[data-operating-settlement] .reconcile-list{margin:0}
+[data-operating-settlement] .reconcile-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;font-size:13px;color:#526a83}
+[data-operating-settlement] .reconcile-list dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums;color:#294969;white-space:nowrap}
+[data-operating-settlement] .reconcile-list .subtotal{border-top:1px solid #e4edf4}
+[data-operating-settlement] .reconcile-list .net{border-top:1px solid #cde8f5;color:#2589b7;font-weight:700}
+[data-operating-settlement] .reconcile-list .net dd{font-size:17px;color:#2589b7}
+[data-operating-settlement] .reconcile-list dd.negative{color:#d14a59}
+[data-operating-settlement] .opening-control{display:flex;align-items:center;gap:6px}
+[data-operating-settlement] .opening-control select{min-height:30px;border:1px solid #d6e3ee;border-radius:7px;background:#fff;font:inherit;font-size:12px;color:#294969}
+[data-operating-settlement] .opening-control input{width:130px;text-align:right}
+[data-operating-settlement] .opening-control input[hidden],[data-operating-settlement] .opening-control output[hidden]{display:none}
+[data-operating-settlement] .reconcile-table-head{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px}
+[data-operating-settlement] .reconcile-table-head+.table-scroll{margin-bottom:14px}
+[data-operating-settlement] .reconcile-table-head h3{margin:0;font-size:13px;font-weight:700;color:#294969}
+#fee-rules-dialog{width:min(520px,calc(100vw - 28px))}
+#fee-rules-dialog .rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 6px}
+#fee-rules-dialog .rule-field{display:grid;gap:5px;font-size:12px;font-weight:600;color:#526a83}
+#fee-rules-dialog .rule-field:nth-child(n+4){grid-column:span 3}
+#fee-rules-dialog .rule-field :is(select,input){min-height:36px;padding:0 10px;border:1px solid #d6e3ee;border-radius:8px;background:#fff;font:inherit;font-size:13px;color:#294969}
+#fee-rules-dialog .rule-field input:disabled{background:#f3f6f9;color:#9aa8b7}
+#fee-rules-dialog .rule-notes{margin:8px 0 0;padding-left:18px;font-size:12px;line-height:1.6;color:#6a7f94}
+#fee-rules-dialog .rule-error{min-height:18px;margin:6px 0 0;font-size:12px;color:#c43d4f}
+@media(max-width:760px){[data-operating-settlement] .reconcile-grid{grid-template-columns:minmax(0,1fr)}#fee-rules-dialog .rule-grid{grid-template-columns:minmax(0,1fr)}#fee-rules-dialog .rule-field:nth-child(n+4){grid-column:auto}}
+[data-operating-settlement] .dealer-table col.exempt-col{width:84px}
+[data-operating-settlement] .dealer-table .exempt-head .column-label-input{text-overflow:clip}
+[data-operating-settlement] .reconcile-grid{padding:4px 16px 16px}

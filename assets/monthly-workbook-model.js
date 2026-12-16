@@ -1,16 +1,23 @@
 /** Pure input model for the shared, Excel-style monthly workbook. */
 export const TYPE = 'snote-monthly-workbook';
-export const VERSION = 2;
+export const VERSION = 3;
 export const DEFAULT_COLUMN_LABELS = Object.freeze({
-  dealers: Object.freeze({ name: '성명', buyCount: '매입 대수', sellCount: '매도 대수', buyFee: '매입비', sellFee: '매도비', yardFee: '마당비 입금', total: '총입금액', memo: '기타' }),
+  dealers: Object.freeze({ name: '성명', buyCount: '매입 대수', sellCount: '매도 대수', buyExempt: '매입비 면제', yardExempt: '마당비 면제', lightCount: '경차', buyFee: '매입비', sellFee: '매도비', yardFee: '마당비 입금', total: '총입금액', memo: '기타' }),
   revenues: Object.freeze({ description: '항목', amount: '금액', memo: '기타' }),
   expenses: Object.freeze({ label: '항목', amount: '금액', memo: '기타' })
 });
 
 const MONEY_MAX = 999999999999;
 const COUNT_MAX = 999999;
-const LIMITS = { dealers: 50, revenues: 200, expenses: 200, adjustments: 50, accounts: 30, finance: 30, receivables: 100 };
-const MONEY_FIELDS = { dealers: ['buyFee', 'sellFee', 'yardFee'], revenues: ['amount'], expenses: ['amount'], adjustments: ['amount'], accounts: ['balance'], finance: ['limit', 'used'], receivables: ['amount'] };
+const LIMITS = { dealers: 50, revenues: 200, expenses: 200, adjustments: 50, accounts: 30, finance: 30, receivables: 100, differenceItems: 50 };
+const MONEY_FIELDS = { dealers: ['buyFee', 'sellFee', 'yardFee'], revenues: ['amount'], expenses: ['amount'], adjustments: ['amount'], accounts: ['balance'], finance: ['limit', 'used'], receivables: ['amount'], differenceItems: ['amount'] };
+// v2.379 · Fee rules differ by company; they live in the company's monthly book and
+// carry forward to the next month. 'rate' derives the fee from the dealer unit rate.
+export const FEE_MODES = Object.freeze(['rate', 'manual']);
+export const EXEMPT_FIELDS = Object.freeze(['buyExempt', 'yardExempt', 'lightCount']);
+export function defaultRules() {
+  return { buy: { mode: 'rate' }, sell: { mode: 'rate' }, yard: { mode: 'rate', monthlyCap: null, lightRate: null } };
+}
 const COMMON_EXPENSES = ['임차료', '관리비', '주차비', '통신비', '회비', '보험료', '급여', '금융이자', '기타운영비'];
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
@@ -70,7 +77,7 @@ export function createBook(month) {
   requireMonth(month);
   return {
     type: TYPE, version: VERSION, id: `monthly-book:${month}`, month,
-    dealers: Array.from({ length: 9 }, (_, index) => ({ id: `dealer-${index + 1}`, name: '', buyCount: null, sellCount: null, buyFee: null, sellFee: null, yardFee: null, memo: '' })),
+    dealers: Array.from({ length: 9 }, (_, index) => ({ id: `dealer-${index + 1}`, name: '', buyCount: null, sellCount: null, buyExempt: null, yardExempt: null, lightCount: null, buyFee: null, sellFee: null, yardFee: null, memo: '' })),
     revenues: Array.from({ length: 3 }, (_, index) => ({ id: `revenue-${index + 1}`, description: '', amount: null, memo: '' })),
     expenses: COMMON_EXPENSES.map((label, index) => ({ id: `expense-${index + 1}`, label, amount: null, memo: '' })),
     columnLabels: Object.fromEntries(Object.entries(DEFAULT_COLUMN_LABELS).map(([group, labels]) => [group, { ...labels }])),
@@ -79,6 +86,8 @@ export function createBook(month) {
     accounts: ['법인통장', '매입비통장', '기타계좌'].map((label, index) => ({ id: `account-${index + 1}`, label, balance: null })),
     finance: Array.from({ length: 3 }, (_, index) => ({ id: `finance-${index + 1}`, label: '', limit: null, used: null, rate: null })),
     receivables: Array.from({ length: 3 }, (_, index) => ({ id: `receivable-${index + 1}`, label: '', amount: null, note: '' })),
+    differenceItems: Array.from({ length: 2 }, (_, index) => ({ id: `difference-${index + 1}`, label: '', amount: null })),
+    rules: defaultRules(),
     note: ''
   };
 }
@@ -88,7 +97,7 @@ export function validateBook(value) {
   const add = (path, message) => errors.push({ path, message });
   if (!plain(value)) return { ok: false, book: null, errors: [{ path: '', message: '월정산 데이터 형식을 확인해 주세요.' }] };
   if (value.type !== TYPE) add('type', '월정산 데이터 종류가 올바르지 않습니다.');
-  if (value.version !== 1 && value.version !== VERSION) add('version', '지원하지 않는 월정산 데이터 버전입니다.');
+  if (![1, 2, VERSION].includes(value.version)) add('version', '지원하지 않는 월정산 데이터 버전입니다.');
   const legacy = value.version === 1;
   if (!validMonth(value.month)) add('month', '월은 YYYY-MM 형식이어야 합니다.');
   if (value.id !== `monthly-book:${value.month}`) add('id', '월정산 식별자와 월이 일치하지 않습니다.');
@@ -112,6 +121,8 @@ export function validateBook(value) {
   for (const [section, maximum] of Object.entries(LIMITS)) {
     // Reading a v1 workbook supplies only empty new fields; loading never writes an upgrade.
     if (legacy && section === 'revenues' && !own(value, section)) { book.revenues = []; continue; }
+    // v1/v2 books have no difference reasons yet; reading them never writes an upgrade.
+    if (section === 'differenceItems' && !own(value, section)) { book.differenceItems = []; continue; }
     if (!Array.isArray(value[section])) { add(section, '행 목록 형식이 올바르지 않습니다.'); book[section] = []; continue; }
     if (value[section].length > maximum) add(section, `최대 ${maximum}행까지 입력할 수 있습니다.`);
     const ids = new Set();
@@ -125,6 +136,7 @@ export function validateBook(value) {
         item.name = string(row, 'name', `${path}.name`, 60);
         item.buyCount = money(row, 'buyCount', `${path}.buyCount`, true, true);
         item.sellCount = money(row, 'sellCount', `${path}.sellCount`, true, true);
+        for (const key of EXEMPT_FIELDS) item[key] = own(row, key) ? money(row, key, `${path}.${key}`, true, true) : null;
       } else if (section === 'revenues') item.description = string(row, 'description', `${path}.description`, 120);
       else item.label = string(row, 'label', `${path}.label`, 120);
       for (const key of MONEY_FIELDS[section]) item[key] = money(row, key, `${path}.${key}`, section === 'finance');
@@ -149,6 +161,8 @@ export function validateBook(value) {
     if (Object.keys(labels).some(key => !own(defaults, key))) add(`columnLabels.${group}`, '지원하지 않는 열 이름입니다.');
     for (const key of Object.keys(defaults)) {
       const path = `columnLabels.${group}.${key}`, raw = labels[key];
+      // Labels added in a later version fall back to their default name.
+      if (raw === undefined && EXEMPT_FIELDS.includes(key)) { book.columnLabels[group][key] = defaults[key]; continue; }
       if (typeof raw !== 'string') { add(path, '열 이름은 문자열로 입력해 주세요.'); continue; }
       const label = raw.normalize('NFC').trim();
       if (!label || label.length > 40 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(raw)) add(path, '열 이름은 줄바꿈 없이 1~40자로 입력해 주세요.');
@@ -159,6 +173,22 @@ export function validateBook(value) {
   else {
     if (!['auto', 'manual'].includes(value.opening.mode)) add('opening.mode', '이월 방식이 올바르지 않습니다.');
     book.opening = { mode: value.opening.mode, amount: money(value.opening, 'amount', 'opening.amount') };
+  }
+  book.rules = defaultRules();
+  if (own(value, 'rules')) {
+    const rules = value.rules;
+    if (!plain(rules) || Object.keys(rules).some(key => !['buy', 'sell', 'yard'].includes(key))) add('rules', '정산 규칙 형식을 확인해 주세요.');
+    else for (const key of ['buy', 'sell', 'yard']) {
+      const rule = rules[key];
+      if (rule === undefined) continue;
+      const allowed = key === 'yard' ? ['mode', 'monthlyCap', 'lightRate'] : ['mode'];
+      if (!plain(rule) || Object.keys(rule).some(field => !allowed.includes(field))) { add(`rules.${key}`, '정산 규칙 형식을 확인해 주세요.'); continue; }
+      if (own(rule, 'mode')) { if (FEE_MODES.includes(rule.mode)) book.rules[key].mode = rule.mode; else add(`rules.${key}.mode`, '금액 계산 방식을 확인해 주세요.'); }
+      if (key === 'yard') {
+        if (own(rule, 'monthlyCap')) book.rules.yard.monthlyCap = money(rule, 'monthlyCap', 'rules.yard.monthlyCap', true, true);
+        if (own(rule, 'lightRate')) book.rules.yard.lightRate = money(rule, 'lightRate', 'rules.yard.lightRate', true);
+      }
+    }
   }
   book.note = string(value, 'note', 'note', 500);
   for (const key of ['updatedAt', 'writeId']) if (own(value, key)) book[key] = string(value, key, key, 100);
@@ -233,14 +263,39 @@ export function countedDealers(book) {
   const shadowed = shadowedDealerIds(book);
   return book.dealers.filter(row => !shadowed.has(row.id));
 }
+const nonnegative = value => (value === null ? 0 : Math.max(0, value));
+/** Charged counts for one dealer row under the company rules. Pure and total-free. */
+export function dealerCharges(row, rules = defaultRules()) {
+  const buyCharged = nonnegative(nonnegative(row?.buyCount) - nonnegative(row?.buyExempt));
+  const yardBase = nonnegative(nonnegative(row?.sellCount) - nonnegative(row?.yardExempt));
+  const cap = rules?.yard?.monthlyCap;
+  const yardCharged = cap === null || cap === undefined ? yardBase : Math.min(cap, yardBase);
+  const lightCharged = Math.min(nonnegative(row?.lightCount), yardCharged);
+  return { buyCharged, sellCharged: nonnegative(row?.sellCount), yardBase, yardCharged, capExempt: yardBase - yardCharged, lightCharged };
+}
+/** Fee amounts from unit rates; null where the rule is manual or the rate is unknown. */
+export function dealerFees(row, unit, rules = defaultRules()) {
+  const charges = dealerCharges(row, rules), result = { buyFee: null, sellFee: null, yardFee: null };
+  const rate = key => (unit && Number.isSafeInteger(unit[key]) && unit[key] >= 0 ? unit[key] : null);
+  if (rules.buy.mode === 'rate' && rate('buyRate') !== null && row.buyCount !== null) result.buyFee = safe(rate('buyRate') * charges.buyCharged);
+  if (rules.sell.mode === 'rate' && rate('sellRate') !== null && row.sellCount !== null) result.sellFee = safe(rate('sellRate') * charges.sellCharged);
+  if (rules.yard.mode === 'rate' && rate('yardRate') !== null && row.sellCount !== null) {
+    const light = rules.yard.lightRate === null ? rate('yardRate') : rules.yard.lightRate;
+    result.yardFee = safe(rate('yardRate') * (charges.yardCharged - charges.lightCharged) + light * charges.lightCharged);
+  }
+  return result;
+}
 function cashTotals(book) {
   const dealers = countedDealers(book);
+  const charged = dealers.map(row => dealerCharges(row, book.rules));
+  const chargedTotals = { buyChargedCount: sum(charged.map(row => row.buyCharged)), yardChargedCount: sum(charged.map(row => row.yardCharged)), yardCapExempt: sum(charged.map(row => row.capExempt)), lightChargedCount: sum(charged.map(row => row.lightCharged)),
+    buyExemptCount: sum(dealers.map(row => row.buyExempt)), yardExemptCount: sum(dealers.map(row => row.yardExempt)), lightCount: sum(dealers.map(row => row.lightCount)) };
   const buyCount = sum(dealers.map(row => row.buyCount)), sellCount = sum(dealers.map(row => row.sellCount));
   const buyFee = sum(dealers.map(row => row.buyFee)), sellFee = sum(dealers.map(row => row.sellFee)), yardFee = sum(dealers.map(row => row.yardFee));
   const dealerIncome = sum([buyFee, sellFee, yardFee]), revenueIncome = sum(book.revenues.map(row => row.amount));
   const income = sum([dealerIncome, revenueIncome]), expense = sum(book.expenses.map(row => row.amount));
   const operatingNet = safe(income - expense), adjustment = sum(book.adjustments.map(row => row.amount));
-  return { buyCount, sellCount, buyFee, sellFee, yardFee, dealerIncome, revenueIncome, income, expense, operatingNet, adjustment, cashNet: sum([operatingNet, adjustment]) };
+  return { buyCount, sellCount, ...chargedTotals, buyFee, sellFee, yardFee, dealerIncome, revenueIncome, income, expense, operatingNet, adjustment, cashNet: sum([operatingNet, adjustment]) };
 }
 export function calculate(value, allBooks = [], options = {}) {
   const book = normalizeBook(value);
@@ -281,7 +336,11 @@ export function calculate(value, allBooks = [], options = {}) {
     financeLimit = financeKnown ? current.limit : null;
     financeUsed = financeKnown ? current.used : null;
   }
-  return { ...result, bankActual, bankKnown, bankDifference: bankKnown && result.closingKnown ? safe(bankActual - result.closing) : null,
+  const bankDifference = bankKnown && result.closingKnown ? safe(bankActual - result.closing) : null;
+  const explained = book.differenceItems.map(row => row.amount).filter(number => number !== null);
+  const differenceExplained = explained.length ? sum(explained) : null;
+  return { ...result, bankActual, bankKnown, bankDifference, differenceExplained,
+    differenceRemaining: bankDifference === null ? null : safe(bankDifference - (differenceExplained ?? 0)),
     receivableTotal: sum(book.receivables.map(row => row.amount)), financeLimit, financeUsed,
     financeRemaining: financeKnown ? safe(financeLimit - financeUsed) : null, financeKnown };
 }
@@ -314,15 +373,15 @@ function csvCell(value) {
 export function exportCSV(value, allBooks = [], options = {}) {
   const book = normalizeBook(value), total = calculate(book, allBooks, options), liveFinance = own(options, 'inventoryFinance');
   const rows = [[`월정산 ${book.month}`], ['통화', '원'], [], ['요약', '값'],
-    ['매입 대수', total.buyCount], ['매도 대수', total.sellCount], ['매입비 상사수입', total.buyFee], ['매도비 상사수입', total.sellFee], ['마당비 수입', total.yardFee],
+    ['매입 대수', total.buyCount], ['매도 대수', total.sellCount], ['매입비 부과 대수', total.buyChargedCount], ['마당비 부과 대수', total.yardChargedCount], ['마당비 상한 초과 면제', total.yardCapExempt], ['경차(부과분)', total.lightChargedCount], ['매입비 상사수입', total.buyFee], ['매도비 상사수입', total.sellFee], ['마당비 수입', total.yardFee],
     ['딜러별 입금 합계', total.dealerIncome], ['추가 운영수익', total.revenueIncome],
     ['수입 합계', total.income], ['지출 합계', total.expense], ['운영손익', total.operatingNet], ['현금조정', total.adjustment], ['월 현금증감', total.cashNet],
     ['기초잔액', total.opening], ['이월 방식', total.openingSource === 'manual' ? '수동' : total.openingSource === 'auto' ? '전월 자동' : '전월 미설정'],
-    ['마감잔액', total.closing], ['입력 계좌잔액 합계', total.bankActual], ['통장-결산 차액', total.bankDifference], ['미수/정산 보조 합계', total.receivableTotal],
+    ['마감잔액', total.closing], ['입력 계좌잔액 합계', total.bankActual], ['통장-결산 차액', total.bankDifference], ['차액 사유 합계', total.differenceExplained], ['설명되지 않은 차액', total.differenceRemaining], ['미수/정산 보조 합계', total.receivableTotal],
     ['금융 약정한도', total.financeLimit], ['금융 사용액', total.financeUsed], ['금융 잔여한도', total.financeRemaining], [],
     ['딜러별 입금'], Object.values(book.columnLabels.dealers)];
   const shadowed = shadowedDealerIds(book);
-  for (const row of book.dealers) rows.push([row.name, row.buyCount, row.sellCount, row.buyFee, row.sellFee, row.yardFee, sum([row.buyFee, row.sellFee, row.yardFee]), shadowed.has(row.id) ? ('[합계 제외: 등록 계정과 같은 이름] ' + row.memo).trim() : row.memo]);
+  for (const row of book.dealers) rows.push([row.name, row.buyCount, row.sellCount, row.buyExempt, row.yardExempt, row.lightCount, row.buyFee, row.sellFee, row.yardFee, sum([row.buyFee, row.sellFee, row.yardFee]), shadowed.has(row.id) ? ('[합계 제외: 등록 계정과 같은 이름] ' + row.memo).trim() : row.memo]);
   rows.push([], ['운영수익 · 딜러별 입금 외 추가 수입'], Object.values(book.columnLabels.revenues));
   for (const row of book.revenues) rows.push([row.description, row.amount, row.memo]);
   rows.push([], ['운영지출'], Object.values(book.columnLabels.expenses));
@@ -331,6 +390,8 @@ export function exportCSV(value, allBooks = [], options = {}) {
   for (const row of book.adjustments) rows.push([row.label, row.amount]);
   rows.push([], ['계좌 잔액'], ['계좌명', '잔액']);
   for (const row of book.accounts) rows.push([row.label, row.balance]);
+  rows.push([], ['통장 차액 사유'], ['항목', '금액']);
+  for (const row of book.differenceItems) rows.push([row.label, row.amount]);
   if (liveFinance) {
     rows.push([], ['재고금융 · 현재 등록 기준'], ['항목', '전체 한도', '현재 사용', '잔여 한도'],
       ['현재 등록 금융사 합계', total.financeLimit, total.financeUsed, total.financeRemaining]);

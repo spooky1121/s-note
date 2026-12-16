@@ -3082,7 +3082,7 @@ function snote216MonthlyAdapter(ctx){
  };
 }
 async function snote216MonthlyModule(){
- if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.372'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
+ if(!snote216MonthlyModules){const source='./assets/monthly-workbook-cloud.js?v=2.379'+(snote216MonthlyModuleAttempt?'&retry='+snote216MonthlyModuleAttempt:'');snote216MonthlyModules=import(source).catch(error=>{snote216MonthlyModules=null;snote216MonthlyModuleAttempt++;throw error;});}
  return snote216MonthlyModules;
 }
 async function snote216InitMonthly(){
@@ -3149,7 +3149,7 @@ async function snote344SendMonthlyDealers(ctx,data){
  const key=ctx.key+':dealers:'+run;
  const current=()=>snote216MonthlyCurrent(ctx)&&route==='monthly'&&ctx.dealerRun===run;
  try{
-  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.370').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
+  if(!snote344MonthlyDealerModule)snote344MonthlyDealerModule=import('./assets/monthly-workbook-dealers.js?v=2.379').catch(error=>{snote344MonthlyDealerModule=null;throw error;});
   const [module,source]=await Promise.all([snote344MonthlyDealerModule,snote344MonthlyDealerSource(ctx)]);
   if(!current())return;
   const dealerActivity=module.buildDealerActivity({companyId:ctx.companyId,month:data.month,key,...source});
