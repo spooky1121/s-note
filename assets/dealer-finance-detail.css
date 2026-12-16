@@ -38,12 +38,16 @@ dialog#snote-finance-detail>.snote-popup-close,dialog#snote-finance-detail .snot
 #snote-finance-detail .snote-fd-table td small{display:block;margin-top:2px;font-size:11px;color:#8a94a3}
 #snote-finance-detail .snote-fd-table .snote-fd-car{min-width:120px;word-break:keep-all;overflow-wrap:anywhere}
 #snote-finance-detail .snote-fd-table .snote-fd-date{white-space:nowrap}
+#snote-finance-detail .snote-fd-table .snote-fd-lender{width:100%;min-width:0;white-space:normal;word-break:normal;overflow-wrap:anywhere}
 #snote-finance-detail .snote-fd-table .num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 #snote-finance-detail .snote-fd-table tfoot th,#snote-finance-detail .snote-fd-table tfoot td{background:#f7f9fc;font-weight:700;color:#172337}
 #snote-finance-detail .snote-fd-table .is-loss{color:#c34859}
 #snote-finance-detail .snote-fd-table .is-gain{color:#16936f}
 #snote-finance-detail .snote-fd-table tr.is-unassigned td{color:#8a5a12}
 #snote-finance-detail .snote-fd-empty{margin:6px 0 0;padding:26px 12px;border:1px dashed #dfe4ec;border-radius:12px;text-align:center;font-size:13px;color:#7a869a}
+
+/* Small phones: a long won amount drops a size and only ever wraps before its unit, never inside the number. */
+@media (max-width:360px){#snote-app #dealer-finance-overview #stats .value{font-size:13.5px;letter-spacing:-.4px;overflow-wrap:normal;word-break:keep-all}}
 
 /* Phones: a full-width sheet from the bottom, and vehicle rows as cards with no sideways scroll. */
 @media (max-width:640px){

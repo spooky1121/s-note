@@ -161,6 +161,7 @@ test('an open detail closes when the account or page changes and redraws for the
 test('the page wiring keeps the table, pager, filter bar and cache keys on the owner scope',()=>{
  const alt=between('function buildAlt(){','\n$(\'alt-title\')');
  assert.match(alt,/isAccountant\(\)\?cars\.filter\(c=>c\.status!=='판매완료'&&\(accountantFilter\(\)==='all'\|\|c\.ownerId===accountantFilter\(\)\)\):snoteFinanceScopeCars\(\)\.filter\(c=>c\.status!=='판매완료'\)/);
+  assert.match(alt,/if\(route==='finance'\)\{if\(!isAccountant\(\)\)buildStats\(\);/,'entering the finance page redraws cards and the report from the latest vehicles');
  assert.match(core,/JSON\.stringify\(\[currentUser\?\.username,isAccountant\(\)\?accountantFilter\(\):'own'\]\)/);
  assert.match(core,/\|\|route==='finance'&&!isAccountant\(\);/,'the dealer filter bar is hidden on an admin’s own finance page');
  assert.match(core,/if\(next!=='finance'\)window\.snoteCloseFinanceDetail\?\.\(\);/,'navigate works even where only navigate is loaded');
