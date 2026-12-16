@@ -170,3 +170,15 @@ test('the page wiring keeps the table, pager, filter bar and cache keys on the o
  assert.match(index,/data-snote-release="2\.373"/);assert.match(index,/<meta name="snote-deployment" content="2\.373" \/>/);
  assert(fs.existsSync(path.join(ROOT,'assets/dealer-finance-detail.css')));
 });
+
+test('the dealer filter bar is hidden on an admin’s own finance page by navigate and by every redraw',()=>{
+ const nav=core.match(/if\(accBar\)accBar\.hidden=[^;]*;/)[0];
+ const redraw=core.match(/bar\.hidden=!isFinanceManager\(\)[^;]*;/)[0];
+ const run=(statement,role,page)=>{const bar={hidden:false},world={accBar:bar,bar,next:page,route:page,isFinanceManager:()=>['admin','accountant'].includes(role),isAccountant:()=>role==='accountant',snote239AccountantPage:()=>false};vm.runInNewContext(statement,world);return bar.hidden;};
+ for(const statement of [nav,redraw]){
+  assert.equal(run(statement,'admin','finance'),true,'admin: acctFinance → finance hides the filter');
+  assert.equal(run(statement,'admin','acctFinance'),false,'admin: the company view keeps its filter');
+  assert.equal(run(statement,'accountant','finance'),false,'accountant: the purchase summary keeps its filter');
+  assert.equal(run(statement,'dealer','finance'),true);
+ }
+});
