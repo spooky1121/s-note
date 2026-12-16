@@ -397,7 +397,7 @@ async function runImageChecks(){
  const local=await bootstrapCurrent();
  try{
   await local.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));
-  await local.exec(fs.readFileSync(ROOT+'/supabase/migrations/20261216101520_sales_intake_id_images.sql','utf8'));
+  await local.exec(fs.readFileSync(ROOT+'/supabase/migrations/20261216103027_sales_intake_id_images.sql','utf8'));
   const link=await verified(local), call=(name,args)=>rpc(local,'service_role',null,name,args);
   const read=(slot,actor=ACTOR)=>rpc(local,'authenticated',actor,'snote_intake_read_id_image',{p_id:link.id,p_slot:slot});
   const base={p_token_hash:link.hash,p_session_hash:link.session}, context=await call('snote_intake_submit_context_v5',base);
