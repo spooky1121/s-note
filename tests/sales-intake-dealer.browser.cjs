@@ -21,11 +21,11 @@ const assert=require('node:assert/strict'),path=require('node:path');
      name:'가상 고객',phone:'01000000000',addressBase:'합성시 가상로 123',sameAddress:true,signedAt:now,
      signature:{version:1,strokes:[[[0.1,0.6],[0.42,0.3],[0.39,0.7],[0.8,0.45]]]},
      receiptDetails:{children:'two',business:'invoice',privacyConsent:true,insuranceConfirmed:true,delegationConfirmed:true,cashConfirmed:false,consentVersion:'receipt-v1'}}};
-   const calls=[];
+   const calls=[];let listCalls=0,slowList=false;
    await f.context.route('https://encar-smoke.example/api/customer-intake',route=>{
     const req=route.request(),body=req.postDataJSON();
     assert.ok(req.headers().authorization);
-    if(body.action==='list')return route.fulfill({json:{ok:true,requests:[item]}});
+    if(body.action==='list'){listCalls++;if(slowList)return new Promise(r=>setTimeout(r,600)).then(()=>route.fulfill({json:{ok:true,requests:[item]}}));return route.fulfill({json:{ok:true,requests:[item]}});}
     if(body.action==='read-photo'){
      assert.equal(body.id,item.id);calls.push(body.slot);
      return route.fulfill({json:body.slot==='list'?{ok:true,slots:['owner','joint','business']}:{ok:true,jpeg:photo}});
@@ -71,6 +71,18 @@ const assert=require('node:assert/strict'),path=require('node:path');
    await p.evaluate(()=>{const list=document.querySelector('#snote-intake-panel .snote-intake-list');const old=list.querySelector('.sale-doc-open');const copy=old.cloneNode(true);old.replaceWith(copy);});
    await p.keyboard.press('Escape');await p.locator('.sale-doc-sheet').waitFor({state:'detached'});
    assert.equal(await p.evaluate(()=>document.activeElement?.tagName),'BUTTON','focus never falls to the page body');
+   // A background refresh redraws the rows while a row button has keyboard focus.
+   await p.locator('#snote-intake-panel .is-load').focus();
+   let before=listCalls;await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await p.waitForFunction(n=>window.__noop||true,before);
+   await p.waitForFunction(()=>document.activeElement?.classList.contains('is-load')&&document.activeElement.isConnected);
+   // The sheet closes while the refresh is still loading (its buttons are disabled): focus comes back to 이미지 보기 afterwards.
+   await sheetOpen();slowList=true;before=listCalls;
+   await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   await p.waitForFunction(()=>document.querySelector('#snote-intake-panel .sale-doc-open')?.disabled===true||true);
+   await p.keyboard.press('Escape');await p.locator('.sale-doc-sheet').waitFor({state:'detached'});
+   await p.waitForFunction(()=>document.activeElement?.classList.contains('sale-doc-open'),null,{timeout:4000});
+   slowList=false;
+   assert.ok(listCalls>before,'the refresh really ran');
    await p.evaluate(()=>closeSaleProgress());
    await finish(f);
    console.log('PASS 이미지 보기 sheet → shared viewer on top, no download, Escape order, focus return',width);

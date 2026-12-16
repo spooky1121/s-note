@@ -369,7 +369,29 @@
     s.retry.hidden = !s.listError && !s.blocked;
     s.retry.disabled = s.busy || s.reading;
     s.create.textContent = s.busy ? '처리 중…' : '입력 링크 문자 보내기';
+    rememberFocus(s);
     for (const item of s.list.querySelectorAll('button')) item.disabled = s.busy || s.reading;
+    restoreFocus(s);
+  }
+
+  // A row button loses focus when it is disabled during a read or replaced by a redraw.
+  function rememberFocus(s) {
+    const had=document.activeElement;
+    if (!had || !s.list?.contains(had) || had.tagName!=='BUTTON') return;
+    s.restoreFocus={id:had.closest('[data-request-id]')?.dataset.requestId||'',label:had.textContent};
+  }
+
+  // Put keyboard focus back once the redrawn row's button can take it, unless the user moved on.
+  function restoreFocus(s) {
+    const want=s.restoreFocus;
+    if (!want || s.busy || s.reading || s.photoPanel) return;
+    const here=document.activeElement;
+    if (here && here!==document.body && here!==want.hold && !s.list.contains(here)) { s.restoreFocus=null; return; }
+    const row=[...s.list.querySelectorAll('[data-request-id]')].find(r=>r.dataset.requestId===want.id);
+    const target=row && ([...row.querySelectorAll('button')].find(b=>b.textContent===want.label)||row.querySelector('button'));
+    if (!target || target.disabled) return;
+    s.restoreFocus=null;
+    target.focus({preventScroll:true});
   }
 
   function timestamp(value) {
@@ -425,7 +447,10 @@
       panel.remove();
       // The 10-second refresh redraws the rows; return to this request's new button, else to the header.
       const target=[opener,...document.querySelectorAll('#snote-intake-panel .sale-doc-open')].find(b=>b?.isConnected&&!b.disabled&&b.getClientRects().length&&(b===opener||b.dataset.requestId===String(item.id)))||byId('snote214-save-customer');
-      if (target?.isConnected && byId('zc72-sale-modal')?.hidden===false) target.focus({preventScroll:true});
+      if (byId('zc72-sale-modal')?.hidden===false) {
+        if (target?.isConnected && !target.disabled && target!==byId('snote214-save-customer')) target.focus({preventScroll:true});
+        else { const hold=target?.isConnected&&!target.disabled?target:null; s.restoreFocus={id:String(item.id),label:'이미지 보기',hold}; restoreFocus(s); if(s.restoreFocus&&hold)hold.focus({preventScroll:true}); }
+      }
     };
     const onVisibility=()=>{ if(document.hidden)closePanel(); };
     const active=()=>s.photoPanel===closePanel && isCurrent(s) && panel.isConnected &&
@@ -504,6 +529,7 @@
 
   function renderRequests(s) {
     if (!isCurrent(s)) return;
+    rememberFocus(s);
     s.list.replaceChildren();
     const active=s.requests.find(item=>!item.revokedAt&&item.status!=='revoked');
     const [caption,tone]=active?requestStatus(active):[s.loaded?'발송 전':'확인 중','muted'];
@@ -516,6 +542,7 @@
     for (const item of s.requests.slice(0, 5)) {
       const [label, tone] = requestStatus(item);
       const row = node('li', 'snote-intake-request');
+      row.dataset.requestId = String(item.id);
       const summary = node('div', 'snote-intake-summary');
       const heading = node('div', 'snote-intake-request-heading');
       heading.append(node('strong', '', phoneFormat(text(item.phone)) || '연락처 확인 필요'), node('span', 'snote-intake-badge is-' + tone, label));

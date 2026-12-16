@@ -36,7 +36,15 @@ test('focus returns to this request’s button even after the 10-second refresh 
 test('header actions carry visible labels and the new stylesheet loads last with matching cache keys', () => {
   for (const label of ['저장', '계약서', '인수증']) assert.match(index, new RegExp('<span class="snote-sale-action-label">' + label + '</span></button>'));
   const links = [...index.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(m => m[1]);
-  assert.equal(links.at(-1), 'assets/sale-progress.css?v=2.377');
-  for (const key of ['data-snote-release="2.377"', '<meta name="snote-deployment" content="2.377" />', 'assets/release-info.js?v=2.377', 'assets/snote-customer-intake.js?v=2.377', 'assets/vehicle-image-viewer.js?v=2.377']) assert(index.includes(key), key);
+  assert.equal(links.at(-1), 'assets/sale-progress.css?v=2.378');
+  for (const key of ['data-snote-release="2.378"', '<meta name="snote-deployment" content="2.378" />', 'assets/release-info.js?v=2.378', 'assets/snote-customer-intake.js?v=2.378', 'assets/vehicle-image-viewer.js?v=2.377']) assert(index.includes(key), key);
   assert.match(css, /body:has\(#zc72-sale-modal:not\(\[hidden\]\)\) #zoom-overlay\[data-snote-image-viewer\]\.open\{z-index:2147483000!important\}/);
+});
+
+test('v2.378 · keyboard focus survives the background refresh, and small header controls get bigger touch areas', () => {
+  assert.match(intake, /function rememberFocus\(s\)/);
+  assert.match(intake, /rememberFocus\(s\);\n    for \(const item of s\.list\.querySelectorAll\('button'\)\) item\.disabled = s\.busy \|\| s\.reading;\n    restoreFocus\(s\);/);
+  assert.match(intake, /row\.dataset\.requestId = String\(item\.id\)/);
+  assert.match(css, /\.zc72-close::before\{content:'';position:absolute;inset:-7px/);
+  assert.match(css, /#snote196-reset-btn::before\{content:'';position:absolute;inset:-8px -4px\}/);
 });
