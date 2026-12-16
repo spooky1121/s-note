@@ -123,6 +123,14 @@ function configuredWorkbook(bytes,buyRate=100){
     fs.writeFileSync(path.join(OUT,'monthly-settlement.xlsx'),bytes);const {sheet}=configuredWorkbook(bytes);assert.match(sheet.A3.v,/날짜가 없어/,'Source warning is retained in the workbook');assert.equal(sheet.G7.f,'IF(COUNT(D7:F7)=0,"",SUM(D7:F7))');assert.equal(sheet.G7.v,890);assert.equal(sheet.H7.v,'보존 메모');const summary=textRow(sheet,'정산 요약');for(const [index,key]of ['dealerIncome','revenueIncome','income','expense','operatingNet'].entries()){const current=Number((await f.frame.locator('.settlement-breakdown [data-total='+key+']').textContent()).replaceAll(',',''));assert.equal(sheet['G'+(summary+index+1)].v,current);assert(sheet['G'+(summary+index+1)].f);}
     await f.frame.evaluate(()=>{window.print=()=>window.__print=document.querySelector('#print-snapshot').textContent;});await f.frame.locator('#print-button').click();await f.frame.waitForFunction(()=>typeof window.__print==='string');assert.equal(await f.frame.locator('#print-snapshot input').count(),0);assert.doesNotMatch(await f.frame.evaluate(()=>window.__print),/서버 저장 완료|서버에 저장된 자료/);assert.equal(await f.frame.locator('#print-snapshot .print-summary>div').count(),5);
    }
+   const file=await download(f,'#statement-xlsx-button',/^월별 결산서_2026-11.*미확정\.xlsx$/);
+   const report=XLSX.read(file,{type:'buffer'}).Sheets['11월'];
+   assert.equal(report.I3.v,890);
+   assert.equal(report.I3.f,'SUM(F3:H3)');
+   assert.match(report.B34.v,/미확정/);
+   assert.equal(report.D21.v,Number((await f.frame.locator('.settlement-breakdown [data-total=operatingNet]').textContent()).replaceAll(',','')));
+   assert.equal(report.G32.v,'','Unknown carry stays blank');
+   assert.equal(report.P14.v,'','Unknown bank difference stays blank');
    if(width===320){await f.frame.locator('#revenue-body [data-field=amount]').first().fill('999999999999');await f.frame.locator('#expense-body [data-field=amount]').first().fill('-999999999999');await f.frame.locator('#month-input').focus();await tick(f);assert.equal(await f.frame.locator('.settlement-breakdown [data-total=operatingNet]').textContent(),'2,000,000,000,987');assert.equal(await f.frame.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await f.page.screenshot({path:path.join(OUT,'monthly-settlement-large-320.png'),fullPage:true});}
    pass(width+' responsive lower settlement summary, local scrolling'+(width===1440?', retained CSV, lazy real ZIP/XLSX with exact cached cross-sheet rate formulas and clean print':width===320?', maximum input amounts without page overflow':''));
   }finally{await close(f);}
