@@ -41,7 +41,8 @@ test('v1 reading supplies deterministic v2 metadata without changing raw financi
   assert.deepEqual(normalizeBook(old), upgraded);
   assert.deepEqual(normalizeBook(upgraded), upgraded);
   assert.equal(await fingerprint(normalizeBook(old)), await fingerprint(upgraded));
-  assert.equal(VERSION, 3); assert.equal(upgraded.version, 3); // v2.379: reading upgrades in memory to the current version assert.deepEqual(upgraded.revenues, []);
+  assert.equal(VERSION, 3); assert.equal(upgraded.version, 3); // v2.379: reading upgrades in memory to the current version
+  assert.deepEqual(upgraded.revenues, []);
   assert.deepEqual(upgraded.columnLabels, DEFAULT_COLUMN_LABELS);
   assert.equal(upgraded.dealers[0].memo, ''); assert.equal(upgraded.expenses[0].memo, '');
   for (const group of ['opening', 'adjustments', 'accounts', 'finance', 'receivables', 'note', 'updatedAt', 'writeId']) assert.deepEqual(upgraded[group], old[group], group);
