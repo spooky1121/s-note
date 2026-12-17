@@ -78,9 +78,9 @@ internal static class NativeSelfTest
             Console.WriteLine("PASS Windows DPAPI browser trust persistence, corruption rejection, scope isolation, entry bound and persistent reset");
             return 0;
         }
-        catch
+        catch (Exception error)
         {
-            Console.Error.WriteLine("FAIL native " + stage + " self-test");
+            Console.Error.WriteLine($"FAIL native {stage} self-test; {error.GetType().Name}: {error.Message}");
             return 1;
         }
     }

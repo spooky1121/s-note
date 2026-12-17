@@ -57,13 +57,16 @@ internal static class NativeImageFidelityTests
 
     private static void Check(string name, byte[] bytes, int width, int height, bool monochrome, bool requireQualityRetry = false)
     {
+        var stage = "decode source";
         try
         {
             using var input = new MemoryStream(bytes, false);
             using var source = (Bitmap)Image.FromStream(input, false, true);
-            Require(source.Width == width && source.Height == height && PixelsMatch(source, null, monochrome, 36));
+            Console.WriteLine($"CHECK native pixel fidelity {name}; source={source.Width}x{source.Height}, format={source.PixelFormat}, bytes={bytes.Length}");
+            Require(source.Width == width && source.Height == height && PixelsMatch(source, null, monochrome, 36, true));
             if (requireQualityRetry)
             {
+                stage = "q90 size";
                 // Establish that production cannot return its first q90
                 // encoding for this exact input. Only existing pixels retry.
                 using var firstQuality = new MemoryStream();
@@ -72,35 +75,41 @@ internal static class NativeImageFidelityTests
                 try
                 {
                     source.Save(firstQuality, ImageCodecInfo.GetImageEncoders().Single(encoder => encoder.FormatID == ImageFormat.Jpeg.Guid), parameters);
+                    Console.WriteLine($"CHECK generated q90 bytes={firstQuality.Length}; production limit={NativeImageCodec.MaxBytes}");
                     Require(firstQuality.Length > NativeImageCodec.MaxBytes);
                 }
                 finally { CryptographicOperations.ZeroMemory(firstQuality.GetBuffer()); }
             }
             var owned = bytes.ToArray();
+            stage = "production encode";
             var image = NativeImageCodec.Encode(owned, width, height, CancellationToken.None, 300);
             try
             {
+                stage = "encoded pixels";
                 Require(owned.All(value => value == 0));
                 using var output = new MemoryStream(image.Data, false);
                 using var result = (Bitmap)Image.FromStream(output, false, true);
+                Console.WriteLine($"CHECK generated JPEG={result.Width}x{result.Height}, format={result.PixelFormat}, dpi={result.HorizontalResolution}/{result.VerticalResolution}, bytes={image.Data.Length}");
                 Require(result.Width == width && result.Height == height && image.MimeType == "image/jpeg" && image.Data.Length <= NativeImageCodec.MaxBytes);
                 Require(Math.Abs(result.HorizontalResolution - 300) < 1 && Math.Abs(result.VerticalResolution - 300) < 1);
                 // Check independently expected colors AND the actual decoded
                 // source: headers/dimensions alone cannot pass this assertion.
-                Require(PixelsMatch(result, source, monochrome, 40));
+                Require(PixelsMatch(result, source, monochrome, 40, true));
             }
             finally { CryptographicOperations.ZeroMemory(image.Data); }
             Console.WriteLine("PASS native pixel fidelity " + name);
         }
-        catch
+        catch (Exception error)
         {
-            Console.Error.WriteLine("FAIL native pixel fidelity " + name);
+            // This entry point only handles generated fixtures. No scanner,
+            // document, device identifier or private path can reach this log.
+            Console.Error.WriteLine($"FAIL native pixel fidelity {name}; stage={stage}; {error.GetType().Name}: {error.Message}");
             throw;
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
-    private static bool PixelsMatch(Bitmap actual, Bitmap? source, bool monochrome, int tolerance)
+    private static bool PixelsMatch(Bitmap actual, Bitmap? source, bool monochrome, int tolerance, bool reportMismatch = false)
     {
         // Forty-eight cell centers span the corners, every row band, and all
         // six color lanes. Average 5x5 pixels away from JPEG block boundaries.
@@ -111,11 +120,18 @@ internal static class NativeImageFidelityTests
             var y = (2 * row + 1) * actual.Height / 16;
             var wanted = Expected(column, row, monochrome);
             var observed = Average(actual, x, y);
-            if (!Near(observed, wanted, tolerance)) return false;
-            if (source is not null && !Near(observed, Average(source, x, y), 28)) return false;
+            var original = source is null ? (Color?)null : Average(source, x, y);
+            if (!Near(observed, wanted, tolerance) || original is { } value && !Near(observed, value, 28))
+            {
+                if (reportMismatch)
+                    Console.Error.WriteLine($"FAIL generated pixels row={row}, column={column}, x={x}, y={y}; expected={Rgb(wanted)}, actual={Rgb(observed)}, source={(original is { } sampled ? Rgb(sampled) : "none")}; expectedTolerance={tolerance}, sourceTolerance=28");
+                return false;
+            }
         }
         return true;
     }
+
+    private static string Rgb(Color value) => $"({value.R},{value.G},{value.B})";
 
     private static Color Average(Bitmap bitmap, int x, int y)
     {
