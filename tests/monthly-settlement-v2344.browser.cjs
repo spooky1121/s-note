@@ -125,12 +125,14 @@ function configuredWorkbook(bytes,buyRate=100){
    }
    const file=await download(f,'#statement-xlsx-button',/^월별 결산서_2026-11.*미확정\.xlsx$/);
    const report=XLSX.read(file,{type:'buffer'}).Sheets['11월'];
-   assert.equal(report.I3.v,890);
-   assert.equal(report.I3.f,'SUM(F3:H3)');
-   assert.match(report.B34.v,/미확정/);
-   assert.equal(report.D21.v,Number((await f.frame.locator('.settlement-breakdown [data-total=operatingNet]').textContent()).replaceAll(',','')));
-   assert.equal(report.G32.v,'','Unknown carry stays blank');
-   assert.equal(report.P14.v,'','Unknown bank difference stays blank');
+   // v2.380 statement layout is label-anchored: find each value by the label beside it.
+   const labelled=(col,label,valueCol)=>{for(const key of Object.keys(report)){const m=/^([A-Z]+)(\d+)$/.exec(key);if(m&&m[1]===col&&report[key].v===label)return report[valueCol+m[2]];}throw new Error('missing '+label);};
+   const dealerTotal=Object.values(report).find(c=>/^SUM\(E(\d+):G\1\)$/.test(c?.f||''));
+   assert.equal(dealerTotal.v,890);
+   assert(Object.values(report).some(c=>typeof c?.v==='string'&&/미확정/.test(c.v)));
+   assert.equal(labelled('B','순수익 (수입 − 지출)','E').v,Number((await f.frame.locator('.settlement-breakdown [data-total=operatingNet]').textContent()).replaceAll(',','')));
+   assert.equal(labelled('B','이번 달 결산액','E').v,'','Unknown carry stays blank');
+   assert.equal(labelled('F','차액 (통장 − 결산)','I').v,'','Unknown bank difference stays blank');
    if(width===320){await f.frame.locator('#revenue-body [data-field=amount]').first().fill('999999999999');await f.frame.locator('#expense-body [data-field=amount]').first().fill('-999999999999');await f.frame.locator('#month-input').focus();await tick(f);assert.equal(await f.frame.locator('.settlement-breakdown [data-total=operatingNet]').textContent(),'2,000,000,000,987');assert.equal(await f.frame.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await f.page.screenshot({path:path.join(OUT,'monthly-settlement-large-320.png'),fullPage:true});}
    pass(width+' responsive lower settlement summary, local scrolling'+(width===1440?', retained CSV, lazy real ZIP/XLSX with exact cached cross-sheet rate formulas and clean print':width===320?', maximum input amounts without page overflow':''));
   }finally{await close(f);}
