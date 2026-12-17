@@ -50,7 +50,7 @@
  }
  // The tax notice step exists only for business owners; numbering follows the visible steps.
  function privacyCopy(){const type=byId('owner-type').value;return '계약서·인수증 작성과 차량 대금 지급을 위해 '+(type==='sole_business'?'성함(상호)·주민등록번호·사업자등록번호':type==='corporation'?'성함·법인명·사업자등록번호':'성함·주민등록번호')+'·전화번호·주소·수령계좌·거래정보·서명을 요청한 상사에 전달합니다.';}
- function layoutSteps(){const tax=taxRequired();document.querySelector('[data-pc-step="tax"]').hidden=!tax;text('signature-step-number',isV2()?(tax?'5':'4'):'3');document.querySelector('[data-pc-step="bank"]>span').textContent=tax?'4':'3';document.querySelector('[data-pc-step="complete"]>span').textContent=tax?'6':'5';}
+ function layoutSteps(keep){const tax=keep??taxRequired();document.querySelector('[data-pc-step="tax"]').hidden=!tax;byId('progress').dataset.tax=String(tax);text('bank-back',tax?'세금계산서 안내 다시 보기':'소유주 정보 다시 보기');text('signature-step-number',isV2()?(tax?'5':'4'):'3');document.querySelector('[data-pc-step="bank"]>span').textContent=tax?'4':'3';document.querySelector('[data-pc-step="complete"]>span').textContent=tax?'6':'5';}
  function updateIdentityLabels(){
   const ownerType=byId('owner-type').value,business=['sole_business','corporation'].includes(ownerType);byId('identity-kind').value=ownerType?(business?'business':'resident'):'';
   // 개인: 성함 + 주민등록번호. 일반사업자: 성함(상호) + 주민등록번호 + 사업자등록번호. (법인은 기존 서버 규칙만 유지)
@@ -145,7 +145,8 @@
   updateControls();if(focus&&stages().includes(next))byId(next==='phone'?'phone-heading':next+'-heading').focus({preventScroll:false});
  }
  function terminal(title,copy,{success=false,retry=false}={}){
-  invalidate();privateReset();clearInterval(ticker);ticker=null;if(!retry)token='';
+  // Completion keeps the step count the customer just went through; clearing the owner type must not renumber it.
+  const hadTax=taxRequired();invalidate();privateReset();clearInterval(ticker);ticker=null;if(!retry)token='';if(success&&isV2())layoutSteps(hadTax);
   const panel=byId('terminal');panel.dataset.tone=success?'success':'error';text('terminal-symbol',success?'✓':'!');text('terminal-title',title);text('terminal-copy',copy);byId('retry-info').hidden=!retry;message('');show('terminal');if(success&&isV2()){byId('progress').hidden=false;document.querySelectorAll('[data-pc-step]').forEach(item=>{item.dataset.complete=String(item.dataset.pcStep!=='complete');if(item.dataset.pcStep==='complete')item.setAttribute('aria-current','step');});}byId('terminal-title').focus({preventScroll:false});
  }
  function expiredLink(code){return code==='INVALID_LINK'||code==='EXPIRED'||code==='REVOKED';}
@@ -256,7 +257,7 @@
   if(disposed||phase!=='signature'||busy||remaining(submitRetryAt)>0)return;
   if(!pendingSubmission){
    if(!validSession()){recoverSession();return;}
-   if(!byId('vehicle-confirmed').checked||!byId('amount-confirmed').checked||!byId('consent').checked||!signatureValid()||isV2()&&(!detailsValid()||!taxValid()||!bankValid()||!byId('identity-consent').checked)){canvas.setAttribute('aria-invalid','true');message(isV2()?'거래 정보와 세금계산서 안내, 동의 항목을 확인하고 직접 서명해 주세요.':'거래 정보와 동의 항목을 확인하고 직접 서명해 주세요.','error',true);return;}
+   if(!byId('vehicle-confirmed').checked||!byId('amount-confirmed').checked||!byId('consent').checked||!signatureValid()||isV2()&&(!detailsValid()||!taxValid()||!bankValid()||!byId('identity-consent').checked)){canvas.setAttribute('aria-invalid','true');message(isV2()?(taxRequired()?'거래 정보와 세금계산서 안내, 동의 항목을 확인하고 직접 서명해 주세요.':'거래 정보와 동의 항목을 확인하고 직접 서명해 주세요.'):'거래 정보와 동의 항목을 확인하고 직접 서명해 주세요.','error',true);return;}
    const signature={version:1,strokes:strokes.map(s=>s.map(p=>p.slice()))};pendingSubmission=Object.freeze({token,session,submissionId:crypto.randomUUID(),vehicleConfirmed:true,amountConfirmed:true,consent:true,signature,...(isV2()?{flowVersion:flow,customer:Object.freeze(customer()),identityConsent:true}:{})});
   }
   busy='submit';message('서명을 저장하고 있습니다.');updateControls();const version=epoch,body=pendingSubmission;
