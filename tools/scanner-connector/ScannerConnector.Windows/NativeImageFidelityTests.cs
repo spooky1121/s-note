@@ -19,6 +19,24 @@ internal static class NativeImageFidelityTests
 
     internal static void Run()
     {
+        var failures = new List<string>();
+        var completed = 0;
+        void Case(string name, Func<byte[]> create, int width, int height, bool monochrome, bool qualityRetry = false)
+        {
+            byte[]? bytes = null;
+            try
+            {
+                bytes = create();
+                Check(name, bytes, width, height, monochrome, qualityRetry);
+            }
+            catch (Exception error)
+            {
+                failures.Add(name);
+                if (bytes is null)
+                    Console.Error.WriteLine($"FAIL native pixel fidelity {name}; stage=fixture generation; {error.GetType().Name}: {error.Message}");
+            }
+            finally { completed++; }
+        }
         // A correctly shaped white image must fail the actual pixel detector.
         using (var blank = new Bitmap(257, 193))
         {
@@ -31,33 +49,40 @@ internal static class NativeImageFidelityTests
         {
             foreach (var bits in new[] { 24, 8, 1 })
             foreach (var topDown in new[] { false, true })
-                Check($"BMP {bits}bpp {(topDown ? "top-down" : "bottom-up")} {width}x{height}",
-                    Bmp(width, height, bits, topDown), width, height, bits == 1);
+                Case($"BMP {bits}bpp {(topDown ? "top-down" : "bottom-up")} {width}x{height}",
+                    () => Bmp(width, height, bits, topDown), width, height, bits == 1);
 
             // Exercise the complete encoded-file inputs accepted by the
             // unchanged production codec, including non-BMP driver fallback.
-            var bmp = Bmp(width, height, 24, false);
-            try
-            {
-                using var stream = new MemoryStream(bmp, false);
-                using var source = Image.FromStream(stream, false, true);
-                foreach (var format in new[] { ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Tiff })
-                {
-                    Require(ImageCodecInfo.GetImageEncoders().Any(encoder => encoder.FormatID == format.Guid));
-                    using var encoded = new MemoryStream();
-                    source.Save(encoded, format);
-                    Check($"{format} RGB {width}x{height}", encoded.ToArray(), width, height, false);
-                }
-            }
-            finally { CryptographicOperations.ZeroMemory(bmp); }
+            foreach (var format in new[] { ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Tiff })
+                Case($"{format} RGB {width}x{height}", () => EncodedFixture(width, height, format), width, height, false);
         }
-        Check("BMP high-entropy A4 bounded JPEG quality retry", EntropyBmp(), 2480, 3507, false, true);
+        Case("BMP high-entropy A4 bounded JPEG quality retry", EntropyBmp, 2480, 3507, false, true);
+        if (failures.Count > 0)
+            throw new InvalidOperationException($"GENERATED_FIXTURE_FAILURES {failures.Count}/{completed}: {string.Join("; ", failures)}");
         Console.WriteLine("PASS native pixel detector rejects a blank same-size image; generated odd-width/A4 BMP, PNG, JPEG and TIFF pixels preserve colors, contrast and row order");
+    }
+
+    private static byte[] EncodedFixture(int width, int height, ImageFormat format)
+    {
+        var bmp = Bmp(width, height, 24, false);
+        try
+        {
+            using var stream = new MemoryStream(bmp, false);
+            using var source = Image.FromStream(stream, false, true);
+            Require(ImageCodecInfo.GetImageEncoders().Any(encoder => encoder.FormatID == format.Guid));
+            using var encoded = new MemoryStream();
+            source.Save(encoded, format);
+            return encoded.ToArray();
+        }
+        finally { CryptographicOperations.ZeroMemory(bmp); }
     }
 
     private static void Check(string name, byte[] bytes, int width, int height, bool monochrome, bool requireQualityRetry = false)
     {
         var stage = "decode source";
+        var observed = "JPEG not decoded";
+        var pixelStatus = "not evaluated";
         try
         {
             using var input = new MemoryStream(bytes, false);
@@ -85,16 +110,24 @@ internal static class NativeImageFidelityTests
             var image = NativeImageCodec.Encode(owned, width, height, CancellationToken.None, 300);
             try
             {
-                stage = "encoded pixels";
+                stage = "input cleanup";
                 Require(owned.All(value => value == 0));
+                stage = "decode encoded JPEG";
                 using var output = new MemoryStream(image.Data, false);
                 using var result = (Bitmap)Image.FromStream(output, false, true);
-                Console.WriteLine($"CHECK generated JPEG={result.Width}x{result.Height}, format={result.PixelFormat}, dpi={result.HorizontalResolution}/{result.VerticalResolution}, bytes={image.Data.Length}");
+                observed = $"JPEG={result.Width}x{result.Height}, format={result.PixelFormat}, dpi={result.HorizontalResolution}/{result.VerticalResolution}, bytes={image.Data.Length}, MIME={image.MimeType}";
+                Console.WriteLine("CHECK generated " + observed);
+                stage = "encoded dimensions and bounds";
                 Require(result.Width == width && result.Height == height && image.MimeType == "image/jpeg" && image.Data.Length <= NativeImageCodec.MaxBytes);
-                Require(Math.Abs(result.HorizontalResolution - 300) < 1 && Math.Abs(result.VerticalResolution - 300) < 1);
                 // Check independently expected colors AND the actual decoded
                 // source: headers/dimensions alone cannot pass this assertion.
+                // Pixel truth is evaluated before unrelated DPI assertions.
+                stage = "encoded pixels";
+                pixelStatus = "failed";
                 Require(PixelsMatch(result, source, monochrome, 40, true));
+                pixelStatus = "passed";
+                stage = "encoded DPI";
+                Require(Math.Abs(result.HorizontalResolution - 300) < 1 && Math.Abs(result.VerticalResolution - 300) < 1);
             }
             finally { CryptographicOperations.ZeroMemory(image.Data); }
             Console.WriteLine("PASS native pixel fidelity " + name);
@@ -103,7 +136,7 @@ internal static class NativeImageFidelityTests
         {
             // This entry point only handles generated fixtures. No scanner,
             // document, device identifier or private path can reach this log.
-            Console.Error.WriteLine($"FAIL native pixel fidelity {name}; stage={stage}; {error.GetType().Name}: {error.Message}");
+            Console.Error.WriteLine($"FAIL native pixel fidelity {name}; stage={stage}; pixels={pixelStatus}; {observed}; {error.GetType().Name}: {error.Message}");
             throw;
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
