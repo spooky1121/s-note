@@ -4,11 +4,16 @@ import { sameOriginRequest } from '../_shared/api-security.js';
 import { inspectConfiguration, configuration, invitationOrigin, publicOriginMatches, sameOrigin, json, errorResponse,
   fail, object, whitelist, phone, token, uuid, signature, boundedJson,
   randomToken, sha, hmac, randomCode, rpc, fetchJson, auth, sendMessage, getResidentEncryptionKeys } from './customer-intake.js';
+import { PHOTO_LIMIT, hasPhotoHeader } from '../_shared/intake-limits.mjs';
+import { PURCHASE_SLOTS, sealPurchasePhotos, openPurchasePhoto } from '../_shared/purchase-photos.mjs';
 
 const LEGACY_FLOW = 'purchase-v1';
 const FLOW = 'purchase-v2';
-const CUSTOMER_POLICY_VERSION = 'purchase-tax-model-details-v1';
-const TAX_NOTICE_VERSION = '2026-12-09';
+const CUSTOMER_POLICY_VERSION = 'purchase-owner-split-v1';
+// 2026-12-17: personal owners give a resident number and skip the tax notice; sole proprietors give
+// both numbers and confirm the notice. 2026-12-09 records stay readable exactly as signed.
+const TAX_NOTICE_VERSION = '2026-12-17';
+const PREVIOUS_TAX_NOTICE_VERSION = '2026-12-09';
 const FLOWS = new Set([LEGACY_FLOW, FLOW]);
 const MAX_WON = 1000000000000;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -16,10 +21,10 @@ const STATUSES = new Set(['pending', 'completed', 'revoked', 'expired']);
 const DELIVERIES = new Set(['pending', 'sent', 'failed', 'unknown']);
 const ACTIONS = Object.freeze({
   create: ['requestId', 'customerName', 'plate', 'amountWon', 'phone'],
-  list: ['status', 'cursor', 'archived'], read: ['id'], revoke: ['id'],
+  list: ['status', 'cursor', 'archived'], read: ['id'], 'read-document': ['id', 'slot'], revoke: ['id'],
   trash: ['id', 'expectedVersion'], restore: ['id', 'expectedVersion'],
   info: ['token'], 'send-code': ['token', 'phone'], verify: ['token', 'challengeId', 'code'],
-  submit: ['token', 'session', 'submissionId', 'vehicleConfirmed', 'amountConfirmed', 'consent', 'signature', 'identityConsent', 'customer']
+  submit: ['token', 'session', 'submissionId', 'vehicleConfirmed', 'amountConfirmed', 'consent', 'signature', 'identityConsent', 'customer', 'documents']
 });
 function origin(request, config) {
   if (!sameOriginRequest(request)) fail('ORIGIN_NOT_ALLOWED');
@@ -27,7 +32,7 @@ function origin(request, config) {
 }
 function failure(error) {
   if (error?.code === 'ARCHIVE_CONFLICT') return json({ code: 'CONFLICT', error: '자료 상태가 변경되었습니다. 목록을 새로 확인해 주세요.' }, 409);
-  if (error?.code === 'CUSTOMER_FORM_UPDATED') return json({ code: 'CUSTOMER_FORM_UPDATED', error: '고객 입력 양식이 변경되었습니다. 새로고침한 뒤 차명과 고객 입력정보를 다시 확인해 주세요.' }, 409);
+  if (error?.code === 'CUSTOMER_FORM_UPDATED') return json({ code: 'CUSTOMER_FORM_UPDATED', error: '고객 입력 양식이 변경되었습니다. 받으신 문자의 원래 링크를 다시 열어 처음부터 입력해 주세요.' }, 409);
   if (error?.code === 'BANK_HOLDER_MISMATCH') return json({ code: 'BANK_HOLDER_MISMATCH', error: '차량 소유주와 동일한 명의의 수령 계좌를 입력해 주세요.' }, 400);
   if (error?.code === 'CUSTOMER_DATA_UNAVAILABLE') return json({ code: 'CUSTOMER_DATA_UNAVAILABLE', error: '고객정보 암호화 설정을 확인해 주세요. 담당자에게 문의해 주세요.' }, 503);
   if (error?.code === 'REQUEST_REUSED') return json({ code: 'REQUEST_REUSED', error: '이미 사용한 요청번호의 내용이 달라졌습니다. 새 요청으로 다시 확인해 주세요.' }, 409);
@@ -94,12 +99,12 @@ function businessNumber(value) {
   if ((10 - sum % 10) % 10 !== numbers[9]) fail('VALIDATION_ERROR');
   return digits;
 }
-function customerBase(value, { fields = CUSTOMER_FIELDS, holderLimit = 60 } = {}) {
+function customerBase(value, { fields = CUSTOMER_FIELDS, holderLimit = 60, companyRequired } = {}) {
   whitelist(value, fields);
   if (!['resident', 'business'].includes(value.identityKind)) fail('VALIDATION_ERROR');
   const bankAccount = plain(value.bankAccount, 80).normalize('NFKC').replace(/[ -]/g, '');
   if (!/^\d{6,32}$/.test(bankAccount)) fail('VALIDATION_ERROR');
-  return { ownerName: plain(value.ownerName, 60), companyName: plain(value.companyName ?? '', 100, value.identityKind === 'business'),
+  return { ownerName: plain(value.ownerName, 60), companyName: plain(value.companyName ?? '', 100, companyRequired ?? value.identityKind === 'business'),
     identityKind: value.identityKind, identityNumber: value.identityKind === 'resident' ? residentNumber(value.identityNumber) : businessNumber(value.identityNumber),
     addressBase: plain(value.addressBase, 240), addressDetail: plain(value.addressDetail ?? '', 240, false),
     bankName: plain(value.bankName, 80), bankAccount, bankHolder: plain(value.bankHolder, holderLimit) };
@@ -124,8 +129,32 @@ function customerVehicleDetails(value) {
 }
 function customer(value) {
   const fields = [...CUSTOMER_FIELDS, ...POLICY_FIELDS, 'carModel', ...VEHICLE_DETAIL_FIELDS];
-  whitelist(value, fields);
+  if (!object(value)) fail('VALIDATION_ERROR');
+  if (value.taxNoticeVersion === PREVIOUS_TAX_NOTICE_VERSION) return { value: previousCustomer(value, fields), current: false };
+  whitelist(value, [...fields, 'residentNumber']);
   if (!POLICY_FIELDS.every(key => Object.hasOwn(value, key)) || value.taxNoticeVersion !== TAX_NOTICE_VERSION) fail('CUSTOMER_FORM_UPDATED');
+  if (!['personal', 'sole_business', 'corporation'].includes(value.ownerType)) fail('VALIDATION_ERROR');
+  const business = value.ownerType !== 'personal';
+  if (value.identityKind !== (business ? 'business' : 'resident')) fail('VALIDATION_ERROR');
+  // The tax notice applies only to business owners; a personal owner sends no acknowledgement at all.
+  if (business) {
+    whitelist(value.taxAcknowledgements, TAX_ACKNOWLEDGEMENTS);
+    if (!TAX_ACKNOWLEDGEMENTS.every(key => value.taxAcknowledgements[key] === true)) fail('VALIDATION_ERROR');
+  } else if (value.taxAcknowledgements !== null) fail('VALIDATION_ERROR');
+  if ((value.ownerType === 'sole_business') !== Object.hasOwn(value, 'residentNumber')) fail('VALIDATION_ERROR');
+  const base = customerBase({ ...value, companyName: value.companyName ?? '' }, { fields: [...fields, 'residentNumber'], holderLimit: 100, companyRequired: value.ownerType === 'corporation' });
+  if (value.ownerType === 'personal' && base.companyName) fail('VALIDATION_ERROR');
+  const legalOwner = value.ownerType === 'corporation' ? base.companyName : base.ownerName;
+  if (ownerComparison(base.bankHolder) !== ownerComparison(legalOwner)) fail('BANK_HOLDER_MISMATCH');
+  return { value: { ...base, ownerType: value.ownerType, taxNoticeVersion: TAX_NOTICE_VERSION,
+    taxAcknowledgements: business ? { issuance: true, exceptions: true, penalties: true } : null,
+    ...(value.ownerType === 'sole_business' ? { residentNumber: residentNumber(value.residentNumber) } : {}),
+    ...(Object.hasOwn(value, 'carModel') ? { carModel: plain(value.carModel, 200) } : {}), ...customerVehicleDetails(value) }, current: true };
+}
+// The 2026-12-09 form: every owner confirmed the tax notice and gave one identity number. Kept byte-for-byte for stored evidence.
+function previousCustomer(value, fields) {
+  whitelist(value, fields);
+  if (!POLICY_FIELDS.every(key => Object.hasOwn(value, key))) fail('CUSTOMER_FORM_UPDATED');
   if (!['personal', 'sole_business', 'corporation'].includes(value.ownerType)) fail('VALIDATION_ERROR');
   whitelist(value.taxAcknowledgements, TAX_ACKNOWLEDGEMENTS);
   if (!TAX_ACKNOWLEDGEMENTS.every(key => value.taxAcknowledgements[key] === true)) fail('VALIDATION_ERROR');
@@ -133,7 +162,7 @@ function customer(value) {
   const base = customerBase(value, { fields, holderLimit: 100 });
   const legalOwner = value.ownerType === 'corporation' ? base.companyName : base.ownerName;
   if (ownerComparison(base.bankHolder) !== ownerComparison(legalOwner)) fail('BANK_HOLDER_MISMATCH');
-  return { ...base, ownerType: value.ownerType, taxNoticeVersion: TAX_NOTICE_VERSION,
+  return { ...base, ownerType: value.ownerType, taxNoticeVersion: PREVIOUS_TAX_NOTICE_VERSION,
     taxAcknowledgements: { issuance: true, exceptions: true, penalties: true },
     ...(Object.hasOwn(value, 'carModel') ? { carModel: plain(value.carModel, 200) } : {}), ...customerVehicleDetails(value) };
 }
@@ -142,7 +171,8 @@ function customerCandidate(value) {
   // Keep the exact old canonical field order and values. It is used only for
   // old completed evidence and its atomic exact retry, never a pending submit.
   const legacy = !POLICY_FIELDS.some(key => Object.hasOwn(value, key));
-  return { value: legacy ? customerBase(value) : customer(value), legacy, hasCarModel: Object.hasOwn(value, 'carModel') };
+  const parsed = legacy ? { value: customerBase(value), current: false } : customer(value);
+  return { value: parsed.value, legacy, current: parsed.current, hasCarModel: Object.hasOwn(value, 'carModel') };
 }
 function flow(value) { if (value == null) return LEGACY_FLOW; if (!FLOWS.has(value)) fail('UPSTREAM_ERROR'); return value; }
 function hex(bytes) { return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join(''); }
@@ -173,7 +203,9 @@ async function decryptCustomer(keys, config, value, expectedPhone) {
       const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(iv), additionalData: aad, tagLength: 128 }, await customerKey(candidate, 'decrypt'), unhex(ciphertext));
       const parsed = customerCandidate(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))).value;
       if (await customerDigest(config, parsed) !== value.customerHash) continue;
-      return { ...parsed, phone: expectedPhone };
+      // A sole proprietor's extra resident number is verified inside the HMAC above but never leaves the server.
+      const { residentNumber, ...shown } = parsed;
+      return { ...shown, ...(residentNumber ? { residentNumberOnFile: true } : {}), phone: expectedPhone };
     } catch { /* Bounded existing key candidates only; never expose partial PII. */ }
   }
   fail('UPSTREAM_ERROR');
@@ -269,7 +301,21 @@ async function perform(request, config, body, env) {
   if (body.flowVersion !== undefined && !FLOWS.has(body.flowVersion)) fail('INVALID_REQUEST');
   const action = body.action;
   whitelist(body, ['action', 'flowVersion', ...ACTIONS[action]]);
-  const jwt = ['create', 'list', 'read', 'revoke', 'trash', 'restore'].includes(action) ? auth(request) : undefined;
+  const jwt = ['create', 'list', 'read', 'read-document', 'revoke', 'trash', 'restore'].includes(action) ? auth(request) : undefined;
+  if (action === 'read-document') {
+    // Owner-scoped: the SQL function re-runs read_v2 authorization. 'list' names the stored slots only.
+    const requested = uuid(body.id), slot = body.slot;
+    if (slot !== 'list' && !PURCHASE_SLOTS.includes(slot)) fail('VALIDATION_ERROR');
+    const data = requireOk(await rpc(config, 'snote_purchase_read_document', { p_id: requested, p_slot: slot }, jwt));
+    if (slot === 'list') {
+      if (!Array.isArray(data.slots) || data.slots.some(item => !PURCHASE_SLOTS.includes(item))) fail('UPSTREAM_ERROR');
+      return { ok: true, slots: data.slots };
+    }
+    if (data.slot !== slot || typeof data.ciphertext !== 'string') fail('UPSTREAM_ERROR');
+    const keys = await getResidentEncryptionKeys(env); if (!keys?.keys?.length) fail('CUSTOMER_DATA_UNAVAILABLE');
+    let image; try { image = await openPurchasePhoto(data.ciphertext, data.tokenHash, slot, keys.keys); } catch { fail('UPSTREAM_ERROR'); }
+    return { ok: true, slot, image };
+  }
   if (action === 'create') {
     const version = body.flowVersion ?? LEGACY_FLOW;
     if (version === FLOW && !(await getResidentEncryptionKeys(env)).key) fail('CUSTOMER_DATA_UNAVAILABLE');
@@ -368,14 +414,28 @@ async function perform(request, config, body, env) {
     }
     // A valid old payload may only ask the atomic RPC to prove an already
     // completed exact retry. No pending link can skip the owner/tax/model rules.
-    if (candidate && (candidate.legacy || !candidate.hasCarModel) && context) fail('CUSTOMER_FORM_UPDATED');
+    if (candidate && (candidate.legacy || !candidate.current || !candidate.hasCarModel) && context) fail('CUSTOMER_FORM_UPDATED');
+    // The 2026-12-17 form attaches an ID card and the vehicle registration; business owners add the business registration.
+    const documents = body.documents;
+    if (documents !== undefined) {
+      if (!candidate?.current || !object(documents)) fail('VALIDATION_ERROR');
+      const business = candidate.value.ownerType !== 'personal', keys = Object.keys(documents);
+      const expected = ['identity', 'vehicle', ...(business ? ['business'] : [])];
+      if (keys.length !== expected.length || !expected.every(slot => Object.hasOwn(documents, slot))) fail('VALIDATION_ERROR');
+    } else if (candidate?.current) fail('VALIDATION_ERROR'); // every 2026-12-17 submission, including an exact retry, carries its photos
     const details = candidate?.value ?? null;
     const args = { p_token_hash: tokenHash, p_session_hash: sessionHash, p_submission_id: submissionId, p_signature: drawing, p_consent_version: version };
     if (details) {
       args.p_customer_cipher = await encryptCustomer(await getResidentEncryptionKeys(env), tokenHash, details);
       args.p_customer_hash = await customerDigest(config, details);
     }
-    const data = requireOk(await rpc(config, details ? 'snote_purchase_submit_v2' : 'snote_purchase_submit', args));
+    if (documents !== undefined) {
+      try { args.p_documents = await sealPurchasePhotos(documents, tokenHash, (await getResidentEncryptionKeys(env)).key); } catch { fail('VALIDATION_ERROR'); }
+      // Keyed digests of the plain photos let SQL accept only an identical retry; ciphertext differs per attempt.
+      args.p_document_hashes = {};
+      for (const slot of Object.keys(documents)) args.p_document_hashes[slot] = await hmac(config.otpSecret, `snote-purchase-document:v1:${slot}:${documents[slot]}`);
+    }
+    const data = requireOk(await rpc(config, documents !== undefined ? 'snote_purchase_submit_v3' : details ? 'snote_purchase_submit_v2' : 'snote_purchase_submit', args));
     const requestId = id(data.id), recordId = id(data.recordId);
     if ((context && requestId !== context.id) || typeof data.alreadySubmitted !== 'boolean' || (!context && data.alreadySubmitted !== true)) fail('UPSTREAM_ERROR');
     return { ok: true, id: requestId, recordId, submittedAt: date(data.submittedAt), alreadySubmitted: data.alreadySubmitted };
@@ -395,7 +455,7 @@ export async function onRequestPost({ request, env }) {
   try {
     origin(request); const config = configuration(env); if (!config) fail('SERVICE_UNAVAILABLE'); origin(request, config);
     if (!publicOriginMatches(config, new URL(request.url).origin)) fail('ORIGIN_NOT_ALLOWED');
-    const { body } = await boundedJson(request); return json(await perform(request, config, body, env));
+    const { body } = await boundedJson(request, hasPhotoHeader(request) ? PHOTO_LIMIT : undefined); return json(await perform(request, config, body, env));
   } catch (error) { return failure(error); }
 }
 export function onRequest(context) {

@@ -97,16 +97,15 @@
   /* Standalone settlement and customer link pages share the same density. */
   #monthly-shell .button,
   #template-dialog .button,
-  #main-content :is(.address-search-button, .address-search-actions button),
-  #pc-main :is(.pc-address-button, .pc-text-button) {
+  #main-content :is(.address-search-button, .address-search-actions button) {
     min-height: 32px;
     height: auto;
     padding-block: 4px;
     align-self: center;
   }
 
-  #main-content .button,
-  #pc-main .pc-button {
+  /* The customer purchase page (#pc-main) keeps 44px touch targets: it is used on a phone by people outside the shop. */
+  #main-content .button {
     min-height: 36px;
     height: auto;
     padding-block: 6px;

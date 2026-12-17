@@ -11,9 +11,9 @@
   <link rel="preload" href="assets/fonts/PretendardVariable-latin.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/PretendardVariable-hangul-common.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/pretendard.css?v=2.371" data-snote-type-scale>
-  <link rel="stylesheet" href="assets/purchase-confirmation-public.css?v=2.340">
+  <link rel="stylesheet" href="assets/purchase-confirmation-public.css?v=2.382">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/snote-favicon.png?v=2.226">
-  <script src="assets/purchase-confirmation-public.js?v=2.340" defer></script>
+  <script src="assets/purchase-confirmation-public.js?v=2.382" defer></script>
 </head>
 <body>
   <header class="pc-site-header"><img src="assets/snote-brand.png" alt="S-NOTE" width="1149" height="301"><span>매입 거래 확인</span></header>
@@ -41,24 +41,34 @@
       </section>
       <section id="pc-stage-details" class="pc-stage" aria-labelledby="pc-details-heading" hidden>
         <h2 id="pc-details-heading" tabindex="-1">거래 정보가 맞는지 확인해 주세요</h2>
+        <h3 class="pc-group-title">거래 내용</h3>
         <dl class="pc-snapshot"><div><dt>고객 성명</dt><dd id="pc-customer-name"></dd></div><div><dt>차량번호</dt><dd id="pc-plate" class="pc-strong"></dd></div><div><dt>매매금액</dt><dd id="pc-amount" class="pc-strong"></dd></div><div><dt>인증한 휴대전화</dt><dd id="pc-verified-phone"></dd></div></dl>
+        <div class="pc-confirm-group" role="group" aria-label="거래 내용 확인">
+          <label class="pc-check"><input id="pc-vehicle-confirmed" type="checkbox"><span>차량번호가 맞습니다</span></label>
+          <label class="pc-check"><input id="pc-amount-confirmed" type="checkbox"><span>매매금액이 맞습니다</span></label>
+        </div>
         <div id="pc-customer-fields" class="pc-form-grid" hidden>
+          <h3 class="pc-group-title pc-full">차량 정보</h3>
           <label class="pc-field pc-full" for="pc-car-model"><span>차명</span><input id="pc-car-model" type="text" autocomplete="off" maxlength="200" required></label>
           <label class="pc-field" for="pc-car-year"><span>연식 (선택)</span><input id="pc-car-year" type="text" autocomplete="off" maxlength="7"></label>
           <label class="pc-field" for="pc-car-mileage"><span>주행거리 (선택 · km)</span><input id="pc-car-mileage" type="text" inputmode="numeric" autocomplete="off" maxlength="7"></label>
           <label class="pc-field pc-full" for="pc-car-color"><span>색상 (선택)</span><input id="pc-car-color" type="text" autocomplete="off" maxlength="60"></label>
+          <h3 class="pc-group-title pc-full">소유주 정보</h3>
           <input id="pc-identity-kind" type="hidden" value="">
-          <label class="pc-field pc-full" for="pc-owner-name"><span id="pc-owner-name-label">성함</span><input id="pc-owner-name" type="text" autocomplete="off" maxlength="60" required></label>
           <fieldset id="pc-owner-type-fields" class="pc-owner-type pc-full" hidden><legend>차량 소유주 구분</legend><input id="pc-owner-type" type="hidden" value=""><div class="pc-owner-options"><label><input type="radio" name="pc-owner-type-choice" value="personal"><span>개인</span></label><label><input type="radio" name="pc-owner-type-choice" value="sole_business"><span>일반사업자</span></label></div></fieldset>
-          <label class="pc-field pc-full" for="pc-company-name"><span id="pc-company-name-label">사업자명 (선택)</span><input id="pc-company-name" type="text" autocomplete="off" maxlength="100"></label>
+          <label class="pc-field pc-full" for="pc-owner-name"><span id="pc-owner-name-label">성함</span><input id="pc-owner-name" type="text" autocomplete="off" maxlength="60" required></label>
+          <label id="pc-company-name-row" class="pc-field pc-full" for="pc-company-name" hidden><span id="pc-company-name-label">사업자명 (선택)</span><input id="pc-company-name" type="text" autocomplete="off" maxlength="100"></label>
+          <label id="pc-resident-number-row" class="pc-field pc-full" for="pc-resident-number" hidden><span>주민등록번호</span><input id="pc-resident-number" type="password" inputmode="numeric" autocomplete="off" maxlength="14" required></label>
           <label class="pc-field pc-full" for="pc-identity-number"><span id="pc-identity-label">식별번호</span><input id="pc-identity-number" type="password" inputmode="numeric" autocomplete="off" maxlength="14" aria-describedby="pc-identity-help" required><small id="pc-identity-help">계약서 작성에 사용할 번호를 입력해 주세요.</small></label>
-          <label class="pc-field pc-full" for="pc-verified-phone-input"><span>전화번호</span><input id="pc-verified-phone-input" type="tel" autocomplete="off" readonly aria-readonly="true"></label>
           <div class="pc-field pc-full"><label for="pc-address-base">등본상 주소</label><div class="pc-address-row"><input id="pc-address-base" type="text" autocomplete="off" maxlength="240" required><button id="pc-address-search" type="button" class="pc-address-button">주소 검색</button></div></div>
           <div id="pc-address-search-status" class="pc-address-status pc-full" role="status" hidden><p id="pc-address-search-message"></p><div><button id="pc-address-search-focus" type="button" class="pc-text-button">검색창 보기</button><button id="pc-address-search-cancel" type="button" class="pc-text-button">검색 취소</button></div></div>
           <label class="pc-field pc-full" for="pc-address-detail"><span>상세 주소 (선택)</span><input id="pc-address-detail" type="text" autocomplete="off" maxlength="240"></label>
+          <h3 class="pc-group-title pc-full">서류 사진</h3>
+          <p class="pc-help pc-full pc-photo-help">사진은 암호화되어 요청한 상사에만 전달됩니다. 글자가 잘 보이게 찍어 주세요.</p>
+          <div class="pc-photo pc-full" data-pc-photo="identity"><div class="pc-photo-head"><strong>신분증</strong><span class="pc-photo-state" role="status">첨부하지 않음</span></div><img alt="신분증 미리보기" hidden><div class="pc-photo-actions"><label class="pc-photo-pick"><span>사진 선택</span><input id="pc-photo-identity" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label="신분증 사진 선택"></label><button type="button" class="pc-text-button pc-photo-remove" hidden>삭제</button></div></div>
+          <div class="pc-photo pc-full" data-pc-photo="business" hidden><div class="pc-photo-head"><strong>사업자등록증</strong><span class="pc-photo-state" role="status">첨부하지 않음</span></div><img alt="사업자등록증 미리보기" hidden><div class="pc-photo-actions"><label class="pc-photo-pick"><span>사진 선택</span><input id="pc-photo-business" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label="사업자등록증 사진 선택"></label><button type="button" class="pc-text-button pc-photo-remove" hidden>삭제</button></div></div>
+          <div class="pc-photo pc-full" data-pc-photo="vehicle"><div class="pc-photo-head"><strong>자동차등록증</strong><span class="pc-photo-state" role="status">첨부하지 않음</span></div><img alt="자동차등록증 미리보기" hidden><div class="pc-photo-actions"><label class="pc-photo-pick"><span>사진 선택</span><input id="pc-photo-vehicle" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" aria-label="자동차등록증 사진 선택"></label><button type="button" class="pc-text-button pc-photo-remove" hidden>삭제</button></div></div>
         </div>
-        <label class="pc-check"><input id="pc-vehicle-confirmed" type="checkbox"><span>차량번호를 확인했습니다.</span></label>
-        <label class="pc-check"><input id="pc-amount-confirmed" type="checkbox"><span>매매금액을 확인했습니다.</span></label>
         <button id="pc-details-next" type="button" class="pc-button pc-primary" disabled>확인하고 서명하기</button>
       </section>
       <section id="pc-stage-tax" class="pc-stage" aria-labelledby="pc-tax-heading" hidden>
@@ -99,6 +109,6 @@
     </article>
     <footer class="pc-footer">S-NOTE · 거래 확인</footer>
   </main>
-<link rel="stylesheet" href="assets/mobile-button-density.css?v=2.348" data-snote-type-scale>
+<link rel="stylesheet" href="assets/mobile-button-density.css?v=2.382" data-snote-type-scale>
 </body>
 </html>
