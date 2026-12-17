@@ -237,3 +237,13 @@ test('names typed without amounts are kept, untouched template categories are le
   for (const name of ['가상 수입명', '가상 지출명', '현금조정 · 가상 조정명', '가상 통장명', '사유 · 가상 사유명']) assert.ok(text.includes(name), name);
   for (const name of ['주차비', '통신비', '법인통장', '매입비통장']) assert.ok(!text.includes(name), name);
 });
+
+test('the carry label follows its amount cell: blank is 미입력, zero and negatives are known', () => {
+  for (const [opening, label] of [[null, '전월 잔액 (미입력)'], [0, '전월 잔액'], [-5000, '전월 잔액'], [1200000, '전월 잔액']]) {
+    const b = createBook('2026-11');
+    b.opening = opening === null ? { mode: 'manual', amount: null } : { mode: 'manual', amount: opening };
+    const s = statement(b), hit = at(s, 'B', label, 'B');
+    assert.equal(hit.f, `IF(ISNUMBER(E${hit.row}),"전월 잔액","전월 잔액 (미입력)")`, String(opening));
+    assert.equal(at(s, 'B', label, 'E').v ?? null, opening);
+  }
+});

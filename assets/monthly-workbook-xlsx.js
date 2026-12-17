@@ -454,9 +454,9 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   put('F', ieTotal, '지출 합계', S.totalText, undefined, 'H'); put('I', ieTotal, total.expense, S.totalNum, sum('I', incomeStart, ieTotal - 1));
   height(ieTotal, 22);
   r = ieTotal + 1; height(r, 8);
-  const resultLine = (label, amount, formula, strong = false) => {
+  const resultLine = (label, amount, formula, strong = false, labelFormula) => {
     r += 1;
-    put('B', r, label, strong ? S.totalText : S.text, undefined, 'D');
+    put('B', r, label, strong ? S.totalText : S.text, labelFormula?.(r), 'D');
     put('E', r, amount, strong ? S.totalNum : S.num, formula);
     height(r, strong ? 22 : 21);
     return r;
@@ -467,7 +467,9 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   const adjustStart = r + 1;
   for (const item of adjustments) resultLine(item.label ? `현금조정 · ${item.label}` : '현금조정', item.amount);
   const cashRow = resultLine('현금조정 후 정산', total.cashNet, adjustments.length ? `E${netRow}+${sum('E', adjustStart, r)}` : `E${netRow}`);
-  const openingRow = resultLine(total.openingKnown ? '전월 잔액' : '전월 잔액 (미입력)', total.opening);
+  // The label follows the amount cell, so a carry typed (or cleared) later in Excel relabels itself. 0 and negatives are known.
+  const openingRow = resultLine(total.openingKnown ? '전월 잔액' : '전월 잔액 (미입력)', total.opening, undefined, false,
+    n => `IF(ISNUMBER(E${n}),"전월 잔액","전월 잔액 (미입력)")`);
   const closingRow = resultLine('이번 달 결산액', total.closing, `IF(ISNUMBER(E${openingRow}),E${cashRow}+E${openingRow},"")`, true);
 
   // 3. Bank reconciliation: balances on the left, the comparison and its reasons on the right.
