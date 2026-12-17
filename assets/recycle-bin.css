@@ -35,7 +35,7 @@
  .recycle-sort:hover{color:#26364a}
  .recycle-sort-arrow{width:10px;font-size:11px;color:#b5c0cc}
  [aria-sort=ascending] .recycle-sort-arrow,[aria-sort=descending] .recycle-sort-arrow{color:var(--rb-accent)}
- .recycle-row{min-height:68px;padding-top:12px;padding-bottom:12px;border-bottom:1px solid #f0f3f7;font-size:13px;transition:background .12s ease}
+ .recycle-row{position:relative;min-height:68px;padding-top:12px;padding-bottom:12px;border-bottom:1px solid #f0f3f7;font-size:13px;transition:background .12s ease}
  .recycle-row:last-child{border-bottom:0}
  .recycle-row:hover{background:#fafcfe}
  .recycle-identity{display:flex;align-items:center;gap:12px;min-width:0}
@@ -77,11 +77,13 @@
  .recycle-table{border:0;border-radius:0;overflow:visible;background:transparent}
  .recycle-table-head{display:none}
  .recycle-rows{display:grid;gap:10px}
- .recycle-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who act" "meta act";gap:8px 12px;padding:14px;border:1px solid var(--rb-line);border-radius:14px;background:#fff}
+ .recycle-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who act" "meta meta";gap:8px 12px;padding:14px;border:1px solid var(--rb-line);border-radius:14px;background:#fff}
  .recycle-row:last-child{border-bottom:1px solid var(--rb-line)}
  .recycle-identity{grid-area:who}
- .recycle-kind{display:none}
- .recycle-deleted{grid-area:meta;flex-direction:row;align-items:baseline;gap:6px;padding-left:50px}
+ /* The icon shows the kind; the label stays for screen readers. */
+ .recycle-kind{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+ .recycle-deleted{grid-area:meta;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding-left:50px}
+ .recycle-ago,.recycle-when{white-space:nowrap}
  .recycle-action{grid-area:act;align-self:center}
  #snote-recycle-bin .recycle-restore{min-height:44px;padding:0 14px}
  .recycle-empty{padding:40px 12px}
