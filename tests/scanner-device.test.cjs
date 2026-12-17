@@ -57,7 +57,7 @@ test('the parent prepares passive controls, starts only on user action, and retr
   return{w,timers,calls,install,close(){w.SnoteScanner.reset();dom.window.close();}};
  };
  const passive=make();try{
-  await settle();const script=passive.w.document.querySelector('script');assert.equal(passive.w.document.querySelectorAll('script').length,1);assert(script.src.endsWith('/assets/scanner-device.js?v=2.279'));
+  await settle();const script=passive.w.document.querySelector('script');assert.equal(passive.w.document.querySelectorAll('script').length,1);assert(script.src.endsWith('/assets/scanner-device.js?v=2.381'));
   passive.install();script.onload();await settle();assert.deepEqual(passive.calls,{created:1,start:0,activate:0,network:0},'Entering the menu constructs settings without activating any native operation');
   passive.w.document.getElementById('snote-scanner-device-settings').click();await settle();assert.equal(passive.calls.activate,1);assert.equal(passive.calls.start,0);
   passive.w.document.getElementById('snote-scanner-device-scan').click();await settle();assert.equal(passive.calls.start,1);assert.equal(passive.calls.activate,1,'Scan uses the dedicated start action');assert.equal(passive.calls.network,0);

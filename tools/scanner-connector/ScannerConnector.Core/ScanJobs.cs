@@ -81,7 +81,8 @@ public sealed class ScanJobs(IScannerAdapter adapter, PairingState pairing, Time
         {
             var devices = await adapter.GetDevicesAsync(stopping.Token);
             var device = devices.FirstOrDefault(d => d.Id == job.Request.DeviceId);
-            if (device is null || !device.Sources.Contains(job.Request.Source)) throw new ConnectorException("NO_DEVICE");
+            if (device is null) throw new ConnectorException("NO_DEVICE");
+            if (!device.Sources.Contains(job.Request.Source)) throw new ConnectorException("SOURCE_UNSUPPORTED");
             Task<ScanBatch> acquisition;
             lock (gate)
             {
@@ -92,7 +93,7 @@ public sealed class ScanJobs(IScannerAdapter adapter, PairingState pairing, Time
             }
             var result = await acquisition; acquired = result.Images;
             if (acquired.Count < 1 || acquired.Count > (job.Request.MultiPage ? job.Request.MaxPages : 1) || acquired.Any(image => !ValidImage(image)) || acquired.Sum(image => (long)image.Data.Length) > MaxTotalBytes) throw new ConnectorException("SCAN_FAILED");
-            if (result.Warning is not (null or "PAGE_LIMIT" or "BYTE_LIMIT" or "PAPER_JAM" or "NO_PAPER" or "CANCELLED" or "DRIVER_ERROR" or "SCAN_FAILED")) throw new ConnectorException("SCAN_FAILED");
+            if (result.Warning is not (null or "PAGE_LIMIT" or "BYTE_LIMIT" or "PAPER_JAM" or "NO_PAPER" or "CANCELLED" or "DRIVER_ERROR" or "SOURCE_UNSUPPORTED" or "RESOLUTION_UNSUPPORTED" or "COLOR_UNSUPPORTED" or "SCAN_SETTINGS_UNSUPPORTED" or "SCAN_FAILED")) throw new ConnectorException("SCAN_FAILED");
             lock (gate)
             {
                 if (!job.Cancelled && !disposed && pairing.IsCurrent(job.Owner))
@@ -111,7 +112,7 @@ public sealed class ScanJobs(IScannerAdapter adapter, PairingState pairing, Time
             lock (gate)
             {
                 DropImages(job); job.State = job.Cancelled || disposed || error is ConnectorException { Code: "CANCELLED" } ? "cancelled" : "failed";
-                job.Code = error is ConnectorException known && known.Code is "NO_DEVICE" or "DRIVER_ERROR" or "NO_PAPER" or "PAPER_JAM" or "CANCELLED" or "BUSY" or "BATCH_UNSUPPORTED" ? known.Code : "SCAN_FAILED";
+                job.Code = error is ConnectorException known && known.Code is "NO_DEVICE" or "DRIVER_ERROR" or "NO_PAPER" or "PAPER_JAM" or "CANCELLED" or "BUSY" or "BATCH_UNSUPPORTED" or "SOURCE_UNSUPPORTED" or "RESOLUTION_UNSUPPORTED" or "COLOR_UNSUPPORTED" or "SCAN_SETTINGS_UNSUPPORTED" ? known.Code : "SCAN_FAILED";
             }
         }
         finally

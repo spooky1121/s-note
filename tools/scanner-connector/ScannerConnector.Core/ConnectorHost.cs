@@ -15,10 +15,10 @@ public static class ConnectorHost
 {
     public const int Protocol = 2;
     public const string Product = "snote-scanner-connector";
-    public const string Version = "1.2.0";
+    public const string Version = "1.3.0";
     private static readonly HashSet<string> Origins = ["https://s-note.kr", "https://s-note.pages.dev"];
     private static readonly HashSet<string> CorsHeaders = ["content-type", "x-snote-scanner-token"];
-    private static readonly HashSet<string> ErrorCodes = ["PAIRING_REQUIRED", "BAD_CODE", "BUSY", "NO_DEVICE", "DRIVER_ERROR", "SCAN_FAILED", "NO_PAPER", "PAPER_JAM", "BATCH_UNSUPPORTED", "NOT_FOUND", "EXPIRED", "CANCELLED", "INVALID_REQUEST", "FORBIDDEN", "CONNECTION_DENIED", "TOO_MANY_ATTEMPTS"];
+    private static readonly HashSet<string> ErrorCodes = ["PAIRING_REQUIRED", "BAD_CODE", "BUSY", "NO_DEVICE", "DRIVER_ERROR", "SCAN_FAILED", "NO_PAPER", "PAPER_JAM", "BATCH_UNSUPPORTED", "SOURCE_UNSUPPORTED", "RESOLUTION_UNSUPPORTED", "COLOR_UNSUPPORTED", "SCAN_SETTINGS_UNSUPPORTED", "NOT_FOUND", "EXPIRED", "CANCELLED", "INVALID_REQUEST", "FORBIDDEN", "CONNECTION_DENIED", "TOO_MANY_ATTEMPTS"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static WebApplication Create(IScannerAdapter adapter, PairingState pairing, ConnectorOptions? options = null)
@@ -258,6 +258,10 @@ public static class ConnectorHost
         "NO_PAPER" => "스캔할 원고를 넣어 주세요.",
         "PAPER_JAM" => "자동급지장치의 용지 걸림을 확인해 주세요.",
         "BATCH_UNSUPPORTED" => "여러 장 스캔을 지원하는 연결 프로그램으로 업데이트해 주세요.",
+        "SOURCE_UNSUPPORTED" => "이 스캐너의 선택한 급지 방식을 사용할 수 없습니다. 연결 설정에서 급지 방식을 확인해 주세요.",
+        "RESOLUTION_UNSUPPORTED" => "스캐너가 선택한 해상도를 적용하지 못했습니다. 연결 설정에서 해상도를 변경해 주세요.",
+        "COLOR_UNSUPPORTED" => "스캐너가 선택한 색상 모드를 적용하지 못했습니다. 연결 설정에서 색상 모드를 변경해 주세요.",
+        "SCAN_SETTINGS_UNSUPPORTED" => "스캐너가 한 장씩 앞면을 스캔하는 설정을 적용하지 못했습니다. Windows 스캔 앱에서 자동급지 설정을 확인해 주세요.",
         "CANCELLED" => "스캔 결과를 닫았습니다.",
         "EXPIRED" => "스캔 이미지가 만료되었습니다. 다시 스캔해 주세요.",
         "INVALID_REQUEST" => "스캔 설정과 연결 프로그램 버전을 확인해 주세요.",
