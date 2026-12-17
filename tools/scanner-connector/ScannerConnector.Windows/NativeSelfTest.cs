@@ -70,6 +70,8 @@ internal static class NativeSelfTest
                 using var resource = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Snote.ScannerConnector.Windows.Licenses." + notice);
                 Require(resource is not null && resource.Length > 100);
             }
+            stage = "generated pixel fidelity";
+            NativeImageFidelityTests.Run();
             stage = "browser trust";
             TrustStoreRoundTrip();
             Console.WriteLine("PASS native JPEG encode, byte/pixel bounds, metadata mismatch, cancellation and input cleanup; no device or user data accessed");
