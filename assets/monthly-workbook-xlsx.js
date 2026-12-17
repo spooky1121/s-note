@@ -393,8 +393,8 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
       const amount = row && pricing.fee(row, n, field, rate, unit);
       put(col, n, amount?.value, S.num, amount?.formula);
     }
-    // The blank placeholder row (no dealers yet) holds no formula, so its cached value matches a recalculation.
-    put('H', n, row ? (row.buyFee ?? 0) + (row.sellFee ?? 0) + (row.yardFee ?? 0) : null, S.num, row ? `SUM(E${n}:G${n})` : undefined);
+    // The blank placeholder row (no dealers yet) stays empty until fees are typed into it in Excel, then sums like any row.
+    put('H', n, row ? (row.buyFee ?? 0) + (row.sellFee ?? 0) + (row.yardFee ?? 0) : '', S.num, row ? `SUM(E${n}:G${n})` : `IF(COUNT(E${n}:G${n})=0,"",SUM(E${n}:G${n}))`);
     put('I', n, row?.memo || '', S.text);
     height(n, Math.max(rows[n].height || 0, 21));
   });

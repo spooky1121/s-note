@@ -247,3 +247,17 @@ test('the carry label follows its amount cell: blank is 미입력, zero and nega
     assert.equal(at(s, 'B', label, 'E').v ?? null, opening);
   }
 });
+
+test('with no dealers the placeholder row is empty but sums fees typed into it later', () => {
+  const b = createBook('2026-11');
+  b.opening = { mode: 'manual', amount: 0 };
+  b.accounts[0].balance = 360000;
+  const s = statement(b);
+  const total = at(s, 'B', '합계', 'H'), placeholder = total.row - 1;
+  const cell = s[`H${placeholder}`];
+  assert.equal(cell.f, `IF(COUNT(E${placeholder}:G${placeholder})=0,"",SUM(E${placeholder}:G${placeholder}))`);
+  assert.equal(cell.v, '');
+  assert.equal(total.f, `SUM(H${placeholder}:H${placeholder})`);
+  assert.equal(total.v, 0);
+  assert.equal(at(s, 'F', '차액 (통장 − 결산)', 'I').v, 360000);
+});
