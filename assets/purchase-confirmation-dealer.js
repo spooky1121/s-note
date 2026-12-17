@@ -75,10 +75,15 @@
   finally{s.documentBusy=false;}
  }
  function wireDocuments(s,view,isCurrent){view.contract.onclick=()=>void openDocument(s,'contract',isCurrent);view.receipt.onclick=()=>void openDocument(s,'receipt',isCurrent);}
- async function refreshSender(s){
-  if(!sendCurrent(s)||!s.requestId||s.pollJob||s.busy||document.visibilityState==='hidden')return;const job={};s.pollJob=job;s.lastPoll=Date.now();const id=s.requestId;
-  try{const data=await request(s,{action:'read',id},()=>sendCurrent(s)&&s.requestId===id);const record=normalizeRecord(data.record,data.record?.status==='completed');if(record.requestId!==id&&record.id!==id)throw fail('CLIENT_INVALID_RESPONSE');s.record=record;s.readError='';renderCustomerFields(s.customerView,record);progress(s);if(record.status==='completed')status(s.status,'고객 입력과 서명이 완료되었습니다.','success');else if(record.status!=='pending')status(s.status,record.status==='expired'?'요청 기한이 지났습니다. 새 요청으로 다시 보내 주세요.':'취소된 요청입니다.','warning');}
-  catch(error){if(sendCurrent(s)&&s.requestId===id&&s.pollJob===job){s.readError='진행 상태를 확인하지 못했습니다. '+message(error);progress(s);}}
+ // Reads of one request are ordered: a newer read (automatic or manual) supersedes older ones, and an ended request never returns to pending.
+ const ENDED=new Set(['completed','revoked','expired']);
+ async function refreshSender(s,{manual=false}={}){
+  if(!sendCurrent(s)||!s.requestId||s.busy||!manual&&(s.pollJob||document.visibilityState==='hidden'))return;const job={};s.pollJob=job;s.lastPoll=Date.now();const id=s.requestId,live=()=>sendCurrent(s)&&s.requestId===id&&s.pollJob===job;
+  try{const data=await request(s,{action:'read',id},live);if(!live())return;const record=normalizeRecord(data.record,data.record?.status==='completed');if(record.requestId!==id&&record.id!==id)throw fail('CLIENT_INVALID_RESPONSE');if(!live())return;
+   const known=requestState(s);if(ENDED.has(known)&&record.status!==known&&!(known==='completed'&&record.status==='completed'))return;
+   s.record=record;s.readError='';renderCustomerFields(s.customerView,record);progress(s);
+   if(record.status==='completed')status(s.status,'고객 입력과 서명이 완료되었습니다.','success');else if(record.status!=='pending')status(s.status,record.status==='expired'?'요청 기한이 지났습니다. 새 요청으로 다시 보내 주세요.':'취소된 요청입니다.','warning');}
+  catch(error){if(live()){s.readError='진행 상태를 확인하지 못했습니다. '+message(error);progress(s);}}
   finally{if(s.pollJob===job)s.pollJob=null;}
  }
  function normalizePhone(value){let v=value.replace(/[ ()-]/g,'');if(v.startsWith('+82'))v='0'+v.slice(3);return v;}
@@ -94,7 +99,7 @@
   if(state0&&state0!=='pending'&&s.link.value){s.link.value='';if(s.attempt)s.attempt.link=null;}
   const usable=!!s.link.value&&state0==='pending';s.copy.disabled=s.busy||!usable;s.copy.hidden=!usable;s.linkBox.hidden=!usable;if(!usable)s.link.hidden=true;s.fresh.hidden=!s.requestId||s.busy;
   // A finished request needs no re-check button; editing any field brings the send button back for a new request.
-  let matching=false;try{matching=s.attempt?.key===JSON.stringify(inputValues(s));}catch{}s.submit.hidden=!s.busy&&matching&&!!s.record&&s.record.status!=='pending';
+  let matching=false;try{matching=s.attempt?.key===JSON.stringify(inputValues(s));}catch{}const ended=requestState(s);s.submit.hidden=!s.busy&&matching&&!!s.requestId&&(ended==='revoked'||ended==='expired'||ended==='completed'&&s.record?.status==='completed');
   const shown=!!s.requestId;s.card.hidden=!shown;if(!shown)return;const state=state0||'pending',delivery=s.delivery||'pending',steps=[...s.card.querySelectorAll('[data-step]')];
   s.cardNote.textContent=s.readError||'';s.cardNote.hidden=!s.readError;
   const marks={send:delivery==='sent'?'done':delivery==='failed'?'error':'current',input:state==='completed'?'done':state==='pending'?'current':'error',sign:state==='completed'?'done':''};
@@ -108,11 +113,15 @@
  function safeLink(value){try{const url=new URL(value);return url.origin===location.origin&&url.pathname==='/purchase-confirmation.html'&&!url.search&&/^#[a-f0-9]{64}$/.test(url.hash)?url.href:null;}catch{return null;}}
  async function submit(s,event){event.preventDefault();if(!sendCurrent(s)||s.busy)return;
   // Re-checking a request the server already issued only reads it; create is repeated only when its result was unknown.
-  {let same=false;try{same=s.attempt?.key===JSON.stringify(inputValues(s));}catch{}if(same&&s.attempt.finished&&!s.attempt.uncertain&&s.requestId){s.lastPoll=0;s.pollJob=null;s.submit.disabled=true;status(s.status,'진행 상태를 다시 확인하고 있습니다.');try{await refreshSender(s);}finally{if(sendCurrent(s)){s.submit.disabled=s.busy;if(!s.readError&&requestState(s)==='pending')status(s.status,'고객 입력을 기다리고 있습니다. 문자는 다시 보내지 않았습니다.');else if(s.readError)status(s.status,s.readError,'error');}}return;}}
+  {let same=false;try{same=s.attempt?.key===JSON.stringify(inputValues(s));}catch{}const attempt=s.attempt;
+   if(same&&attempt.finished&&!attempt.uncertain&&attempt.requestId){
+    if(s.requestId!==attempt.requestId){s.requestId=attempt.requestId;s.delivery=attempt.delivery;s.requestStatus=attempt.status;s.record=null;s.readError='';if(attempt.link)s.link.value=attempt.link;}
+    const id=s.requestId,mine=()=>sendCurrent(s)&&s.requestId===id&&s.attempt===attempt;s.lastPoll=0;s.submit.disabled=true;status(s.status,'진행 상태를 다시 확인하고 있습니다.');progress(s);
+    try{await refreshSender(s,{manual:true});}finally{if(mine()){s.submit.disabled=s.busy;if(!s.readError&&requestState(s)==='pending')status(s.status,'고객 입력을 기다리고 있습니다. 문자는 다시 보내지 않았습니다.');else if(s.readError&&s.status.dataset.tone!=='success'&&s.status.dataset.tone!=='warning')status(s.status);sendControls(s);}}return;}}
   let values;try{values=inputValues(s);}catch(error){status(s.status,message(error),'error');return;}const key=JSON.stringify(values);if(!s.attempt||s.attempt.key!==key)s.attempt={id:crypto.randomUUID(),key,payload:values,finished:false,uncertain:false};const attempt=s.attempt;s.busy=true;status(s.status,'문자 접수를 확인하고 있습니다.');sendControls(s);
   try{const data=await request(s,{action:'create',flowVersion:'purchase-v2',requestId:attempt.id,...attempt.payload},()=>sendCurrent(s)&&s.attempt===attempt);const item=data.request;
    if(typeof data.created!=='boolean'||!item||!UUID.test(item.id||'')||!STATUSES.has(item.status)||!DELIVERY.has(item.deliveryStatus)||!dateValid(item.expiresAt))throw fail('CLIENT_INVALID_RESPONSE',true);
-   const link=data.created?safeLink(data.link):null;if(data.created&&!link)throw fail('CLIENT_INVALID_RESPONSE',true);if(link){s.link.value=link;attempt.link=link;}attempt.finished=true;attempt.uncertain=false;
+   const link=data.created?safeLink(data.link):null;if(data.created&&!link)throw fail('CLIENT_INVALID_RESPONSE',true);if(link){s.link.value=link;attempt.link=link;}attempt.finished=true;attempt.uncertain=false;attempt.requestId=item.id;attempt.delivery=item.deliveryStatus;attempt.status=item.status;
    const text=data.created?item.deliveryStatus==='sent'?'문자 접수를 완료했습니다.':item.deliveryStatus==='failed'?'문자가 접수되지 않았습니다. 링크를 복사해 전달할 수 있습니다.':'문자 접수 여부를 확인하지 못했습니다. 문자를 자동으로 다시 보내지 않습니다.':'이미 생성된 요청입니다. 문자를 다시 보내지 않았습니다.';
    s.requestId=item.id;s.delivery=item.deliveryStatus;s.requestStatus=item.status;s.readError='';s.record=null;s.lastPoll=0;renderCustomerFields(s.customerView,null);status(s.status,text,item.deliveryStatus==='sent'?'success':item.deliveryStatus==='failed'?'error':'warning');
   }catch(error){if(sendCurrent(s)&&s.attempt===attempt){attempt.uncertain=error?.uncertain===true;status(s.status,attempt.uncertain?'접수 결과를 확인하지 못했습니다. 입력을 유지한 채 다시 확인해 주세요.':message(error),'error');}}
@@ -129,7 +138,7 @@
   form.addEventListener('submit',event=>void submit(s,event));form.addEventListener('input',event=>{if(!sendCurrent(s)||s.busy||event.target===link)return;if(event.target===fields.amountWon&&/^[\d,]*$/.test(event.target.value))event.target.value=event.target.value.replace(/,/g,'').replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+(?!\d))/g,',');let same=false;try{same=s.attempt?.key===JSON.stringify(inputValues(s));}catch{}if(!same){link.value='';link.hidden=true;s.requestId=null;s.delivery=null;s.requestStatus=null;s.readError='';s.record=null;s.pollJob=null;abortAll(s);window.SnotePurchaseDocuments?.reset?.();renderCustomerFields(customerView,null);status(note);}sendControls(s);});
   // A new request starts from an empty form; the sent one keeps its own record on the server and in the customer list.
   fresh.onclick=()=>{if(!sendCurrent(s)||s.busy)return;s.attempt=null;for(const field of Object.values(fields))field.value='';form.dispatchEvent(new Event('input',{bubbles:true}));fields.customerName.focus();};
-  copy.onclick=async()=>{const value=link.value;if(!sendCurrent(s)||!value||s.busy)return;try{await navigator.clipboard.writeText(value);if(sendCurrent(s)&&link.value===value)status(note,'링크를 복사했습니다.','success');}catch{if(sendCurrent(s)&&link.value===value){link.hidden=false;link.focus();link.select();status(note,'자동 복사가 안 됩니다. 선택된 링크를 복사해 주세요.');}}};close.onclick=()=>clearSender();dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopPropagation();clearSender();});dialog.addEventListener('close',()=>{if(sender===s)clearSender();});s.guard=setInterval(()=>{if(!sendCurrent(s))clearSender({restoreFocus:false});else if(s.requestId&&(requestState(s)||'pending')==='pending'&&Date.now()-s.lastPoll>=10000)void refreshSender(s);},250);dialog.showModal();sendControls(s);fields.customerName.focus();return true;
+  copy.onclick=async()=>{const value=link.value;if(!sendCurrent(s)||!value||s.busy)return;try{await navigator.clipboard.writeText(value);if(sendCurrent(s)&&link.value===value)status(note,'링크를 복사했습니다.','success');}catch{if(sendCurrent(s)&&link.value===value){link.hidden=false;link.focus();link.select();status(note,'자동 복사가 안 됩니다. 선택된 링크를 복사해 주세요.');}}};close.onclick=()=>clearSender();dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopPropagation();clearSender();});dialog.addEventListener('close',()=>{if(sender===s)clearSender();});s.guard=setInterval(()=>{if(!sendCurrent(s))clearSender({restoreFocus:false});else if(s.requestId&&((requestState(s)||'pending')==='pending'||requestState(s)==='completed'&&s.record?.status!=='completed')&&Date.now()-s.lastPoll>=10000)void refreshSender(s);},250);dialog.showModal();sendControls(s);fields.customerName.focus();return true;
  }
  function normalizeRecord(raw,full=false){
   const state=raw?.status||'completed';if(!raw||!UUID.test(raw.id||'')||raw.requestId!==undefined&&!UUID.test(raw.requestId)||!validText(raw.customerName,60)||!validText(raw.plate,20)||!PHONE.test(raw.phone||'')||!Number.isSafeInteger(raw.amountWon)||raw.amountWon<1||raw.amountWon>1e12||!STATUSES.has(state)||state==='completed'&&!dateValid(raw.submittedAt)||state!=='completed'&&raw.submittedAt!=null)throw fail('CLIENT_INVALID_RESPONSE');
