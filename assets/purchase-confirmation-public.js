@@ -58,7 +58,7 @@
   const sole=ownerType==='sole_business';
   text('owner-name-label',sole?'성함(상호)':'성함');text('company-name-label','차량 소유 법인명');byId('company-name-row').hidden=ownerType!=='corporation';byId('company-name').required=ownerType==='corporation';
   byId('resident-number-row').hidden=!sole;byId('resident-number').required=sole;
-  photoRow('business').hidden=!business;if(!business&&photos.has('business'))clearPhoto('business');
+  photoRow('business').hidden=!business;if(!business&&(photos.has('business')||preparing.has('business')))clearPhoto('business');
   text('identity-label',ownerType?(business?'사업자등록번호':'주민등록번호'):'식별번호');byId('identity-number').maxLength=business?12:14;
   text('identity-help',ownerType?'계약서 작성에 사용할 번호를 입력해 주세요.':'차량 소유주 구분을 먼저 선택해 주세요.');
   if(isV2())text('privacy-note',privacyCopy());
@@ -95,12 +95,13 @@
   const limit=id==='address-base'?240:id==='bank-name'?80:id==='bank-holder'?100:60;return!!v&&v.length<=limit;
  }
  // Document photos stay in memory, re-encoded to JPEG here; the server seals them before SQL.
- const PHOTO_SLOTS=['identity','business','vehicle'],photos=new Map();let photoVersion=0;
+ // Each slot has a job number: removing, replacing, changing the owner type or resetting invalidates a photo still being prepared.
+ const PHOTO_SLOTS=['identity','business','vehicle'],photos=new Map(),preparing=new Set(),photoJobs={identity:0,business:0,vehicle:0};let photoVersion=0;
  const neededPhotos=()=>['identity','vehicle',...(businessOwner()?['business']:[])];
- const photosValid=()=>neededPhotos().every(slot=>photos.has(slot))&&[...photos.keys()].every(slot=>neededPhotos().includes(slot));
+ const photosValid=()=>!preparing.size&&neededPhotos().every(slot=>photos.has(slot))&&[...photos.keys()].every(slot=>neededPhotos().includes(slot));
  function documentsPayload(){const result={};for(const slot of neededPhotos())result[slot]=photos.get(slot).slice('data:image/jpeg;base64,'.length);return result;}
  function photoRow(slot){return document.querySelector('[data-pc-photo="'+slot+'"]');}
- function clearPhoto(slot,state='첨부하지 않음'){const row=photoRow(slot);if(photos.delete(slot))photoVersion++;row.querySelector('input').value='';const img=row.querySelector('img');img.removeAttribute('src');img.hidden=true;row.querySelector('.pc-photo-remove').hidden=true;row.querySelector('.pc-photo-pick span').textContent='사진 선택';row.querySelector('.pc-photo-state').textContent=state;row.dataset.ready='false';}
+ function clearPhoto(slot,state='첨부하지 않음'){const row=photoRow(slot);photoJobs[slot]++;preparing.delete(slot);if(photos.delete(slot))photoVersion++;row.querySelector('input').value='';const img=row.querySelector('img');img.removeAttribute('src');img.hidden=true;row.querySelector('.pc-photo-remove').hidden=true;row.querySelector('.pc-photo-pick span').textContent='사진 선택';row.querySelector('.pc-photo-state').textContent=state;row.dataset.ready='false';}
  function clearPhotos(){for(const slot of PHOTO_SLOTS)clearPhoto(slot);}
  async function resizePhoto(file){
   if(!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)||!file.size||file.size>16*1024*1024)throw Error('format');
@@ -312,10 +313,12 @@
  for(const id of ['vehicle-confirmed','amount-confirmed'])byId(id).addEventListener('change',()=>{if(pendingSubmission)return;if(!byId(id).checked){clearSignature(true);byId('consent').checked=false;}updateControls();});
  for(const slot of PHOTO_SLOTS){const row=photoRow(slot),input=row.querySelector('input');
   row.querySelector('.pc-photo-remove').addEventListener('click',()=>{if(busy||pendingSubmission)return;clearPhoto(slot);resetTaxEvidence();resetSignatureEvidence();updateControls();input.focus();});
-  input.addEventListener('change',async()=>{const file=input.files[0];if(!file||busy||pendingSubmission)return;const version=epoch,state=row.querySelector('.pc-photo-state');state.textContent='사진을 준비하고 있습니다.';
-   try{const data=await resizePhoto(file);if(!current(version)||pendingSubmission)return;photos.set(slot,data);photoVersion++;const img=row.querySelector('img');img.src=data;img.hidden=false;row.querySelector('.pc-photo-remove').hidden=false;row.querySelector('.pc-photo-pick span').textContent='다시 선택';state.textContent='첨부됨';row.dataset.ready='true';}
-   catch{if(current(version))clearPhoto(slot,'사진을 읽지 못했습니다. 밝은 곳에서 다시 찍어 주세요.');}
-   finally{input.value='';if(current(version)){resetTaxEvidence();resetSignatureEvidence();updateControls();}}});}
+  input.addEventListener('change',async()=>{const file=input.files[0];if(!file||busy||pendingSubmission)return;const version=epoch,job=++photoJobs[slot],state=row.querySelector('.pc-photo-state'),live=()=>current(version)&&photoJobs[slot]===job&&!pendingSubmission;
+   // While a photo is prepared the slot counts as missing, so 다음 and 제출 stay disabled.
+   if(photos.delete(slot))photoVersion++;preparing.add(slot);row.dataset.ready='false';state.textContent='사진을 준비하고 있습니다.';resetTaxEvidence();resetSignatureEvidence();updateControls();
+   try{const data=await resizePhoto(file);if(!live())return;photos.set(slot,data);photoVersion++;const img=row.querySelector('img');img.src=data;img.hidden=false;row.querySelector('.pc-photo-remove').hidden=false;row.querySelector('.pc-photo-pick span').textContent='다시 선택';state.textContent='첨부됨';row.dataset.ready='true';}
+   catch{if(live()){clearPhoto(slot,'사진을 읽지 못했습니다. 밝은 곳에서 다시 찍어 주세요.');resetTaxEvidence();resetSignatureEvidence();updateControls();}}
+   finally{if(photoJobs[slot]===job&&current(version)){preparing.delete(slot);input.value='';resetTaxEvidence();resetSignatureEvidence();updateControls();}}});}
  byId('consent').addEventListener('change',updateControls);byId('identity-consent').addEventListener('change',updateControls);byId('signature-clear').addEventListener('click',()=>{clearSignature();updateControls();canvas.focus({preventScroll:true});});byId('submit').addEventListener('click',()=>void submit());byId('retry-info').addEventListener('click',()=>void loadInfo());
  canvas.addEventListener('pointerdown',event=>{if(signatureLocked()||activePointer!==null||!ink||event.pointerType==='mouse'&&event.button!==0)return;event.preventDefault();if(strokes.length>=24||strokes.reduce((n,s)=>n+s.length,0)>=1200){overflow=true;signatureStatus('서명이 너무 길어졌습니다. 지우고 다시 서명해 주세요.',true);updateControls();return;}resizeSignature();activePointer=event.pointerId;strokes.push([point(event)]);try{canvas.setPointerCapture(event.pointerId);}catch{}canvas.removeAttribute('aria-invalid');message('');drawSignature();updateControls();});
  canvas.addEventListener('pointermove',event=>{if(event.pointerId!==activePointer||signatureLocked()||overflow)return;event.preventDefault();appendPoint(event);});

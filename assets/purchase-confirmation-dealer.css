@@ -176,3 +176,11 @@
  .pcf-photo-buttons{display:flex;flex-wrap:wrap;gap:8px}
  .pcf-photo-buttons .pcf-secondary{min-height:40px}
 }
+@media screen{
+ #purchase-confirmation-photo-dialog{box-sizing:border-box;width:min(920px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:18px 18px 16px;border:0;border-radius:16px;background:#fff;box-shadow:0 24px 70px #0f1f3340;overflow:auto}
+ #purchase-confirmation-photo-dialog::backdrop{background:#0f1c2bcc}
+ #purchase-confirmation-photo-dialog h2{margin:0 44px 12px 2px;font-size:15px;font-weight:650;color:#26364a}
+ #purchase-confirmation-photo-dialog img{display:block;max-width:100%;max-height:calc(100dvh - 110px);margin:0 auto;border-radius:10px;object-fit:contain;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ #purchase-confirmation-photo-dialog>.snote-popup-close{position:absolute;inset:12px 12px auto auto;width:30px;height:30px;min-width:30px;min-height:30px}
+}
+@media print{#purchase-confirmation-photo-dialog{display:none!important}}

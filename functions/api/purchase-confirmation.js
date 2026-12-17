@@ -422,7 +422,7 @@ async function perform(request, config, body, env) {
       const business = candidate.value.ownerType !== 'personal', keys = Object.keys(documents);
       const expected = ['identity', 'vehicle', ...(business ? ['business'] : [])];
       if (keys.length !== expected.length || !expected.every(slot => Object.hasOwn(documents, slot))) fail('VALIDATION_ERROR');
-    } else if (candidate?.current && context) fail('VALIDATION_ERROR');
+    } else if (candidate?.current) fail('VALIDATION_ERROR'); // every 2026-12-17 submission, including an exact retry, carries its photos
     const details = candidate?.value ?? null;
     const args = { p_token_hash: tokenHash, p_session_hash: sessionHash, p_submission_id: submissionId, p_signature: drawing, p_consent_version: version };
     if (details) {
@@ -431,6 +431,9 @@ async function perform(request, config, body, env) {
     }
     if (documents !== undefined) {
       try { args.p_documents = await sealPurchasePhotos(documents, tokenHash, (await getResidentEncryptionKeys(env)).key); } catch { fail('VALIDATION_ERROR'); }
+      // Keyed digests of the plain photos let SQL accept only an identical retry; ciphertext differs per attempt.
+      args.p_document_hashes = {};
+      for (const slot of Object.keys(documents)) args.p_document_hashes[slot] = await hmac(config.otpSecret, `snote-purchase-document:v1:${slot}:${documents[slot]}`);
     }
     const data = requireOk(await rpc(config, documents !== undefined ? 'snote_purchase_submit_v3' : details ? 'snote_purchase_submit_v2' : 'snote_purchase_submit', args));
     const requestId = id(data.id), recordId = id(data.recordId);

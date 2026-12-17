@@ -25,13 +25,13 @@
  function closeButton(label){const b=node('button','snote-popup-close','×');b.type='button';b.setAttribute('aria-label',label);return b;}
  function abortAll(s){for(const controller of s.controllers)controller.abort();s.controllers.clear();}
  function wait(promise,signal){if(signal.aborted)return Promise.reject(fail('ABORTED'));let abort;return Promise.race([promise,new Promise((_,reject)=>{abort=()=>reject(fail('ABORTED'));signal.addEventListener('abort',abort,{once:true});})]).finally(()=>signal.removeEventListener('abort',abort));}
- async function request(s,payload,isCurrent){
+ async function request(s,payload,isCurrent,maxBytes=256*1024){
   if(!isCurrent())throw fail('CONTEXT_CHANGED');const controller=new AbortController();s.controllers.add(controller);const timer=setTimeout(()=>controller.abort(),30000);
   try{const token=await wait(s.scope.cloud.getAccessToken(),controller.signal);if(!isCurrent())throw fail('CONTEXT_CHANGED');if(typeof token!=='string'||!token)throw fail('UNAUTHORIZED');
    const response=await fetch(API,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload),signal:controller.signal});
    if(!isCurrent())throw fail('CONTEXT_CHANGED');if(!(response.headers.get('content-type')||'').includes('application/json'))throw fail('CLIENT_INVALID_RESPONSE',true);
    const reader=response.body?.getReader();if(!reader)throw fail('CLIENT_INVALID_RESPONSE',true);const chunks=[];let size=0;
-   while(true){const{done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>256*1024){void reader.cancel().catch(()=>{});throw fail('CLIENT_INVALID_RESPONSE',true);}chunks.push(value);}
+   while(true){const{done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>maxBytes){void reader.cancel().catch(()=>{});throw fail('CLIENT_INVALID_RESPONSE',true);}chunks.push(value);}
    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw fail('CLIENT_INVALID_RESPONSE',true);}
    if(!isCurrent())throw fail('CONTEXT_CHANGED');if(!response.ok||data?.ok!==true)throw fail(typeof data?.code==='string'?data.code:'UPSTREAM_ERROR',response.status>=500);return data;
   }catch(error){if(!isCurrent())throw fail('CONTEXT_CHANGED');if(error?.name==='AbortError'||error instanceof TypeError||error?.code==='ABORTED')throw fail('NETWORK',true);throw error;}
@@ -69,19 +69,31 @@
  const PHOTO_LABEL={identity:'신분증',business:'사업자등록증',vehicle:'자동차등록증'},PHOTO_ORDER=['identity','business','vehicle'];
  async function loadPhotos(d,record){
   if(!detailCurrent(d)||record.status!=='completed'||record.flowVersion!=='purchase-v2'||d.photoBox?.dataset.recordId===record.id)return;
-  const box=node('div','pcf-photos');box.dataset.recordId=record.id;d.photoBox=box;
-  try{const data=await request(d,{action:'read-document',id:record.id,slot:'list'},()=>detailCurrent(d)&&d.record===record);
-   if(!detailCurrent(d)||d.record!==record||!Array.isArray(data.slots))return;const slots=PHOTO_ORDER.filter(slot=>data.slots.includes(slot));if(!slots.length)return;
-   box.append(node('h3','pcf-sign-label','첨부 사진'));const row=node('div','pcf-photo-buttons');
-   for(const slot of slots){const button=node('button','pcf-secondary',PHOTO_LABEL[slot]+' 보기');button.type='button';button.dataset.purchasePhoto=slot;button.onclick=()=>void showPhoto(d,record,slot,button);row.append(button);}
-   box.append(row);const sign=d.content.querySelector('.pcf-sign');if(sign)sign.after(box);else d.content.append(box);
-  }catch{/* Photos are optional for older records; the facts stay usable. */}
+  const box=node('div','pcf-photos');box.dataset.recordId=record.id;d.photoBox=box;const sign=d.content.querySelector('.pcf-sign');if(sign)sign.after(box);else d.content.append(box);
+  const live=()=>detailCurrent(d)&&d.record===record&&d.photoBox===box;
+  box.replaceChildren(node('p','pcf-status','첨부 사진을 확인하고 있습니다.'));
+  try{const data=await request(d,{action:'read-document',id:record.id,slot:'list'},live);
+   if(!live())return;if(!Array.isArray(data.slots))throw fail('CLIENT_INVALID_RESPONSE');const slots=PHOTO_ORDER.filter(slot=>data.slots.includes(slot));
+   if(!slots.length){box.replaceChildren();box.hidden=true;return;}
+   const row=node('div','pcf-photo-buttons');for(const slot of slots){const button=node('button','pcf-secondary',PHOTO_LABEL[slot]+' 보기');button.type='button';button.dataset.purchasePhoto=slot;button.onclick=()=>void showPhoto(d,record,slot,button);row.append(button);}
+   box.replaceChildren(node('h3','pcf-sign-label','첨부 사진'),row);
+  }catch(error){
+   // A failed list is not "no photos": say so and offer a retry.
+   if(!live())return;const note=node('p','pcf-status','첨부 사진을 불러오지 못했습니다. '+message(error)),retry=node('button','pcf-text','다시 시도');note.dataset.tone='error';retry.type='button';retry.dataset.purchasePhotoRetry='';retry.onclick=()=>{if(!live())return;d.photoBox=null;box.remove();void loadPhotos(d,record);};box.replaceChildren(node('h3','pcf-sign-label','첨부 사진'),note,retry);
+  }
  }
+ // The photo opens in its own modal dialog above the record dialog (a page overlay would sit behind the top layer).
+ function closePhoto(d,{restoreFocus=true}={}){const view=d?.photoView;if(!view)return;d.photoView=null;clearTimeout(view.timer);view.img.removeAttribute('src');if(view.dialog.open)view.dialog.close();view.dialog.remove();if(restoreFocus&&view.origin?.isConnected&&detailCurrent(d))view.origin.focus({preventScroll:true});}
  async function showPhoto(d,record,slot,button){
   if(!detailCurrent(d)||d.photoBusy)return;d.photoBusy=true;button.disabled=true;button.setAttribute('aria-busy','true');
-  try{const data=await request(d,{action:'read-document',id:record.id,slot},()=>detailCurrent(d)&&d.record===record);
+  try{const data=await request(d,{action:'read-document',id:record.id,slot},()=>detailCurrent(d)&&d.record===record,1000000);
    if(!detailCurrent(d)||d.record!==record||data.slot!==slot||typeof data.image!=='string'||!/^\/9j\//.test(data.image))throw fail('CLIENT_INVALID_RESPONSE');
-   window.SnoteVehicleImageViewer?.open({src:'data:image/jpeg;base64,'+data.image,origin:button,isCurrent:()=>detailCurrent(d)&&d.record===record,alt:PHOTO_LABEL[slot]+' 사진'});
+   closePhoto(d,{restoreFocus:false});
+   const dialog=node('dialog','pcf-photo-dialog snote-popup-native'),title=node('h2',null,PHOTO_LABEL[slot]),img=node('img'),close=closeButton(PHOTO_LABEL[slot]+' 사진 닫기');dialog.id='purchase-confirmation-photo-dialog';dialog.setAttribute('aria-label',PHOTO_LABEL[slot]+' 사진');img.alt=PHOTO_LABEL[slot]+' 사진';img.src='data:image/jpeg;base64,'+data.image;img.draggable=false;img.addEventListener('contextmenu',event=>event.preventDefault());dialog.append(title,img,close);document.body.append(dialog);
+   const view={dialog,img,origin:button,timer:null};d.photoView=view;
+   close.onclick=()=>closePhoto(d);dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopPropagation();closePhoto(d);});dialog.addEventListener('close',()=>{if(d.photoView===view)closePhoto(d);});
+   // Like sales ID photos, the picture closes by itself after 90 seconds.
+   view.timer=setTimeout(()=>{if(d.photoView===view)closePhoto(d);},90000);dialog.showModal();close.focus({preventScroll:true});
   }catch(error){if(detailCurrent(d))status(d.status,'사진을 불러오지 못했습니다. '+message(error),'error');}
   finally{d.photoBusy=false;if(button.isConnected){button.disabled=false;button.setAttribute('aria-busy','false');}}
  }
@@ -193,7 +205,7 @@
  }
  function checkedSignature(value){if(!value||Object.keys(value).some(key=>!['version','strokes'].includes(key))||value.version!==1||!Array.isArray(value.strokes)||!value.strokes.length||value.strokes.length>24)throw fail('CLIENT_INVALID_RESPONSE');const points=[];let distinct=false;const strokes=value.strokes.map(stroke=>{if(!Array.isArray(stroke)||!stroke.length||stroke.length>256)throw fail('CLIENT_INVALID_RESPONSE');return stroke.map(point=>{if(!Array.isArray(point)||point.length!==2||point.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0||v>1)||points.length>=1200)throw fail('CLIENT_INVALID_RESPONSE');const units=point.map(v=>Math.round(v*10000));if(!distinct)distinct=points.some(previous=>(previous[0]-units[0])**2+(previous[1]-units[1])**2>50**2);points.push(units);return units.map(v=>v/10000);});});if(!distinct)throw fail('CLIENT_INVALID_RESPONSE');return{version:1,strokes};}
  function drawSignature(canvas,value){canvas.width=640;canvas.height=240;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,640,240);ctx.strokeStyle='#24354a';ctx.lineWidth=2.5;ctx.lineCap=ctx.lineJoin='round';for(const stroke of value.strokes){ctx.beginPath();for(let i=0;i<stroke.length;i++){const[x,y]=stroke[i];if(i)ctx.lineTo(12+x*616,12+y*216);else ctx.moveTo(12+x*616,12+y*216);}ctx.stroke();}}
- function closeDetail({restoreFocus=true}={}){const d=detail;if(!d)return;detail=null;d.live=false;clearInterval(d.timer);abortAll(d);window.SnotePurchaseDocuments?.reset?.();if(d.owner.reading===d){d.owner.reading=false;listControls(d.owner);}clearPrint(d);d.record=null;d.canvas.width=d.canvas.height=0;d.content.replaceChildren();d.status.textContent='';if(d.dialog.open)d.dialog.close();d.dialog.remove();if(restoreFocus&&listCurrent(d.owner)&&d.origin?.isConnected)d.origin.focus({preventScroll:true});}
+ function closeDetail({restoreFocus=true}={}){const d=detail;if(!d)return;closePhoto(d,{restoreFocus:false});detail=null;d.live=false;clearInterval(d.timer);abortAll(d);window.SnotePurchaseDocuments?.reset?.();if(d.owner.reading===d){d.owner.reading=false;listControls(d.owner);}clearPrint(d);d.record=null;d.canvas.width=d.canvas.height=0;d.content.replaceChildren();d.status.textContent='';if(d.dialog.open)d.dialog.close();d.dialog.remove();if(restoreFocus&&listCurrent(d.owner)&&d.origin?.isConnected)d.origin.focus({preventScroll:true});}
  function clearPrint(d){const job=d.printJob;if(!job)return;d.printJob=null;clearTimeout(job.timer);clearTimeout(job.loadTimer);job.cancelLoad?.();job.cancelLoad=null;job.image?.removeAttribute('src');job.frame.onload=null;job.frame.remove();window.removeEventListener('afterprint',job.done);d.print.disabled=!d.record;d.print.setAttribute('aria-busy','false');}
  // Printing keeps the full fact list; on screen the name, plate and amount already sit in the summary line above.
  function facts(record,doc=document,screen=false){const dl=doc.createElement('dl');dl.className='pcf-facts';const all=[['고객성명',record.customerName],['차량번호',record.plate],['차명',record.customer?.carModel||record.documentContext?.vehicle?.model||''],['매매금액',money(record.amountWon)],['전화번호',phoneText(record.phone)],['확인일시',record.submittedAt?date(record.submittedAt):'입력 대기'],['담당',[record.companyName,record.ownerName].filter(Boolean).join(' · ')]];for(const[label,value]of all){if(screen&&(['고객성명','차량번호','매매금액'].includes(label)||label==='차명'&&!value))continue;const dt=doc.createElement('dt'),dd=doc.createElement('dd');dt.textContent=label;dd.textContent=value||'—';dl.append(dt,dd);}return dl;}
