@@ -308,7 +308,7 @@ async function rpc(config, name, args, jwt) {
   try {
     ({ response, data } = await fetchJson(`${config.supabase}/rest/v1/rpc/${name}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: jwt ? config.publishable : config.serviceRole, Authorization: `Bearer ${jwt || config.serviceRole}` }, body: JSON.stringify(args)
-    }, 15000, name === 'snote_intake_read_id_image' ? 750000 : 256 * 1024));
+    }, 15000, ['snote_intake_read_id_image', 'snote_purchase_read_document'].includes(name) ? 750000 : 256 * 1024));
   } catch { fail('UPSTREAM_ERROR'); }
   if (!response.ok) {
     if (object(data) && DB_SETUP_CODES.has(data.code)) fail('DB_SETUP_REQUIRED');

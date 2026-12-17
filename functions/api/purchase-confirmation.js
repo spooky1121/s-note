@@ -4,6 +4,8 @@ import { sameOriginRequest } from '../_shared/api-security.js';
 import { inspectConfiguration, configuration, invitationOrigin, publicOriginMatches, sameOrigin, json, errorResponse,
   fail, object, whitelist, phone, token, uuid, signature, boundedJson,
   randomToken, sha, hmac, randomCode, rpc, fetchJson, auth, sendMessage, getResidentEncryptionKeys } from './customer-intake.js';
+import { PHOTO_LIMIT, hasPhotoHeader } from '../_shared/intake-limits.mjs';
+import { PURCHASE_SLOTS, sealPurchasePhotos, openPurchasePhoto } from '../_shared/purchase-photos.mjs';
 
 const LEGACY_FLOW = 'purchase-v1';
 const FLOW = 'purchase-v2';
@@ -19,10 +21,10 @@ const STATUSES = new Set(['pending', 'completed', 'revoked', 'expired']);
 const DELIVERIES = new Set(['pending', 'sent', 'failed', 'unknown']);
 const ACTIONS = Object.freeze({
   create: ['requestId', 'customerName', 'plate', 'amountWon', 'phone'],
-  list: ['status', 'cursor', 'archived'], read: ['id'], revoke: ['id'],
+  list: ['status', 'cursor', 'archived'], read: ['id'], 'read-document': ['id', 'slot'], revoke: ['id'],
   trash: ['id', 'expectedVersion'], restore: ['id', 'expectedVersion'],
   info: ['token'], 'send-code': ['token', 'phone'], verify: ['token', 'challengeId', 'code'],
-  submit: ['token', 'session', 'submissionId', 'vehicleConfirmed', 'amountConfirmed', 'consent', 'signature', 'identityConsent', 'customer']
+  submit: ['token', 'session', 'submissionId', 'vehicleConfirmed', 'amountConfirmed', 'consent', 'signature', 'identityConsent', 'customer', 'documents']
 });
 function origin(request, config) {
   if (!sameOriginRequest(request)) fail('ORIGIN_NOT_ALLOWED');
@@ -299,7 +301,21 @@ async function perform(request, config, body, env) {
   if (body.flowVersion !== undefined && !FLOWS.has(body.flowVersion)) fail('INVALID_REQUEST');
   const action = body.action;
   whitelist(body, ['action', 'flowVersion', ...ACTIONS[action]]);
-  const jwt = ['create', 'list', 'read', 'revoke', 'trash', 'restore'].includes(action) ? auth(request) : undefined;
+  const jwt = ['create', 'list', 'read', 'read-document', 'revoke', 'trash', 'restore'].includes(action) ? auth(request) : undefined;
+  if (action === 'read-document') {
+    // Owner-scoped: the SQL function re-runs read_v2 authorization. 'list' names the stored slots only.
+    const requested = uuid(body.id), slot = body.slot;
+    if (slot !== 'list' && !PURCHASE_SLOTS.includes(slot)) fail('VALIDATION_ERROR');
+    const data = requireOk(await rpc(config, 'snote_purchase_read_document', { p_id: requested, p_slot: slot }, jwt));
+    if (slot === 'list') {
+      if (!Array.isArray(data.slots) || data.slots.some(item => !PURCHASE_SLOTS.includes(item))) fail('UPSTREAM_ERROR');
+      return { ok: true, slots: data.slots };
+    }
+    if (data.slot !== slot || typeof data.ciphertext !== 'string') fail('UPSTREAM_ERROR');
+    const keys = await getResidentEncryptionKeys(env); if (!keys?.keys?.length) fail('CUSTOMER_DATA_UNAVAILABLE');
+    let image; try { image = await openPurchasePhoto(data.ciphertext, data.tokenHash, slot, keys.keys); } catch { fail('UPSTREAM_ERROR'); }
+    return { ok: true, slot, image };
+  }
   if (action === 'create') {
     const version = body.flowVersion ?? LEGACY_FLOW;
     if (version === FLOW && !(await getResidentEncryptionKeys(env)).key) fail('CUSTOMER_DATA_UNAVAILABLE');
@@ -399,13 +415,24 @@ async function perform(request, config, body, env) {
     // A valid old payload may only ask the atomic RPC to prove an already
     // completed exact retry. No pending link can skip the owner/tax/model rules.
     if (candidate && (candidate.legacy || !candidate.current || !candidate.hasCarModel) && context) fail('CUSTOMER_FORM_UPDATED');
+    // The 2026-12-17 form attaches an ID card and the vehicle registration; business owners add the business registration.
+    const documents = body.documents;
+    if (documents !== undefined) {
+      if (!candidate?.current || !object(documents)) fail('VALIDATION_ERROR');
+      const business = candidate.value.ownerType !== 'personal', keys = Object.keys(documents);
+      const expected = ['identity', 'vehicle', ...(business ? ['business'] : [])];
+      if (keys.length !== expected.length || !expected.every(slot => Object.hasOwn(documents, slot))) fail('VALIDATION_ERROR');
+    } else if (candidate?.current && context) fail('VALIDATION_ERROR');
     const details = candidate?.value ?? null;
     const args = { p_token_hash: tokenHash, p_session_hash: sessionHash, p_submission_id: submissionId, p_signature: drawing, p_consent_version: version };
     if (details) {
       args.p_customer_cipher = await encryptCustomer(await getResidentEncryptionKeys(env), tokenHash, details);
       args.p_customer_hash = await customerDigest(config, details);
     }
-    const data = requireOk(await rpc(config, details ? 'snote_purchase_submit_v2' : 'snote_purchase_submit', args));
+    if (documents !== undefined) {
+      try { args.p_documents = await sealPurchasePhotos(documents, tokenHash, (await getResidentEncryptionKeys(env)).key); } catch { fail('VALIDATION_ERROR'); }
+    }
+    const data = requireOk(await rpc(config, documents !== undefined ? 'snote_purchase_submit_v3' : details ? 'snote_purchase_submit_v2' : 'snote_purchase_submit', args));
     const requestId = id(data.id), recordId = id(data.recordId);
     if ((context && requestId !== context.id) || typeof data.alreadySubmitted !== 'boolean' || (!context && data.alreadySubmitted !== true)) fail('UPSTREAM_ERROR');
     return { ok: true, id: requestId, recordId, submittedAt: date(data.submittedAt), alreadySubmitted: data.alreadySubmitted };
@@ -425,7 +452,7 @@ export async function onRequestPost({ request, env }) {
   try {
     origin(request); const config = configuration(env); if (!config) fail('SERVICE_UNAVAILABLE'); origin(request, config);
     if (!publicOriginMatches(config, new URL(request.url).origin)) fail('ORIGIN_NOT_ALLOWED');
-    const { body } = await boundedJson(request); return json(await perform(request, config, body, env));
+    const { body } = await boundedJson(request, hasPhotoHeader(request) ? PHOTO_LIMIT : undefined); return json(await perform(request, config, body, env));
   } catch (error) { return failure(error); }
 }
 export function onRequest(context) {

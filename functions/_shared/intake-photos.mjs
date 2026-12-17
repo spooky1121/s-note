@@ -65,3 +65,5 @@ export async function openPhoto(row,keys) {
   }
   throw Error('unavailable');
 }
+// Shared JPEG checks for other customer document flows (purchase confirmation).
+export { encode as encodeImage, decode as decodeImage, validateJpeg };

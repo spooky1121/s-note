@@ -30,7 +30,10 @@ const PREVIOUS_CUSTOMER={...PREVIOUS_TAX_CUSTOMER,carModel:'합성 차량 모델
 const TAX_CUSTOMER={...LEGACY_CUSTOMER,bankHolder:LEGACY_CUSTOMER.ownerName,ownerType:'personal',taxNoticeVersion:'2026-12-17',taxAcknowledgements:null};
 const CUSTOMER={...TAX_CUSTOMER,carModel:'합성 차량 모델 520i'};
 const SOLE_CUSTOMER={...CUSTOMER,ownerType:'sole_business',identityKind:'business',identityNumber:'1028154742',residentNumber:'9001011234567',taxAcknowledgements:ACKS};
-const submitV2=(patch={})=>submit({flowVersion:'purchase-v2',identityConsent:true,customer:{...CUSTOMER},...patch});
+// Synthetic JPEG framing (SOF 100x100, SOS) — never a real photo.
+const JPEG=Buffer.concat([Buffer.from('ffd8ffc00008080064006401ffda0002','hex'),Buffer.alloc(256,7),Buffer.from('ffd9','hex')]).toString('base64');
+const docsFor=customer=>customer&&Object.hasOwn(customer,'taxNoticeVersion')&&customer.taxNoticeVersion==='2026-12-17'?{identity:JPEG,vehicle:JPEG,...(customer.ownerType!=='personal'?{business:JPEG}:{})}:undefined;
+const submitV2=(patch={})=>{const customer=Object.hasOwn(patch,'customer')?patch.customer:{...CUSTOMER},documents=docsFor(customer);return submit({flowVersion:'purchase-v2',identityConsent:true,customer:{...CUSTOMER},...(documents?{documents}:{}),...patch});};
 async function call(body,{env=ENV,auth=true,method='POST',origin=ENV.CUSTOMER_INTAKE_PUBLIC_ORIGIN,requestOrigin=origin,headers={},raw}={}){
  const h={'Content-Type':'application/json',...headers};if(origin!==null)h.Origin=origin;if(auth)h.Authorization='Bearer '+JWT;
  const result=await onRequest({request:new Request(requestOrigin+'/api/purchase-confirmation',{method,headers:h,...(['GET','HEAD'].includes(method)?{}:{body:raw??JSON.stringify(body)})}),env});
@@ -61,7 +64,7 @@ function fixtureV2(t,hook){return fixture(t,async(e,s)=>{
  if(name==='snote_purchase_context')return response({ok:true,id:ID,snapshot:SNAPSHOT,sessionExpiresAt:EXPIRES,flowVersion:'purchase-v2'});
  if(name==='snote_purchase_verify')return response({ok:true,sessionExpiresAt:EXPIRES,snapshot:SNAPSHOT,flowVersion:'purchase-v2'});
  if(name==='snote_purchase_info')return response({ok:true,...metadata(),phoneMasked:'010-****-0001',flowVersion:'purchase-v2',customer:CUSTOMER});
- if(name==='snote_purchase_submit_v2'){s.v2Submit=e.body;return response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:false});}
+ if(/^snote_purchase_submit_v[23]$/.test(name)){s.v2Submit=e.body;return response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:false});}
  if(name==='snote_purchase_read_v2')return response({ok:true,record:{...completed(),flowVersion:'purchase-v2',consentVersion:'purchase-v2',proof:{...completed().proof,consentVersion:'purchase-v2',customerHash:s.v2Submit?.p_customer_hash},customerCipher:s.v2Submit?.p_customer_cipher,customerHash:s.v2Submit?.p_customer_hash,tokenHash:hash(TOKEN),documentContext:{company:{name:'가상 상사',representative_name:'가상 대표'},vehicle:{plate:SNAPSHOT.plate,year:2026,vin:'SYNTHETICVIN'}}}});
 });}
 
@@ -159,7 +162,7 @@ test('v2 ciphertext is randomized but its keyed retry digest is stable across ex
  const s=fixtureV2(t);assert.equal((await call(submitV2(),{auth:false})).status,200);const first={...s.v2Submit};assert.equal((await call(submitV2(),{auth:false})).status,200);assert.notEqual(s.v2Submit.p_customer_cipher,first.p_customer_cipher);assert.equal(s.v2Submit.p_customer_hash,first.p_customer_hash);assert.equal((await call(submitV2({customer:{...CUSTOMER,bankAccount:'999999123456'}}),{auth:false})).status,200);assert.notEqual(s.v2Submit.p_customer_hash,first.p_customer_hash);assert.equal(smsCalls(s).length,0);
 });
 test('v2 exact retry can complete after the live context closes without reopening any customer information',async t=>{
- const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:true}):null);const result=await call(submitV2(),{auth:false});assert.equal(result.status,200);assert.equal(result.body.alreadySubmitted,true);assert.equal(rpcCalls(s).length,2);assert(!JSON.stringify(result.body).includes(CUSTOMER.ownerName));
+ const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):/\/snote_purchase_submit_v[23]$/.test(e.target.pathname)?response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:true}):null);const result=await call(submitV2(),{auth:false});assert.equal(result.status,200);assert.equal(result.body.alreadySubmitted,true);assert.equal(rpcCalls(s).length,2);assert(!JSON.stringify(result.body).includes(CUSTOMER.ownerName));
 });
 test('v2 cannot be submitted through a legacy context and legacy submissions cannot bypass the customer wizard',async t=>{
  fixture(t);assert.equal((await call(submitV2(),{auth:false})).status,400);fixtureV2(t);assert.equal((await call(submit(),{auth:false})).status,400);assert.equal((await call(submit({customer:CUSTOMER}),{auth:false})).status,400);
@@ -205,7 +208,7 @@ test('personal and sole owners match owner name while corporations match the com
  assert.equal(smsCalls(s).length,0);
 });
 test('old completed v2 canonical payloads retain decryption and exact retry without acquiring new policy defaults',async t=>{
- let pretendNew=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:!pretendNew})):null);
+ let pretendNew=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):/\/snote_purchase_submit_v[23]$/.test(e.target.pathname)?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:!pretendNew})):null);
  const retry=await call(submitV2({customer:LEGACY_CUSTOMER}),{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(LEGACY_CUSTOMER)));const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.customer,{...LEGACY_CUSTOMER,phone:SNAPSHOT.phone});for(const key of ['ownerType','taxNoticeVersion','taxAcknowledgements'])assert(!Object.hasOwn(read.body.record.customer,key));
  pretendNew=true;const invalid=await call(submitV2({customer:LEGACY_CUSTOMER}),{auth:false});assert.equal(invalid.status,502);assert(!invalid.body.recordId);assert.equal(smsCalls(s).length,0);
 });
@@ -219,7 +222,7 @@ test('customer model is normalized, authenticated and returned without modifying
  assert.equal(smsCalls(s).length,0);
 });
 test('pre-model tax customer ciphertext keeps its original canonical digest and exact completed retry',async t=>{
- let pretendNew=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:!pretendNew})):null);
+ let pretendNew=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):/\/snote_purchase_submit_v[23]$/.test(e.target.pathname)?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:!pretendNew})):null);
  const body=submitV2({customer:TAX_CUSTOMER}),retry=await call(body,{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(TAX_CUSTOMER)));const read=await call({action:'read',id:RID});assert.equal(read.status,200);assert.deepEqual(read.body.record.customer,{...TAX_CUSTOMER,phone:SNAPSHOT.phone});assert(!Object.hasOwn(read.body.record.customer,'carModel'));
  pretendNew=true;assert.equal((await call(body,{auth:false})).status,502);assert.equal(smsCalls(s).length,0);
 });
@@ -247,7 +250,7 @@ test('optional vehicle detail validation rejects invalid types, ranges, controls
 test('previous model-only pending clients and completed retries retain their exact original profile hash',async t=>{
  let completed=false;const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')&&completed?response({ok:false,code:'ALREADY_SUBMITTED'}):null);
  assert.equal((await call(submitV2(),{auth:false})).status,200);const original=s.v2Submit.p_customer_hash;assert.equal(original,hmac(ENV.CUSTOMER_INTAKE_OTP_SECRET,'snote-purchase-customer:v2:'+JSON.stringify(CUSTOMER)));
- completed=true;fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):e.target.pathname.endsWith('/snote_purchase_submit_v2')?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:true})):null);const retry=await call(submitV2(),{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,original);
+ completed=true;fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_context')?response({ok:false,code:'ALREADY_SUBMITTED'}):/\/snote_purchase_submit_v[23]$/.test(e.target.pathname)?((s.v2Submit=e.body),response({ok:true,id:ID,recordId:RID,submittedAt:STAMP,alreadySubmitted:true})):null);const retry=await call(submitV2(),{auth:false});assert.equal(retry.status,200);assert.equal(retry.body.alreadySubmitted,true);assert.equal(s.v2Submit.p_customer_hash,original);
 });
 test('staff document dealer phone accepts only canonical or explicit blank and never expands public or list responses',async t=>{
  let dealer={phone:'01099998888'};const s=fixtureV2(t,e=>e.target.pathname.endsWith('/snote_purchase_read_v2')?response({ok:true,record:{...completed(),flowVersion:'purchase-v2',consentVersion:'purchase-v2',proof:{...completed().proof,consentVersion:'purchase-v2'},customerCipher:s.v2Submit?.p_customer_cipher,customerHash:s.v2Submit?.p_customer_hash,tokenHash:hash(TOKEN),documentContext:{company:{name:'가상 상사'},vehicle:{plate:SNAPSHOT.plate},dealer}}}):null);
@@ -273,4 +276,15 @@ test('archive APIs fail closed for mismatched IDs, selected archive partition an
  for(const bad of [{id:ID},{archived:false},{archivedAt:null},{archiveVersion:null},{archiveVersion:-1},{archiveVersion:'1'}]){fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_archive')&&response({ok:true,id:RID,archived:true,archivedAt:STAMP,archiveVersion:1,...bad}));assert.equal((await call({action:'trash',id:RID,expectedVersion:0})).status,502);}
  for(const archivedAt of [null,undefined]){fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_list_archive')&&response({ok:true,records:[{...completed(),archivedAt,archiveVersion:1}],nextCursor:null}));assert.equal((await call({action:'list',archived:true})).status,502);}
  fixture(t,e=>e.target.pathname.endsWith('/snote_purchase_list_archive')&&response({ok:true,records:[{...completed(),archivedAt:STAMP,archiveVersion:1}],nextCursor:null}));assert.equal((await call({action:'list',archived:false})).status,502);
+});
+test('2026-12-17 photos: ID card and vehicle registration always, business registration only for business owners; sealed, then read back only by the owner',async t=>{
+ let stored=null;const s=fixtureV2(t,e=>{const name=e.target.pathname.split('/').at(-1);if(name==='snote_purchase_read_document'){assert.equal(e.options.headers.Authorization,'Bearer '+JWT);return e.body.p_slot==='list'?response({ok:true,id:RID,slots:Object.keys(stored).sort()}):response({ok:true,id:RID,slot:e.body.p_slot,tokenHash:hash(TOKEN),ciphertext:stored[e.body.p_slot]});}return null;});
+ const bad=[{documents:undefined},{documents:{identity:JPEG}},{documents:{identity:JPEG,vehicle:JPEG,business:JPEG}},{documents:{identity:JPEG,vehicle:'not-a-jpeg'}},{customer:SOLE_CUSTOMER,documents:{identity:JPEG,vehicle:JPEG}},{documents:{identity:JPEG,vehicle:JPEG,extra:JPEG}}];
+ for(const patch of bad){const body=submitV2(patch);if(patch.documents===undefined)delete body.documents;const r=await call(body,{auth:false});assert.equal(r.status,400,JSON.stringify(patch));}
+ const ok=await call(submitV2({customer:SOLE_CUSTOMER}),{auth:false});assert.equal(ok.status,200,JSON.stringify(ok.body));stored=s.v2Submit.p_documents;
+ assert.deepEqual(Object.keys(stored).sort(),['business','identity','vehicle']);for(const value of Object.values(stored))assert.notEqual(value,JPEG,'Only ciphertext reaches SQL');
+ const list=await call({action:'read-document',id:RID,slot:'list'});assert.equal(list.status,200);assert.deepEqual(list.body.slots,['business','identity','vehicle']);
+ const image=await call({action:'read-document',id:RID,slot:'vehicle'});assert.equal(image.status,200);assert.equal(image.body.image,JPEG);
+ assert.equal((await call({action:'read-document',id:RID,slot:'vehicle'},{auth:false})).status,401);assert.equal((await call({action:'read-document',id:RID,slot:'joint'})).status,400);
+ stored={...stored,vehicle:stored.identity};assert.equal((await call({action:'read-document',id:RID,slot:'vehicle'})).status,502,'A ciphertext moved to another slot does not decrypt');
 });

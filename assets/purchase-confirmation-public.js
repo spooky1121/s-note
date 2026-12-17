@@ -32,6 +32,7 @@
   for(const id of ['customer-name','plate','amount','verified-phone','signature-summary'])text(id,'');
   for(const id of ['vehicle-confirmed','amount-confirmed','consent','identity-consent'])byId(id).checked=false;
   for(const id of privateFields){byId(id).value='';byId(id).removeAttribute('aria-invalid');}
+  if(typeof clearPhotos==='function')clearPhotos();
   document.querySelectorAll('[name="pc-owner-type-choice"]').forEach(e=>{e.checked=false;});resetTaxEvidence();text('bank-holder-status','');byId('bank-holder-status').hidden=true;
   updateIdentityLabels();
   clearSignature(true);
@@ -57,6 +58,7 @@
   const sole=ownerType==='sole_business';
   text('owner-name-label',sole?'성함(상호)':'성함');text('company-name-label','차량 소유 법인명');byId('company-name-row').hidden=ownerType!=='corporation';byId('company-name').required=ownerType==='corporation';
   byId('resident-number-row').hidden=!sole;byId('resident-number').required=sole;
+  photoRow('business').hidden=!business;if(!business&&photos.has('business'))clearPhoto('business');
   text('identity-label',ownerType?(business?'사업자등록번호':'주민등록번호'):'식별번호');byId('identity-number').maxLength=business?12:14;
   text('identity-help',ownerType?'계약서 작성에 사용할 번호를 입력해 주세요.':'차량 소유주 구분을 먼저 선택해 주세요.');
   if(isV2())text('privacy-note',privacyCopy());
@@ -66,7 +68,7 @@
  const value=id=>byId(id).value.normalize('NFC').trim();
  function resetTaxEvidence(){taxBinding='';detailsSeal='';for(const id of taxFields)byId(id).checked=false;}
  function resetSignatureEvidence(){clearSignature(true);byId('consent').checked=false;byId('identity-consent').checked=false;}
- function detailsBinding(){return JSON.stringify(detailFields.map(id=>[id,value(id)]));}
+ function detailsBinding(){return JSON.stringify([...detailFields.map(id=>[id,value(id)]),['photos',photoVersion]]);}
  const taxChecks=()=>taxFields.every(id=>byId(id).checked),sealValid=()=>!!detailsSeal&&detailsSeal===detailsBinding(),taxValid=()=>sealValid()&&(!taxRequired()||taxChecks()&&!!taxBinding&&taxBinding===detailsBinding());
  const normalizedName=name=>String(name).normalize('NFKC').normalize('NFC').replace(/\p{White_Space}/gu,'');
  const expectedHolder=()=>value('owner-type')==='corporation'?value('company-name'):value('owner-name');
@@ -92,10 +94,28 @@
   if(id==='bank-account')return /^[\d -]{6,48}$/.test(v)&&/^\d{6,32}$/.test(v.replace(/[- ]/g,''));
   const limit=id==='address-base'?240:id==='bank-name'?80:id==='bank-holder'?100:60;return!!v&&v.length<=limit;
  }
+ // Document photos stay in memory, re-encoded to JPEG here; the server seals them before SQL.
+ const PHOTO_SLOTS=['identity','business','vehicle'],photos=new Map();let photoVersion=0;
+ const neededPhotos=()=>['identity','vehicle',...(businessOwner()?['business']:[])];
+ const photosValid=()=>neededPhotos().every(slot=>photos.has(slot))&&[...photos.keys()].every(slot=>neededPhotos().includes(slot));
+ function documentsPayload(){const result={};for(const slot of neededPhotos())result[slot]=photos.get(slot).slice('data:image/jpeg;base64,'.length);return result;}
+ function photoRow(slot){return document.querySelector('[data-pc-photo="'+slot+'"]');}
+ function clearPhoto(slot,state='첨부하지 않음'){const row=photoRow(slot);if(photos.delete(slot))photoVersion++;row.querySelector('input').value='';const img=row.querySelector('img');img.removeAttribute('src');img.hidden=true;row.querySelector('.pc-photo-remove').hidden=true;row.querySelector('.pc-photo-pick span').textContent='사진 선택';row.querySelector('.pc-photo-state').textContent=state;row.dataset.ready='false';}
+ function clearPhotos(){for(const slot of PHOTO_SLOTS)clearPhoto(slot);}
+ async function resizePhoto(file){
+  if(!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type)||!file.size||file.size>16*1024*1024)throw Error('format');
+  const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reader.onabort=()=>reject(Error('file'));reader.readAsDataURL(file);});
+  const img=new Image();try{img.src=url;await img.decode();const w=img.naturalWidth,h=img.naturalHeight;if(w*h>52000000||Math.min(w,h)<120)throw Error('resolution');
+   const surface=document.createElement('canvas');
+   for(const side of[1660,1360,1120]){const scale=Math.min(1,side/Math.max(w,h));surface.width=Math.round(w*scale);surface.height=Math.round(h*scale);const brush=surface.getContext('2d',{alpha:false});brush.fillStyle='white';brush.fillRect(0,0,surface.width,surface.height);brush.drawImage(img,0,0,surface.width,surface.height);
+    for(const quality of[.88,.78,.68,.56,.44]){const data=surface.toDataURL('image/jpeg',quality);if(data.startsWith('data:image/jpeg;base64,')&&data.length<=737303)return data;}}
+   throw Error('size');
+  }finally{img.removeAttribute('src');}
+ }
  function residentValid(value){const n=String(value).replace(/[- ]/g,'');
    if(!/^\d{13}$/.test(n)||!/[1-8]/.test(n[6]))return false;const year=Number(n.slice(0,2))+(Number(n[6])%4<=2&&Number(n[6])%4!==0?1900:2000),month=Number(n.slice(2,4)),day=Number(n.slice(4,6)),d=new Date(Date.UTC(year,month-1,day));return month>=1&&month<=12&&day>=1&&d.getUTCFullYear()===year&&d.getUTCMonth()===month-1&&d.getUTCDate()===day;
  }
- const detailsValid=()=>detailFields.every(fieldValid),bankValid=()=>bankFields.every(fieldValid)&&holderMatches();
+ const detailsValid=()=>detailFields.every(fieldValid)&&photosValid(),bankValid=()=>bankFields.every(fieldValid)&&holderMatches();
  function checkFields(ids){const invalid=ids.find(id=>!fieldValid(id));for(const id of ids)byId(id).setAttribute('aria-invalid',String(!fieldValid(id)));if(invalid){byId(invalid).focus();message('입력한 정보를 다시 확인해 주세요.','error');return false;}return true;}
  function customer(){return{ownerName:value('owner-name'),companyName:value('company-name'),identityKind:value('identity-kind'),identityNumber:value('identity-number').replace(/[- ]/g,''),addressBase:value('address-base'),addressDetail:value('address-detail'),bankName:value('bank-name'),bankAccount:value('bank-account').replace(/[- ]/g,''),bankHolder:value('bank-holder'),ownerType:value('owner-type'),taxNoticeVersion:TAX_VERSION,taxAcknowledgements:businessOwner()?Object.freeze({issuance:true,exceptions:true,penalties:true}):null,...(value('owner-type')==='sole_business'?{residentNumber:value('resident-number').replace(/[- ]/g,'')}:{}),carModel:value('car-model'),carYear:value('car-year'),carMileageKm:value('car-mileage')===''?null:Number(value('car-mileage')),carColor:value('car-color')};}
  function vehicleReview(){return[value('car-model'),value('car-year')?'연식 '+value('car-year'):'',value('car-mileage')!==''?'주행거리 '+new Intl.NumberFormat('ko-KR').format(Number(value('car-mileage')))+' km':'',value('car-color')?'색상 '+value('car-color'):''].filter(Boolean).join(' · ');}
@@ -175,9 +195,9 @@
   return '연결 상태를 확인한 뒤 다시 시도해 주세요.';
  }
  async function request(action,values,version){
-  const own=new AbortController();controller=own;const timeout=setTimeout(()=>own.abort(),REQUEST_MS);
+  const own=new AbortController();controller=own;const photos=action==='submit'&&!!values?.documents,timeout=setTimeout(()=>own.abort(),photos?REQUEST_MS*3:REQUEST_MS);
   try{
-   const response=await fetch(API,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...values}),signal:own.signal});
+   const response=await fetch(API,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json',...(photos?{'X-Snote-Photos':'1'}:{})},body:JSON.stringify({action,...values}),signal:own.signal});
    if(!current(version))throw new Obsolete();
    if(!(response.headers.get('content-type')||'').toLowerCase().includes('application/json'))throw new ApiError('INVALID_RESPONSE',response.status||502);
    let body;try{body=await response.json();}catch{throw new ApiError('INVALID_RESPONSE',response.status||502);}
@@ -244,6 +264,7 @@
   const left=challenge?remaining(challenge.expires):0;text('code-timing',challenge?(left?'남은 시간 '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'인증번호 유효시간이 지났습니다. 다시 요청해 주세요.'):'');
   for(const id of ['vehicle-confirmed','amount-confirmed','consent','identity-consent',...taxFields,...privateFields])byId(id).disabled=working||frozen||id==='identity-number'&&!value('owner-type');
   document.querySelectorAll('[name="pc-owner-type-choice"]').forEach(e=>{e.disabled=working||frozen;});
+  for(const slot of PHOTO_SLOTS){const row=photoRow(slot);row.querySelector('input').disabled=working||frozen;row.querySelector('.pc-photo-remove').disabled=working||frozen;}
   byId('details-next').disabled=working||frozen||!validSession()||!byId('vehicle-confirmed').checked||!byId('amount-confirmed').checked||isV2()&&!detailsValid();
   byId('tax-next').disabled=working||frozen||!validSession()||!detailsValid()||!taxChecks();
   byId('bank-next').disabled=working||frozen||!validSession()||!detailsValid()||!taxValid()||!bankValid();
@@ -258,7 +279,7 @@
   if(!pendingSubmission){
    if(!validSession()){recoverSession();return;}
    if(!byId('vehicle-confirmed').checked||!byId('amount-confirmed').checked||!byId('consent').checked||!signatureValid()||isV2()&&(!detailsValid()||!taxValid()||!bankValid()||!byId('identity-consent').checked)){canvas.setAttribute('aria-invalid','true');message(isV2()?(taxRequired()?'거래 정보와 세금계산서 안내, 동의 항목을 확인하고 직접 서명해 주세요.':'거래 정보와 동의 항목을 확인하고 직접 서명해 주세요.'):'거래 정보와 동의 항목을 확인하고 직접 서명해 주세요.','error',true);return;}
-   const signature={version:1,strokes:strokes.map(s=>s.map(p=>p.slice()))};pendingSubmission=Object.freeze({token,session,submissionId:crypto.randomUUID(),vehicleConfirmed:true,amountConfirmed:true,consent:true,signature,...(isV2()?{flowVersion:flow,customer:Object.freeze(customer()),identityConsent:true}:{})});
+   const signature={version:1,strokes:strokes.map(s=>s.map(p=>p.slice()))};pendingSubmission=Object.freeze({token,session,submissionId:crypto.randomUUID(),vehicleConfirmed:true,amountConfirmed:true,consent:true,signature,...(isV2()?{flowVersion:flow,customer:Object.freeze(customer()),identityConsent:true,documents:Object.freeze(documentsPayload())}:{})});
   }
   busy='submit';message('서명을 저장하고 있습니다.');updateControls();const version=epoch,body=pendingSubmission;
   try{
@@ -289,6 +310,12 @@
  for(const id of [...detailFields,...bankFields].filter(id=>!['identity-kind','owner-type'].includes(id)))byId(id).addEventListener('blur',()=>{if(pendingSubmission||busy||!isV2()||!value(id))return;const invalid=!fieldValid(id)||id==='bank-holder'&&!holderMatches();byId(id).setAttribute('aria-invalid',String(invalid));if(id==='identity-number')text('identity-help',invalid?(value('identity-kind')==='business'?'사업자등록번호 10자리가 맞는지 확인해 주세요.':'주민등록번호의 생년월일과 13자리를 확인해 주세요.'):'계약서 작성에 사용할 번호를 입력해 주세요.');if(id==='bank-holder')holderStatus();});
  for(const id of taxFields)byId(id).addEventListener('change',()=>{if(pendingSubmission)return;taxBinding='';resetSignatureEvidence();updateControls();});
  for(const id of ['vehicle-confirmed','amount-confirmed'])byId(id).addEventListener('change',()=>{if(pendingSubmission)return;if(!byId(id).checked){clearSignature(true);byId('consent').checked=false;}updateControls();});
+ for(const slot of PHOTO_SLOTS){const row=photoRow(slot),input=row.querySelector('input');
+  row.querySelector('.pc-photo-remove').addEventListener('click',()=>{if(busy||pendingSubmission)return;clearPhoto(slot);resetTaxEvidence();resetSignatureEvidence();updateControls();input.focus();});
+  input.addEventListener('change',async()=>{const file=input.files[0];if(!file||busy||pendingSubmission)return;const version=epoch,state=row.querySelector('.pc-photo-state');state.textContent='사진을 준비하고 있습니다.';
+   try{const data=await resizePhoto(file);if(!current(version)||pendingSubmission)return;photos.set(slot,data);photoVersion++;const img=row.querySelector('img');img.src=data;img.hidden=false;row.querySelector('.pc-photo-remove').hidden=false;row.querySelector('.pc-photo-pick span').textContent='다시 선택';state.textContent='첨부됨';row.dataset.ready='true';}
+   catch{if(current(version))clearPhoto(slot,'사진을 읽지 못했습니다. 밝은 곳에서 다시 찍어 주세요.');}
+   finally{input.value='';if(current(version)){resetTaxEvidence();resetSignatureEvidence();updateControls();}}});}
  byId('consent').addEventListener('change',updateControls);byId('identity-consent').addEventListener('change',updateControls);byId('signature-clear').addEventListener('click',()=>{clearSignature();updateControls();canvas.focus({preventScroll:true});});byId('submit').addEventListener('click',()=>void submit());byId('retry-info').addEventListener('click',()=>void loadInfo());
  canvas.addEventListener('pointerdown',event=>{if(signatureLocked()||activePointer!==null||!ink||event.pointerType==='mouse'&&event.button!==0)return;event.preventDefault();if(strokes.length>=24||strokes.reduce((n,s)=>n+s.length,0)>=1200){overflow=true;signatureStatus('서명이 너무 길어졌습니다. 지우고 다시 서명해 주세요.',true);updateControls();return;}resizeSignature();activePointer=event.pointerId;strokes.push([point(event)]);try{canvas.setPointerCapture(event.pointerId);}catch{}canvas.removeAttribute('aria-invalid');message('');drawSignature();updateControls();});
  canvas.addEventListener('pointermove',event=>{if(event.pointerId!==activePointer||signatureLocked()||overflow)return;event.preventDefault();appendPoint(event);});

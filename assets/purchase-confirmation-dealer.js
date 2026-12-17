@@ -65,6 +65,26 @@
   view.contract.disabled=view.receipt.disabled=!ready;view.contract.parentElement.hidden=!ready;
   view.note.textContent=ready?'':record?.status==='completed'?'기존 확인 자료입니다. 계약서에 필요한 고객 입력정보가 없습니다.':record?.status==='revoked'?'취소된 요청입니다.':record?.status==='expired'?'요청 기한이 지났습니다.':'고객이 입력과 서명을 마치면 여기에 표시됩니다.';view.note.hidden=!view.note.textContent;
  }
+ // Document photos are fetched one at a time only when the dealer opens them, and shown without download.
+ const PHOTO_LABEL={identity:'신분증',business:'사업자등록증',vehicle:'자동차등록증'},PHOTO_ORDER=['identity','business','vehicle'];
+ async function loadPhotos(d,record){
+  if(!detailCurrent(d)||record.status!=='completed'||record.flowVersion!=='purchase-v2'||d.photoBox?.dataset.recordId===record.id)return;
+  const box=node('div','pcf-photos');box.dataset.recordId=record.id;d.photoBox=box;
+  try{const data=await request(d,{action:'read-document',id:record.id,slot:'list'},()=>detailCurrent(d)&&d.record===record);
+   if(!detailCurrent(d)||d.record!==record||!Array.isArray(data.slots))return;const slots=PHOTO_ORDER.filter(slot=>data.slots.includes(slot));if(!slots.length)return;
+   box.append(node('h3','pcf-sign-label','첨부 사진'));const row=node('div','pcf-photo-buttons');
+   for(const slot of slots){const button=node('button','pcf-secondary',PHOTO_LABEL[slot]+' 보기');button.type='button';button.dataset.purchasePhoto=slot;button.onclick=()=>void showPhoto(d,record,slot,button);row.append(button);}
+   box.append(row);const sign=d.content.querySelector('.pcf-sign');if(sign)sign.after(box);else d.content.append(box);
+  }catch{/* Photos are optional for older records; the facts stay usable. */}
+ }
+ async function showPhoto(d,record,slot,button){
+  if(!detailCurrent(d)||d.photoBusy)return;d.photoBusy=true;button.disabled=true;button.setAttribute('aria-busy','true');
+  try{const data=await request(d,{action:'read-document',id:record.id,slot},()=>detailCurrent(d)&&d.record===record);
+   if(!detailCurrent(d)||d.record!==record||data.slot!==slot||typeof data.image!=='string'||!/^\/9j\//.test(data.image))throw fail('CLIENT_INVALID_RESPONSE');
+   window.SnoteVehicleImageViewer?.open({src:'data:image/jpeg;base64,'+data.image,origin:button,isCurrent:()=>detailCurrent(d)&&d.record===record,alt:PHOTO_LABEL[slot]+' 사진'});
+  }catch(error){if(detailCurrent(d))status(d.status,'사진을 불러오지 못했습니다. '+message(error),'error');}
+  finally{d.photoBusy=false;if(button.isConnected){button.disabled=false;button.setAttribute('aria-busy','false');}}
+ }
  const STATE_LABEL={pending:'고객 입력 대기',completed:'서명 완료',revoked:'취소됨',expired:'기한 만료'};
  function chip(state){const c=node('span','pcf-chip',STATE_LABEL[state]||'');c.dataset.state=state;return c;}
  function summary(record){const box=node('div','pcf-summary'),who=node('div','pcf-summary-main'),name=node('strong',null,record.customerName),meta=node('span',null,record.plate+' · '+money(record.amountWon));who.append(name,meta);box.append(who,chip(record.status));return box;}
@@ -184,11 +204,11 @@
  }
  async function refreshDetail(d,{print=false}={}){
   if(!detailCurrent(d)||d.loading||document.visibilityState==='hidden')return;d.loading=true;
-  try{const data=await request(d,{action:'read',id:d.requestId},()=>detailCurrent(d));const record=normalizeRecord(data.record,data.record?.status==='completed');if(record.id!==d.requestId&&record.requestId!==d.requestId)throw fail('CLIENT_INVALID_RESPONSE');d.record=record;d.content.replaceChildren(summary(record),facts(record,document,true));
+  try{const data=await request(d,{action:'read',id:d.requestId},()=>detailCurrent(d));const record=normalizeRecord(data.record,data.record?.status==='completed');if(record.id!==d.requestId&&record.requestId!==d.requestId)throw fail('CLIENT_INVALID_RESPONSE');d.record=record;d.photoBox=null;d.content.replaceChildren(summary(record),facts(record,document,true));
    const customerView=customerFields(d.content,'purchase-confirmation-record');renderCustomerFields(customerView,record);
    // The model already heads the facts list, so the vehicle group does not repeat it.
    customerView.rows.carModel.hidden=true;customerView.rows.phone.hidden=true;for(const group of customerView.groups.children)group.hidden=![...group.querySelectorAll('.pcf-row')].some(row=>!row.hidden);wireDocuments(d,customerView,()=>detailCurrent(d));
-   if(record.status==='completed'){drawSignature(d.canvas,record.signature);const sign=node('div','pcf-sign');sign.append(node('h3','pcf-sign-label','고객 서명'),d.canvas);customerView.section.before(sign);d.print.disabled=false;clearInterval(d.timer);d.timer=null;}else d.print.disabled=true;
+   if(record.status==='completed'){drawSignature(d.canvas,record.signature);const sign=node('div','pcf-sign');sign.append(node('h3','pcf-sign-label','고객 서명'),d.canvas);customerView.section.before(sign);void loadPhotos(d,record);d.print.disabled=false;clearInterval(d.timer);d.timer=null;}else d.print.disabled=true;
    status(d.status);if(print&&record.status==='completed')await printRecord(d);
   }catch(error){if(detailCurrent(d))status(d.status,message(error),'error');}
   finally{d.loading=false;if(customers===d.owner&&d.owner.reading===d){d.owner.reading=false;listControls(d.owner);}}

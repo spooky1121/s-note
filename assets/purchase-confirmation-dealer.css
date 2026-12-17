@@ -170,3 +170,9 @@
  #snote-app #alt-content .snote-customer-column .pcf-table td.pcf-row-actions{display:flex!important;align-items:center;justify-content:flex-end;gap:4px;grid-column:1/-1;width:auto!important;min-width:0;max-width:none;padding-right:0}
  #snote-app #alt-content .snote-customer-column .pcf-table td.pcf-row-actions .pcf-icon{flex:none;margin-left:0}
 }
+@media screen{
+ .pcf-photos{margin-top:16px}
+ .pcf-photos .pcf-sign-label{margin:0 0 8px}
+ .pcf-photo-buttons{display:flex;flex-wrap:wrap;gap:8px}
+ .pcf-photo-buttons .pcf-secondary{min-height:40px}
+}
