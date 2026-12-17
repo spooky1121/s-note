@@ -109,14 +109,18 @@
  .pcf-dialog .pcf-customer-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
  .pcf-dialog .pcf-row{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:14px;padding:5px 0;border-top:1px solid #f1f4f8;color:#8494a5;font-size:12.5px}
  .pcf-dialog .pcf-row:first-child{border-top:0}
- .pcf-dialog .pcf-row>input.pcf-value{height:auto;padding:2px 0;border:0;border-radius:0;background:transparent!important;color:#26364a;font-size:13px;font-weight:500;box-shadow:none;outline:0;text-overflow:ellipsis;cursor:default}
+ /* The read-only input keeps the value for forms and assistive tech; the visible copy wraps long addresses and names. */
+ .pcf-dialog .pcf-row{position:relative}
+ .pcf-dialog .pcf-row>input.pcf-value{position:absolute;width:1px!important;height:1px!important;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);border:0;white-space:nowrap}
+ .pcf-dialog .pcf-row>.pcf-value-text{min-width:0;color:#26364a;font-size:13px;font-weight:500;line-height:1.55;overflow-wrap:anywhere;word-break:keep-all}
+ .pcf-progress-note{margin:12px 0 0;text-align:center}
  .pcf-customer-fields>.pcf-status{margin-top:4px}
  .pcf-document-actions{margin-top:14px}
  .pcf-document-actions .pcf-secondary{min-height:40px;min-width:88px}
  @media(max-width:600px){
   .pcf-lead{margin-right:32px}
   .pcf-dialog .pcf-row,.pcf-facts{grid-template-columns:84px minmax(0,1fr)}
-  .pcf-dialog .pcf-row>input.pcf-value{font-size:14px}
+  .pcf-dialog .pcf-row>.pcf-value-text{font-size:14px}
   .pcf-summary{padding:12px 14px}
   .pcf-progress{padding:14px 12px}
  }
