@@ -81,7 +81,7 @@
   if(!sendCurrent(s)||!s.requestId||s.busy||!manual&&(s.pollJob||document.visibilityState==='hidden'))return;const job={};s.pollJob=job;s.lastPoll=Date.now();const id=s.requestId,live=()=>sendCurrent(s)&&s.requestId===id&&s.pollJob===job;
   try{const data=await request(s,{action:'read',id},live);if(!live())return;const record=normalizeRecord(data.record,data.record?.status==='completed');if(record.requestId!==id&&record.id!==id)throw fail('CLIENT_INVALID_RESPONSE');if(!live())return;
    const known=requestState(s);if(ENDED.has(known)&&record.status!==known&&!(known==='completed'&&record.status==='completed'))return;
-   s.record=record;s.readError='';renderCustomerFields(s.customerView,record);progress(s);
+   s.record=record;s.readError='';if(s.attempt?.requestId===id)s.attempt.status=record.status;renderCustomerFields(s.customerView,record);progress(s);
    if(record.status==='completed')status(s.status,'고객 입력과 서명이 완료되었습니다.','success');else if(record.status!=='pending')status(s.status,record.status==='expired'?'요청 기한이 지났습니다. 새 요청으로 다시 보내 주세요.':'취소된 요청입니다.','warning');}
   catch(error){if(live()){s.readError='진행 상태를 확인하지 못했습니다. '+message(error);progress(s);}}
   finally{if(s.pollJob===job)s.pollJob=null;}
@@ -116,8 +116,11 @@
   {let same=false;try{same=s.attempt?.key===JSON.stringify(inputValues(s));}catch{}const attempt=s.attempt;
    if(same&&attempt.finished&&!attempt.uncertain&&attempt.requestId){
     if(s.requestId!==attempt.requestId){s.requestId=attempt.requestId;s.delivery=attempt.delivery;s.requestStatus=attempt.status;s.record=null;s.readError='';if(attempt.link)s.link.value=attempt.link;}
-    const id=s.requestId,mine=()=>sendCurrent(s)&&s.requestId===id&&s.attempt===attempt;s.lastPoll=0;s.submit.disabled=true;status(s.status,'진행 상태를 다시 확인하고 있습니다.');progress(s);
-    try{await refreshSender(s,{manual:true});}finally{if(mine()){s.submit.disabled=s.busy;if(!s.readError&&requestState(s)==='pending')status(s.status,'고객 입력을 기다리고 있습니다. 문자는 다시 보내지 않았습니다.');else if(s.readError&&s.status.dataset.tone!=='success'&&s.status.dataset.tone!=='warning')status(s.status);sendControls(s);}}return;}}
+    const id=s.requestId,mine=()=>sendCurrent(s)&&s.requestId===id&&s.attempt===attempt;s.lastPoll=0;s.submit.disabled=true;progress(s);
+    try{await refreshSender(s,{manual:true});}finally{if(mine()){s.submit.disabled=s.busy;
+     // A still-pending request keeps the delivery outcome in view; a failed read leaves the message as it was (the card shows the error).
+     if(!s.readError&&requestState(s)==='pending'){const d=s.delivery;if(d==='failed')status(s.status,'문자가 접수되지 않았습니다. 링크를 복사해 전달할 수 있습니다. 문자는 다시 보내지 않았습니다.','error');else if(d==='unknown')status(s.status,'문자 접수 여부를 확인하지 못했습니다. 문자는 다시 보내지 않았습니다.','warning');else status(s.status,'고객 입력을 기다리고 있습니다. 문자는 다시 보내지 않았습니다.');}
+     sendControls(s);}}return;}}
   let values;try{values=inputValues(s);}catch(error){status(s.status,message(error),'error');return;}const key=JSON.stringify(values);if(!s.attempt||s.attempt.key!==key)s.attempt={id:crypto.randomUUID(),key,payload:values,finished:false,uncertain:false};const attempt=s.attempt;s.busy=true;status(s.status,'문자 접수를 확인하고 있습니다.');sendControls(s);
   try{const data=await request(s,{action:'create',flowVersion:'purchase-v2',requestId:attempt.id,...attempt.payload},()=>sendCurrent(s)&&s.attempt===attempt);const item=data.request;
    if(typeof data.created!=='boolean'||!item||!UUID.test(item.id||'')||!STATUSES.has(item.status)||!DELIVERY.has(item.deliveryStatus)||!dateValid(item.expiresAt))throw fail('CLIENT_INVALID_RESPONSE',true);
