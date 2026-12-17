@@ -151,7 +151,7 @@ $('csv-button').addEventListener('click',exportCurrent);$('export-draft').addEve
 let printRenderer=null;
 async function exportExcel(statement=false){
  dealerAutomation.apply();const context=scope,month=activeMonth;if(!scope||xlsxBusy||firstInvalid(current()))return;xlsxBusy=true;controlState();
- try{const {buildXLSX,buildStatementXLSX}=await import('./monthly-workbook-xlsx.js?v=2.379');if(scope!==context||activeMonth!==month||hidden)return;
+ try{const {buildXLSX,buildStatementXLSX}=await import('./monthly-workbook-xlsx.js?v=2.380');if(scope!==context||activeMonth!==month||hidden)return;
   dealerAutomation.apply();const e=current();if(!e||firstInvalid(e))return;
   const label=unresolvedLabel(),bytes=(statement?buildStatementXLSX:buildXLSX)(e.book,booksForCalculation(),{inventoryFinance,companyName:scope.companyName,dealerRates:dealerAutomation.exportRates(),note:[label,$('dealer-source-status').textContent].filter(Boolean).join('\n')}),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   const link=document.createElement('a');link.href=url;link.download=(statement?'월별 결산서_':'운영 정산_')+month+(e.dirty||e.pending||e.conflict?'_작성본':'')+(label?'_미확정':'')+'.xlsx';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);

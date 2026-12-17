@@ -32,16 +32,26 @@ function stylesXML(statement) {
   const font = (size, bold = false, color = '1E293B') => `<font>${bold ? '<b/>' : ''}<sz val="${size}"/><color rgb="FF${color}"/><name val="맑은 고딕"/><family val="2"/></font>`;
   const fill = color => `<fill><patternFill patternType="solid"><fgColor rgb="FF${color}"/><bgColor indexed="64"/></patternFill></fill>`;
   const border = style => `<border>${['left', 'right', 'top', 'bottom'].map(side => `<${side} style="${style}"><color rgb="FFB6CCDC"/></${side}>`).join('')}<diagonal/></border>`;
-  const xf = (fontId, fillId, borderId, numeric = false, align = 'left') => `<xf numFmtId="${numeric === 'percent' ? 165 : numeric ? 164 : 0}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numeric ? ' applyNumberFormat="1"' : ''}><alignment horizontal="${align}" vertical="center" wrapText="1"/></xf>`;
+  const sides = map => '<border>' + ['left', 'right', 'top', 'bottom'].map(side => map[side] ? `<${side} style="${map[side][0]}"><color rgb="FF${map[side][1]}"/></${side}>` : `<${side}/>`).join('') + '<diagonal/></border>';
+  const xf = (fontId, fillId, borderId, numeric = false, align = 'left', indent = 0) => `<xf numFmtId="${numeric === 'percent' ? 165 : numeric ? 164 : 0}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numeric ? ' applyNumberFormat="1"' : ''}><alignment horizontal="${align}" vertical="center" wrapText="1"${indent ? ` indent="${indent}"` : ''}/></xf>`;
   return XML + `<styleSheet xmlns="${NS}"><numFmts count="2"><numFmt numFmtId="164" formatCode="${statement ? '#,##0;[Red]-#,##0;&quot;-&quot;' : '#,##0;[Red]-#,##0;0'}"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>`
-    + '<fonts count="5">' + font(10) + font(18, true, '123E5B') + font(10, false, '475569') + font(10, true, '174A6A') + font(12, true, '123E5B') + '</fonts>'
-    + '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + fill('CDEFFC') + fill('E0F2FE') + fill('F0F9FF') + '</fills>'
-    + '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>' + border('thin') + border('medium') + '</borders>'
-    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">'
+    + '<fonts count="11">' + font(10) + font(18, true, '123E5B') + font(10, false, '475569') + font(10, true, '174A6A') + font(12, true, '123E5B')
+    + font(16, true, '111827') + font(9, false, '6B7280') + font(11, true, '111827') + font(9, true, '374151') + font(10, true, '111827') + font(14, true, '111827') + '</fonts>'
+    + '<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' + fill('CDEFFC') + fill('E0F2FE') + fill('F0F9FF') + fill('F3F4F6') + fill('F8FAFC') + '</fills>'
+    + '<borders count="7"><border><left/><right/><top/><bottom/><diagonal/></border>' + border('thin') + border('medium')
+    + sides({ bottom: ['thin', 'E5E7EB'] }) + sides({ top: ['thin', '9CA3AF'], bottom: ['thin', '9CA3AF'] }) + sides({ bottom: ['medium', '111827'] })
+    + sides({ left: ['thin', 'E5E7EB'], right: ['thin', 'E5E7EB'], top: ['thin', 'E5E7EB'], bottom: ['thin', 'E5E7EB'] }) + '</borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="28">'
     + xf(0, 0, 0) + xf(1, 0, 0) + xf(2, 0, 0) + xf(3, 2, 1) + xf(3, 3, 1, false, 'center')
     + xf(0, 0, 1) + xf(0, 0, 1, true, 'right') + xf(3, 4, 1) + xf(3, 4, 1, true, 'right')
     + xf(4, 2, 2) + xf(4, 2, 2, true, 'right')
     + xf(0, 0, 1, 'percent', 'right')
+    // 12-27: the simple statement layout (white page, hairline rules, bold totals).
+    + [[5, 0, 0], [6, 0, 0], [6, 0, 0, false, 'right'], [7, 0, 5],
+      [8, 5, 3], [8, 5, 3, false, 'right'], [0, 0, 3], [0, 0, 3, true, 'right'],
+      [9, 0, 4], [9, 0, 4, true, 'right'], [6, 6, 6], [10, 6, 6, true, 'right'],
+      [0, 0, 3, 'percent', 'right'], [6, 0, 3], [8, 5, 3, false, 'center'], [6, 0, 0, false, 'left']]
+      .map(([font, fill, border, numeric = false, align = 'left']) => xf(font, fill, border, numeric, align, 1)).join('')
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
 
@@ -80,13 +90,14 @@ function zip(files) {
   return bytes;
 }
 
-function worksheetXML(rows, merges, widths, lastRow, frozenRows) {
+function worksheetXML(rows, merges, widths, lastRow, frozenRows, layout = {}) {
   const lastColumn = columns[widths.length - 1], firstCell = 'A' + (frozenRows + 1);
+  const pane = frozenRows ? `<pane ySplit="${frozenRows}" topLeftCell="${firstCell}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="${firstCell}" sqref="${firstCell}"/>` : '<selection activeCell="B1" sqref="B1"/>';
   return XML + `<worksheet xmlns="${NS}" xmlns:r="${REL}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${lastColumn}${lastRow}"/>`
-    + `<sheetViews><sheetView showGridLines="0" zoomScale="80" workbookViewId="0"><pane ySplit="${frozenRows}" topLeftCell="${firstCell}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="${firstCell}" sqref="${firstCell}"/></sheetView></sheetViews>`
+    + `<sheetViews><sheetView showGridLines="0" zoomScale="${layout.zoom || 80}" workbookViewId="0">${pane}</sheetView></sheetViews>`
     + '<sheetFormatPr defaultRowHeight="25"/><cols>' + widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join('') + '</cols>'
-    + '<sheetData>' + rows.join('') + `</sheetData><mergeCells count="${merges.length}">` + merges.map(ref => `<mergeCell ref="${ref}"/>`).join('') + '</mergeCells>'
-    + '<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
+    + '<sheetData>' + rows.join('') + '</sheetData>' + (merges.length ? `<mergeCells count="${merges.length}">` + merges.map(ref => `<mergeCell ref="${ref}"/>`).join('') + '</mergeCells>' : '')
+    + `<pageMargins left="${layout.margin ?? 0.25}" right="${layout.margin ?? 0.25}" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="${layout.orientation || 'landscape'}" fitToWidth="1" fitToHeight="${layout.fitHeight ? 1 : 0}"/>`
     + '<headerFooter><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter></worksheet>';
 }
 
@@ -151,8 +162,10 @@ function configureFees(book, supplied, dealers, name, buyColumn, sellColumn) {
     }
     return { value, style: 6, formula: `IF(COUNT(${quantity},${unit})=2,${product},"")` };
   }
-  function rateSheet() {
+  function rateSheet(look) {
     if (!settings.size) return null;
+    // The statement restyles the same cells; the legacy export keeps its palette.
+    const style = id => look ? ({ 1: 12, 2: 13, 4: 26, 5: 18, 6: 19 })[id] : id;
     const widths = [28, 22, 22, 22];
     const headers = [book.columnLabels.dealers.name, '매입 단가', '매도 단가', '마당비 단가'];
     if (detailed) {
@@ -160,11 +173,11 @@ function configureFees(book, supplied, dealers, name, buyColumn, sellColumn) {
       widths.push(15, 15, 11, 15, 15, 15, 14, 14, 20);
     }
     const rows = [], last = columns[widths.length - 1], merges = [`A1:${last}1`];
-    const add = (values, style, height) => {
+    const add = (values, style0, height) => {
       const n = rows.length + 1;
       const cells = widths.map((_, i) => {
-        const item = values[i], numeric = style === 5 && i > 0;
-        return cell(columns[i] + n, item?.formula ? item.value : item, numeric ? 6 : style, item?.formula);
+        const item = values[i], numeric = style0 === 5 && i > 0;
+        return cell(columns[i] + n, item?.formula ? item.value : item, style(numeric ? 6 : style0), item?.formula);
       });
       rows.push(`<row r="${n}" ht="${height}" customHeight="1">${cells.join('')}</row>`);
     };
@@ -191,7 +204,7 @@ function configureFees(book, supplied, dealers, name, buyColumn, sellColumn) {
       }
       add(values, 5, rowHeight([[entry.name, 28]]));
     }
-    return { xml: worksheetXML(rows, merges, widths, rows.length, 3), range: `$A$1:$${last}$${rows.length}` };
+    return { xml: worksheetXML(rows, merges, widths, rows.length, 3, look ? { zoom: 100 } : {}), range: `$A$1:$${last}$${rows.length}` };
   }
   return {
     bind(entry, n) { const s = settings.get(entry.id); if (s) s.source = n; },
@@ -301,190 +314,234 @@ export function buildXLSX(value, allBooks = [], options = {}) {
   return packageXLSX('월정산', `$A$1:$H$${lastRow}`, sheet, pricing.rateSheet());
 }
 
-/** Monthly statement. Each block grows independently, keeping the template anchors for normal months. */
+/**
+ * Build the operating settlement statement: one portrait A4 sheet, read top to
+ * bottom (summary → dealers → income and expenses → bank → inventory finance),
+ * with live formulas and the rate sheet behind it. No side effects.
+ */
 export function buildStatementXLSX(value, allBooks = [], options = {}) {
   const book = normalizeBook(value), total = calculate(book, allBooks, options);
-  const dealers = countedDealers(book), name = `${Number(book.month.slice(5))}월`;
-  const pricing = configureFees(book, options.dealerRates, dealers, name, 'D', 'E');
-  const widths = [1.88, 8.4, 12.88, 6.5, 7.5, 10.38, 11.12, 14.62, 21.25, 3, 33.88, 16.25, 3, 1.25, 4.62, 14.12, 12.12, 1.25, 7.25, 7, 16.38];
+  const filled = (row, fields) => fields.some(field => row?.[field] !== null && row?.[field] !== undefined && row[field] !== '');
+  const atLeastOne = list => (list.length ? list : [null]);
+  // Blank template rows hold no amounts, so leaving them out never changes a total.
+  const dealers = countedDealers(book).filter(row => filled(row, ['name', 'buyCount', 'sellCount', 'buyExempt', 'yardExempt', 'lightCount', 'buyFee', 'sellFee', 'yardFee', 'memo']));
+  const name = `${Number(book.month.slice(5))}월`;
+  const pricing = configureFees(book, options.dealerRates, dealers, name, 'C', 'D');
+  const S = { title: 12, muted: 13, mutedRight: 14, section: 15, head: 16, headRight: 17, text: 18, num: 19,
+    totalText: 20, totalNum: 21, cardLabel: 22, cardValue: 23, percent: 24, note: 25, headCenter: 26, plainMuted: 27 };
+  const widths = [2, 18, 8, 8, 13, 13, 13, 14, 18];
   const rows = [], merges = [];
-  function put(col, row, value, style = 5, formula, end = col, bottom = row) {
+  function put(col, row, value, style, formula, end = col) {
     const first = columns.indexOf(col), last = columns.indexOf(end);
-    if (end !== col || bottom !== row) merges.push(`${col}${row}:${end}${bottom}`);
-    for (let r = row; r <= bottom; r++) {
-      const line = rows[r] ??= [];
-      for (let i = first; i <= last; i++) {
-        const start = r === row && i === first;
-        line[i] = cell(columns[i] + r, start ? value : null, style, start ? formula : undefined);
-      }
+    if (end !== col) merges.push(`${col}${row}:${end}${row}`);
+    const line = rows[row] ??= [];
+    for (let i = first; i <= last; i++) {
+      const start = i === first;
+      line[i] = cell(columns[i] + row, start ? value ?? null : null, style, start ? formula : undefined);
     }
     if (typeof value === 'number') {
       const extent = Math.abs(value).toLocaleString('en-US').length + (value < 0 ? 3 : 2);
       const width = widths.slice(first, last + 1).reduce((a, b) => a + b);
       if (extent > width) widths[last] += extent - width;
-    } else if (value && bottom === row) {
+    } else if (typeof value === 'string' && value) {
       const width = widths.slice(first, last + 1).reduce((a, b) => a + b);
-      rows[row].height = rowHeight([[value, width]], rows[row].height || 19.5);
+      line.height = Math.max(line.height || 0, rowHeight([[value, width]], 20));
     }
   }
-  function text(col, n, label, end = col, style = 5, bottom = n) {
-    put(col, n, label, style, undefined, end, bottom);
-  }
-  const num = (col, n, v, f, end = col, style = 6, bottom = n) => put(col, n, v, style, f, end, bottom);
+  const height = (row, value) => { (rows[row] ??= []).height = value; };
   const sum = (col, start, end) => `SUM(${col}${start}:${col}${end})`;
   const knownSum = (col, start, end) => `IF(COUNT(${col}${start}:${col}${end}),${sum(col, start, end)},"")`;
-  const company = typeof options.companyName === 'string' ? options.companyName.trim() : '';
-  text('C', 1, `${company} ${book.month.slice(0, 4)}년 ${name} 결산서`.trim(), 'L', 1);
-  text('P', 1, '단위  원 · 대', 'U', 2);
-  text('B', 2, '성명', 'C', 4);
-  ['매입', '매도', '매입비', '매도비', '마당비입금', '총입금'].forEach((label, i) => text(columns[3 + i], 2, label, undefined, 4));
-  const end = 3 + Math.max(9, dealers.length);
-  for (let n = 3; n < end; n++) {
-    const row = dealers[n - 3];
-    text('B', n, row?.name, 'C');
-    num('D', n, row?.buyCount);
-    num('E', n, row?.sellCount);
-    if (row) pricing.bind(row, n);
-    const fields = [['F', 'buyFee', 'buyRate', 'B'], ['G', 'sellFee', 'sellRate', 'C'], ['H', 'yardFee', 'yardRate', 'D']];
-    for (const [col, field, rate, unit] of fields) {
-      const amount = row && pricing.fee(row, n, field, rate, unit);
-      num(col, n, amount?.value, amount?.formula);
-    }
-    num('I', n, (row?.buyFee ?? 0) + (row?.sellFee ?? 0) + (row?.yardFee ?? 0), `SUM(F${n}:H${n})`);
-  }
-  text('B', end, '합계', 'C', 7);
-  ['buyCount', 'sellCount', 'buyFee', 'sellFee', 'yardFee', 'dealerIncome'].forEach((field, i) => {
-    const col = columns[3 + i];
-    num(col, end, total[field], sum(col, 3, end - 1), col, 8);
-  });
-  const fees = [
-    ['매입비 입금', total.buyChargedCount, pricing.charged('H', `D${end}`), 'F', total.buyFee],
-    ['매도관리비 입금', total.sellCount, `E${end}`, 'G', total.sellFee],
-    ['마당비 입금', total.yardChargedCount, pricing.charged('J', `E${end}`), 'H', total.yardFee]
-  ];
-  fees.forEach(([label, count, formula, col, amount], i) => {
-    const n = end + i + 1;
-    text('B', n, label, 'D');
-    num('E', n, count, formula);
-    num('F', n, amount, `${col}${end}`, 'I');
-  });
-  text('B', end + 4, '수익금 총합계', 'E', 9, end + 5);
-  num('F', end + 4, total.dealerIncome, `SUM(F${end + 1}:I${end + 3})`, 'I', 10, end + 5);
-
-  const expenseEnd = Math.max(33, 3 + book.expenses.length);
-  text('K', 2, '지출내역', 'K', 4);
-  text('L', 2, '지출금액', 'L', 4);
-  for (let n = 3; n < expenseEnd; n++) {
-    const item = book.expenses[n - 3];
-    text('K', n, item?.label);
-    num('L', n, item?.amount);
-  }
-  text('K', expenseEnd, '총지출', 'K', 7);
-  num('L', expenseEnd, total.expense, sum('L', 3, expenseEnd - 1), 'L', 8);
-
-  // Operating profit excludes cash adjustments. Closing cash includes them exactly once.
-  const income = end + 7, revenueEnd = income + Math.max(1, book.revenues.length);
-  const out = Math.max(income + 7, revenueEnd + book.adjustments.length + 1);
-  const balance = out + 2;
-  const detail = (n, label, amount, formula, strong = false) => {
-    num('H', n, amount, formula, 'H', strong ? 8 : 6);
-    text('I', n, label, 'I', strong ? 7 : 5);
+  let r = 1;
+  const section = title => {
+    r += 1; height(r, 10); r += 1;
+    put('B', r, title, S.section, undefined, 'I'); height(r, 26);
+    r += 1;
   };
-  detail(income, '딜러 입금', total.dealerIncome, `F${end + 4}`);
-  for (let n = income + 1; n < out; n++) {
-    const revenue = n <= revenueEnd, item = revenue ? book.revenues[n - income - 1] : book.adjustments[n - revenueEnd - 1];
-    const label = revenue ? item?.description || '기타 입금' : item?.label ? `현금조정 · ${item.label}` : '현금조정';
-    detail(n, item ? label : '', item?.amount);
-  }
-  detail(out, '총지출', total.expense, `L${expenseEnd}`);
-  detail(out + 1, '수익금(조정 후)', total.cashNet, `${sum('H', income, out - 1)}-H${out}`, true);
-  detail(balance, total.openingKnown ? '전월 잔액' : '전월 잔액 미입력', total.opening);
+
+  // Title and summary cards. Card values are filled once the rows they read exist.
+  const company = typeof options.companyName === 'string' ? options.companyName.trim() : '';
+  const [year, month] = book.month.split('-').map(Number), lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  put('B', 1, `${company} ${year}년 ${name} 결산서`.trim(), S.title, undefined, 'G'); height(1, 34);
+  put('H', 1, '단위  원 · 대', S.mutedRight, undefined, 'I');
+  put('B', 2, `정산 기간  ${book.month}-01 ~ ${book.month}-${String(lastDay).padStart(2, '0')}`, S.plainMuted, undefined, 'I'); height(2, 18);
+  height(3, 10);
+  const cards = [['B', 'C', '수입 합계'], ['D', 'E', '지출 합계'], ['F', 'G', '순수익'], ['H', 'I', '이번 달 결산액']];
+  for (const [from, to, label] of cards) put(from, 4, label, S.cardLabel, undefined, to);
+  height(4, 20); height(5, 32);
+  const statusRow = 6;
+  height(statusRow, 20);
+  r = statusRow;
+
+  // 1. Dealers
+  section('1. 딜러별 입금');
+  ['딜러', '매입', '매도', '매입비', '매도관리비', '마당비', '합계', '비고'].forEach((label, i) => put(columns[i + 1], r, label, i === 0 || i === 7 ? S.head : S.headRight));
+  height(r, 22);
+  const dealerStart = r + 1;
+  atLeastOne(dealers).forEach((row, index) => {
+    const n = dealerStart + index;
+    put('B', n, row?.name || (row ? '미기재' : ''), S.text);
+    put('C', n, row?.buyCount, S.num);
+    put('D', n, row?.sellCount, S.num);
+    if (row) pricing.bind(row, n);
+    for (const [col, field, rate, unit] of [['E', 'buyFee', 'buyRate', 'B'], ['F', 'sellFee', 'sellRate', 'C'], ['G', 'yardFee', 'yardRate', 'D']]) {
+      const amount = row && pricing.fee(row, n, field, rate, unit);
+      put(col, n, amount?.value, S.num, amount?.formula);
+    }
+    put('H', n, row ? (row.buyFee ?? 0) + (row.sellFee ?? 0) + (row.yardFee ?? 0) : null, S.num, `SUM(E${n}:G${n})`);
+    put('I', n, row?.memo || '', S.text);
+    height(n, Math.max(rows[n].height || 0, 21));
+  });
+  const dealerTotal = dealerStart + Math.max(1, dealers.length);
+  put('B', dealerTotal, '합계', S.totalText);
+  [['C', 'buyCount'], ['D', 'sellCount'], ['E', 'buyFee'], ['F', 'sellFee'], ['G', 'yardFee'], ['H', 'dealerIncome']]
+    .forEach(([col, field]) => put(col, dealerTotal, total[field], S.totalNum, sum(col, dealerStart, dealerTotal - 1)));
+  put('I', dealerTotal, '', S.totalText);
+  height(dealerTotal, 22);
+  r = dealerTotal + 1;
+  const chargedBuy = pricing.charged('H', `C${dealerTotal}`), chargedYard = pricing.charged('J', `D${dealerTotal}`);
+  put('B', r, '부과 대수', S.note);
+  put('C', r, `매입비 ${total.buyChargedCount}대`, S.note, `"매입비 "&${chargedBuy}&"대"`, 'D');
+  put('E', r, `매도관리비 ${total.sellCount}대`, S.note, `"매도관리비 "&D${dealerTotal}&"대"`, 'F');
+  put('G', r, `마당비 ${total.yardChargedCount}대`, S.note, `"마당비 "&${chargedYard}&"대"`, 'I');
   const notes = [
-    ['입금면제', 'M', total.yardCapExempt + total.yardExemptCount, (d, c) => (d.yardExempt ?? 0) + c.capExempt],
+    ['마당비 면제', 'M', total.yardCapExempt + total.yardExemptCount, (d, c) => (d.yardExempt ?? 0) + c.capExempt],
     ['경차', 'K', total.lightChargedCount, (_, c) => c.lightCharged],
-    ['매입비면제', 'E', total.buyExemptCount, d => d.buyExempt]
+    ['매입비 면제', 'E', total.buyExemptCount, d => d.buyExempt]
   ];
-  notes.forEach(([label, col, count, extract], i) => {
-    const n = balance + i + 1, suffix = i === 1 ? ')' : '대)';
+  for (const [label, col, count, extract] of notes) {
+    if (!count) continue;
+    r += 1;
     const info = dealers.map(d => {
       const amount = extract(d, dealerCharges(d, book.rules));
       return amount ? `${d.name || '미기재'} ${amount}` : '';
-    }).filter(Boolean).join(' ');
+    }).filter(Boolean).join(' · ');
     const countFormula = pricing.charged(col, null);
     const details = countFormula && dealers.map((_, j) => {
-      const q = `'단가 설정'!${col}${j + 4}`, who = `B${j + 3}`;
-      return `IF(${q}>0,IF(${who}="","미기재",${who})&" "&${q}&" ","")`;
+      const q = `'단가 설정'!${col}${j + 4}`, who = `B${dealerStart + j}`;
+      return `IF(${q}>0,IF(${who}="","미기재",${who})&" "&${q}&" · ","")`;
     }).join('&');
-    put('H', n, `${label}(${count}${suffix}`, 7, countFormula ? `"${label}("&${countFormula}&"${suffix}"` : undefined);
-    put('I', n, info, 5, details ? `TRIM(${details})` : undefined);
-  });
-  const pair = (n, title, amount, formula, strong = false) => {
-    text('C', n, title, 'C', strong ? 7 : 5);
-    num('D', n, amount, formula, 'E', strong ? 8 : 6);
-  };
-  pair(income, '수입', total.income, sum('H', income, revenueEnd));
-  pair(income + 1, '지출', total.expense, `L${expenseEnd}`);
-  pair(income + 2, '순수익', total.operatingNet, `D${income}-D${income + 1}`, true);
-  const accounts = income + 4, bank = accounts + Math.max(3, book.accounts.length);
-  for (let n = accounts; n < bank; n++) {
-    const item = book.accounts[n - accounts];
-    pair(n, item?.label, item?.balance);
+    put('B', r, `${label} ${count}대`, S.note, countFormula ? `"${label} "&${countFormula}&"대"` : undefined);
+    put('C', r, info, S.note, details ? `IFERROR(LEFT(${details},LEN(${details})-3),"")` : undefined, 'I');
   }
-  pair(bank, '통장총액', total.bankActual, knownSum('D', accounts, bank - 1), true);
 
-  // When the parent supplies current finance, never mix in an older saved lender list.
-  const live = Object.hasOwn(options, 'inventoryFinance');
-  const sources = live ? [{ label: total.financeKnown ? '등록 금융사 합계' : '조회 정보 없음', limit: total.financeLimit, used: total.financeUsed, rate: null }] : book.finance;
-  const firstUsed = bank + 2, financeEnd = 3 + Math.max(3, sources.length);
-  const usedEnd = firstUsed + financeEnd - 3;
-  text('C', bank + 1, live ? '현재 재고금융 사용액' : '재고금융 사용액', 'E', 4);
-  text('P', 2, live ? '현재 재고금융 잔여한도 · 금리' : '재고금융 잔여한도 · 금리', 'T', 4);
-  text('U', 2, '약정한도', 'U', 4);
-  for (let n = 3; n < financeEnd; n++) {
-    const item = sources[n - 3], used = firstUsed + n - 3;
-    pair(used, item?.label, item?.used);
-    text('P', n, item?.label);
-    const remaining = item?.limit != null && item?.used != null ? item.limit - item.used : null;
-    num('Q', n, remaining, `IF(COUNT(U${n},D${used})=2,U${n}-D${used},"")`, 'R');
-    num('T', n, item?.rate == null ? null : item.rate / 100, undefined, 'T', 11);
-    num('U', n, item?.limit);
+  // 2. Income and expenses side by side, then the cash result under them.
+  section('2. 수입 · 지출');
+  put('B', r, '수입 항목', S.head, undefined, 'D'); put('E', r, '금액', S.headRight);
+  put('F', r, '지출 항목', S.head, undefined, 'H'); put('I', r, '금액', S.headRight);
+  height(r, 22);
+  // Category names the template carries over (주차비, 통신비 …) are listed only once they hold an amount.
+  const revenues = book.revenues.filter(row => row.amount !== null);
+  const expenses = atLeastOne(book.expenses.filter(row => row.amount !== null));
+  const incomeStart = r + 1, lines = Math.max(1 + revenues.length, expenses.length);
+  for (let i = 0; i < lines; i++) {
+    const n = incomeStart + i;
+    if (i === 0) { put('B', n, '딜러 입금', S.text, undefined, 'D'); put('E', n, total.dealerIncome, S.num, `H${dealerTotal}`); }
+    else { const item = revenues[i - 1]; put('B', n, item ? item.description || '기타 입금' : '', S.text, undefined, 'D'); put('E', n, item?.amount, S.num); }
+    const expense = expenses[i];
+    put('F', n, expense ? expense.label || '지출' : '', S.text, undefined, 'H');
+    put('I', n, expense?.amount, S.num);
+    height(n, Math.max(rows[n].height || 0, 21));
   }
-  pair(usedEnd, '사용액 합계', total.financeUsed, knownSum('D', firstUsed, usedEnd - 1), true);
-  text('P', financeEnd, '합계', 'P', 7, financeEnd + 1);
-  const limits = `U3:U${financeEnd - 1}`, uses = `D${firstUsed}:D${usedEnd - 1}`, remain = `Q3:Q${financeEnd - 1}`;
-  num('Q', financeEnd, total.financeRemaining,
-    `IF(AND(COUNT(${remain})>0,COUNT(${remain})=COUNT(${limits}),COUNT(${remain})=COUNT(${uses})),SUM(${remain}),"")`,
-    'T', 8, financeEnd + 1);
-  num('U', financeEnd, total.financeLimit, knownSum('U', 3, financeEnd - 1), 'U', 8, financeEnd + 1);
-  const closing = Math.max(usedEnd + 1, balance + 4);
-  text('F', closing, '결산액', 'F', 9);
-  num('G', closing, total.closing, `IF(ISNUMBER(H${balance}),H${balance - 1}+H${balance},"")`, 'H', 10);
-  const bankRow = financeEnd + 6, difference = bankRow + 2;
-  const right = (n, amount, label, formula, style = 6, end = 'U') => {
-    num('P', n, amount, formula, 'P', style);
-    text('Q', n, label, end, style - 1);
+  const ieTotal = incomeStart + lines;
+  put('B', ieTotal, '수입 합계', S.totalText, undefined, 'D'); put('E', ieTotal, total.income, S.totalNum, sum('E', incomeStart, ieTotal - 1));
+  put('F', ieTotal, '지출 합계', S.totalText, undefined, 'H'); put('I', ieTotal, total.expense, S.totalNum, sum('I', incomeStart, ieTotal - 1));
+  height(ieTotal, 22);
+  r = ieTotal + 1; height(r, 8);
+  const resultLine = (label, amount, formula, strong = false) => {
+    r += 1;
+    put('B', r, label, strong ? S.totalText : S.text, undefined, 'D');
+    put('E', r, amount, strong ? S.totalNum : S.num, formula);
+    height(r, strong ? 22 : 21);
+    return r;
   };
-  right(bankRow, total.bankActual, '통장총액', `IF(ISNUMBER(D${bank}),D${bank},"")`, 6, 'R');
-  right(bankRow + 1, total.closing, '결산액', `IF(ISNUMBER(G${closing}),G${closing},"")`);
-  right(difference, total.bankDifference, '통장 차액', `IF(COUNT(P${bankRow}:P${bankRow + 1})=2,P${bankRow}-P${bankRow + 1},"")`, 8);
-  const start = difference + 2, explained = start + Math.max(4, book.differenceItems.length);
-  text('P', start - 1, '금액', 'P', 4);
-  text('Q', start - 1, '통장 차액 사유', 'U', 4);
-  for (let n = start; n < explained; n++) {
-    const item = book.differenceItems[n - start];
-    right(n, item?.amount, item?.label);
-  }
-  right(explained, total.differenceExplained, '차액 사유 합계', knownSum('P', start, explained - 1), 8);
-  right(explained + 1, total.differenceRemaining, '설명되지 않은 차액',
-    `IF(ISNUMBER(P${difference}),P${difference}-SUM(P${explained}),"")`, 10);
-  const status = [dealers.length < book.dealers.length ? `등록 계정과 같은 이름의 직접 입력 ${book.dealers.length - dealers.length}행은 합계에서 제외했습니다.` : '',
+  // Operating profit excludes cash adjustments. Closing cash includes them exactly once.
+  const netRow = resultLine('순수익 (수입 − 지출)', total.operatingNet, `E${ieTotal}-I${ieTotal}`, true);
+  const adjustments = book.adjustments.filter(row => row.amount !== null);
+  const adjustStart = r + 1;
+  for (const item of adjustments) resultLine(item.label ? `현금조정 · ${item.label}` : '현금조정', item.amount);
+  const cashRow = resultLine('현금조정 후 정산', total.cashNet, adjustments.length ? `E${netRow}+${sum('E', adjustStart, r)}` : `E${netRow}`);
+  const openingRow = resultLine(total.openingKnown ? '전월 잔액' : '전월 잔액 (미입력)', total.opening);
+  const closingRow = resultLine('이번 달 결산액', total.closing, `IF(ISNUMBER(E${openingRow}),E${cashRow}+E${openingRow},"")`, true);
+
+  // 3. Bank reconciliation: balances on the left, the comparison and its reasons on the right.
+  section('3. 통장 대조');
+  put('B', r, '계좌', S.head, undefined, 'D'); put('E', r, '잔액', S.headRight);
+  put('F', r, '대조 항목', S.head, undefined, 'H'); put('I', r, '금액', S.headRight);
+  height(r, 22);
+  const top = r + 1;
+  const accounts = atLeastOne(book.accounts.filter(row => row.balance !== null));
+  accounts.forEach((item, i) => { put('B', top + i, item?.label || '', S.text, undefined, 'D'); put('E', top + i, item?.balance, S.num); });
+  const bankRow = top + accounts.length;
+  put('B', bankRow, '통장 총액', S.totalText, undefined, 'D');
+  put('E', bankRow, total.bankActual, S.totalNum, knownSum('E', top, bankRow - 1));
+  let k = top;
+  const right = (label, amount, formula, strong = false) => {
+    put('F', k, label, strong ? S.totalText : S.text, undefined, 'H');
+    put('I', k, amount, strong ? S.totalNum : S.num, formula);
+    return k++;
+  };
+  const bankRef = right('통장 총액', total.bankActual, `IF(ISNUMBER(E${bankRow}),E${bankRow},"")`);
+  const closingRef = right('이번 달 결산액', total.closing, `IF(ISNUMBER(E${closingRow}),E${closingRow},"")`);
+  const differenceRow = right('차액 (통장 − 결산)', total.bankDifference, `IF(COUNT(I${bankRef}:I${closingRef})=2,I${bankRef}-I${closingRef},"")`, true);
+  const reasons = book.differenceItems.filter(row => row.amount !== null);
+  const reasonStart = k;
+  for (const item of reasons) right(`사유 · ${item.label || '미기재'}`, item.amount);
+  const explainedRow = right('차액 사유 합계', total.differenceExplained, reasons.length ? knownSum('I', reasonStart, k - 1) : '""');
+  const remainingRow = right('설명되지 않은 차액', total.differenceRemaining, `IF(ISNUMBER(I${differenceRow}),I${differenceRow}-SUM(I${explainedRow}),"")`, true);
+  r = Math.max(bankRow, remainingRow);
+  for (let n = top; n <= r; n++) height(n, Math.max(rows[n]?.height || 0, 21));
+
+  // 4. Inventory finance. When the parent supplies current finance, never mix in an older saved lender list.
+  section('4. 재고금융');
+  const live = Object.hasOwn(options, 'inventoryFinance');
+  put('B', r, live ? '금융사 (현재 조회)' : '금융사', S.head, undefined, 'D');
+  ['금리', '약정한도', '사용액'].forEach((label, i) => put(columns[4 + i], r, label, S.headRight));
+  put('H', r, '잔여한도', S.headRight, undefined, 'I');
+  height(r, 22);
+  const sources = live ? [{ label: total.financeKnown ? '등록 금융사 합계' : '조회 정보 없음', limit: total.financeLimit, used: total.financeUsed, rate: null }]
+    : atLeastOne(book.finance.filter(row => filled(row, ['label', 'limit', 'used', 'rate'])));
+  const financeStart = r + 1;
+  sources.forEach((item, i) => {
+    const n = financeStart + i;
+    put('B', n, item?.label || '', S.text, undefined, 'D');
+    put('E', n, item?.rate == null ? null : item.rate / 100, S.percent);
+    put('F', n, item?.limit, S.num);
+    put('G', n, item?.used, S.num);
+    put('H', n, item?.limit != null && item?.used != null ? item.limit - item.used : null, S.num, `IF(COUNT(F${n},G${n})=2,F${n}-G${n},"")`, 'I');
+    height(n, 21);
+  });
+  const financeTotal = financeStart + sources.length, span = `${financeStart}:`;
+  put('B', financeTotal, '합계', S.totalText, undefined, 'D');
+  put('E', financeTotal, '', S.totalText);
+  put('F', financeTotal, total.financeLimit, S.totalNum, knownSum('F', financeStart, financeTotal - 1));
+  put('G', financeTotal, total.financeUsed, S.totalNum, knownSum('G', financeStart, financeTotal - 1));
+  const remain = `H${financeStart}:H${financeTotal - 1}`, limits = `F${financeStart}:F${financeTotal - 1}`, uses = `G${financeStart}:G${financeTotal - 1}`;
+  put('H', financeTotal, total.financeRemaining,
+    S.totalNum, `IF(AND(COUNT(${remain})>0,COUNT(${remain})=COUNT(${limits}),COUNT(${remain})=COUNT(${uses})),SUM(${remain}),"")`, 'I');
+  height(financeTotal, 22);
+  void span;
+  r = financeTotal;
+
+  const status = [countedDealers(book).length < book.dealers.length ? `등록 계정과 같은 이름의 직접 입력 ${book.dealers.length - countedDealers(book).length}행은 합계에서 제외했습니다.` : '',
     typeof options.note === 'string' ? options.note.trim() : ''].filter(Boolean).join('\n');
-  if (status) text('B', closing + 2, status, 'I', 2);
-  const last = Math.max(41, rows.length - 1), data = [];
+  if (status) { r += 2; put('B', r, status, S.plainMuted, undefined, 'I'); }
+
+  // Summary cards and the reconciliation line read the live cells below.
+  put('B', 5, total.income, S.cardValue, `E${ieTotal}`, 'C');
+  put('D', 5, total.expense, S.cardValue, `I${ieTotal}`, 'E');
+  put('F', 5, total.operatingNet, S.cardValue, `E${netRow}`, 'G');
+  put('H', 5, total.closing, S.cardValue, `E${closingRow}`, 'I');
+  const remaining = total.differenceRemaining;
+  const statusText = remaining === null ? (total.closingKnown ? '통장 잔액을 입력하면 대조합니다' : '전월 잔액이 없어 결산액을 확정하지 못했습니다')
+    : remaining === 0 ? '통장 대조 일치' : `통장 대조 · 설명되지 않은 차액 ${remaining.toLocaleString('en-US')}원`;
+  put('B', statusRow, statusText, S.plainMuted,
+    `IF(ISNUMBER(I${remainingRow}),IF(I${remainingRow}=0,"통장 대조 일치","통장 대조 · 설명되지 않은 차액 "&TEXT(I${remainingRow},"#,##0")&"원"),IF(ISNUMBER(E${closingRow}),"통장 잔액을 입력하면 대조합니다","전월 잔액이 없어 결산액을 확정하지 못했습니다"))`, 'I');
+
+  const last = r, data = [];
   for (let n = 1; n <= last; n++) {
-    const line = rows[n] || [], height = Math.max(line.height > 23 ? line.height : 0, n === 1 ? 46.5 : n <= 33 ? 19.5 : 20.25);
-    data.push(`<row r="${n}" ht="${height}" customHeight="1">${line.join('')}</row>`);
+    const line = rows[n] || [];
+    data.push(`<row r="${n}" ht="${line.height || 20}" customHeight="1">${line.filter(Boolean).join('')}</row>`);
   }
-  const sheet = worksheetXML(data, merges, widths, last, 2);
-  return packageXLSX(name, `$B$1:$U$${last}`, sheet, pricing.rateSheet(), true);
+  const sheet = worksheetXML(data, merges, widths, last, 0, { orientation: 'portrait', zoom: 100, margin: 0.4, fitHeight: true });
+  return packageXLSX(name, `$A$1:$I$${last}`, sheet, pricing.rateSheet(true), true);
 }
