@@ -179,3 +179,61 @@ test('overflow grows each block in order with no overlapping merges', () => {
     seen.add(addr);
   }
 });
+
+test('large amounts get room instead of ####: amounts never wrap, columns fit bold totals, page is centred', () => {
+  const b = createBook('2026-11');
+  b.dealers = b.dealers.map((row, i) => ({ ...row, name: `가상 딜러 ${i + 1}`, buyCount: 9, sellCount: 9, buyFee: 1234567, sellFee: 2345678, yardFee: 3456789 }));
+  b.expenses = b.expenses.map((row, i) => ({ ...row, amount: 987654 * (i + 1) }));
+  b.opening = { mode: 'manual', amount: 99999999 };
+  b.accounts[0].balance = 123756789;
+  b.accounts[1].balance = 0;
+  b.differenceItems[0] = { id: 'a', label: '가상 사유', amount: 1234 };
+  b.finance[0] = { id: 'f', label: '가상 금융', limit: 1500000000, used: 1069165000, rate: 3.9 };
+  const bytes = buildStatementXLSX(b), xml = new TextDecoder().decode(bytes);
+  assert.match(xml, /<printOptions horizontalCentered="1"\/>/);
+  const sheet = XLSX.read(bytes.slice(), { type: 'array', cellStyles: true }).Sheets['11월'];
+  const widths = sheet['!cols'].map(col => col.wch ?? col.width);
+  const merges = sheet['!merges'] || [];
+  for (const c of cells(sheet)) {
+    if (typeof c.v !== 'number' || c.z === '0.0%') continue;
+    const index = XLSX.utils.decode_col(c.col), merge = merges.find(m => m.s.r === c.row - 1 && m.s.c === index);
+    const room = widths.slice(index, (merge ? merge.e.c : index) + 1).reduce((a, w) => a + w, 0);
+    const bold = c.row === 5 ? 1.55 : 1.15;
+    assert.ok(room >= Math.abs(c.v).toLocaleString('en-US').length * bold + 2, `${c.key} ${c.v} fits ${room}`);
+  }
+  // Amount styles shrink rather than wrap and carry no indent.
+  const styles = xml.slice(xml.indexOf('<cellXfs'), xml.indexOf('</cellXfs>'));
+  const xfs = styles.match(/<xf [^>]*>.*?<\/xf>/g);
+  for (const id of [19, 21, 23]) {
+    assert.match(xfs[id], /shrinkToFit="1"/, `xf ${id}`);
+    assert.doesNotMatch(xfs[id], /wrapText|indent/, `xf ${id}`);
+  }
+});
+
+test('exemption and light-car lines stay as live formulas at zero when the detailed rate sheet exists', () => {
+  const b = createBook('2026-11');
+  b.rules.yard = { mode: 'rate', monthlyCap: 5, lightRate: 100000 };
+  Object.assign(b.dealers[0], { name: '가상 A', buyCount: 11, sellCount: 3, buyExempt: 0, yardExempt: 0, lightCount: 0, buyFee: 660000, sellFee: 0, yardFee: 600000 });
+  const s = statement(b, [], { dealerRates: { 'dealer-1': { buyRate: 60000, sellRate: 0, yardRate: 200000 } } });
+  for (const label of ['마당비 면제 0대', '경차 0대', '매입비 면제 0대']) {
+    const line = at(s, 'B', label, 'B');
+    assert.match(line.f, /'단가 설정'!/, label);
+    assert.match(at(s, 'B', label, 'C').f, /'단가 설정'!/, label);
+  }
+  // Without detail (no rules, no exemptions) zero lines stay hidden.
+  const plain = createBook('2026-11');
+  Object.assign(plain.dealers[0], { name: '가상 A', buyCount: 1, buyFee: 1 });
+  assert.ok(!textOf(statement(plain)).some(v => /면제|경차 /.test(v)));
+});
+
+test('names typed without amounts are kept, untouched template categories are left out', () => {
+  const b = createBook('2026-11');
+  b.revenues[0].description = '가상 수입명';
+  b.expenses[2].label = '가상 지출명';
+  b.adjustments[0].label = '가상 조정명';
+  b.accounts[2].label = '가상 통장명';
+  b.differenceItems[0].label = '가상 사유명';
+  const text = textOf(statement(b));
+  for (const name of ['가상 수입명', '가상 지출명', '현금조정 · 가상 조정명', '가상 통장명', '사유 · 가상 사유명']) assert.ok(text.includes(name), name);
+  for (const name of ['주차비', '통신비', '법인통장', '매입비통장']) assert.ok(!text.includes(name), name);
+});

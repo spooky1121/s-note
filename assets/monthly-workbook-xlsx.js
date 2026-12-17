@@ -1,4 +1,4 @@
-import { normalizeBook, calculate, shadowedDealerIds, countedDealers, dealerCharges, dealerFees } from './monthly-workbook-model.js?v=2.379';
+import { createBook, normalizeBook, calculate, shadowedDealerIds, countedDealers, dealerCharges, dealerFees } from './monthly-workbook-model.js?v=2.379';
 
 // This small writer uses uncompressed ZIP entries, so exporting needs no vendor
 // library, network request, or asynchronous compression step.
@@ -33,7 +33,7 @@ function stylesXML(statement) {
   const fill = color => `<fill><patternFill patternType="solid"><fgColor rgb="FF${color}"/><bgColor indexed="64"/></patternFill></fill>`;
   const border = style => `<border>${['left', 'right', 'top', 'bottom'].map(side => `<${side} style="${style}"><color rgb="FFB6CCDC"/></${side}>`).join('')}<diagonal/></border>`;
   const sides = map => '<border>' + ['left', 'right', 'top', 'bottom'].map(side => map[side] ? `<${side} style="${map[side][0]}"><color rgb="FF${map[side][1]}"/></${side}>` : `<${side}/>`).join('') + '<diagonal/></border>';
-  const xf = (fontId, fillId, borderId, numeric = false, align = 'left', indent = 0) => `<xf numFmtId="${numeric === 'percent' ? 165 : numeric ? 164 : 0}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numeric ? ' applyNumberFormat="1"' : ''}><alignment horizontal="${align}" vertical="center" wrapText="1"${indent ? ` indent="${indent}"` : ''}/></xf>`;
+  const xf = (fontId, fillId, borderId, numeric = false, align = 'left', indent = 0, wrap = true) => `<xf numFmtId="${numeric === 'percent' ? 165 : numeric ? 164 : 0}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${numeric ? ' applyNumberFormat="1"' : ''}><alignment horizontal="${align}" vertical="center" ${wrap ? 'wrapText="1"' : 'shrinkToFit="1"'}${indent ? ` indent="${indent}"` : ''}/></xf>`;
   return XML + `<styleSheet xmlns="${NS}"><numFmts count="2"><numFmt numFmtId="164" formatCode="${statement ? '#,##0;[Red]-#,##0;&quot;-&quot;' : '#,##0;[Red]-#,##0;0'}"/><numFmt numFmtId="165" formatCode="0.0%"/></numFmts>`
     + '<fonts count="11">' + font(10) + font(18, true, '123E5B') + font(10, false, '475569') + font(10, true, '174A6A') + font(12, true, '123E5B')
     + font(16, true, '111827') + font(9, false, '6B7280') + font(11, true, '111827') + font(9, true, '374151') + font(10, true, '111827') + font(14, true, '111827') + '</fonts>'
@@ -51,7 +51,8 @@ function stylesXML(statement) {
       [8, 5, 3], [8, 5, 3, false, 'right'], [0, 0, 3], [0, 0, 3, true, 'right'],
       [9, 0, 4], [9, 0, 4, true, 'right'], [6, 6, 6], [10, 6, 6, true, 'right'],
       [0, 0, 3, 'percent', 'right'], [6, 0, 3], [8, 5, 3, false, 'center'], [6, 0, 0, false, 'left']]
-      .map(([font, fill, border, numeric = false, align = 'left']) => xf(font, fill, border, numeric, align, 1)).join('')
+      // Amounts never wrap (Excel shows #### instead) and never indent; text keeps a one-character inset.
+      .map(([font, fill, border, numeric = false, align = 'left']) => (numeric ? xf(font, fill, border, numeric, align, 0, false) : xf(font, fill, border, numeric, align, 1))).join('')
     + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
 
@@ -97,7 +98,7 @@ function worksheetXML(rows, merges, widths, lastRow, frozenRows, layout = {}) {
     + `<sheetViews><sheetView showGridLines="0" zoomScale="${layout.zoom || 80}" workbookViewId="0">${pane}</sheetView></sheetViews>`
     + '<sheetFormatPr defaultRowHeight="25"/><cols>' + widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join('') + '</cols>'
     + '<sheetData>' + rows.join('') + '</sheetData>' + (merges.length ? `<mergeCells count="${merges.length}">` + merges.map(ref => `<mergeCell ref="${ref}"/>`).join('') + '</mergeCells>' : '')
-    + `<pageMargins left="${layout.margin ?? 0.25}" right="${layout.margin ?? 0.25}" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="${layout.orientation || 'landscape'}" fitToWidth="1" fitToHeight="${layout.fitHeight ? 1 : 0}"/>`
+    + (layout.center ? '<printOptions horizontalCentered="1"/>' : '') + `<pageMargins left="${layout.margin ?? 0.25}" right="${layout.margin ?? 0.25}" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="9" orientation="${layout.orientation || 'landscape'}" fitToWidth="1" fitToHeight="${layout.fitHeight ? 1 : 0}"/>`
     + '<headerFooter><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter></worksheet>';
 }
 
@@ -323,13 +324,16 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   const book = normalizeBook(value), total = calculate(book, allBooks, options);
   const filled = (row, fields) => fields.some(field => row?.[field] !== null && row?.[field] !== undefined && row[field] !== '');
   const atLeastOne = list => (list.length ? list : [null]);
+  const template = createBook(book.month);
+  const kept = (row, group, labelField, amountField) => row[amountField] !== null
+    || (!!row[labelField] && !template[group].some(item => (item.label ?? item.description) === row[labelField]));
   // Blank template rows hold no amounts, so leaving them out never changes a total.
   const dealers = countedDealers(book).filter(row => filled(row, ['name', 'buyCount', 'sellCount', 'buyExempt', 'yardExempt', 'lightCount', 'buyFee', 'sellFee', 'yardFee', 'memo']));
   const name = `${Number(book.month.slice(5))}월`;
   const pricing = configureFees(book, options.dealerRates, dealers, name, 'C', 'D');
   const S = { title: 12, muted: 13, mutedRight: 14, section: 15, head: 16, headRight: 17, text: 18, num: 19,
     totalText: 20, totalNum: 21, cardLabel: 22, cardValue: 23, percent: 24, note: 25, headCenter: 26, plainMuted: 27 };
-  const widths = [2, 18, 8, 8, 13, 13, 13, 14, 18];
+  const widths = [2, 18, 8, 8, 15, 15, 15, 15, 18];
   const rows = [], merges = [];
   function put(col, row, value, style, formula, end = col) {
     const first = columns.indexOf(col), last = columns.indexOf(end);
@@ -340,7 +344,9 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
       line[i] = cell(columns[i] + row, start ? value ?? null : null, style, start ? formula : undefined);
     }
     if (typeof value === 'number') {
-      const extent = Math.abs(value).toLocaleString('en-US').length + (value < 0 ? 3 : 2);
+      // Bold and the 14pt card digits are wider than the 10pt body; leave room so Excel never shows ####.
+      const scale = style === S.cardValue ? 1.55 : style === S.totalNum ? 1.15 : 1.05;
+      const extent = Math.ceil((Math.abs(value).toLocaleString('en-US').length + (value < 0 ? 1 : 0)) * scale) + 3;
       const width = widths.slice(first, last + 1).reduce((a, b) => a + b);
       if (extent > width) widths[last] += extent - width;
     } else if (typeof value === 'string' && value) {
@@ -409,7 +415,8 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
     ['매입비 면제', 'E', total.buyExemptCount, d => d.buyExempt]
   ];
   for (const [label, col, count, extract] of notes) {
-    if (!count) continue;
+    // With the detailed rate sheet the line stays (as a live formula) even at 0, so later edits in Excel show up.
+    if (!count && !pricing.charged(col, null)) continue;
     r += 1;
     const info = dealers.map(d => {
       const amount = extract(d, dealerCharges(d, book.rules));
@@ -429,9 +436,9 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   put('B', r, '수입 항목', S.head, undefined, 'D'); put('E', r, '금액', S.headRight);
   put('F', r, '지출 항목', S.head, undefined, 'H'); put('I', r, '금액', S.headRight);
   height(r, 22);
-  // Category names the template carries over (주차비, 통신비 …) are listed only once they hold an amount.
-  const revenues = book.revenues.filter(row => row.amount !== null);
-  const expenses = atLeastOne(book.expenses.filter(row => row.amount !== null));
+  // Only untouched template rows (blank, or a default category such as 주차비 with no amount) are left out.
+  const revenues = book.revenues.filter(row => kept(row, 'revenues', 'description', 'amount'));
+  const expenses = atLeastOne(book.expenses.filter(row => kept(row, 'expenses', 'label', 'amount')));
   const incomeStart = r + 1, lines = Math.max(1 + revenues.length, expenses.length);
   for (let i = 0; i < lines; i++) {
     const n = incomeStart + i;
@@ -456,7 +463,7 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   };
   // Operating profit excludes cash adjustments. Closing cash includes them exactly once.
   const netRow = resultLine('순수익 (수입 − 지출)', total.operatingNet, `E${ieTotal}-I${ieTotal}`, true);
-  const adjustments = book.adjustments.filter(row => row.amount !== null);
+  const adjustments = book.adjustments.filter(row => kept(row, 'adjustments', 'label', 'amount'));
   const adjustStart = r + 1;
   for (const item of adjustments) resultLine(item.label ? `현금조정 · ${item.label}` : '현금조정', item.amount);
   const cashRow = resultLine('현금조정 후 정산', total.cashNet, adjustments.length ? `E${netRow}+${sum('E', adjustStart, r)}` : `E${netRow}`);
@@ -469,7 +476,7 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   put('F', r, '대조 항목', S.head, undefined, 'H'); put('I', r, '금액', S.headRight);
   height(r, 22);
   const top = r + 1;
-  const accounts = atLeastOne(book.accounts.filter(row => row.balance !== null));
+  const accounts = atLeastOne(book.accounts.filter(row => kept(row, 'accounts', 'label', 'balance')));
   accounts.forEach((item, i) => { put('B', top + i, item?.label || '', S.text, undefined, 'D'); put('E', top + i, item?.balance, S.num); });
   const bankRow = top + accounts.length;
   put('B', bankRow, '통장 총액', S.totalText, undefined, 'D');
@@ -483,7 +490,7 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
   const bankRef = right('통장 총액', total.bankActual, `IF(ISNUMBER(E${bankRow}),E${bankRow},"")`);
   const closingRef = right('이번 달 결산액', total.closing, `IF(ISNUMBER(E${closingRow}),E${closingRow},"")`);
   const differenceRow = right('차액 (통장 − 결산)', total.bankDifference, `IF(COUNT(I${bankRef}:I${closingRef})=2,I${bankRef}-I${closingRef},"")`, true);
-  const reasons = book.differenceItems.filter(row => row.amount !== null);
+  const reasons = book.differenceItems.filter(row => kept(row, 'differenceItems', 'label', 'amount'));
   const reasonStart = k;
   for (const item of reasons) right(`사유 · ${item.label || '미기재'}`, item.amount);
   const explainedRow = right('차액 사유 합계', total.differenceExplained, reasons.length ? knownSum('I', reasonStart, k - 1) : '""');
@@ -542,6 +549,6 @@ export function buildStatementXLSX(value, allBooks = [], options = {}) {
     const line = rows[n] || [];
     data.push(`<row r="${n}" ht="${line.height || 20}" customHeight="1">${line.filter(Boolean).join('')}</row>`);
   }
-  const sheet = worksheetXML(data, merges, widths, last, 0, { orientation: 'portrait', zoom: 100, margin: 0.4, fitHeight: true });
+  const sheet = worksheetXML(data, merges, widths, last, 0, { orientation: 'portrait', zoom: 100, margin: 0.4, fitHeight: true, center: true });
   return packageXLSX(name, `$A$1:$I$${last}`, sheet, pricing.rateSheet(true), true);
 }
