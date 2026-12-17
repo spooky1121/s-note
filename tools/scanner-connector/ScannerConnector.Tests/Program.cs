@@ -126,7 +126,7 @@ static class ProtocolTests
             h.Adapter.Devices = [new("fake-device", "가상 스캐너", ["flatbed"])];
             Guid unsupported = Guid.NewGuid();
             Equal(202, (await h.Post("/v1/scans", Body(unsupported, source: "feeder"), token)).Status);
-            var unsupportedState = await h.Final(unsupported, token); Equal("failed", unsupportedState.Text("state")); Equal("NO_DEVICE", unsupportedState.Code);
+            var unsupportedState = await h.Final(unsupported, token); Equal("failed", unsupportedState.Text("state")); Equal("SOURCE_UNSUPPORTED", unsupportedState.Code);
             Equal(0, h.Adapter.Calls);
         });
         await Case("same request UUID retries acquire exactly once", async h =>
@@ -244,6 +244,7 @@ static class ProtocolTests
         });
         Passed.AddRange(await BrowserConnectionTests.RunAsync());
         Passed.AddRange(await BatchScanTests.RunAsync());
+        Passed.AddRange(WiaScanSettingsTests.Run());
         string output = Environment.GetEnvironmentVariable("SCANNER_CONNECTOR_TEST_RECEIPT") ?? Path.Combine(Path.GetTempPath(), "snote-scanner-native-protocol.json");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new { ok = true, syntheticOnly = true, actualWiaUsed = false, productionRequests = 0, passed = Passed.Count, cases = Passed }, new JsonSerializerOptions { WriteIndented = true }));

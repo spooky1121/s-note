@@ -41,7 +41,7 @@ internal sealed class ConnectorForm : Form
     public ConnectorForm(bool background)
     {
         _background = background;
-        Text = "S-NOTE 스캐너 연결";
+        Text = $"S-NOTE 스캐너 연결 {ConnectorHost.Version}";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(470, 390);
@@ -56,7 +56,7 @@ internal sealed class ConnectorForm : Form
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 24, 28, 22), ColumnCount = 1, RowCount = 7 };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var height in new float[] { 40, 36, 60, 38, 46, 52, 58 }) panel.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-        var title = new Label { Text = "S-NOTE 스캐너 연결", Font = new Font(Font.FontFamily, 16, FontStyle.Bold), AutoSize = false, Dock = DockStyle.Fill };
+        var title = new Label { Text = $"S-NOTE 스캐너 연결 {ConnectorHost.Version}", Font = new Font(Font.FontFamily, 16, FontStyle.Bold), AutoSize = false, Dock = DockStyle.Fill };
         _status.Text = "웹 연결을 준비하고 있습니다…";
         _status.Dock = DockStyle.Fill;
         _status.AutoSize = false;

@@ -8,5 +8,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../ScannerConnector.Core/ScannerConnector.Core.csproj" />
+    <Compile Include="../ScannerConnector.Windows/WiaScanSettings.cs" Link="WiaScanSettings.cs" />
   </ItemGroup>
 </Project>

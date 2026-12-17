@@ -129,7 +129,9 @@ public sealed class WiaScannerAdapter : IScannerBatchAdapter, IDisposable
         dynamic device = scope.Add(((dynamic)chosen).Connect());
         var items = Items(scope, (object)device);
         var available = Sources(scope, (object)device, items);
-        if (!available.Contains(request.Source)) throw new ConnectorException("DRIVER_ERROR");
+        if (!available.Contains(request.Source)) throw new ConnectorException("SOURCE_UNSUPPORTED");
+        dynamic rootProperties = scope.Add(device.Properties);
+        var rootSettings = new WiaProperties(scope, (object)rootProperties);
         object? target = null;
         foreach (dynamic candidate in items)
         {
@@ -140,29 +142,22 @@ public sealed class WiaScannerAdapter : IScannerBatchAdapter, IDisposable
         {
             // WIA Automation also exposes older drivers through a single child
             // item. Select its root source before reading item settings.
-            dynamic rootProperties = scope.Add(device.Properties);
-            var selector = ReadProperty(scope, (object)rootProperties, 3088);
-            if ((selector is not null || request.Source == "feeder") && !WriteProperty(scope, (object)rootProperties, 3088, request.Source == "feeder" ? 1 : 2))
-                throw new ConnectorException("DRIVER_ERROR");
+            WiaScanSettings.SelectLegacySource(rootSettings, request.Source);
             target = Items(scope, (object)device).FirstOrDefault();
         }
         if (target is null) throw new ConnectorException("NO_DEVICE");
         dynamic selected = target;
         dynamic properties = scope.Add(selected.Properties);
+        var settings = new WiaProperties(scope, (object)properties);
         if (!legacy && request.Source == "feeder")
         {
             // Only front sides are acquired. Never inherit a duplex setting
             // which could hide extra physical sides behind a single transfer.
-            if (!WriteProperty(scope, (object)properties, 3088, 0x20) || (Convert.ToInt32(ReadProperty(scope, (object)properties, 3088)) & 4) != 0)
-                throw new ConnectorException("DRIVER_ERROR");
+            WiaScanSettings.SelectFeederFront(settings);
         }
-        if (ReadProperty(scope, (object)properties, 3096) is not null && (!WriteProperty(scope, (object)properties, 3096, 1) || Convert.ToInt32(ReadProperty(scope, (object)properties, 3096)) != 1))
-            throw new ConnectorException("DRIVER_ERROR"); // WIA_IPS_PAGES: acquire exactly one page.
-        var intent = request.Color == "color" ? 1 : request.Color == "gray" ? 2 : 4;
-        if (!WriteProperty(scope, (object)properties, 6146, intent) || !WriteProperty(scope, (object)properties, 6147, request.Dpi) || !WriteProperty(scope, (object)properties, 6148, request.Dpi))
-            throw new ConnectorException("DRIVER_ERROR");
-        if ((Convert.ToInt32(ReadProperty(scope, (object)properties, 6146)) & 7) != intent || Convert.ToInt32(ReadProperty(scope, (object)properties, 6147)) != request.Dpi || Convert.ToInt32(ReadProperty(scope, (object)properties, 6148)) != request.Dpi)
-            throw new ConnectorException("DRIVER_ERROR");
+        WiaScanSettings.SinglePage(settings, legacy ? rootSettings : null);
+        WiaScanSettings.Color(settings, request.Color);
+        WiaScanSettings.Resolution(settings, request.Dpi);
         WriteProperty(scope, (object)properties, 6149, 0);
         WriteProperty(scope, (object)properties, 6150, 0);
         // Use A4 when exposed by the driver; otherwise preserve its scan area.
@@ -182,9 +177,13 @@ public sealed class WiaScannerAdapter : IScannerBatchAdapter, IDisposable
                 token.ThrowIfCancellationRequested();
                 // Some drivers decrement this counter after Transfer. Reassert
                 // one front page before every physical acquisition.
-                if (ReadProperty(scope, (object)properties, 3096) is not null &&
-                    (!WriteProperty(scope, (object)properties, 3096, 1) || Convert.ToInt32(ReadProperty(scope, (object)properties, 3096)) != 1))
-                    throw new ConnectorException("DRIVER_ERROR");
+                WiaScanSettings.SinglePage(settings, legacy ? rootSettings : null);
+                // Presets, area/page changes or the preceding transfer may
+                // normalize other settings. Check without writing/retrying a
+                // different source or mode before consuming another sheet.
+                WiaScanSettings.ValidateSource(rootSettings, settings, request.Source, legacy);
+                WiaScanSettings.ValidateColor(settings, request.Color);
+                WiaScanSettings.ValidateResolution(settings, request.Dpi);
                 // Release per-page WIA objects before asking for another sheet.
                 // Keeping only encoded bytes bounds the native feeder session.
                 using var pageScope = new ComScope();
@@ -211,7 +210,7 @@ public sealed class WiaScannerAdapter : IScannerBatchAdapter, IDisposable
                 var warning = known?.Code switch
                 {
                     "NO_PAPER" => null,
-                    "CANCELLED" or "PAPER_JAM" or "DRIVER_ERROR" => known.Code,
+                    "CANCELLED" or "PAPER_JAM" or "DRIVER_ERROR" or "SOURCE_UNSUPPORTED" or "RESOLUTION_UNSUPPORTED" or "COLOR_UNSUPPORTED" or "SCAN_SETTINGS_UNSUPPORTED" => known.Code,
                     "NO_DEVICE" or "BUSY" => "DRIVER_ERROR",
                     _ => "SCAN_FAILED"
                 };
@@ -289,21 +288,26 @@ public sealed class WiaScannerAdapter : IScannerBatchAdapter, IDisposable
         return false;
     }
 
-    private static Exception SafeError(Exception error)
+    private static Exception SafeError(Exception error) => WiaScanErrors.From(error);
+
+    private sealed class WiaProperties(ComScope scope, object properties) : IWiaScanProperties
     {
-        if (error is ConnectorException) return error;
-        if (error is OperationCanceledException) return new ConnectorException("CANCELLED");
-        var code = unchecked((uint)error.HResult);
-        return new ConnectorException(code switch
+        public IWiaScanProperty? Find(int id)
         {
-            0x80210003 => "NO_PAPER",
-            0x80210006 => "BUSY",
-            0x80210005 or 0x8021000A => "NO_DEVICE",
-            0x80210002 => "PAPER_JAM",
-            0x80210004 or 0x80210010 => "SCAN_FAILED",
-            0x80210015 => "NO_DEVICE",
-            _ => "DRIVER_ERROR"
-        });
+            dynamic values = properties;
+            for (var i = 1; i <= Math.Min((int)values.Count, 512); i++)
+            {
+                dynamic property = scope.Add(values[i]);
+                if ((int)property.PropertyID == id) return new WiaProperty((object)property);
+            }
+            return null;
+        }
+    }
+
+    private sealed class WiaProperty(object property) : IWiaScanProperty
+    {
+        public int Value { get => Convert.ToInt32(((dynamic)property).Value); set => ((dynamic)property).Value = value; }
+        public bool IsReadOnly => (bool)((dynamic)property).IsReadOnly;
     }
 
     public void Dispose()

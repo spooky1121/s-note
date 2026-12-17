@@ -30,7 +30,7 @@
   listWorkflow:['vehicle-list-workflow.js?v=2.262'],
   scanReview:['scanner-review.js?v=2.375'],
   scanZip:['scan-pdf/fflate.js?v=0.8.4'],
-  scanner:['scanner-review.js?v=2.375','scanner-image.js?v=2.260','scanner-client.js?v=2.280','scanner-session.js?v=2.256','scanner-analysis.js?v=2.302','scanner-draft-client.js?v=2.302','scanner.js?v=2.375'],
+  scanner:['scanner-review.js?v=2.375','scanner-image.js?v=2.260','scanner-client.js?v=2.280','scanner-session.js?v=2.256','scanner-analysis.js?v=2.302','scanner-draft-client.js?v=2.302','scanner.js?v=2.381'],
   mobileDocument:['mobile-document-editor.js?v=2.334'],
   office:['transfer-document-layout.js?v=2.194','transfer-name-seal.js?v=2.192','transfer-company-seal.js?v=2.194','company-assets.js?v=2.346','contract-registration-store.js?v=2.244','contract-office.js?v=2.346']
  });

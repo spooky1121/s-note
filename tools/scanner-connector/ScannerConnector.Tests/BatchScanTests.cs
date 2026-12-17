@@ -48,7 +48,7 @@ internal static class BatchScanTests
         });
         await Case("partial feeder jams and page/byte limits preserve completed native pages", async h =>
         {
-            foreach (var warning in new[] { "PAPER_JAM", "PAGE_LIMIT", "BYTE_LIMIT", "DRIVER_ERROR" })
+            foreach (var warning in new[] { "PAPER_JAM", "PAGE_LIMIT", "BYTE_LIMIT", "DRIVER_ERROR", "SOURCE_UNSUPPORTED", "RESOLUTION_UNSUPPORTED", "COLOR_UNSUPPORTED", "SCAN_SETTINGS_UNSUPPORTED" })
             {
                 h.Adapter.Warning = warning; var id = Guid.NewGuid(); await h.Start(id); var done = await h.Final(id);
                 Equal("complete", done.Text("state")); Equal(warning, done.Text("warning")); Equal(2, done.Body.GetProperty("pages").GetArrayLength());
@@ -57,6 +57,15 @@ internal static class BatchScanTests
         await Case("empty feeders and first-page jams fail without inventing a completed page", async h =>
         {
             foreach (var code in new[] { "NO_PAPER", "PAPER_JAM", "DRIVER_ERROR" })
+            {
+                h.Adapter.ErrorCode = code; var id = Guid.NewGuid(); await h.Start(id); var done = await h.Final(id);
+                Equal("failed", done.Text("state")); Equal(code, done.Text("code")); Check(!done.Body.TryGetProperty("pages", out _));
+                Equal(409, (await h.Get($"/v1/scans/{id}/pages/0/image")).Status);
+            }
+        });
+        await Case("precise native setting failures survive job polling without exposing driver details", async h =>
+        {
+            foreach (var code in new[] { "SOURCE_UNSUPPORTED", "RESOLUTION_UNSUPPORTED", "COLOR_UNSUPPORTED", "SCAN_SETTINGS_UNSUPPORTED" })
             {
                 h.Adapter.ErrorCode = code; var id = Guid.NewGuid(); await h.Start(id); var done = await h.Final(id);
                 Equal("failed", done.Text("state")); Equal(code, done.Text("code")); Check(!done.Body.TryGetProperty("pages", out _));
