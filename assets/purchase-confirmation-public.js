@@ -7,7 +7,7 @@
  const allStages=['phone','details','tax','bank','signature'],text=(id,value)=>{const e=byId(id),v=String(value??'');if(e.textContent!==v)e.textContent=v;};
  const detailFields=['car-model','car-year','car-mileage','car-color','owner-type','identity-kind','owner-name','company-name','identity-number','address-base','address-detail'],bankFields=['bank-name','bank-account','bank-holder'],taxFields=['tax-issuance','tax-exceptions','tax-penalties'];
  const POLICY='purchase-tax-model-details-v1',PREVIOUS_POLICY='purchase-tax-model-v1',TAX_VERSION='2026-12-09';
- const privateFields=[...detailFields,'verified-phone-input',...bankFields];
+ const privateFields=[...detailFields,...bankFields];
  let flow='purchase-v1',policy='',taxBinding='';
  const isV2=()=>flow==='purchase-v2',pendingPolicy=value=>[POLICY,PREVIOUS_POLICY].includes(value),taxRequired=()=>isV2()&&pendingPolicy(policy),stages=()=>isV2()?allStages.filter(name=>name!=='tax'||taxRequired()):['phone','details','signature'];
  let token='',info=null,phase='loading',busy='',epoch=0,controller=null,disposed=false,ticker=null,completedReceipt=null;
@@ -208,7 +208,7 @@
   try{
    const value=await request('verify',{token,challengeId:challenge.id,code},version);if((value.flowVersion||'purchase-v1')!==flow||isV2()&&(!pendingPolicy(value.customerPolicyVersion)||value.customerPolicyVersion!==policy)||!TOKEN.test(value.session||'')||date(value.sessionExpiresAt)<=Date.now()||!snapshotValid(value.snapshot,phone))throw new ApiError('INVALID_RESPONSE',502);
    session=value.session;sessionExpires=date(value.sessionExpiresAt);snapshot=Object.freeze({...value.snapshot});challenge=null;byId('code').value='';byId('code').removeAttribute('aria-invalid');
-   text('customer-name',snapshot.customerName);text('plate',snapshot.plate);text('amount',money(snapshot.amountWon));text('verified-phone',formattedPhone(snapshot.phone));byId('verified-phone-input').value=formattedPhone(snapshot.phone);text('signature-summary',snapshot.plate+' · '+money(snapshot.amountWon));message('');show('details',true);
+   text('customer-name',snapshot.customerName);text('plate',snapshot.plate);text('amount',money(snapshot.amountWon));text('verified-phone',formattedPhone(snapshot.phone));text('signature-summary',snapshot.plate+' · '+money(snapshot.amountWon));message('');show('details',true);
   }catch(error){if(error instanceof Obsolete)return;if(expiredLink(error.code)){linkError(error.code);return;}if(error.code==='ALREADY_SUBMITTED'){completed(null,true);return;}if(error.code==='LOCKED')challenge=null;if(error.retryAfter)retryAt=Math.max(retryAt,Date.now()+error.retryAfter*1000);message(errorMessage(error,'verify'),'error',true);}
   finally{if(current(version)){busy='';updateControls();}}
  }

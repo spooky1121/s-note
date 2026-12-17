@@ -110,3 +110,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visib
 @media(max-width:480px){.pc-owner-options{gap:6px}.pc-owner-options label{gap:4px;font-size:12px}.pc-tax-item{padding:15px 12px;font-size:14px;gap:9px}.pc-tax-item input{width:18px;height:18px}.pc-progress:is([data-policy="purchase-tax-model-v1"],[data-policy="purchase-tax-model-details-v1"]){gap:3px}.pc-address-button{padding:10px}.pc-form-grid{column-gap:10px}}
 @media(max-width:340px){.pc-owner-options label{flex-direction:column;gap:6px}.pc-owner-options span{white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){.pc-spinner{animation:none}}
+/* v2.382: the details step reads as groups (transaction, vehicle, owner); the transaction checks sit with the values they confirm. */
+.pc-group-title{margin:22px 0 10px;color:#2d4258;font-size:13px;font-weight:650;line-height:1.5}
+.pc-stage>.pc-group-title:first-of-type{margin-top:4px}
+.pc-form-grid>.pc-group-title{margin:18px 0 0}
+.pc-form-grid>.pc-group-title:first-child{margin-top:6px}
+.pc-confirm-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:6px 0 4px}
+@media(max-width:420px){.pc-confirm-group{grid-template-columns:minmax(0,1fr)}}
