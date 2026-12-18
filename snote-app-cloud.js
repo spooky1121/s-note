@@ -466,21 +466,29 @@ function snote385ListingCurrent(context){
  return !!saved&&route==='companyListings'&&S.ready&&!S.loading&&snoteWorkspaceVisible()&&snotePageAllowed('companyListings')&&saved.actor===currentUser&&saved.user===S.user&&saved.client===S.client&&saved.navigation===snoteNavigationSession&&saved.epoch===snote220CatalogEpoch&&member?.role===saved.role&&currentUser?.role===saved.role&&currentUser?.username===ownerAlias(context.actorId)&&member.company_id===context.companyId&&snoteProfileCurrent(saved.profile);
 }
 function snote385ListingAssert(context){if(!snote385ListingCurrent(context))throw snote385ListingError('CONTEXT_CHANGED');}
-async function snote385ListingLoad(context,{signal}={}){
+async function snote385ListingRequest(context,{signal,thumbnail=null,documentImage=null,documents=null}={}){
  snote385ListingAssert(context);const saved=snote385ListingContexts.get(context),controller=new AbortController();
  const cancel=()=>controller.abort();signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)controller.abort();
  const timer=setTimeout(cancel,20000);let rejectAbort;
  const aborted=new Promise((_,reject)=>{rejectAbort=()=>reject(snote385ListingError(signal?.aborted?'CANCELLED':'NETWORK'));controller.signal.addEventListener('abort',rejectAbort,{once:true});if(controller.signal.aborted)rejectAbort();});
  try{
   const bound=await Promise.race([snoteProfilePinned(saved.profile),aborted]);snote385ListingAssert(context);if(controller.signal.aborted)throw snote385ListingError('CANCELLED');
-  const response=await Promise.race([fetch(bound.url+'/rest/v1/rpc/snote_company_listings',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:bound.key,Authorization:'Bearer '+bound.token,'Content-Type':'application/json'},body:JSON.stringify({p_company:context.companyId}),signal:controller.signal}),aborted]);
-  snote385ListingAssert(context);const reader=response.body?.getReader();if(!reader)throw snote385ListingError('INVALID_RESPONSE');
+  const binary=!!thumbnail||!!documentImage,target=thumbnail||documentImage;
+  const path=binary?(documentImage?'/api/company-listing-document':'/api/company-listing-thumbnail'):bound.url+'/rest/v1/rpc/'+(documents?'snote_company_listing_documents':'snote_company_listings');
+  const payload=binary?{companyId:context.companyId,...target}:documents?{p_company:context.companyId,p_owner:documents.ownerId,p_id:documents.id}:{p_company:context.companyId};
+  const response=await Promise.race([fetch(path,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{...(!binary?{apikey:bound.key}:{}),Authorization:'Bearer '+bound.token,'Content-Type':'application/json',...(binary?{Accept:'image/jpeg,image/png,image/webp'}:{})},body:JSON.stringify(payload),signal:controller.signal}),aborted]);
+  snote385ListingAssert(context);if(binary&&response.status===204)return null;
+  const reader=response.body?.getReader();if(!reader)throw snote385ListingError('INVALID_RESPONSE');
+  const maximum=response.ok?(binary?10*1024*1024:documents?64*1024:8*1024*1024):65536;
   const chunks=[];let size=0;
-  try{for(;;){const part=await Promise.race([reader.read(),aborted]);snote385ListingAssert(context);if(controller.signal.aborted)throw snote385ListingError('CANCELLED');if(part.done)break;size+=part.value.byteLength;if(size>8*1024*1024)throw snote385ListingError('INVALID_RESPONSE');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});}
+  try{for(;;){const part=await Promise.race([reader.read(),aborted]);snote385ListingAssert(context);if(controller.signal.aborted)throw snote385ListingError('CANCELLED');if(part.done)break;size+=part.value.byteLength;if(size>maximum)throw snote385ListingError('INVALID_RESPONSE');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});}
   const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength;}
+  snote385ListingAssert(context);
+  if(binary&&response.ok){const type=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();if(!size||!['image/jpeg','image/png','image/webp'].includes(type))throw snote385ListingError('INVALID_RESPONSE');return new Blob([bytes],{type});}
   let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw snote385ListingError('INVALID_RESPONSE');}
   snote385ListingAssert(context);
-  if(!response.ok){const code=[401,403].includes(response.status)||data?.code==='42501'?'FORBIDDEN':['PGRST202','42883'].includes(data?.code)?'SETUP_REQUIRED':data?.message==='COMPANY_LISTINGS_TOO_LARGE'?'TOO_LARGE':'NETWORK';throw snote385ListingError(code);}
+  if(!response.ok){const code=[401,403].includes(response.status)||data?.code==='42501'?'FORBIDDEN':['PGRST202','42883','SETUP_REQUIRED'].includes(data?.code)?'SETUP_REQUIRED':data?.message==='COMPANY_LISTINGS_TOO_LARGE'?'TOO_LARGE':'NETWORK';throw snote385ListingError(code);}
+  if(documents){if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==4||Object.keys(data).some(key=>!['companyId','ownerId','id','kinds'].includes(key))||data.companyId!==context.companyId||data.ownerId!==documents.ownerId||data.id!==documents.id||!Array.isArray(data.kinds)||data.kinds.length>3||new Set(data.kinds).size!==data.kinds.length||data.kinds.some(kind=>!['registration','inspection1','inspection2'].includes(kind)))throw snote385ListingError('INVALID_RESPONSE');return data;}
   if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(key=>!['companyId','complete','vehicles'].includes(key))||data.companyId!==context.companyId||data.complete!==true||!Array.isArray(data.vehicles)||data.vehicles.length>5000)throw snote385ListingError('INVALID_RESPONSE');
   return data;
  }catch(error){
@@ -490,7 +498,16 @@ async function snote385ListingLoad(context,{signal}={}){
   throw snote385ListingError(signal?.aborted?'CANCELLED':'NETWORK');
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);controller.signal.removeEventListener('abort',rejectAbort);controller.abort();}
 }
-window.snoteCompanyListingsBridge=Object.freeze({context:snote385ListingContext,current:snote385ListingCurrent,load:snote385ListingLoad});
+function snote385ListingLoad(context,options){return snote385ListingRequest(context,options);}
+function snote386ListingTarget(context,target){
+ snote385ListingAssert(context);
+ if(!target||typeof target!=='object'||Array.isArray(target)||Object.keys(target).length!==2||typeof target.id!=='string'||target.id.length<1||target.id.length>200||!target.id.trim()||/[\u0000-\u001f\u007f]/.test(target.id)||typeof target.ownerId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(target.ownerId))throw snote385ListingError('INVALID_RESPONSE');
+ return{id:target.id,ownerId:target.ownerId.toLowerCase()};
+}
+async function snote386ListingThumbnail(context,target,{signal}={}){return snote385ListingRequest(context,{signal,thumbnail:snote386ListingTarget(context,target)});}
+async function snote386ListingDocuments(context,target,{signal}={}){return snote385ListingRequest(context,{signal,documents:snote386ListingTarget(context,target)});}
+async function snote386ListingDocument(context,target,kind,{signal}={}){const checked=snote386ListingTarget(context,target);if(!['registration','inspection1','inspection2'].includes(kind))throw snote385ListingError('INVALID_RESPONSE');return snote385ListingRequest(context,{signal,documentImage:{...checked,kind}});}
+window.snoteCompanyListingsBridge=Object.freeze({context:snote385ListingContext,current:snote385ListingCurrent,load:snote385ListingLoad,thumbnail:snote386ListingThumbnail,documents:snote386ListingDocuments,document:snote386ListingDocument});
 window.addEventListener('pageshow',event=>{if(event.persisted&&route==='companyListings'&&snoteWorkspaceVisible()&&snotePageAllowed('companyListings'))buildAlt();});
 
 // These views receive minimal, live company projections, never resident identities.

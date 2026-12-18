@@ -1,0 +1,80 @@
+import test,{before,beforeEach,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {onRequest} from '../functions/api/company-listing-thumbnail.js';
+import {inspectOfficeImage} from '../functions/_shared/office-image.js';
+import {API_POLICIES,API_OBSERVATION_PATHS,inspectAPIRequest} from '../functions/_shared/api-security.js';
+const COMPANY='10000000-0000-4000-8000-000000000001',OWNER='20000000-0000-4000-8000-000000000001',ACTOR='20000000-0000-4000-8000-000000000002',SESSION='30000000-0000-4000-8000-000000000001';
+const ENV={SUPABASE_URL:'https://thumbnail-test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'synthetic-public',SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-secret'};
+const ORIGIN='https://thumbnail.example',ENDPOINT='/api/company-listing-thumbnail',JWT='synthetic.verified.jwt',BODY={companyId:COMPANY,ownerId:OWNER,id:'synthetic-car'};
+const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+const JPEG=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAABAAIDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAEB//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AHAEqb//2Q==','base64');
+const WEBP=Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAAAdQxJpVtf+BiOh/AAA=','base64');
+let originalFetch,state;
+const photo=(bytes=PNG,mimeType='image/png',target=BODY,mediaId='synthetic-photo')=>({mediaId,mediaOwnerId:OWNER,path:[target.companyId,OWNER,encodeURIComponent(target.id),encodeURIComponent(mediaId)+'.'+({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'})[mimeType]].join('/'),mimeType,size:bytes.length,createdAt:'2026-01-01T00:00:00.000Z'});
+function reset(){state={calls:[],contextCalls:0,pointerCalls:0,photo:photo(),bytes:PNG,mime:'image/png',target:BODY};}
+before(()=>{originalFetch=globalThis.fetch;globalThis.fetch=async(input,init={})=>{
+ const url=new URL(input),h=new Headers(init.headers),body=init.body?JSON.parse(init.body):null;assert.equal(url.origin,ENV.SUPABASE_URL,'Only synthetic Supabase is contacted');assert.equal(init.redirect,'manual');assert.equal(init.cache,'no-store');state.calls.push({path:url.pathname,body,method:init.method,signal:init.signal});
+ if(state.throwFetch)throw Error(ENV.SUPABASE_SERVICE_ROLE_KEY+' upstream error');if(state.hangFetch)return new Promise(()=>{});
+ if(url.pathname.endsWith('/snote_company_listing_thumbnail_context')){
+  assert.equal(h.get('apikey'),ENV.SUPABASE_PUBLISHABLE_KEY);state.contextCalls++;
+  if(h.get('authorization')!=='Bearer '+JWT)return Response.json({code:'42501'},{status:401});
+  if(state.contextDeny||body.p_company!==state.target.companyId||state.contextCalls>1&&state.revoke)return Response.json({code:'42501'},{status:403});
+  return Response.json(state.contextOverride||{ok:true,companyId:state.target.companyId,actorId:state.contextCalls>1&&state.switchActor?OWNER:ACTOR,sessionId:state.contextCalls>1&&state.switchSession?ACTOR:SESSION});
+ }
+ assert.equal(h.get('apikey'),ENV.SUPABASE_SERVICE_ROLE_KEY);assert.equal(h.get('authorization'),'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);
+ if(url.pathname.endsWith('/snote_company_listing_thumbnail_pointer')){
+  assert.deepEqual(body,{p_actor:ACTOR,p_session:SESSION,p_company:state.target.companyId,p_owner:state.target.ownerId,p_id:state.target.id});state.pointerCalls++;
+  if(state.pointerDeny||state.pointerCalls>1&&state.latePointerDeny)return Response.json({code:'42501'},{status:403});
+  return Response.json(state.pointerOverride||{ok:true,companyId:state.target.companyId,ownerId:state.target.ownerId,id:state.target.id,photo:state.pointerCalls>1&&Object.hasOwn(state,'changed')?state.changed:state.photo});
+ }
+ assert.equal(init.method,'GET');assert.equal(url.pathname,'/storage/v1/object/zc-vehicle-private/'+state.photo.path.split('/').map(encodeURIComponent).join('/'));assert.equal(url.search,'');assert.equal(url.hash,'');
+ if(state.onStorage)state.onStorage();if(state.redirect)return new Response(null,{status:302,headers:{Location:'https://not-allowed.example/private'}});if(state.missing)return Response.json({error:'synthetic missing'},{status:404});
+ if(state.chunkedOversize)return new Response(new ReadableStream({start(controller){controller.enqueue(new Uint8Array(10485760));controller.enqueue(new Uint8Array(1));controller.close();}}),{headers:{'Content-Type':state.mime}});
+ return new Response(state.bytes,{headers:{'Content-Type':state.mime,...(state.contentLength?{'Content-Length':state.contentLength}:{})}});
+};});
+beforeEach(reset);after(()=>{globalThis.fetch=originalFetch;});
+async function call(body=BODY,{headers={},method='POST',raw,env=ENV,signal}={}){
+ const response=await onRequest({request:new Request(ORIGIN+ENDPOINT,{method,headers:{Origin:ORIGIN,Authorization:'Bearer '+JWT,'Content-Type':'application/json',...headers},...(method==='POST'?{body:raw??JSON.stringify(body)}:{}),...(signal?{signal}:{})}),env});
+ const binary=response.ok&&response.status!==204;return{response,status:response.status,...(response.status===204?{}:binary?{bytes:new Uint8Array(await response.arrayBuffer())}:{body:await response.json()})};
+}
+function privateResponse(result){assert.match(result.response.headers.get('Cache-Control'),/no-store/);assert.match(result.response.headers.get('Cache-Control'),/private/);assert.equal(result.response.headers.get('X-Content-Type-Options'),'nosniff');assert.equal(result.response.headers.get('Referrer-Policy'),'no-referrer');assert.equal(result.response.headers.get('Cross-Origin-Resource-Policy'),'same-origin');assert.equal(result.response.headers.get('Location'),null);assert.equal(result.response.headers.get('Set-Cookie'),null);if(result.body)for(const v of[ENV.SUPABASE_SERVICE_ROLE_KEY,ENV.SUPABASE_URL,'storage/v1','snote_private',state.photo?.path])if(v)assert(!JSON.stringify(result.body).includes(v));}
+
+test('actual endpoint returns selected JPEG, PNG and WebP bytes with two live authorization and pointer checks',async()=>{
+ for(const[bytes,mime]of[[PNG,'image/png'],[JPEG,'image/jpeg'],[WEBP,'image/webp']]){reset();state.bytes=bytes;state.mime=mime;state.photo=photo(bytes,mime);const result=await call();assert.equal(result.status,200);assert.deepEqual(result.bytes,new Uint8Array(bytes));assert.equal(result.response.headers.get('Content-Type'),mime);assert.equal(result.response.headers.get('Content-Length'),String(bytes.length));assert.equal(state.contextCalls,2);assert.equal(state.pointerCalls,2);assert.equal(state.calls.length,5);privateResponse(result);}
+});
+test('no selected photo or a missing storage object uses private 204 without returning metadata',async()=>{
+ state.photo=null;let r=await call();assert.equal(r.status,204);assert.equal(state.calls.length,2);privateResponse(r);reset();state.missing=true;r=await call();assert.equal(r.status,204);assert.equal(state.contextCalls,2);assert.equal(state.pointerCalls,2);privateResponse(r);
+});
+test('same-origin, bearer, exact JSON shape, identifiers and bounded request body reject before upstream requests',async()=>{
+ for(const options of[{method:'GET'},{headers:{Origin:'https://foreign.example'}},{headers:{'Sec-Fetch-Site':'cross-site'}},{headers:{Authorization:''}},{headers:{'Content-Type':'text/plain'}},{headers:{'Content-Encoding':'gzip'}},{raw:'{'},{raw:'x'.repeat(4097)}]){state.calls=[];const r=await call(BODY,options);assert(r.status>=400);assert.equal(state.calls.length,0);privateResponse(r);}
+ for(const body of[null,[],{...BODY,extra:true},{...BODY,companyId:'invalid'},{...BODY,ownerId:'invalid'},...['',' ','.','..','x'.repeat(201),'bad\nvalue','\ud800'].map(id=>({...BODY,id}))]){state.calls=[];const r=await call(body);assert.equal(r.status,400,JSON.stringify(body));assert.equal(state.calls.length,0);privateResponse(r);}
+});
+test('forged authorization, forbidden context and target mismatches cannot reach storage or reveal server credentials',async()=>{
+ let r=await call(BODY,{headers:{Authorization:'Bearer forged.invalid.jwt'}});assert.equal(r.status,401);privateResponse(r);reset();state.contextDeny=true;r=await call();assert.equal(r.status,403);privateResponse(r);reset();state.pointerDeny=true;r=await call();assert.equal(r.status,403);assert.equal(state.calls.length,2);privateResponse(r);
+ for(const patch of[{companyId:ACTOR},{ownerId:ACTOR},{id:'wrong-target'}]){reset();state.pointerOverride={ok:true,...BODY,photo:state.photo,...patch};r=await call();assert.equal(r.status,403);assert.equal(state.calls.length,2);privateResponse(r);}
+ reset();state.throwFetch=true;r=await call();assert.equal(r.status,502);privateResponse(r);reset();r=await call(BODY,{env:{...ENV,SUPABASE_PUBLISHABLE_KEY:ENV.SUPABASE_SERVICE_ROLE_KEY}});assert.equal(r.status,503);assert.equal(state.calls.length,0);privateResponse(r);
+});
+test('canonical names containing encoded slashes and percent signs remain literal object names, never URL controls',async()=>{
+ state.target={...BODY,id:'합성 /%?+# 차량'};state.photo=photo(PNG,'image/png',state.target,'합성 /%?# 사진');const r=await call(state.target);assert.equal(r.status,200);assert(state.calls.find(x=>x.method==='GET').path.includes('%252F'));assert.deepEqual(r.bytes,new Uint8Array(PNG));privateResponse(r);
+});
+test('untrusted pointer MIME, size, fields and paths fail closed before any storage request',async()=>{
+ for(const patch of[{path:'https://foreign.example/secret'},{path:state.photo.path+'?token=secret'},{path:state.photo.path.replace(COMPANY,ACTOR)},{mediaOwnerId:ACTOR},{mediaId:'other'},{mimeType:'image/svg+xml'},{size:10485761},{size:0},{size:'12'},{createdAt:'not-a-date'},{extra:'hidden'}]){reset();state.photo={...state.photo,...patch};const r=await call();assert.equal(r.status,502,JSON.stringify(patch));assert.equal(state.calls.length,2);privateResponse(r);}
+});
+test('storage redirects, oversized streams, MIME mismatch, malformed and appended containers never return photo bytes',async()=>{
+ for(const configure of[()=>{state.redirect=true;},()=>{state.chunkedOversize=true;},()=>{state.contentLength='10485761';},()=>{state.mime='image/svg+xml';},()=>{state.bytes=Buffer.from('not an image');state.photo.size=state.bytes.length;},()=>{state.bytes=Buffer.concat([PNG,Buffer.from('appended')]);state.photo.size=state.bytes.length;},()=>{state.bytes=JPEG;state.photo.size=JPEG.length;},()=>{state.bytes=PNG.subarray(0,PNG.length-1);}]){reset();configure();const r=await call();assert.equal(r.status,502);assert.equal(r.bytes,undefined);privateResponse(r);}
+});
+test('post-fetch account, session, selected photo and metadata changes suppress the prepared bytes',async()=>{
+ for(const configure of[()=>{state.revoke=true;},()=>{state.switchActor=true;},()=>{state.switchSession=true;},()=>{state.latePointerDeny=true;},()=>{state.changed=null;},()=>{state.changed={...state.photo,createdAt:'2026-01-02T00:00:00.000Z'};},()=>{state.changed={...state.photo,size:PNG.length+1};},()=>{state.changed=photo(PNG,'image/png',BODY,'new-photo');}]){reset();configure();const r=await call();assert([403,409].includes(r.status));assert.equal(r.bytes,undefined);privateResponse(r);}
+});
+test('request cancellation and an upstream that ignores abort are bounded without leaking prepared bytes',async()=>{
+ const controller=new AbortController();state.onStorage=()=>controller.abort();const aborted=await call(BODY,{signal:controller.signal});assert.equal(aborted.status,502);assert.equal(aborted.bytes,undefined);privateResponse(aborted);
+ reset();state.hangFetch=true;const original=globalThis.setTimeout;globalThis.setTimeout=(callback,ms,...args)=>original(callback,ms===15000?1:ms,...args);try{const result=await call();assert.equal(result.status,502);assert.equal(result.bytes,undefined);privateResponse(result);}finally{globalThis.setTimeout=original;}
+});
+test('office image default remains 5 MiB while thumbnail explicitly accepts a valid 5–10 MiB JPEG',async()=>{
+ const segment=Buffer.alloc(60004);segment[0]=255;segment[1]=254;segment.writeUInt16BE(60002,2);const large=Buffer.concat([JPEG.subarray(0,2),...Array(100).fill(segment),JPEG.subarray(2)]);assert(large.length>5242880&&large.length<10485760);
+ assert.throws(()=>inspectOfficeImage(new Uint8Array(large),'image/jpeg'),e=>e.code==='PAYLOAD_TOO_LARGE');assert.equal(inspectOfficeImage(new Uint8Array(large),'image/jpeg',{maxBytes:10485760}).mimeType,'image/jpeg');
+ for(const maxBytes of[0,-1,10485761,Infinity,'10485760'])assert.throws(()=>inspectOfficeImage(new Uint8Array(PNG),'image/png',{maxBytes}),e=>e.code==='PAYLOAD_TOO_LARGE');state.bytes=large;state.mime='image/jpeg';state.photo=photo(large,'image/jpeg');const r=await call();assert.equal(r.status,200);assert.equal(r.bytes.length,large.length);privateResponse(r);
+});
+test('middleware allows only small authenticated POST requests and excludes private thumbnails from telemetry',()=>{
+ assert.deepEqual(API_POLICIES[ENDPOINT].methods,['POST']);assert.equal(API_POLICIES[ENDPOINT].maximum,4096);assert(API_POLICIES[ENDPOINT].limit>=60);assert.equal(API_OBSERVATION_PATHS.includes(ENDPOINT),false);const request=new Request(ORIGIN+ENDPOINT,{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Authorization:'Bearer '+JWT},body:JSON.stringify(BODY)});assert.equal(inspectAPIRequest(request).response,undefined);
+});
