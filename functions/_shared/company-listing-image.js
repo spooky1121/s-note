@@ -1,5 +1,5 @@
 import {hardenAPIResponse,readBoundedBytes,sameOriginRequest} from './api-security.js';
-import {inspectOfficeImage} from './office-image.js';
+import {inspectOfficeImage,normalizeOfficeImage} from './office-image.js';
 
 const MAX_IMAGE=10485760,MAX_JSON=4096,BUCKET='zc-vehicle-private';
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -54,12 +54,13 @@ export function createCompanyListingImageHandler({document=false}={}){return asy
   const scope=await authorize(c,jwt,target.companyId,request.signal),photo=await pointer(c,scope,target,request.signal);
   if(photo===null)return hardenAPIResponse(new Response(null,{status:204}));
   const asset=await upstream(c,'/storage/v1/object/'+BUCKET+'/'+photo.path.split('/').map(encodeURIComponent).join('/'),{binary:true,signal:request.signal});
-  if(!asset.missing){if(asset.mimeType!==photo.mimeType||asset.bytes.length!==photo.size)fail('UPSTREAM_ERROR');try{inspectOfficeImage(asset.bytes,photo.mimeType,{maxBytes:MAX_IMAGE});}catch{fail('UPSTREAM_ERROR');}}
+  let bytes=asset.bytes;
+  if(!asset.missing){if(asset.mimeType!==photo.mimeType||asset.bytes.length!==photo.size)fail('UPSTREAM_ERROR');try{if(document)inspectOfficeImage(asset.bytes,photo.mimeType,{maxBytes:MAX_IMAGE});else bytes=normalizeOfficeImage(asset.bytes,photo.mimeType,{maxBytes:MAX_IMAGE}).bytes;}catch{fail('UPSTREAM_ERROR');}}
   const refreshed=await authorize(c,jwt,target.companyId,request.signal);
   if(refreshed.actorId!==scope.actorId||refreshed.sessionId!==scope.sessionId)fail('FORBIDDEN');
   const current=await pointer(c,refreshed,target,request.signal);if(JSON.stringify(current)!==JSON.stringify(photo))fail('CONFLICT');
   if(request.signal.aborted)fail('UPSTREAM_ERROR');
   if(asset.missing)return hardenAPIResponse(new Response(null,{status:204}));
-  return hardenAPIResponse(new Response(asset.bytes,{headers:{'Content-Type':photo.mimeType,'Content-Length':String(asset.bytes.length),'Content-Disposition':'inline; filename="vehicle-'+(document?target.kind:'thumbnail')+'.'+TYPES[photo.mimeType]+'"'}}));
+  return hardenAPIResponse(new Response(bytes,{headers:{'Content-Type':photo.mimeType,'Content-Length':String(bytes.length),'Content-Disposition':'inline; filename="vehicle-'+(document?target.kind:'thumbnail')+'.'+TYPES[photo.mimeType]+'"'}}));
  }catch(error){const code=ERRORS[error?.code]?error.code:'UPSTREAM_ERROR',[status,message]=ERRORS[code];return hardenAPIResponse(Response.json({ok:false,code,error:message},{status}));}
 };}

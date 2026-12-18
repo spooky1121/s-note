@@ -1,7 +1,7 @@
 // Independent pure decoder boundary for authenticated operational evidence.
 // Container checks follow the existing registration parser; no signup state or ACL is imported.
-export function inspectOfficeImage(bytes, declared, {maxBytes=5242880}={}) {
- const MAX_PIXELS=40000000;let size;
+function inspectImage(bytes, declared, {maxBytes=5242880}={}, trimJpegTrailer=false) {
+ const MAX_PIXELS=40000000;let size,jpegEnd;
  const fail=code=>{throw Object.assign(new Error(code),{code});};
  function dimensions(width,height){if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>16384||height>16384||width*height>MAX_PIXELS)fail('UNSUPPORTED_MEDIA_TYPE');return size={width,height};}
  // Operational documents keep their existing 5 MiB default. The company-list
@@ -49,7 +49,12 @@ function jpeg(bytes) {
     if (entropy) {
       let data = false;
       while (at < bytes.length - 1) {
-        if (bytes[at] !== 255) { at++; data = true; continue; }
+        // Skip entropy data in native code rather than visiting every pixel byte.
+        // Marker parsing below still distinguishes stuffing, restart and fill bytes.
+        const markerAt = bytes.indexOf(255, at);
+        if (markerAt < 0) fail('UNSUPPORTED_MEDIA_TYPE');
+        if (markerAt > at) data = true;
+        at = markerAt;
         let next = at + 1; while (next < bytes.length && bytes[next] === 255) next++;
         if (next >= bytes.length) fail('UNSUPPORTED_MEDIA_TYPE');
         if (bytes[next] === 0 || bytes[next] >= 208 && bytes[next] <= 215) { at = next + 1; data = true; continue; }
@@ -59,7 +64,7 @@ function jpeg(bytes) {
     }
     if (bytes[at++] !== 255) fail('UNSUPPORTED_MEDIA_TYPE'); while (bytes[at] === 255) at++;
     const marker = bytes[at++];
-    if (marker === 217) { if (!frame || !scan || at !== bytes.length) fail('UNSUPPORTED_MEDIA_TYPE'); return 'image/jpeg'; }
+    if (marker === 217) { if (!frame || !scan || at !== bytes.length && !trimJpegTrailer) fail('UNSUPPORTED_MEDIA_TYPE'); jpegEnd = at; return 'image/jpeg'; }
     if ([0, 216, 1].includes(marker) || marker >= 208 && marker <= 215 || at + 2 > bytes.length) fail('UNSUPPORTED_MEDIA_TYPE');
     const length = u16be(bytes, at); if (length < 2 || at + length > bytes.length) fail('UNSUPPORTED_MEDIA_TYPE');
     if ([192, 193, 194].includes(marker)) {
@@ -98,5 +103,17 @@ function imageType(bytes, declared) {
   const detected = bytes[0] === 137 ? png(bytes) : bytes[0] === 255 ? jpeg(bytes) : ascii(bytes, 0, 'RIFF') ? webp(bytes) : null;
   if (detected !== declared) fail('UNSUPPORTED_MEDIA_TYPE'); return detected;
 }
- const mimeType=imageType(bytes,declared);return {mimeType,...size};
+ const mimeType=imageType(bytes,declared);return {mimeType,...size,byteLength:jpegEnd||bytes.length};
+}
+
+export function inspectOfficeImage(bytes, declared, options) {
+ const {byteLength,...info}=inspectImage(bytes,declared,options);return info;
+}
+
+// Existing vehicle originals can contain camera data after the outer JPEG EOI.
+// Accept the validated image prefix, then discard that data from the response.
+// This is explicitly opt-in; document uploads and other readers remain strict.
+export function normalizeOfficeImage(bytes, declared, options) {
+ const {byteLength,...info}=inspectImage(bytes,declared,options,true);
+ return {...info,bytes:bytes.subarray(0,byteLength)};
 }
