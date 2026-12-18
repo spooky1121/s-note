@@ -23,6 +23,13 @@
 
   const photos = new Map(), revisions = new Map(), processing = new Set();
   const photoInputs = Array.from(document.querySelectorAll('[data-photo-slot]'));
+  function photoEligible(slot) {
+    if (slot === 'owner') return true;
+    if (slot === 'joint') return $('joint-ownership').checked;
+    if (slot === 'business') return invoiceSelected();
+    if (slot === 'family') return ['two', 'three'].includes(receiptChoice('receipt-children', ['none', 'two', 'three']));
+    return false;
+  }
   function resetPhoto(row, label = '첨부하지 않음') {
     const slot = row.dataset.photoSlot;
     revisions.set(slot, (revisions.get(slot) || 0) + 1);
@@ -72,21 +79,22 @@
     });
     input.addEventListener('change',async()=>{
       const file=input.files[0];
-      if(!file || busy || uncertainSubmission || (slot==='business' && !invoiceSelected())) return;
+      if (!photoEligible(slot)) { resetPhoto(row); updateControls(); return; }
+      if(!file || busy || uncertainSubmission) return;
       resetPhoto(row,'사진을 준비하고 있습니다…');
       invalidateAttestation();
       const version=revisions.get(slot);
       processing.add(slot); updateControls();
       try {
         const data=await resizePhoto(file);
-        if(revisions.get(slot)!==version) return;
+        if(revisions.get(slot)!==version || !photoEligible(slot)) return;
         photos.set(slot,data.slice(data.indexOf(',')+1));
         row.querySelector('img').src=data;
         row.querySelector('img').hidden=row.querySelector('button').hidden=false;
         row.querySelector('.photo-label').textContent='교체';
         row.querySelector('.photo-state').textContent='준비 완료 · 최종 접수 시 전송됩니다.';
       } catch {
-        if(revisions.get(slot)!==version) return;
+        if(revisions.get(slot)!==version || !photoEligible(slot)) return;
         const status=row.querySelector('.photo-state');
         status.setAttribute('role','alert');
         status.textContent='첨부되지 않았습니다. 16MB 이하의 선명한 JPG 또는 PNG로 다시 선택해 주세요.';
@@ -97,8 +105,22 @@
   }
   function syncPhotoConsent() {
     $('id-consent-box').hidden = photos.size === 0;
+    $('id-consent').disabled = photos.size === 0;
+    if (!photos.size) $('id-consent').checked = false;
     $('joint-permission-row').hidden = !photos.has('joint');
-    $('id-attachments').textContent = Array.from(photos.keys(),slot=>({joint:'공동명의자 신분증',owner:'차주 신분증',business:'사업자등록증'})[slot]).join(' · ');
+    $('joint-permission').disabled = !photos.has('joint');
+    if (!photos.has('joint')) $('joint-permission').checked = false;
+    $('id-attachments').textContent = Array.from(photos.keys(),slot=>({joint:'공동명의자 신분증',owner:'차주 신분증',business:'사업자등록증',family:'주민등록등본 또는 가족관계증명서'})[slot]).join(' · ');
+  }
+  function syncPhotoRows() {
+    const locked = !!busy || uncertainSubmission;
+    for (const row of photoInputs) {
+      const slot = row.dataset.photoSlot, eligible = photoEligible(slot), input = row.querySelector('input');
+      if (!eligible && (!row.hidden || photos.has(slot) || processing.has(slot) || input.value)) resetPhoto(row);
+      row.hidden = !eligible;
+      input.disabled = row.querySelector('button').disabled = locked || !eligible;
+    }
+    syncPhotoConsent();
   }
 
 
@@ -182,6 +204,7 @@
     $('vehicle-confirmed').disabled = locked;
     $('vehicle-next').disabled = locked || !$('vehicle-confirmed').checked;
     fields.disabled = locked;
+    syncPhotoRows();
     syncMailing();
     $('request-code').disabled = locked || cooldown > 0 || !validPhone(phoneValue($('customer-phone').value)) || !token;
     $('request-code').hidden = phoneVerified();
@@ -481,12 +504,7 @@
   function hasRefund() { return ['refund-bank', 'refund-account', 'refund-holder'].some(id => $(id).value.trim()); }
   function syncRefundConsent() {
     const invoice = invoiceSelected();
-    const row = $('business-photo-row');
-    if (!invoice && !row.hidden) {
-      resetPhoto(row);
-      syncPhotoConsent();
-    }
-    row.hidden = !invoice;
+    syncPhotoRows();
     $('cash-disclosure').hidden = invoice;
     $('invoice-note').hidden = !invoice;
     if (invoice) $('receipt-cash-confirmed').checked = false;
@@ -567,6 +585,7 @@
     }
     $('transaction-summary').replaceChildren(transaction);
     const receipt=receiptDetails();rows.push(['다자녀',({none:'없음',two:'2자녀',three:'3자녀'})[receipt.children]||'선택 안 함'],['사업자',({invoice:'사업자 · 세금계산서',cash:'개인 · 현금영수증'})[receipt.business]||'선택 안 함']);
+    rows.push(['공동명의', $('joint-ownership').checked ? '예' : '아니요']);
     rows.push(['환급계좌', hasRefund() ? [$('refund-bank').value.trim(), $('refund-account').value.trim(), $('refund-holder').value.trim()].join(' · ') : '입력 안 함']);
     const fragment = document.createDocumentFragment();
     for (const [label, value] of rows) { const term = document.createElement('dt'), detail = document.createElement('dd'); term.textContent = label; detail.textContent = value; fragment.append(term, detail); }
@@ -710,7 +729,7 @@
   }
   $('verify-button').addEventListener('click', verifyCode);
   $('verification-code').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); verifyCode(); } });
-  for (const choice of document.querySelectorAll('[name="receipt-business"]')) {
+  for (const choice of document.querySelectorAll('#joint-ownership, [name="receipt-children"], [name="receipt-business"]')) {
     choice.addEventListener('change', () => {
       if (busy || uncertainSubmission) return;
       invalidateAttestation();
@@ -746,6 +765,7 @@
     if (stage !== 'details') return;
     if (step !== 'consent') { goNext(); return; }
     if (!uncertainSubmission) {
+      syncPhotoRows();
       clearValidation();
       if (!$('vehicle-confirmed').checked) { showStage('car', true); return; }
       for (const which of steps) if (!validateStep(which)) return;
@@ -756,12 +776,12 @@
       customer.phone = verifiedPhone;
       customer.receiptDetails = receiptDetails();
       const signature = {version: 1, strokes: signatureStrokes.map(stroke => stroke.map(point => [point[0], point[1]]))};
-      pendingSubmission = {token, session, vehicleConfirmed: true, consent: true, refundConsent: hasRefund() && $('refund-consent').checked, rrn: $('rrn-front').value + $('rrn-back').value, rrnNoticeAccepted: true, signature, customer};
+      pendingSubmission = {token, session, vehicleConfirmed: true, consent: true, jointOwnership: $('joint-ownership').checked, refundConsent: hasRefund() && $('refund-consent').checked, rrn: $('rrn-front').value + $('rrn-back').value, rrnNoticeAccepted: true, signature, customer};
     }
     if (!pendingSubmission) return;
     if (!uncertainSubmission && photos.size) {
-      pendingSubmission.photos = Object.fromEntries(photos);
-      pendingSubmission.photoNotice = (photos.has('business') ? 'sales-docs-v2' : 'id-photo-v1') + (photos.has('joint') ? ':joint-permission' : '');
+      pendingSubmission.photos = Object.fromEntries(Array.from(photos).filter(([slot]) => photoEligible(slot)));
+      pendingSubmission.photoNotice = (pendingSubmission.photos.family ? 'sales-docs-v3' : pendingSubmission.photos.business ? 'sales-docs-v2' : 'id-photo-v1') + (pendingSubmission.photos.joint ? ':joint-permission' : '');
     }
     const epoch = pageEpoch;
     activePointer = null; closeAddressSearch(false); message(''); setBusy('submit');

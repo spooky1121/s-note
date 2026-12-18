@@ -164,6 +164,8 @@ async function initialize(){
  db=await bootstrapCurrent();await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+RECEIPT_MIGRATION,'utf8'));await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/20261216103027_sales_intake_id_images.sql','utf8'));
  const documents=fs.readdirSync(ROOT+'/supabase/migrations').find(file=>file.endsWith('_sales_intake_business_document.sql'));
  await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+documents,'utf8'));
+ const conditionalDocuments=fs.readdirSync(ROOT+'/supabase/migrations').find(file=>file.endsWith('_sales_intake_conditional_documents.sql'));
+ await db.exec(fs.readFileSync(ROOT+'/supabase/migrations/'+conditionalDocuments,'utf8'));
  api=await import(pathToFileURL(ROOT+'/functions/api/customer-identity.js').href);intakeApi=await import(pathToFileURL(ROOT+'/functions/api/customer-intake.js').href);source=require('./source-page.cjs').readSourcePage(ROOT+'/index.html');global.fetch=serverFetch;
 }
 
@@ -261,6 +263,7 @@ async function mobile(page,link,{name='모바일 단계 고객',refund=true,popu
  const withBusiness=receipt?.business==='invoice';
  const slots=withBusiness?['owner','joint','business']:['owner','joint'];
  if(images){
+   await page.locator('#joint-ownership').check();
    for(const slot of slots){
      const fixture=await page.evaluate(slot=>{const c=document.createElement('canvas');c.width=640;c.height=420;const ctx=c.getContext('2d');ctx.fillStyle=slot==='owner'?'navy':'green';ctx.fillRect(0,0,640,420);
        if(slot==='owner'){
@@ -295,7 +298,7 @@ async function mobile(page,link,{name='모바일 단계 고객',refund=true,popu
    await page.screenshot({path:path.join(ARTIFACTS,'receipt-mobile-consent.png')});
  } else await page.locator('#contract-reviewed').check();
  const beforeSubmit=requests.filter(r=>r.action==='submit').length;await draw(page,signatureVariant);await page.locator('#signature-clear').click();await page.locator('#submit-customer').click();assert.equal(requests.filter(r=>r.action==='submit').length,beforeSubmit);await draw(page,signatureVariant);await page.locator('#submit-customer').click();await page.locator('#stage-success').waitFor({state:'visible'});assert.equal(requests.filter(r=>r.action==='submit').length,beforeSubmit+1);assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
- const submit=requests.filter(r=>r.action==='submit').at(-1);assert.equal(submit.flowVersion,'wizard-v1');assert.equal(submit.customer.phone,'01012345678');assert.equal(submit.rrn,RAW13);assert.equal(submit.signature.version,1);assert(submit.signature.strokes[0].length>=2);assert.deepEqual(submit.customer.receiptDetails,{children:receipt?.children??'none',business:receipt?.business??'cash',privacyConsent:true,insuranceConfirmed:!!receipt,delegationConfirmed:!!receipt,cashConfirmed:!!receipt&&receipt.business!=='invoice',consentVersion:'receipt-v1'});if(images) {
+ const submit=requests.filter(r=>r.action==='submit').at(-1);assert.equal(submit.flowVersion,'wizard-v1');assert.equal(submit.jointOwnership,images);assert.equal(submit.customer.phone,'01012345678');assert.equal(submit.rrn,RAW13);assert.equal(submit.signature.version,1);assert(submit.signature.strokes[0].length>=2);assert.deepEqual(submit.customer.receiptDetails,{children:receipt?.children??'none',business:receipt?.business??'cash',privacyConsent:true,insuranceConfirmed:!!receipt,delegationConfirmed:!!receipt,cashConfirmed:!!receipt&&receipt.business!=='invoice',consentVersion:'receipt-v1'});if(images) {
    assert.equal(submit.photoNotice,(withBusiness?'sales-docs-v2':'id-photo-v1')+':joint-permission');
    assert.ok(Buffer.byteLength(JSON.stringify(submit))>65536);
    const savedImages=(await db.query('select intake_id from snote_intake_private.id_images order by accepted_at desc limit $1',[slots.length])).rows;
@@ -370,7 +373,7 @@ async function runBrowser(){await initialize();browser=await chromium.launch({he
  await dealer.locator('#snote-sale-signature .snote-intake-signature-canvas').waitFor({state:'visible'});assert.match(await dealer.locator('#snote-sale-signature').textContent(),/고객 서명/);
  await dealer.getByRole('button',{name:'인수증 출력',exact:true}).click();await dealer.locator('#zc76-receipt-overlay').waitFor({state:'visible'});await dealer.locator('#snote215-receipt-signature').waitFor({state:'visible'});
  assert.equal(await dealer.locator('input[name=zc76-children][value=two]').isChecked(),true);assert.equal(await dealer.locator('input[name=zc76-biz][value=cash]').isChecked(),true);assert.equal(await dealer.locator('input[name=zc76-privacy-consent][value=yes]').isChecked(),true);for(const id of ['zc76-confirm-insurance','zc76-delegation','zc76-cash-confirm'])assert.equal(await dealer.locator('#'+id).isChecked(),true,'An expressly signed receipt choice must populate its matching receipt field');await dealer.screenshot({path:path.join(ARTIFACTS,'receipt-explicit-consent-preview.png')});await dealer.evaluate(async()=>{await zc76CloseReceipt({discard:true});await openSaleProgress();});await dealer.locator('#zc72-name').waitFor({state:'visible'});
- console.log('PASS public master checkbox/children/business → actual API v5 → canonical signed receipt fields → receipt preview');
+ console.log('PASS public master checkbox/children/business/joint ownership → actual API v6 → canonical signed receipt fields → receipt preview');
  const preserved={signature:canonical.payload.customerSignature,signedAt:canonical.payload.customerSignatureSignedAt,source:canonical.payload.intakeSource};
  await dealer.locator('#zc72-name').fill('딜러 후속 수정');await dealer.locator('#snote214-save-customer').click();await dealer.waitForFunction(()=>!zc72SaleLoading);let after=await saved();assert.equal(after.payload.name,'딜러 후속 수정');assert.deepEqual(after.payload.customerSignature,preserved.signature);assert.equal(after.payload.customerSignatureSignedAt,preserved.signedAt);assert.deepEqual(after.payload.intakeSource,preserved.source);
  await dealer.getByRole('button',{name:'인수증 출력',exact:true}).click();await dealer.locator('#zc76-receipt-overlay').waitFor({state:'visible'});await dealer.evaluate(()=>snote252ReceiptSignatureTask);assert.equal(await dealer.locator('#snote215-receipt-signature').isHidden(),true,'A manually renamed customer cannot inherit a signature already observed under another name');assert.equal(await dealer.locator('#snote215-receipt-signature-image').getAttribute('src'),null);assert.equal(await dealer.locator('#zc76-receipt-overlay input[type="checkbox"]:checked').count(),0);await dealer.evaluate(()=>zc76CloseReceipt());

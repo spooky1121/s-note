@@ -269,9 +269,10 @@ html body.phone-intake .intake-card #car-plate { font-size:18px; }
 
 /* Compact the phone contract text without shortening the terms or touch targets. */
 @media screen {
-  .phone-intake #business-photo-row { margin-top:10px; padding:10px 12px; border:1px solid #c8def9; background:#f4f9ff; border-radius:12px; }
-  .phone-intake #business-photo-row small { font-weight:500; color:#526781; }
-  .phone-intake #business-photo-row label { background:#1269d9; color:white; }
+  .phone-intake :is(#business-photo-row,#family-photo-row) { margin-top:10px; padding:10px 12px; border:1px solid #c8def9; background:#f4f9ff; border-radius:12px; }
+  .phone-intake :is(#business-photo-row,#family-photo-row) small { font-weight:500; color:#526781; }
+  .phone-intake :is(#business-photo-row,#family-photo-row) label { background:#1269d9; color:white; }
+  .phone-intake .joint-ownership { margin-top:14px; }
   .phone-intake .photo-row :is(label,button) { min-height:44px; }
   html body.phone-intake .intake-card [data-wizard-step="consent"] :is(.sale-clause p,.consent-copy,.consent-brief) {
     font-size:12px; line-height:1.45; color:#53637a; margin:3px 0 6px; word-break:normal; overflow-wrap:anywhere;

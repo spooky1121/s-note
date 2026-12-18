@@ -383,7 +383,7 @@ async function perform(request, config, body, rrnEncryption) {
   const action = body.action;
   const wizard = body.flowVersion !== undefined;
   if (wizard && (body.flowVersion !== FLOW_VERSION || !['info', 'send-code', 'verify', 'submit'].includes(action))) fail('INVALID_REQUEST');
-  const extra = wizard ? ['flowVersion', ...(action === 'send-code' ? ['phone'] : action === 'submit' ? ['signature', 'photos', 'photoNotice'] : [])] : [];
+  const extra = wizard ? ['flowVersion', ...(action === 'send-code' ? ['phone'] : action === 'submit' ? ['signature', 'photos', 'photoNotice', 'jointOwnership'] : [])] : [];
   whitelist(body, ['action', ...ACTION_FIELDS[action], ...extra]);
   const jwt = ['create', 'list', 'revoke', 'read-rrn', 'read-photo'].includes(action) ? auth(request) : undefined;
   if (action === 'create') {
@@ -419,6 +419,10 @@ async function perform(request, config, body, rrnEncryption) {
           if (row.submission.flowVersion !== FLOW_VERSION || !result.submission.signature || typeof row.submission.signedAt !== 'string' || !Number.isFinite(Date.parse(row.submission.signedAt))) fail('UPSTREAM_ERROR');
           try { result.submission.receiptDetails = receiptDetails(row.submission.receiptDetails); } catch { fail('UPSTREAM_ERROR'); }
         }
+        if (Object.hasOwn(row.submission, 'jointOwnership')) {
+          if (typeof row.submission.jointOwnership !== 'boolean') fail('UPSTREAM_ERROR');
+          result.submission.jointOwnership = row.submission.jointOwnership;
+        }
       }
       return result;
     }) };
@@ -426,11 +430,11 @@ async function perform(request, config, body, rrnEncryption) {
   if (action === 'revoke') { const data = await rpc(config, 'snote_intake_revoke', { p_id: uuid(body.id) }, jwt); if (data.ok !== true) fail('UPSTREAM_ERROR'); return { ok: true }; }
   if (action === 'read-photo') {
     const id=uuid(body.id), slot=body.slot;
-    if (!['list','owner','joint','business'].includes(slot)) fail('VALIDATION_ERROR');
+    if (!['list','owner','joint','business','family'].includes(slot)) fail('VALIDATION_ERROR');
     const row=await rpc(config,'snote_intake_read_id_image',{p_id:id,p_slot:slot},jwt);
     if (row.ok !== true) fail('FORBIDDEN');
     if (slot === 'list') {
-      if (!Array.isArray(row.slots) || !row.slots.every(k=>k==='owner'||k==='joint'||k==='business')) fail('UPSTREAM_ERROR');
+      if (!Array.isArray(row.slots) || !row.slots.every(k=>['owner','joint','business','family'].includes(k))) fail('UPSTREAM_ERROR');
       return {ok:true,slots:row.slots};
     }
     if (row.id !== id || row.slot !== slot) fail('FORBIDDEN');
@@ -517,25 +521,34 @@ async function perform(request, config, body, rrnEncryption) {
     const args = { p_token_hash: tokenHash, p_session_hash: await sha(body.session), p_customer: details, p_consent_version: CONSENT_VERSION };
     if (wizard) {
       args.p_signature = signature(body.signature);
+      // Explicit selection identifies modern clients; absent selection keeps the
+      // previously signed v3/v4/v5 requests and their joint photos compatible.
+      const modern = Object.hasOwn(body,'jointOwnership');
+      if (modern && (typeof body.jointOwnership !== 'boolean' || !receipt)) fail('VALIDATION_ERROR');
       const withPhotos = Object.hasOwn(body,'photos');
       const business = withPhotos && object(body.photos) && Object.hasOwn(body.photos,'business');
-      const notice = business ? 'sales-docs-v2' : 'id-photo-v1';
+      const family = withPhotos && object(body.photos) && Object.hasOwn(body.photos,'family');
+      const joint = withPhotos && object(body.photos) && Object.hasOwn(body.photos,'joint');
+      const notice = family ? 'sales-docs-v3' : business ? 'sales-docs-v2' : 'id-photo-v1';
+      if (modern && joint && body.jointOwnership !== true) fail('VALIDATION_ERROR');
+      if (family && (!modern || !['two','three'].includes(receipt?.children))) fail('VALIDATION_ERROR');
       if (business && (receipt?.business !== 'invoice' || receipt.cashConfirmed !== false)) fail('VALIDATION_ERROR');
       if (withPhotos !== Object.hasOwn(body,'photoNotice') ||
           (withPhotos && (!receipt || !receipt.privacyConsent || !object(body.photos) ||
-            body.photoNotice !== notice + (Object.hasOwn(body.photos,'joint') ? ':joint-permission' : '')))) fail('VALIDATION_ERROR');
-      const scope = await rpc(config, withPhotos ? 'snote_intake_submit_context_v5' : 'snote_intake_submit_context_v3',
+            body.photoNotice !== notice + (joint ? ':joint-permission' : '')))) fail('VALIDATION_ERROR');
+      const scope = await rpc(config, modern || withPhotos ? 'snote_intake_submit_context_v5' : 'snote_intake_submit_context_v3',
         {p_token_hash:tokenHash,p_session_hash:args.p_session_hash});
       const context = verifiedContext(scope);
       if (details.phone !== context.phone) fail('VALIDATION_ERROR');
       args.p_identity_cipher = await encryptIdentityCipher(rrnEncryption, context, context.carId, rrn);
       if (receipt !== undefined) args.p_receipt_details = receipt;
-      if (withPhotos) {
+      if (modern || withPhotos) {
         args.p_request_id = uuid(scope.id);
-        try { args.p_documents = await sealPhotos(body.photos,scope,rrnEncryption.key); }
+        if (modern) args.p_joint_ownership = body.jointOwnership;
+        try { args.p_documents = withPhotos ? await sealPhotos(body.photos,scope,rrnEncryption.key) : {}; }
         catch { fail('VALIDATION_ERROR'); }
       }
-      const data = await rpc(config, withPhotos ? 'snote_intake_submit_v5' : receipt === undefined ? 'snote_intake_submit_v3' : 'snote_intake_submit_v4', args);
+      const data = await rpc(config, modern ? 'snote_intake_submit_v6' : withPhotos ? 'snote_intake_submit_v5' : receipt === undefined ? 'snote_intake_submit_v3' : 'snote_intake_submit_v4', args);
       if (data.ok !== true || typeof data.submittedAt !== 'string' || typeof data.canonicalApplied !== 'boolean') fail('UPSTREAM_ERROR');
       return { ok: true, submittedAt: data.submittedAt, ...(data.alreadySubmitted === true ? { alreadySubmitted: true } : {}), canonicalApplied: data.canonicalApplied };
     }

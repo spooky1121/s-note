@@ -28,7 +28,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
     if(body.action==='list'){listCalls++;const gate=hold?.promise;return(gate||Promise.resolve()).then(()=>route.fulfill({json:{ok:true,requests:[item]}}));}
     if(body.action==='read-photo'){
      assert.equal(body.id,item.id);calls.push(body.slot);
-     return route.fulfill({json:body.slot==='list'?{ok:true,slots:['owner','joint','business']}:{ok:true,jpeg:photo}});
+     return route.fulfill({json:body.slot==='list'?{ok:true,slots:['owner','joint','business','family']}:{ok:true,jpeg:photo}});
     }
     return route.fulfill({status:403,json:{ok:false,code:'FORBIDDEN'}});
    });
@@ -45,13 +45,13 @@ const assert=require('node:assert/strict'),path=require('node:path');
    await sheetOpen();
    assert.deepEqual(calls,['list']);await snap('sheet');
    assert.equal(await p.evaluate(()=>document.activeElement?.classList.contains('sale-doc-item')),true,'focus starts on the first image');
-   for(const name of ['차주 신분증','공동명의자 신분증','사업자등록증']){
+   for(const name of ['차주 신분증','공동명의자 신분증','사업자등록증','주민등록등본 또는 가족관계증명서']){
     const row=p.locator('.sale-doc-sheet').getByRole('button',{name:name+' 크게 보기',exact:true});
     await row.click();
     await p.locator('#zoom-overlay.open #zoom-image:not([hidden])').waitFor();
     assert.equal(await p.locator('#zoom-image').getAttribute('alt'),name);
     assert.equal(await p.locator('#zoom-download').isHidden(),true,'ID images never offer a download');
-    assert.equal(await p.locator('#zoom-print').isHidden(),true);assert.equal(await p.locator('#zoom-share').isHidden(),true);
+    assert.equal(await p.locator('#zoom-print').isVisible(),true);assert.equal(await p.locator('#zoom-print').getAttribute('aria-label'),name+' 인쇄');assert.equal(await p.locator('#zoom-share').isHidden(),true);
     const hit=await p.evaluate(()=>{const r=document.getElementById('zoom-image').getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.id;});
     assert.equal(hit,'zoom-image','the shared viewer is on top of the sale popup and the sheet');
     if(name==='사업자등록증')await snap('viewer');
@@ -61,7 +61,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
     assert.equal(await p.locator('.sale-doc-sheet').count(),1,'Escape closes only the viewer');
     assert.equal(await p.evaluate(()=>document.activeElement?.getAttribute('aria-label')),name+' 크게 보기','focus returns to the row');
    }
-   assert.deepEqual(calls,['list','owner','joint','business']);
+   assert.deepEqual(calls,['list','owner','joint','business','family']);
    assert.equal(await p.evaluate(()=>document.getElementById('zoom-download').hidden),false,'the shared viewer restores its download button for other callers');
    await p.keyboard.press('Escape');await p.locator('.sale-doc-sheet').waitFor({state:'detached'});
    assert.ok(await p.locator('#zc72-sale-modal').isVisible(),'Escape on the sheet keeps the sale popup open');
