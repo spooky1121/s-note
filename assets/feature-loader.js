@@ -21,6 +21,7 @@
   documentImage:['document-image.js?v=2.334'],
   registrationReview:['registration-field-review.js?v=2.346'],
   dealerLookup:['dealer-lookup.js?v=2.316'],
+  companyListings:['company-listings.js?v=2.385'],
   friendsMessages:['friends-messages.js?v=2.345'],
   googleCalendar:['google-calendar-settings.js?v=2.355'],
   dealerForms:['image-print.js?v=2.319','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.315'],
@@ -44,6 +45,7 @@
   purchaseDocuments:['purchase-confirmation-documents.css?v=2.382'],
   registrationReview:['registration-field-review.css?v=2.334'],
   dealerLookup:['dealer-lookup.css?v=2.315'],
+  companyListings:['company-listings.css?v=2.385'],
   friendsMessages:['friends-messages.css?v=2.345'],
   googleCalendar:['google-calendar-settings.css?v=2.351'],
   dealerForms:['dealer-forms.css?v=2.327'],
@@ -100,7 +102,7 @@
  window.SnoteFeatures=Object.freeze({load,module,loaded:name=>loaded.has(name)});
  // Only view tools are deferred. The caller owns authorization, financial
  // locks, dirty-form confirmation and the first owned/shared data snapshot.
- const routeGroups=Object.freeze({buy:['listWorkflow','purchaseOverview'],sell:['listWorkflow'],users:['customerList'],dealerLookup:['dealerLookup'],dealerForms:['dealerForms'],recycle:['recycle'],companyBuy:['companyPurchase','listWorkflow']});
+ const routeGroups=Object.freeze({buy:['listWorkflow','purchaseOverview'],sell:['listWorkflow'],users:['customerList'],dealerLookup:['dealerLookup'],companyListings:['companyListings'],dealerForms:['dealerForms'],recycle:['recycle'],companyBuy:['companyPurchase','listWorkflow']});
  const routeRoles=new Set(['dealer','admin','accountant']);
  function required(page,context={}){
   if(typeof page!=='string'||!/^[A-Za-z][A-Za-z0-9]{0,63}$/.test(page)||!routeRoles.has(context?.role))throw Object.assign(Error('메뉴 준비 정보를 확인해 주세요.'),{code:'INVALID_ROUTE_FEATURE_CONTEXT'});
