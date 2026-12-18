@@ -87,6 +87,7 @@
       ['privacyConsent','insuranceConfirmed','delegationConfirmed','cashConfirmed'].some(key=>typeof value[key]!=='boolean'))return null;
     return Object.fromEntries(keys.map(key=>[key,value[key]]));
   }
+  const jointOwnershipFields = value => typeof value?.jointOwnership === 'boolean' ? {jointOwnership:value.jointOwnership} : {};
   function renderReceiptDetails(s,value) {
     if(!isCurrent(s))return;
     let panel=byId('snote-sale-receipt-details');
@@ -112,7 +113,7 @@
     const listed = s.requests.find(item => item.id === selected.intakeSource.requestId);
     if (listed && (listed.revokedAt || listed.status === 'revoked')) return null;
     return structuredClone({customerSignature: selected.signature, customerSignatureSignedAt: selected.signedAt,
-      intakeSource: selected.intakeSource, receiptDetails:receiptDetailsValue(selected.receiptDetails)});
+      intakeSource: selected.intakeSource, receiptDetails:receiptDetailsValue(selected.receiptDetails), ...jointOwnershipFields(selected)});
   }
 
   function signatureValue(value) {
@@ -415,8 +416,8 @@
   }
 
   // Never preload an ID image during polling. Recheck the owner for every view.
-  const photoNames = Object.freeze({owner:'차주 신분증', joint:'공동명의자 신분증', business:'사업자등록증'});
-  const photoNotes = Object.freeze({owner:'차주 제출 · 휴대전화 인증은 실명 확인이 아닙니다', joint:'차주가 제공 허락 확인 · 공동명의자 본인 인증·서명 없음', business:'세금계산서 발급용'});
+  const photoNames = Object.freeze({owner:'차주 신분증', joint:'공동명의자 신분증', business:'사업자등록증', family:'주민등록등본 또는 가족관계증명서'});
+  const photoNotes = Object.freeze({owner:'차주 제출 · 휴대전화 인증은 실명 확인이 아닙니다', joint:'차주가 제공 허락 확인 · 공동명의자 본인 인증·서명 없음', business:'세금계산서 발급용', family:'다자녀 혜택 확인용'});
   const inPhotoWindow = item => !!item.submittedAt && !item.revokedAt && item.status==='submitted' &&
     Date.parse(item.submittedAt) + 30 * 86400000 > Date.now();
   const svg = (paths) => { const box=document.createElementNS('http://www.w3.org/2000/svg','svg'); box.setAttribute('viewBox','0 0 24 24'); box.setAttribute('aria-hidden','true'); box.setAttribute('focusable','false'); box.innerHTML=paths; return box; };
@@ -434,6 +435,7 @@
     const status=node('p','sale-doc-status','첨부 목록 확인 중…'), choices=node('ul','snote-id-actions sale-doc-list');
     choices.setAttribute('aria-label','첨부 이미지');
     let viewing=false;
+    const deadline=Date.now()+90000;
     const viewer=()=>window.SnoteVehicleImageViewer;
     const closePanel=()=>{
       if (s.photoPanel!==closePanel) return;
@@ -442,8 +444,12 @@
       window.removeEventListener('pagehide',closePanel);
       document.removeEventListener('visibilitychange',onVisibility);
       window.removeEventListener('keydown',onKey,true);
-      if (viewing && viewer()?.active()) window.closeZoom?.({restoreFocus:false});
+      if (viewing && viewer()?.active()) {
+        window.closeZoom?.({restoreFocus:false});
+        if (viewer()?.active()) viewer().close({restoreFocus:false});
+      }
       viewing=false;
+      image.removeAttribute('src'); image.hidden=true; viewport.hidden=true;
       panel.remove();
       // The 10-second refresh redraws the rows; return to this request's new button, else to the header.
       const target=[opener,...document.querySelectorAll('#snote-intake-panel .sale-doc-open')].find(b=>b?.isConnected&&!b.disabled&&b.getClientRects().length&&(b===opener||b.dataset.requestId===String(item.id)))||byId('snote214-save-customer');
@@ -453,7 +459,8 @@
       }
     };
     const onVisibility=()=>{ if(document.hidden)closePanel(); };
-    const active=()=>s.photoPanel===closePanel && isCurrent(s) && panel.isConnected &&
+    const active=()=>s.photoPanel===closePanel && isCurrent(s) && currentContext().user===s.actor &&
+      !document.hidden && Date.now()<deadline && panel.isConnected &&
       s.requests.some(r=>r.id===item.id && r.submittedAt===item.submittedAt && inPhotoWindow(r));
     const onKey=event=>{
       if (s.photoPanel!==closePanel || viewer()?.active()) return;
@@ -492,7 +499,7 @@
       for (const slot of known) {
         const label=photoNames[slot], row=node('li','sale-doc-row');
         const open=node('button','snote-intake-button sale-doc-item'); open.type='button'; open.dataset.slot=slot; open.setAttribute('aria-label',label+' 크게 보기');
-        const icon=node('span','sale-doc-icon'); icon.append(svg(slot==='business'?BIZ_ICON:DOC_ICON));
+        const icon=node('span','sale-doc-icon'); icon.append(svg(slot==='business'||slot==='family'?BIZ_ICON:DOC_ICON));
         const words=node('span','sale-doc-words'); words.append(node('strong','',label),node('small','',photoNotes[slot]));
         const chevron=node('span','sale-doc-chevron'); chevron.setAttribute('aria-hidden','true'); chevron.textContent='›';
         open.append(icon,words,chevron); row.append(open); choices.append(row);
@@ -509,7 +516,7 @@
             status.textContent=label+' · '+photoNotes[slot];
             if (viewer()) {
               viewing=true;
-              const shown=await viewer().open({src,origin:open,isCurrent:()=>viewing&&active(),alt:label});
+              const shown=await viewer().open({src,origin:open,isCurrent:()=>viewing&&active(),printable:true,printKind:'intake',alt:label});
               if(!shown&&active())status.textContent='이미지를 열 수 없습니다. 다시 눌러 주세요.';
             } else {
               image.alt=label; image.src=src; await image.decode();
@@ -845,7 +852,7 @@
       s.selectedSubmission = item.submittedAt && !item.revokedAt && item.status === 'submitted' ? {
         name: customerName(source.name), phone: digits(source.phone || item.phone),
         signature: signatureValue(source.signature), signedAt: source.signedAt || item.submittedAt,
-        intakeSource: {requestId: item.id, submittedAt: item.submittedAt}, receiptDetails:receiptDetailsValue(source.receiptDetails)
+        intakeSource: {requestId: item.id, submittedAt: item.submittedAt}, receiptDetails:receiptDetailsValue(source.receiptDetails), ...jointOwnershipFields(source)
       } : null;
       renderSignature(s, item.submission?.signature, item.submission?.signedAt);
       if (automatic && item.canonicalApplied === true) delete byId('zc72-sale-modal').dataset.snoteHistoryDirty;
@@ -998,7 +1005,7 @@
         .sort((a,b) => Date.parse(b.submittedAt)-Date.parse(a.submittedAt))[0];
       if (!source) return customer;
       return {...customer, customerSignature:signatureValue(source.submission.signature), customerSignatureSignedAt:source.submission.signedAt || source.submittedAt,
-        intakeSource:{requestId:source.id,submittedAt:source.submittedAt},receiptDetails:receiptDetailsValue(source.submission.receiptDetails)};
+        intakeSource:{requestId:source.id,submittedAt:source.submittedAt},receiptDetails:receiptDetailsValue(source.submission.receiptDetails), ...jointOwnershipFields(source.submission)};
     } finally {clearTimeout(timer);}
   };
   window.snoteRenderCustomerSignature = drawSignature;

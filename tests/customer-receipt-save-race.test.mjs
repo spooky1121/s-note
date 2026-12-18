@@ -22,7 +22,8 @@ function person(letter, receiptDetails = receipt(letter === 'A' ? 'two' : 'three
     customerSignature: { version: 1, strokes: [[[n / 10, .1], [.9, .9]]] }, customerSignatureSignedAt: '2026-11-20T00:00:0' + n + '.000Z',
     intakeSource: { requestId: 'synthetic-request-' + letter, submittedAt: '2026-11-20T00:00:0' + n + '.000Z' }, receiptDetails };
 }
-function bundle(value) { return Object.fromEntries(ORIGINAL_KEYS.map(key => [key, copy(value[key])])); }
+function bundle(value) { return { ...Object.fromEntries(ORIGINAL_KEYS.map(key => [key, copy(value[key])])),
+  ...(typeof value.jointOwnership === 'boolean' ? { jointOwnership: value.jointOwnership } : {}) }; }
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
 function harness({ latest = person('A'), selected = null, readGate, sessionGate } = {}) {
   let live = copy(selected), stale = false;
@@ -137,4 +138,40 @@ test('actor change during session pinning still fails before any save RPC', asyn
   const sessionGate = deferred(), h = harness({ selected: person('B'), sessionGate }), saving = h.save(person('B'));
   await h.sessionStarted; h.stale(); sessionGate.resolve();
   await assert.rejects(saving, /Synthetic actor changed/); assert.equal(h.writes.length, 0);
+});
+
+for (const jointOwnership of [false, true]) {
+  test('selected intake saves explicit joint ownership ' + jointOwnership + ' with its signed source', async () => {
+    const a = { ...person('A'), jointOwnership: !jointOwnership }, b = { ...person('B'), jointOwnership };
+    const h = harness({ latest: a, selected: b }); await h.save(b);
+    assert.deepEqual(bundle(h.payload()), bundle(b)); assert.equal(h.payload().jointOwnership, jointOwnership);
+    assert.equal(a.jointOwnership, !jointOwnership, 'The synthetic previously saved source remains unchanged');
+  });
+
+  test('ordinary omitted or legacy ownership preserves saved ' + jointOwnership, async () => {
+    const a = { ...person('A'), jointOwnership };
+    for (const selected of [null, person('B')]) {
+      const h = harness({ latest: a, selected }), incoming = selected || { name: a.name, phone: a.phone, address: 'Synthetic address edit' };
+      await h.save(incoming); assert.equal(h.payload().jointOwnership, jointOwnership);
+      assert.deepEqual(h.payload().intakeSource, selected?.intakeSource || a.intakeSource);
+    }
+  });
+
+  test('unselected ownership cannot change saved ' + jointOwnership, async () => {
+    const a = { ...person('A'), jointOwnership }, h = harness({ latest: a });
+    await assert.rejects(h.save({ ...a, jointOwnership: !jointOwnership }), selectionChanged);
+    assert.equal(h.writes.length, 0);
+  });
+}
+
+test('legacy selected intake does not invent an ownership choice for an unsigned customer', async () => {
+  const b = person('B'), h = harness({ latest: null, selected: b }); await h.save(b, { requireExisting: false });
+  assert.equal(Object.hasOwn(h.payload(), 'jointOwnership'), false);
+});
+
+test('ownership choice changing during session pinning rejects the stale signed bundle', async () => {
+  const sessionGate = deferred(), b = { ...person('B'), jointOwnership: false };
+  const h = harness({ selected: b, sessionGate }), saving = h.save(b);
+  await h.sessionStarted; h.select({ ...b, jointOwnership: true }); sessionGate.resolve();
+  await assert.rejects(saving, selectionChanged); assert.equal(h.writes.length, 0);
 });

@@ -17,9 +17,9 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <meta name="theme-color" content="#f5f7fb">
   <title>S-NOTE | 고객정보 입력</title>
-  <link rel="stylesheet" href="assets/customer-intake.css?v=2.376">
+  <link rel="stylesheet" href="assets/customer-intake.css?v=2.384">
   <script src="assets/vehicle-year-label.js?v=2.316" defer></script>
-  <script src="assets/customer-intake.js?v=2.376" defer></script>
+  <script src="assets/customer-intake.js?v=2.384" defer></script>
 <link rel="stylesheet" href="assets/reference-theme.css?v=2.59">
 <script src="assets/icon-feedback.js?v=2.178" defer></script>
 <script src="assets/action-controls.js?v=2.172" defer></script>
@@ -82,11 +82,18 @@
               <section class="receipt-details-fields" aria-labelledby="receipt-details-heading">
                 <h3 id="receipt-details-heading">인수증 작성 정보 <small>선택</small></h3>
                 <fieldset class="receipt-choice-group"><legend>다자녀 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-children" value="none" checked> 없음</label><label><input type="radio" name="receipt-children" value="two"> 2자녀</label><label><input type="radio" name="receipt-children" value="three"> 3자녀</label></div></fieldset>
+              <div class="photo-row" data-photo-slot="family" id="family-photo-row" hidden>
+                <strong>주민등록등본 또는 가족관계증명서 <small>선택</small></strong>
+                <label><span class="photo-label">사진 선택</span><input id="photo-family" aria-label="주민등록등본 또는 가족관계증명서 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled></label>
+                <button type="button" aria-label="주민등록등본 또는 가족관계증명서 삭제" hidden disabled>삭제</button>
+                <img alt="주민등록등본 또는 가족관계증명서 미리보기" hidden>
+                <span class="photo-state" role="status">첨부하지 않음</span>
+              </div>
                 <fieldset class="receipt-choice-group"><legend>사업자 여부</legend><div class="receipt-choices"><label><input type="radio" name="receipt-business" value="invoice"> 사업자 · 세금계산서</label><label><input type="radio" name="receipt-business" value="cash" checked> 개인 · 현금영수증</label></div></fieldset>
               <div class="photo-row" data-photo-slot="business" id="business-photo-row" hidden>
                 <strong>사업자등록증 <small>선택</small></strong>
-                <label><span class="photo-label">사진 선택</span><input id="photo-business" aria-label="사업자등록증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
-                <button type="button" aria-label="사업자등록증 삭제" hidden>삭제</button>
+                <label><span class="photo-label">사진 선택</span><input id="photo-business" aria-label="사업자등록증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled></label>
+                <button type="button" aria-label="사업자등록증 삭제" hidden disabled>삭제</button>
                 <img alt="사업자등록증 미리보기" hidden>
                 <span class="photo-state" role="status">첨부하지 않음</span>
               </div>
@@ -103,10 +110,11 @@
                 <img alt="차주 신분증 미리보기" hidden>
                 <span class="photo-state" role="status">첨부하지 않음</span>
               </div>
-              <div class="photo-row" data-photo-slot="joint">
+              <label class="check-row joint-ownership"><input id="joint-ownership" name="jointOwnership" type="checkbox" aria-controls="joint-photo-row"><span>공동명의</span></label>
+              <div class="photo-row" data-photo-slot="joint" id="joint-photo-row" hidden>
                 <strong>공동명의자 신분증</strong>
-                <label><span class="photo-label">사진 선택</span><input id="photo-joint" aria-label="공동명의자 신분증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"></label>
-                <button type="button" aria-label="공동명의자 신분증 삭제" hidden>삭제</button>
+                <label><span class="photo-label">사진 선택</span><input id="photo-joint" aria-label="공동명의자 신분증 선택" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled></label>
+                <button type="button" aria-label="공동명의자 신분증 삭제" hidden disabled>삭제</button>
                 <img alt="공동명의자 신분증 미리보기" hidden>
                 <span class="photo-state" role="status">첨부하지 않음</span>
               </div>
@@ -136,13 +144,13 @@
                 <label class="check-row"><input type="checkbox" id="contract-reviewed" required><span>거래 내용과 매매계약 조건 11개 조항을 확인하고 동의합니다. <em>필수</em></span></label>
               </div>
               <h3 class="customer-subhead">개인정보 수집·이용 및 차량 인수증</h3>
-              <div class="consent-card"><label class="check-row"><input id="required-consent" type="checkbox" required><span>개인정보 수집·이용에 동의합니다. <em>필수</em></span></label><p class="consent-brief">입력정보와 서명을 계약·이전등록 업무에 사용합니다.</p><details class="consent-details" open><summary>수집·이용 안내 보기</summary><p class="consent-copy"><span data-company-name>담당 상사</span>에서 차량 계약·이전등록, 계약서·인수증 작성과 거래 안내를 위해 성함, 주민번호, 인증한 휴대전화번호, 주소 및 입력한 등기주소, 다자녀·사업자 여부, 인수증 확인·동의 내용과 서명을 수집·이용합니다. 주민번호는 별도로 암호화해 저장합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이 화면에서 접수할 수 없습니다.</p></details></div>
+              <div class="consent-card"><label class="check-row"><input id="required-consent" type="checkbox" required><span>개인정보 수집·이용에 동의합니다. <em>필수</em></span></label><p class="consent-brief">입력정보와 서명을 계약·이전등록 업무에 사용합니다.</p><details class="consent-details" open><summary>수집·이용 안내 보기</summary><p class="consent-copy"><span data-company-name>담당 상사</span>에서 차량 계약·이전등록, 계약서·인수증 작성과 거래 안내를 위해 성함, 주민번호, 인증한 휴대전화번호, 주소 및 입력한 등기주소, 공동명의·다자녀·사업자 여부, 인수증 확인·동의 내용과 서명을 수집·이용합니다. 주민번호는 별도로 암호화해 저장합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이 화면에서 접수할 수 없습니다.</p></details></div>
               <div id="refund-consent-section" class="consent-card" hidden><label class="check-row"><input id="refund-consent" type="checkbox"><span>환급계좌 수집·이용에 동의합니다. <em>계좌 입력 시 필수</em></span></label><p class="consent-brief">입력한 계좌정보를 이전비 환급 업무에 사용합니다.</p><details class="consent-details" open><summary>수집·이용 안내 보기</summary><p class="consent-copy">입력한 은행명·계좌번호·예금주는 <span data-company-name>담당 상사</span>의 이전비 환급 업무에 사용합니다. 이 입력 링크를 통한 제출 내역은 30일간 보관합니다. 고객관리와 매매계약에 반영된 정보의 보관·삭제 문의는 해당 상사에 요청해 주세요. 동의하지 않으시면 이전 단계에서 환급계좌를 비워 두실 수 있습니다.</p></details></div>
               <div class="consent-card" id="id-consent-box" hidden>
                 <strong id="id-attachments"></strong>
-                <p class="consent-copy">차량 계약·이전등록 또는 세금계산서 발급을 위해 선택한 서류 이미지를 <span data-company-name>담당 상사</span>에 제공합니다. 사진은 별도로 암호화해 보관하며 담당자만 접수 후 30일간 열람할 수 있습니다. 접수 원본의 정기 삭제 시 함께 삭제합니다. 동의하지 않으시면 이전 단계에서 첨부를 삭제하고 접수할 수 있습니다.</p>
-                <label class="check-row"><input type="checkbox" id="id-consent"><span>첨부 서류의 수집·이용에 동의합니다.</span></label>
-                <label class="check-row" id="joint-permission-row" hidden><input type="checkbox" id="joint-permission"><span>공동명의자에게 위 내용을 알리고 신분증 제공 허락을 받았습니다.</span></label>
+                <p class="consent-copy">차량 계약·이전등록, 다자녀 감면 확인 또는 세금계산서 발급을 위해 선택한 신분증·주민등록등본 또는 가족관계증명서·사업자등록증 이미지를 <span data-company-name>담당 상사</span>에 제공합니다. 사진은 별도로 암호화해 보관하며 담당자만 접수 후 30일간 열람할 수 있습니다. 접수 원본의 정기 삭제 시 함께 삭제합니다. 동의하지 않으시면 이전 단계에서 첨부를 삭제하고 접수할 수 있습니다.</p>
+                <label class="check-row"><input type="checkbox" id="id-consent" disabled><span>첨부 서류의 수집·이용에 동의합니다.</span></label>
+                <label class="check-row" id="joint-permission-row" hidden><input type="checkbox" id="joint-permission" disabled><span>공동명의자에게 위 내용을 알리고 신분증 제공 허락을 받았습니다.</span></label>
               </div>
               <div class="consent-card receipt-consent-items" aria-label="인수증 확인 항목">
                 <label class="check-row"><input id="receipt-insurance-confirmed" type="checkbox" data-receipt-consent><span>차량 인수 및 보증보험증권 사본 수령 내용을 확인했습니다.</span></label><p class="consent-copy">차량을 인수받은 시점 이후의 제세공과금, 사고·차량손해 및 행정처분에 관한 책임을 확인하고, 인수 전 발생한 문제는 매도인에게 책임이 있음을 확인합니다. 보험 가입 후 출고하며 인허가 보증보험증권 사본을 제공받았음을 확인합니다.</p>

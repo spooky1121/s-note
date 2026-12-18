@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.383" data-snote-ui="2026">
+<html lang="ko" data-snote-release="2.384" data-snote-ui="2026">
 <head>
 <meta charset="utf-8" />
   <script src="assets/service-location.js?v=2.369"></script>
-<meta name="snote-deployment" content="2.383" />
+<meta name="snote-deployment" content="2.384" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -15,7 +15,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
 <link rel="preload" as="script" href="snote-app-core.js?v=2.375">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
-<link rel="preload" as="script" href="snote-app-cloud.js?v=2.379">
+<link rel="preload" as="script" href="snote-app-cloud.js?v=2.384">
 
   <link rel="preload" href="assets/fonts/PretendardVariable-latin.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/PretendardVariable-hangul-common.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
@@ -3984,6 +3984,7 @@ async function saleProgressContract(event,documentType='contract'){
   if(currentUser!==actor||view!==snote214SaleView||zc72SaleCarId!==carId)return;
   const record={id:ownerId+':'+carId,ownerId,carId,name,phone,address,mailing,refund,refundBank:refundData.bank,refundAccount:refundData.account,refundHolder:refundData.holder,...details,carModel:car.model||'',plate:car.plate||'',contractData:prev?.contractData||null,contractSavedAt:prev?.contractSavedAt||null,customerSignature:prev?.customerSignature,customerSignatureSignedAt:prev?.customerSignatureSignedAt,intakeSource:prev?.intakeSource,receiptDetails:!$('zc72-sale-form').dataset.snote196ManualReset&&String(prev?.name||'').trim().replace(/\s+/g,' ')===name.replace(/\s+/g,' ')&&zc72Digits(prev?.phone)===zc72Digits(phone)?(window.snote160ReceiptDetails?.(prev?.receiptDetails)||null):null,rrnCipher,residentConfirmed:!!rrnCipher,createdAt:prev?.createdAt||Date.now(),updatedAt:Date.now()};
   const selectedSignature=window.snoteIntakeSignatureForSave?.(record);
+  if(typeof prev?.jointOwnership==='boolean')record.jointOwnership=prev.jointOwnership;
   if(selectedSignature)Object.assign(record,selectedSignature);
   let printOnly=false;
   try{await zc72Write(record,{requireExisting:Boolean(prev),expectedRestoreGeneration:snote214SaleRestoreGeneration,expectedUpdatedAt:window.snoteCustomerUpdatedAt?.(prev)??null});}
@@ -4693,9 +4694,9 @@ document.addEventListener('click',async event=>{
 <script src="assets/remember-login.js?v=2.352"></script>
 <script src="assets/login-autofill.js?v=2.312"></script>
 <script src="assets/login-autofill-form.js?v=2.345"></script>
-<script src="snote-app-cloud.js?v=2.379" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-cloud.js?v=2.384" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
-<script src="assets/snote-customer-intake.js?v=2.378" defer></script>
+<script src="assets/snote-customer-intake.js?v=2.384" defer></script>
 <script src="assets/optional-tools.js?v=2.346" defer></script>
 <script src="assets/vehicle-sharing.js?v=2.318" defer></script>
 <script src="assets/shared-vehicle-markers.js?v=2.315" defer></script>
@@ -4705,7 +4706,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.383" defer></script>
+<script src="assets/release-info.js?v=2.384" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.362">
 <script src="assets/encar-ad-input.js?v=2.362" defer></script>
 <script src="assets/encar-id.js?v=2.363" defer></script>
@@ -4756,7 +4757,7 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <link rel="stylesheet" href="assets/contract-layout-v2167.css?v=2.170">
 <link rel="stylesheet" href="assets/vehicle-media.css?v=2.187">
 <link rel="stylesheet" href="assets/vehicle-image-viewer.css?v=2.346">
-<script src="assets/vehicle-image-viewer.js?v=2.377" defer></script>
+<script src="assets/vehicle-image-viewer.js?v=2.384" defer></script>
 
 <!-- Explicit screen typography; new feature sheets are not enlarged a second time. -->
 <link rel="stylesheet" href="assets/design-system.css?v=2.184" data-snote-type-scale>

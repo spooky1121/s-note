@@ -1763,20 +1763,24 @@ async function snote214SaveCustomer(ctx,car,incoming,pending,identityOnly=false,
  // JSONB may reorder object keys. Compare the immutable original and receipt by value.
  const metadata=(value,keys=receiptKeys)=>JSON.stringify(keys.map(key=>value?.[key]??null),(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
  const candidate=!identityOnly&&window.snoteIntakeSignatureForSave?.(incoming);
- const selectedSignature=candidate&&metadata(candidate)===metadata(incoming)?candidate:null;
+ const selectedSignature=candidate&&metadata(candidate)===metadata(incoming)&&
+  (!Object.hasOwn(candidate,'jointOwnership')||candidate.jointOwnership===incoming.jointOwnership)?candidate:null;
  const selectedChanged=()=>Error('선택한 고객 접수 정보가 변경되었습니다. 판매 창에서 입력정보를 다시 불러온 뒤 저장해 주세요.');
  // A closed/reset/replaced selection cannot leave its receipt beside another original.
  // Explicit null still clears receipt fields for an ordinary manual customer edit.
  const claimsOriginal=originalKeys.some(key=>Object.hasOwn(incoming||{},key));
  if(!identityOnly&&!selectedSignature&&(claimsOriginal&&metadata(incoming,originalKeys)!==metadata(latest?.payload,originalKeys)||incoming?.receiptDetails!=null&&metadata(incoming,['receiptDetails'])!==metadata(latest?.payload,['receiptDetails'])))throw selectedChanged();
+ if(!identityOnly&&Object.hasOwn(incoming||{},'jointOwnership')&&incoming.jointOwnership!==latest?.payload?.jointOwnership&&typeof selectedSignature?.jointOwnership!=='boolean')throw selectedChanged();
  for(const key of originalKeys)if(latest){if(Object.hasOwn(latest.payload||{},key))payload[key]=latest.payload[key];else delete payload[key];}
+ // An omitted legacy choice cannot clear a saved selection or imply false.
+ if(Object.hasOwn(latest?.payload||{},'jointOwnership'))payload.jointOwnership=latest.payload.jointOwnership;else delete payload.jointOwnership;
  if(selectedSignature)Object.assign(payload,selectedSignature);
  else if(!identityOnly&&!Object.hasOwn(incoming||{},'receiptDetails')){if(Object.hasOwn(latest?.payload||{},'receiptDetails'))payload.receiptDetails=latest.payload.receiptDetails;else delete payload.receiptDetails;}
  if(encrypted)payload.identityCipher=encrypted;
  if(identityOnly)payload.updatedAt=Date.now();
  const base=snoteRecycleContext();if(!base||base.userId!==ctx.uid||base.companyId!==ctx.companyId)throw snoteRecycleError('RECYCLE_CONTEXT_CHANGED','로그인 또는 상사가 변경되었습니다. 현재 화면을 다시 열어 주세요.');
  const bound=await snoteRecyclePinnedSession(base);snote214CheckCustomerContext(ctx);
- if(selectedSignature&&metadata(window.snoteIntakeSignatureForSave?.(incoming))!==metadata(selectedSignature))throw selectedChanged();
+ if(selectedSignature&&metadata(window.snoteIntakeSignatureForSave?.(incoming),[...receiptKeys,'jointOwnership'])!==metadata(selectedSignature,[...receiptKeys,'jointOwnership']))throw selectedChanged();
  const result=await snoteRecyclePinnedPost(bound,'snote_customer_save',{p_company:ctx.companyId,p_owner:ctx.uid,p_car_id:String(car),p_expected_updated_at:updatedAt,p_expected_generation:generation,p_payload:payload,p_has_rrn:Boolean(payload.identityCipher||latest?.has_rrn)});snoteRecycleCheck(base);
  snote214CheckCustomerContext(ctx);if(result.error)throw snoteRecycleMapError(result.error);
  if(result.data?.ok!==true||typeof result.data.updatedAt!=='string'||!Number.isFinite(Date.parse(result.data.updatedAt))||result.data.restoreGeneration!==generation)throw Error('고객정보 저장 결과를 확인하지 못했습니다. 현재 입력을 유지한 채 다시 확인해 주세요.');

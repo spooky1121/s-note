@@ -1,5 +1,5 @@
 // JPEGs are re-encoded on the client. Only authenticated ciphertext is persisted.
-const SLOTS = ['owner','joint','business'];
+const SLOTS = ['owner','joint','business','family'];
 const encoder = new TextEncoder();
 function encode(bytes) {
   let binary = '';

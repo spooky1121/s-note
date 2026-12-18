@@ -13,8 +13,8 @@ test('the request row offers 이미지 보기 and the sheet is not a top-layer d
   assert.match(intake, /node\('div','snote-id-panel sale-doc-sheet'\)/);
 });
 
-test('images open in the shared viewer without download, and the 90-second limit is not extended', () => {
-  assert.match(intake, /viewer\(\)\.open\(\{src,origin:open,isCurrent:\(\)=>viewing&&active\(\),alt:label\}\)/);
+test('images explicitly opt into shared viewer printing without download, and the 90-second limit is not extended', () => {
+  assert.match(intake, /viewer\(\)\.open\(\{src,origin:open,isCurrent:\(\)=>viewing&&active\(\),printable:true,printKind:'intake',alt:label\}\)/);
   assert.doesNotMatch(intake, /viewer\(\)\.open\([^)]*download/);
   assert.equal((intake.match(/setTimeout\(closePanel,90000\)/g) || []).length, 1);
   assert.match(viewer, /downloadButton\.hidden=typeof download!=='function';/);
@@ -39,7 +39,7 @@ test('header actions carry visible labels and the new stylesheet loads last with
   assert.equal(links.at(-1), 'assets/sale-progress.css?v=2.378');
   const release = index.match(/data-snote-release="([0-9.]+)"/)[1];
   assert(index.includes('<meta name="snote-deployment" content="' + release + '" />') && index.includes('assets/release-info.js?v=' + release), 'release markers agree');
-  for (const key of ['assets/snote-customer-intake.js?v=2.378', 'assets/vehicle-image-viewer.js?v=2.377']) assert(index.includes(key), key);
+  for (const key of ['assets/snote-customer-intake.js?v=2.384', 'assets/vehicle-image-viewer.js?v=2.384']) assert(index.includes(key), key);
   assert.match(css, /body:has\(#zc72-sale-modal:not\(\[hidden\]\)\) #zoom-overlay\[data-snote-image-viewer\]\.open\{z-index:2147483000!important\}/);
 });
 
