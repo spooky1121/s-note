@@ -18,6 +18,8 @@ export const API_POLICIES = Object.freeze({
   '/api/customer-identity': { methods: ['GET', 'POST'], limit: 240, maximum: 32 * 1024 },
   '/api/registration': { methods: ['GET', 'POST'], limit: 120, maximum: 12 * 1024 * 1024, publicPost: true, contentTypes: ['application/json', 'multipart/form-data'] },
   '/api/office-documents': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['application/json', 'multipart/form-data'] },
+  '/api/company-listing-thumbnail': { methods: ['POST'], limit: 180, maximum: 4096, contentTypes: ['application/json'] },
+  '/api/company-listing-document': { methods: ['POST'], limit: 180, maximum: 4096, contentTypes: ['application/json'] },
   '/api/dealer-forms': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['application/json', 'multipart/form-data'] },
   '/api/scanner': { methods: ['POST'], limit: 60, maximum: 6 * 1024 * 1024, contentTypes: ['application/json', 'multipart/form-data'] },
   '/api/scanner-analysis': { methods: ['POST'], limit: 30, maximum: 4096 },
@@ -35,7 +37,7 @@ export const API_POLICIES = Object.freeze({
 });
 // Public credential recovery and cached news never create observed API events.
 // Keep logging policy separate from request authorization and payload limits.
-export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !path.startsWith('/api/google-calendar')&&!['/api/account-recovery', '/api/automotive-columns', '/api/office-documents', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/scanner-review', '/api/operator-ocr'].includes(path)));
+export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !path.startsWith('/api/google-calendar')&&!['/api/account-recovery', '/api/automotive-columns', '/api/office-documents', '/api/company-listing-thumbnail', '/api/company-listing-document', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/scanner-review', '/api/operator-ocr'].includes(path)));
 const MESSAGES = {
   FORBIDDEN: [403, '허용되지 않은 요청입니다. S-NOTE에서 다시 시도해 주세요.'],
   UNAUTHORIZED: [401, '로그인이 필요합니다. 다시 로그인해 주세요.'],

@@ -1,10 +1,12 @@
 // Independent pure decoder boundary for authenticated operational evidence.
 // Container checks follow the existing registration parser; no signup state or ACL is imported.
-export function inspectOfficeImage(bytes, declared) {
+export function inspectOfficeImage(bytes, declared, {maxBytes=5242880}={}) {
  const MAX_PIXELS=40000000;let size;
  const fail=code=>{throw Object.assign(new Error(code),{code});};
  function dimensions(width,height){if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>16384||height>16384||width*height>MAX_PIXELS)fail('UNSUPPORTED_MEDIA_TYPE');return size={width,height};}
- if(!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>5242880)fail('PAYLOAD_TOO_LARGE');
+ // Operational documents keep their existing 5 MiB default. The company-list
+ // cover reader explicitly opts into the existing vehicle-upload 10 MiB bound.
+ if(!Number.isSafeInteger(maxBytes)||maxBytes<1||maxBytes>10485760||!(bytes instanceof Uint8Array)||bytes.length<1||bytes.length>maxBytes)fail('PAYLOAD_TOO_LARGE');
 const u16be = (b, i) => b[i] * 256 + b[i + 1], u16le = (b, i) => b[i] + b[i + 1] * 256;
 const u24le = (b, i) => b[i] + b[i + 1] * 256 + b[i + 2] * 65536;
 const u32be = (b, i) => (b[i] * 16777216 + b[i + 1] * 65536 + b[i + 2] * 256 + b[i + 3]) >>> 0;

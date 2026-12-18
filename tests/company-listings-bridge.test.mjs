@@ -22,7 +22,7 @@ function harness({role='dealer',data,response,pinGate,fetchGate,pinError}={}){
   snoteProfileCurrent:context=>context.key==='profile-'+profileVersion&&context.companyId===state.company.id&&context.userId===state.user.id&&context.client===state.client,
   snoteProfilePinned:async()=>{if(pinGate)await pinGate.promise;if(pinError)throw pinError;return{url:'https://synthetic.supabase.co',key:'synthetic-public-key',token:'synthetic-user-jwt'};},
   fetch:async(url,options)=>{calls.push({url,options});if(fetchGate)await fetchGate.promise;return response||new Response(JSON.stringify(data??{companyId:'c1',complete:true,vehicles:[]}),{headers:{'Content-Type':'application/json'}});},
-  AbortController,Uint8Array,TextDecoder,Promise,
+  AbortController,Uint8Array,TextDecoder,Promise,Blob,
   setTimeout:fn=>{const id=++counter;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id)
  };
  vm.createContext(scope);vm.runInContext(implementation,scope);
@@ -85,4 +85,70 @@ test('session and verified-user pin failures revoke the listing instead of retai
  for(const [pinError,code]of [[{code:'42501'},'FORBIDDEN'],[{status:401},'FORBIDDEN'],[{status:403},'FORBIDDEN'],[{code:'SNOTE_PROFILE_CONTEXT'},'CONTEXT_CHANGED']]){
   const h=harness({pinError});await assert.rejects(h.bridge.load(h.context()),{code});assert.equal(h.calls.length,0);assert.equal(h.timers.size,0);
  }
+});
+const thumbnailTarget={id:'synthetic-car',ownerId:'11111111-2222-4333-8444-555555555555'};
+test('thumbnail reads use the same pinned scope and a dedicated binary endpoint, never a storage URL',async()=>{
+ const bytes=Uint8Array.from([255,216,255,224,0,2,255,217]);
+ const h=harness({response:new Response(bytes,{headers:{'Content-Type':'image/jpeg'}})}),blob=await h.bridge.thumbnail(h.context(),thumbnailTarget);
+ assert.equal(blob.type,'image/jpeg');assert.equal(blob.size,bytes.length);assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),bytes);
+ const call=h.calls[0];assert.equal(call.url,'/api/company-listing-thumbnail');assert.equal(call.options.headers.apikey,undefined);
+ assert.equal(call.options.headers.Authorization,'Bearer synthetic-user-jwt');assert.equal(call.options.cache,'no-store');assert.equal(call.options.redirect,'error');
+ assert.deepEqual(JSON.parse(call.options.body),{companyId:'c1',...thumbnailTarget});assert.equal(h.timers.size,0);
+});
+test('an absent representative photo returns null without parsing JSON or creating an image',async()=>{
+ const h=harness({response:new Response(null,{status:204})});assert.equal(await h.bridge.thumbnail(h.context(),thumbnailTarget),null);assert.equal(h.timers.size,0);
+});
+test('thumbnail target cannot override the company or request document/file identifiers',async()=>{
+ for(const target of [{...thumbnailTarget,companyId:'c2'},{...thumbnailTarget,id:''},{...thumbnailTarget,id:'x'.repeat(201)},{...thumbnailTarget,id:'bad\ncar'},{...thumbnailTarget,ownerId:'bad'},{...thumbnailTarget,slot:'registration'},[]]){
+  const h=harness();await assert.rejects(h.bridge.thumbnail(h.context(),target),{code:'INVALID_RESPONSE'});assert.equal(h.calls.length,0);
+ }
+});
+test('thumbnail MIME and byte limits reject active/empty/oversized responses',async()=>{
+ for(const [bytes,type]of [[new Uint8Array([60,115,118,103,62]),'image/svg+xml'],[new Uint8Array(0),'image/png'],[new Uint8Array(10*1024*1024+1),'image/jpeg']]){
+  const h=harness({response:new Response(bytes,{headers:{'Content-Type':type}})});await assert.rejects(h.bridge.thumbnail(h.context(),thumbnailTarget),{code:'INVALID_RESPONSE'});assert.equal(h.timers.size,0);
+ }
+});
+test('thumbnail authorization failure is fatal rather than an empty successful image',async()=>{
+ const h=harness({response:new Response(JSON.stringify({ok:false,code:'FORBIDDEN'}),{status:403,headers:{'Content-Type':'application/json'}})});
+ await assert.rejects(h.bridge.thumbnail(h.context(),thumbnailTarget),{code:'FORBIDDEN'});
+});
+test('a thumbnail completing after actor or route changes cannot return bytes',async()=>{
+ for(const change of ['actor','route']){const gate=deferred(),h=harness({fetchGate:gate,response:new Response(new Uint8Array([1]),{headers:{'Content-Type':'image/png'}})}),pending=h.bridge.thumbnail(h.context(),thumbnailTarget);
+  await new Promise(r=>setImmediate(r));if(change==='actor')h.scope.currentUser={...h.scope.currentUser};else h.scope.route='buy';gate.resolve();
+  await assert.rejects(pending,{code:'CONTEXT_CHANGED'});assert.equal(h.timers.size,0);
+ }
+});
+test('thumbnail cancellation also settles an uncooperative fetch',async()=>{
+ const gate=deferred(),h=harness({fetchGate:gate}),controller=new AbortController(),pending=h.bridge.thumbnail(h.context(),thumbnailTarget,{signal:controller.signal});
+ await new Promise(r=>setImmediate(r));controller.abort();await assert.rejects(pending,{code:'CANCELLED'});gate.resolve();assert.equal(h.timers.size,0);
+});
+test('an interrupted thumbnail response body is bounded by the request timeout',async()=>{
+ const response=new Response(new ReadableStream({start(){}}),{headers:{'Content-Type':'image/png'}}),h=harness({response}),pending=h.bridge.thumbnail(h.context(),thumbnailTarget);
+ await new Promise(r=>setImmediate(r));h.timeout();await assert.rejects(pending,{code:'NETWORK'});assert.equal(h.timers.size,0);
+});
+test('document availability reads only bounded kind metadata for the exact owner-qualified vehicle',async()=>{
+ const data={companyId:'c1',...thumbnailTarget,kinds:['registration','inspection2']},h=harness({data});
+ assert.deepEqual(copy(await h.bridge.documents(h.context(),thumbnailTarget)),data);
+ assert.equal(h.calls[0].url,'https://synthetic.supabase.co/rest/v1/rpc/snote_company_listing_documents');
+ assert.deepEqual(JSON.parse(h.calls[0].options.body),{p_company:'c1',p_owner:thumbnailTarget.ownerId,p_id:thumbnailTarget.id});
+});
+test('document metadata rejects other tenants, owners, kinds, duplicates, paths and oversized envelopes',async()=>{
+ for(const altered of [{companyId:'c2'},{ownerId:'22222222-2222-4333-8444-555555555555'},{id:'other-car'},{kinds:['photos']},{kinds:['registration','registration']},{path:'private/path'}]){
+  const h=harness({data:{companyId:'c1',...thumbnailTarget,kinds:['registration'],...altered}});await assert.rejects(h.bridge.documents(h.context(),thumbnailTarget),{code:'INVALID_RESPONSE'});
+ }
+ const h=harness({response:new Response(' '.repeat(65537))});await assert.rejects(h.bridge.documents(h.context(),thumbnailTarget),{code:'INVALID_RESPONSE'});
+});
+for(const kind of ['registration','inspection1','inspection2'])test('a registered '+kind+' is read through the document endpoint without accepting a path',async()=>{
+ const h=harness({response:new Response(new Uint8Array([1,2,3]),{headers:{'Content-Type':'image/png'}})}),blob=await h.bridge.document(h.context(),thumbnailTarget,kind);
+ assert.equal(blob.type,'image/png');assert.equal(blob.size,3);assert.equal(h.calls[0].url,'/api/company-listing-document');
+ assert.deepEqual(JSON.parse(h.calls[0].options.body),{companyId:'c1',...thumbnailTarget,kind});assert.equal(h.calls[0].options.headers.apikey,undefined);
+});
+test('document read allows no group outside registration and the two performance records',async()=>{
+ for(const kind of ['photos','customer','../registration','business','inspection3',null]){const h=harness();await assert.rejects(h.bridge.document(h.context(),thumbnailTarget,kind),{code:'INVALID_RESPONSE'});assert.equal(h.calls.length,0);}
+});
+test('removed documents return null and stale/revoked reads cannot return document bytes',async()=>{
+ const missing=harness({response:new Response(null,{status:204})});assert.equal(await missing.bridge.document(missing.context(),thumbnailTarget,'registration'),null);
+ const gate=deferred(),h=harness({fetchGate:gate,response:new Response(new Uint8Array([1]),{headers:{'Content-Type':'image/png'}})}),pending=h.bridge.document(h.context(),thumbnailTarget,'inspection1');
+ await new Promise(r=>setImmediate(r));h.scope.currentUser={...h.scope.currentUser};gate.resolve();await assert.rejects(pending,{code:'CONTEXT_CHANGED'});
+ const denied=harness({response:new Response(JSON.stringify({code:'FORBIDDEN'}),{status:403})});await assert.rejects(denied.bridge.document(denied.context(),thumbnailTarget,'registration'),{code:'FORBIDDEN'});
 });
