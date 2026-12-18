@@ -146,7 +146,7 @@ run('same-company listings load only their isolated view and reuse it on every w
   const f=fixture();assert.equal(f.window.SnoteRouteFeatures.ready('companyListings',{role}),false);assert.deepEqual(f.requests,[]);
   assert.equal(await f.prepare('companyListings',f.role(role)),true);
   assert.deepEqual(f.executions,role==='accountant'?['company-purchase.js','company-listings.js']:['company-listings.js']);
-  assert(f.document.querySelectorAll().some(link=>link.href.includes('/assets/company-listings.css?v=2.386')));
+  assert(f.document.querySelectorAll().some(link=>link.href.includes('/assets/company-listings.css?v=2.387')));
   assert.equal(f.requests.some(url=>/dealer-forms|vehicle-image-viewer|list-workflow/.test(url)),false);
   assert.equal(await f.prepare('companyListings',f.role(role)),true);assert.equal(f.counts['company-listings.js'],1);
  }
