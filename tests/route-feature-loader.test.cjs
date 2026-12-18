@@ -23,7 +23,7 @@ function fixture({eagerModel=true,domReady=true,fail=()=>false,hold=()=>null}={}
  const context=vm.createContext(sandbox);
  sandbox.__import=async href=>{
   const url=new URL(href);assert.equal(url.origin,'https://route-feature.example');assert.equal(url.pathname.split('/').slice(0,-1).join('/'),'/assets');
-  const file=path.basename(url.pathname);assert(['sales-overview.js','purchase-overview.js','customer-list.js','recycle-bin.js','company-purchase.js','dashboard-news.js','vehicle-list-workflow.js','image-print.js','dealer-forms-client.js','dealer-forms-image.js','forms-spreadsheet-preview.js','dealer-forms.js'].includes(file),'Only explicit optional route modules may load');
+  const file=path.basename(url.pathname);assert(['sales-overview.js','purchase-overview.js','customer-list.js','recycle-bin.js','company-purchase.js','dashboard-news.js','vehicle-list-workflow.js','image-print.js','dealer-forms-client.js','dealer-forms-image.js','forms-spreadsheet-preview.js','dealer-forms.js','company-listings.js'].includes(file),'Only explicit optional route modules may load');
   requests.push(url.pathname+url.search);const wait=hold(file,url);if(wait)await wait;
   if(fail(file,url))throw Error('PRIVATE IMPORT ERROR '+href);
   if(file==='purchase-overview.js')assert(window.SnoteSalesOverviewModel,'Sales model must be available before purchase module execution');
@@ -139,4 +139,20 @@ run('stale forms preparation never reaches the next route dependency',async()=>{
  let current=true;const gate=deferred(),f=fixture({hold:file=>file==='company-purchase.js'?gate.promise:null});
  const task=f.prepare('dealerForms',f.role('accountant',{isCurrent:()=>current}));await tick();current=false;gate.resolve();
  assert.equal(await task,false);assert.deepEqual(f.executions,['company-purchase.js']);assert.equal(f.counts['dealer-forms.js'],undefined);
+});
+
+run('same-company listings load only their isolated view and reuse it on every workspace role',async()=>{
+ for(const role of ['dealer','admin','accountant']){
+  const f=fixture();assert.equal(f.window.SnoteRouteFeatures.ready('companyListings',{role}),false);assert.deepEqual(f.requests,[]);
+  assert.equal(await f.prepare('companyListings',f.role(role)),true);
+  assert.deepEqual(f.executions,role==='accountant'?['company-purchase.js','company-listings.js']:['company-listings.js']);
+  assert(f.document.querySelectorAll().some(link=>link.href.includes('/assets/company-listings.css?v=2.385')));
+  assert.equal(f.requests.some(url=>/dealer-forms|vehicle-image-viewer|list-workflow/.test(url)),false);
+  assert.equal(await f.prepare('companyListings',f.role(role)),true);assert.equal(f.counts['company-listings.js'],1);
+ }
+});
+run('a pending company listing view cannot report ready for a replaced navigation context',async()=>{
+ let current=true;const gate=deferred(),states=[],f=fixture({hold:file=>file==='company-listings.js'?gate.promise:null});
+ const task=f.prepare('companyListings',f.role('dealer',{isCurrent:()=>current,onState:value=>states.push(plain(value))}));
+ await tick();current=false;gate.resolve();assert.equal(await task,false);assert.deepEqual(states.map(value=>value.status),['loading']);
 });

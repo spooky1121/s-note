@@ -450,6 +450,49 @@ window.addEventListener('snote:auth-reset',()=>{snote274FormsReset({clearDenied:
 window.addEventListener('snote:route-changed',event=>{if(event.detail?.page!=='dealerForms'){snote274FormsReset();window.SnoteDealerForms?.reset();}});
 window.addEventListener('pageshow',event=>{if(event.persisted&&route==='dealerForms'&&snoteWorkspaceVisible()&&snotePageAllowed('dealerForms'))buildAlt();});
 
+// Company listings use their own read-only projection, never the full car cache.
+const snote385ListingContexts=new WeakMap();
+function snote385ListingError(code){return Object.assign(Error('상사 매물을 불러오지 못했습니다.'),{code});}
+function snote385ListingContext(){
+ if(route!=='companyListings'||!S.ready||S.loading||!snoteWorkspaceVisible()||!snotePageAllowed('companyListings'))return null;
+ const member=snoteCompanyActor(),profile=snoteProfileContext();
+ if(!member||!profile||!currentUser||currentUser.username!==ownerAlias(S.user.id)||currentUser.role!==member.role||profile.companyId!==S.company.id||profile.userId!==S.user.id)return null;
+ const context=Object.freeze({key:JSON.stringify([profile.key,member.role,snoteNavigationSession,snote220CatalogEpoch]),actorId:profile.userId,companyId:profile.companyId,role:member.role,ready:true});
+ snote385ListingContexts.set(context,{profile,actor:currentUser,user:S.user,client:S.client,role:member.role,navigation:snoteNavigationSession,epoch:snote220CatalogEpoch});
+ return context;
+}
+function snote385ListingCurrent(context){
+ const saved=context&&snote385ListingContexts.get(context),member=snoteCompanyActor();
+ return !!saved&&route==='companyListings'&&S.ready&&!S.loading&&snoteWorkspaceVisible()&&snotePageAllowed('companyListings')&&saved.actor===currentUser&&saved.user===S.user&&saved.client===S.client&&saved.navigation===snoteNavigationSession&&saved.epoch===snote220CatalogEpoch&&member?.role===saved.role&&currentUser?.role===saved.role&&currentUser?.username===ownerAlias(context.actorId)&&member.company_id===context.companyId&&snoteProfileCurrent(saved.profile);
+}
+function snote385ListingAssert(context){if(!snote385ListingCurrent(context))throw snote385ListingError('CONTEXT_CHANGED');}
+async function snote385ListingLoad(context,{signal}={}){
+ snote385ListingAssert(context);const saved=snote385ListingContexts.get(context),controller=new AbortController();
+ const cancel=()=>controller.abort();signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)controller.abort();
+ const timer=setTimeout(cancel,20000);let rejectAbort;
+ const aborted=new Promise((_,reject)=>{rejectAbort=()=>reject(snote385ListingError(signal?.aborted?'CANCELLED':'NETWORK'));controller.signal.addEventListener('abort',rejectAbort,{once:true});if(controller.signal.aborted)rejectAbort();});
+ try{
+  const bound=await Promise.race([snoteProfilePinned(saved.profile),aborted]);snote385ListingAssert(context);if(controller.signal.aborted)throw snote385ListingError('CANCELLED');
+  const response=await Promise.race([fetch(bound.url+'/rest/v1/rpc/snote_company_listings',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{apikey:bound.key,Authorization:'Bearer '+bound.token,'Content-Type':'application/json'},body:JSON.stringify({p_company:context.companyId}),signal:controller.signal}),aborted]);
+  snote385ListingAssert(context);const reader=response.body?.getReader();if(!reader)throw snote385ListingError('INVALID_RESPONSE');
+  const chunks=[];let size=0;
+  try{for(;;){const part=await Promise.race([reader.read(),aborted]);snote385ListingAssert(context);if(controller.signal.aborted)throw snote385ListingError('CANCELLED');if(part.done)break;size+=part.value.byteLength;if(size>8*1024*1024)throw snote385ListingError('INVALID_RESPONSE');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});}
+  const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength;}
+  let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw snote385ListingError('INVALID_RESPONSE');}
+  snote385ListingAssert(context);
+  if(!response.ok){const code=[401,403].includes(response.status)||data?.code==='42501'?'FORBIDDEN':['PGRST202','42883'].includes(data?.code)?'SETUP_REQUIRED':data?.message==='COMPANY_LISTINGS_TOO_LARGE'?'TOO_LARGE':'NETWORK';throw snote385ListingError(code);}
+  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(key=>!['companyId','complete','vehicles'].includes(key))||data.companyId!==context.companyId||data.complete!==true||!Array.isArray(data.vehicles)||data.vehicles.length>5000)throw snote385ListingError('INVALID_RESPONSE');
+  return data;
+ }catch(error){
+  if(error?.code==='42501'||[401,403].includes(error?.status))throw snote385ListingError('FORBIDDEN');
+  if(error?.code==='SNOTE_PROFILE_CONTEXT')throw snote385ListingError('CONTEXT_CHANGED');
+  if(['CONTEXT_CHANGED','CANCELLED','NETWORK','FORBIDDEN','SETUP_REQUIRED','TOO_LARGE','INVALID_RESPONSE'].includes(error?.code))throw error;
+  throw snote385ListingError(signal?.aborted?'CANCELLED':'NETWORK');
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);controller.signal.removeEventListener('abort',rejectAbort);controller.abort();}
+}
+window.snoteCompanyListingsBridge=Object.freeze({context:snote385ListingContext,current:snote385ListingCurrent,load:snote385ListingLoad});
+window.addEventListener('pageshow',event=>{if(event.persisted&&route==='companyListings'&&snoteWorkspaceVisible()&&snotePageAllowed('companyListings'))buildAlt();});
+
 // These views receive minimal, live company projections, never resident identities.
 const snote244BusinessContexts=new WeakMap();
 function snote244BusinessContext(page=route){
