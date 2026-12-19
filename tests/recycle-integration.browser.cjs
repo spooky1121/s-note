@@ -22,10 +22,12 @@ async function setup(width=1440,{manualMessages=false}={}){
   t.ack=ack;
   S.client.from=function(table){
    if(!['zc_media','zc_customers'].includes(table))return originalFrom(table);
-   const filters={},q={select(){return q;},eq(k,v){filters[k]=v;return q;},in(k,v){filters[k]=new Set(v);return q;},limit(){return q;},order(){return q;},maybeSingle(){q.single=true;return q;},then(resolve,reject){
+   const filters={},q={select(columns,options){if(options?.count==='exact')q.counted=true;return q;},eq(k,v){filters[k]=v;return q;},in(k,v){filters[k]=new Set(v);return q;},limit(){return q;},order(){return q;},range(from,to){q.window=[from,to];return q;},maybeSingle(){q.single=true;return q;},then(resolve,reject){
     let rows=table==='zc_media'?t.media:(t.customer?[{...t.customer,company_id:company,owner_id:owner,car_id:String(t.customer.payload.carId)}]:[]);
     rows=rows.filter(row=>Object.entries(filters).every(([k,v])=>v instanceof Set?v.has(row[k]):row[k]===v));
-    return Promise.resolve({data:clone(q.single?(rows[0]||null):rows),error:null}).then(resolve,reject);
+    // Paged metadata reads use .range() and an exact count to prove the list is complete.
+    const total=rows.length;if(q.window)rows=rows.slice(q.window[0],q.window[1]+1);
+    return Promise.resolve({data:clone(q.single?(rows[0]||null):rows),error:null,count:q.counted?total:null}).then(resolve,reject);
    }};return q;
   };
   S.client.storage={from(){return {async upload(path,blob){t.uploads.push(path);return {data:{path},error:null};},async remove(paths){t.removed.push(...paths);return {data:[],error:null};},async download(path){if(t.holdDownload){t.downloadWaiting=true;await new Promise(resolve=>t.releaseDownload=resolve);}return {data:new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7JkAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],{type:'image/png'}),error:null};}};}};
@@ -71,10 +73,18 @@ async function setup(width=1440,{manualMessages=false}={}){
  });
  f.rpcRequests=[];const expectedToken=await p.evaluate(()=>window.__encarFixtureSession.access_token);
  await f.context.route('https://recycle-fixture.supabase.co/rest/v1/rpc/snote_*',async route=>{
-  const request=route.request(),headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, apikey, content-type'};
+  const request=route.request(),headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, apikey, content-type, cache-control, pragma'};
   if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
-  assert.equal(request.method(),'POST');assert.equal(request.headers().apikey,'synthetic-public-key');assert.equal(request.headers().authorization==='Bearer '+expectedToken,true,'Pinned recycle RPC must use the fixture session captured before action');
-  const name=decodeURIComponent(new URL(request.url()).pathname.split('/').pop()),args=JSON.parse(request.postData());f.rpcRequests.push({name,args,authorization:request.headers().authorization});
+  assert.equal(request.method(),'POST');assert.equal(request.headers().apikey,'synthetic-public-key');
+  const name=decodeURIComponent(new URL(request.url()).pathname.split('/').pop()),args=JSON.parse(request.postData());
+  // The app reads saved receiving accounts at sign-in. Answer it with "none saved" for this
+  // company only, and keep it out of rpcRequests so recycle mutation counts stay exact.
+  if(name==='snote_payment_accounts_read'){
+   const scope=await p.evaluate(()=>({user_id:__encarFixtureState.user.id,company_id:__encarFixtureState.company.id}));assert.equal(args.p_company,scope.company_id);
+   return route.fulfill({headers,contentType:'application/json',body:JSON.stringify({...scope,revision:0,accounts:{vehicle:null,transfer:null}})});
+  }
+  assert.equal(request.headers().authorization==='Bearer '+expectedToken,true,'Pinned recycle RPC must use the fixture session captured before action');
+  f.rpcRequests.push({name,args,authorization:request.headers().authorization});
   const result=await p.evaluate(({name,args})=>__encarFixtureState.client.rpc(name,args),{name,args});
   return route.fulfill({status:result.error?(result.error.code?400:503):200,headers,contentType:'application/json',body:JSON.stringify(result.error||result.data)});
  });
@@ -85,17 +95,17 @@ async function settingsAccess(){
  const f=await setup(),p=f.page;
  await p.evaluate(()=>closeVehicle({discard:true}));
  const before=await p.evaluate(()=>snoteRecycleBinBridge.context());assert.equal(before.role,'dealer');
- await p.evaluate(()=>navigate('settings'));await p.locator('.snote-settings-home').waitFor();
+ await p.evaluate(()=>navigate('settings'));await p.locator('.snote-settings-home').waitFor();assert.equal(await p.evaluate(()=>history.state?.snoteNavigation?.page),'settings');
  assert.equal(await p.locator('.snote90-settings,#snote90-company-form,#snote90-members,#snote90-lenders').count(),0);
  await p.evaluate(()=>snoteRenderAdminSettings());assert.equal(await p.locator('#snote90-company-form').count(),0,'Opening dealer settings must never expose the administrator renderer');
  assert.equal(await p.locator('.snote-profile-identity small').count(),0);assert.equal(await p.locator('#snote-profile-avatar-file').getAttribute('accept'),'image/jpeg,image/png,image/webp');
- await p.getByRole('button',{name:'휴지통 열기',exact:true}).click();await p.locator('#snote-recycle-bin[aria-busy=false] .recycle-row').waitFor();
+ await p.getByRole('button',{name:'휴지통 열기',exact:true}).click();await p.locator('#snote-recycle-bin[aria-busy=false] .recycle-row').waitFor();assert.equal(await p.evaluate(()=>history.state?.snoteNavigation?.page),'recycle');
  const after=await p.evaluate(()=>snoteRecycleBinBridge.context());assert.deepEqual(after,before,'The settings wrapper must not widen the real scoped recycle capability');
  assert.equal(f.rpcRequests.at(-1).name,'snote_recycle_list');assert.equal(f.rpcRequests.at(-1).args.p_company,before.companyId);
  await p.locator('#snote-settings-sections [data-settings-page=settings]').click();await p.locator('.snote-settings-home').waitFor();
- assert.equal(new URL(p.url()).hash,'#page=settings');
+ assert.equal(await p.evaluate(()=>history.state?.snoteNavigation?.page),'settings');assert.equal(new URL(p.url()).hash,'');
  const accountant=await p.evaluate(()=>{navigate('buy');currentUser.role='accountant';const S=__encarFixtureState;S.members.find(m=>m.user_id===S.user.id).role='accountant';buildMenus();return{settings:snotePageAllowed('settings'),recycle:snotePageAllowed('recycle'),context:snoteRecycleBinBridge.context(),attempt:navigate('settings')};});
- assert.deepEqual(accountant,{settings:false,recycle:false,context:null,attempt:false});assert.equal(await p.locator('#desktop-nav').getByRole('button',{name:'설정',exact:true}).count(),0);assert.equal(await p.locator('#mobile-drawer-nav').getByRole('button',{name:'설정',exact:true}).count(),0);
+ assert.deepEqual(accountant,{settings:false,recycle:false,context:null,attempt:false});for(const nav of['#desktop-nav','#mobile-drawer-nav'])for(const name of['설정','설정.휴지통','휴지통'])assert.equal(await p.locator(nav).getByRole('button',{name,exact:true}).count(),0,nav+' must hide '+name+' from accountants');
  await finish(f);console.log('PASS settings wrapper preserves dealer scoped recycle access, hides every admin control, keeps avatar validation types, and denies accountant access');
 }
 
@@ -151,7 +161,11 @@ async function views(){
 
 async function lateMedia(){
  const f=await setup(),p=f.page;
- await p.evaluate(()=>{__recycle.addMedia();__recycle.holdDownload=true;window.__lateRefresh=refreshMedia();});
+ // refreshMedia() now reads metadata only; private bytes download on demand. Read the list,
+ // then start the real lazy download for that file and hold it while the account changes.
+ await p.evaluate(async()=>{__recycle.addMedia();await refreshMedia();});
+ assert.deepEqual(await p.evaluate(()=>(mediaByCar[__recycle.carId]||[]).map(row=>row.id)),['old-file'],'Metadata refresh must list the synthetic file before its bytes load');
+ await p.evaluate(()=>{__recycle.holdDownload=true;window.__lateRefresh=Promise.resolve(snoteMediaDemand.ensure(mediaByCar[__recycle.carId][0])).then(()=>({ok:true}),e=>({code:e?.code||'ERROR'}));});
  await p.waitForFunction(()=>__recycle.downloadWaiting);
  await p.evaluate(()=>{const S=__encarFixtureState;S.user={id:'55555555-5555-4555-8555-555555555555'};S.company={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'};currentUser={...currentUser,username:'cld_555555555555455585'};mediaByCar={'new-account-car':[{id:'new-account-file'}]};modelPhotos=[{id:'new-account-reference'}];__recycle.releaseDownload();});
  await p.evaluate(()=>window.__lateRefresh);
