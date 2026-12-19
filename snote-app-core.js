@@ -1254,7 +1254,7 @@ document.addEventListener('keydown',event=>{if(window.SnoteMessages?.active())re
  if(!document.body.classList.contains('mobile-drawer-visible'))return;
  if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeMobileDrawer();return;}
  if(event.key!=='Tab')return;
- const focusable=[...$('mobile-drawer').querySelectorAll('button:not([disabled]),a[href],input:not([disabled])')].filter(el=>el.getClientRects().length);
+ const focusable=[...$('mobile-drawer').querySelectorAll('button:not([disabled]),summary,a[href],input:not([disabled])')].filter(el=>el.getClientRects().length);
  if(!focusable.length)return;
  const first=focusable[0],last=focusable[focusable.length-1];
  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
@@ -1301,9 +1301,17 @@ function buildMenus(){
   if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.renderMenu(nav,{route,hideScanner:snoteScannerMobile.matches,navigate:page=>navigate(page)});else nav.replaceChildren();
  }else{
  delete nav.dataset.accountantNavigation;
- nav.innerHTML=Object.entries(pages).filter(([id])=>allowed.includes(id)&&(id!=='companyBuy'||snoteCanCompanyPurchase())).map(([id,p])=>{
-  const active=route===id||id==='settings'&&route==='recycle',label=acct&&id==='finance'?'매입금액 현황':p.title,lock=zc81DashboardLockMark(id),state=lock?(lock.includes('is-unlocked')?' · 잠금 해제':' · 잠김'):'';
+ const entries=Object.entries(pages).filter(([id])=>allowed.includes(id)&&(id!=='companyBuy'||snoteCanCompanyPurchase()));
+ const button=([id,p])=>{
+  const active=route===id||id==='settings'&&route==='recycle',label=id==='buy'?'매입관리':id==='sell'?'판매완료':p.title,lock=zc81DashboardLockMark(id),state=lock?(lock.includes('is-unlocked')?' · 잠금 해제':' · 잠김'):'';
   return `<button type="button" data-snote-icon-sizing="static" class="${active?'active':''}" data-page="${id}" data-nav-label="${label}" aria-label="${label+state}" title="${label}"${active?' aria-current="page"':''} onclick="navigate('${id}')">${snoteMenuIcon(id,p.icon)}<span class="snote-nav-label">${label}</span>${lock}</button>`;
+ };
+ let vehicles=false;
+ nav.innerHTML=entries.map(entry=>{
+  if(!['buy','sell'].includes(entry[0]))return button(entry);
+  if(vehicles)return '';vehicles=true;
+  const active=['buy','sell'].includes(route);
+  return `<details class="snote-vehicle-menu${active?' contains-current':''}" data-nav-group="vehicles"${active?' open':''}><summary data-nav-label="차량 관리" aria-label="차량 관리" title="차량 관리">${snoteMenuIcon('vehicleManagement','cars')}<span class="snote-nav-label">차량 관리</span><svg class="snote-vehicle-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="snote-vehicle-menu-items">${entries.filter(([id])=>['buy','sell'].includes(id)).map(button).join('')}</div></details>`;
  }).join('');
  }
  const items=acct?[['dashboard','홈','home'],['contractArchive','서류','document'],['buy','매입·매도','buy'],['inventoryFinance','재고금융','loan'],['monthly','운영 정산','calendar']]:

@@ -26,10 +26,11 @@
   acctStaff:freeze({label:'직원',icon:'people'})
  });
  const basicPages=freeze(['acctOperations','acctBank','acctTax','acctLookup','acctDealerIncome','acctAccounts','acctPhones','acctStaff']);
- const leaf=(page,aliases=[])=>freeze({page,aliases:freeze(aliases)});
+ const leaf=(page,aliases=[],label)=>freeze({page,aliases:freeze(aliases),...(label?{label}:{})});
  const menu=freeze([
   leaf('dashboard'),
-  freeze({group:'documents',label:'서류함',icon:'folder',children:freeze([leaf('contractArchive'),leaf('dealerForms'),leaf('companyListings'),leaf('buy',['sell','acctCustomers']),leaf('acctOperations')])}),
+  freeze({group:'vehicles',label:'차량 관리',icon:'car',children:freeze([leaf('buy',['acctCustomers'],'매입관리'),leaf('sell',[],'판매완료')])}),
+  freeze({group:'documents',label:'서류함',icon:'folder',children:freeze([leaf('contractArchive'),leaf('dealerForms'),leaf('companyListings'),leaf('acctOperations')])}),
   leaf('acctScanner'),
   leaf('acctBank'),leaf('acctTax'),leaf('inventoryFinance',['prestock']),leaf('acctLookup'),
   freeze({group:'settlement',label:'정산',icon:'income',children:freeze([leaf('acctDealerIncome'),leaf('monthly')])}),
@@ -95,16 +96,16 @@
   const go=typeof navigate==='function'?navigate:()=>false;
   const fragment=document.createDocumentFragment();
   function button(item,child=false){
-   const info=definitions[item.page],e=node('button','snote-acct-nav-button'+(selected(item,route)?' active':''));
-   e.type='button';e.dataset.snoteIconSizing='static';e.dataset.page=item.page;e.dataset.navLabel=info.label;e.setAttribute('aria-label',info.label);e.title=info.label;
+   const info=definitions[item.page],text=item.label||info.label,e=node('button','snote-acct-nav-button'+(selected(item,route)?' active':''));
+   e.type='button';e.dataset.snoteIconSizing='static';e.dataset.page=item.page;e.dataset.navLabel=text;e.setAttribute('aria-label',text);e.title=text;
    if(selected(item,route))e.setAttribute('aria-current','page');
    if(child)e.dataset.accountantChild='true';
-   e.append(menuIcon(item.page,info.icon),node('span','snote-nav-label',info.label));e.addEventListener('click',()=>go(item.page));return e;
+   e.append(menuIcon(item.page,info.icon),node('span','snote-nav-label',text));e.addEventListener('click',()=>go(item.page));return e;
   }
   for(const item of menu){
    if(hideScanner&&item.page==='acctScanner')continue;
    if(!item.group){const wrap=node('div','snote-acct-nav-entry');wrap.append(button(item));fragment.append(wrap);continue;}
-   const active=item.children.some(child=>selected(child,route));if(!first&&changed&&active)state.closed.delete(item.group);
+   const active=item.children.some(child=>selected(child,route));if(active&&(!first&&changed||first&&item.group==='vehicles'))state.closed.delete(item.group);
    const wrap=node('div','snote-acct-nav-group'),trigger=node('button','snote-acct-nav-group-trigger'+(active?' contains-current':'')),children=node('div','snote-acct-nav-children');
    wrap.dataset.accountantGroup=item.group;trigger.type='button';trigger.dataset.snoteIconSizing='static';trigger.dataset.accountantGroupToggle=item.group;trigger.dataset.navLabel=item.label;trigger.title=item.label;trigger.setAttribute('aria-label',item.label);
    children.id='snote-acct-nav-'+state.id+'-'+item.group;trigger.setAttribute('aria-controls',children.id);
