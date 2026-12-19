@@ -3,6 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {chromium}=require('./encar/node_modules/playwright');
 const {setup,backend:baseBackend}=require('./accountant-navigation-v2239.browser.cjs');
+const {constants:{PASSWORD}}=require('./dealer-scheduler.browser.cjs');
 const schedulerModel=require('../assets/dealer-scheduler-store.js').model;
 const ROOT=path.resolve(__dirname,'..'),OUT=process.env.SNOTE_VEHICLE_MENU_V2388_DIR||'/workspace/work/vehicle-menu-v2388/browser';
 const FILES=['index.html','snote-app-core.js','assets/accountant-navigation.js','assets/accountant-navigation.css','assets/sidebar-hover.css','assets/workspace-responsive-shell.js','assets/workspace-responsive-shell.css'];
@@ -85,7 +86,19 @@ async function roleSwitch(browser){
  try{
   await navigate(page,'buy');await drawer(page,390);await open(page,controls(page,'accountant',390));
   await page.evaluate(()=>{window.__vehicleMenuLogout=zc86Cloud.signOut();});const confirm=page.locator('#snote-message-dialog[open][data-message-kind=confirm]');await confirm.waitFor();await confirm.locator('[data-message-accept]').click();await page.evaluate(()=>__vehicleMenuLogout);await page.waitForFunction(()=>currentUser===null&&!__normalState.ready);
-  await f.loginAs('dealer@example.invalid');await settled(page);await drawer(page,390);
+  await page.locator('#zc-cloud-login').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!__normalState.busy);
+  // Editing a remembered account's email deliberately clears its password.
+  // Enter the new account first, then its password, as a user would do.
+  await page.locator('#snote95-remember').setChecked(false);
+  await page.locator('#zc-cloud-email').fill('dealer@example.invalid');
+  await page.locator('#zc-cloud-password').fill(PASSWORD);
+  await page.locator('#snote95-remember').setChecked(true);
+  assert.equal(await page.locator('#zc-cloud-email').inputValue(),'dealer@example.invalid');
+  assert.equal(await page.locator('#zc-cloud-password').inputValue(),PASSWORD);
+  await page.locator('#zc-cloud-submit').click();await f.ready();
+  await page.waitForFunction(()=>currentUser?.role==='dealer'&&!__normalState.busy);
+  await settled(page);await drawer(page,390);
   assert.equal(await page.locator('#desktop-nav [data-accountant-group],#mobile-drawer-nav [data-accountant-group]').count(),0);
   assert.equal(await page.locator('#desktop-nav .snote-vehicle-menu,#mobile-drawer-nav .snote-vehicle-menu').count(),2);
   await open(page,controls(page,'dealer',390));await aria(page);
@@ -96,7 +109,7 @@ async function roleSwitch(browser){
 }
 async function main(){
  const before=sources(),browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
- try{for(const role of['dealer','admin','accountant'])await roleCase(browser,role);await roleSwitch(browser);assert.deepEqual(sources(),before,'Product sources changed during QA');fs.writeFileSync(path.join(OUT,'results.json'),JSON.stringify({ok:true,version:'2.388',syntheticOnly:true,operatingReads:0,operatingWrites:0,checks,sourceHashes:before,limitations:['Headless Chromium viewport emulation and synthetic authenticated backend; no production accounts.']},null,2)+'\n');}
+ try{const group=process.env.SNOTE_VEHICLE_MENU_V2388_GROUP;if(!group||group==='roles')for(const role of['dealer','admin','accountant'])await roleCase(browser,role);if(!group||group==='role-switch')await roleSwitch(browser);assert.deepEqual(sources(),before,'Product sources changed during QA');fs.writeFileSync(path.join(OUT,group?'results-'+group+'.json':'results.json'),JSON.stringify({ok:true,version:'2.388',syntheticOnly:true,operatingReads:0,operatingWrites:0,checks,sourceHashes:before,limitations:['Headless Chromium viewport emulation and synthetic authenticated backend; no production accounts.']},null,2)+'\n');}
  finally{await browser.close();}
 }
 if(require.main===module)main().catch(error=>{fs.writeFileSync(path.join(OUT,'failure.txt'),error.stack||String(error));console.error(error.stack||error);process.exitCode=1;});
