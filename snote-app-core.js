@@ -301,7 +301,7 @@ let snote389TaxIntent=0;
 function snote389MountTax(){
  const host=$('alt-content'),actor=currentUser,intent=++snote389TaxIntent;
  const options={bridge:window.snoteAccountantBusinessBridge,confirm:(message,settings)=>window.snoteConfirm(message,settings)};
- if(window.SnoteTaxMaterials){window.SnoteTaxMaterials.mount(host,options);return;}
+ if(window.SnoteTaxMaterials&&window.SnoteTaxMaterialsModel){window.SnoteTaxMaterials.mount(host,options);return;}
  host.textContent='세무자료 화면을 준비하고 있습니다.';
  void window.SnoteFeatures.load('taxMaterials').then(()=>{if(intent===snote389TaxIntent&&currentUser===actor&&route==='acctTax'&&host===$('alt-content'))snote389MountTax();}).catch(()=>{
   if(intent!==snote389TaxIntent||currentUser!==actor||route!=='acctTax')return;

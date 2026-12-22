@@ -40,7 +40,7 @@ async function open(browser,width){
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await context.route(ORIGIN+'/**',route=>{const url=new URL(route.request().url());
   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:PAGE});
-  if(url.pathname==='/assets/tax-materials-excel.mjs')return route.fulfill({contentType:'text/javascript',body:EXCEL});
+  if(url.pathname==='/assets/tax-materials-excel.js')return route.fulfill({contentType:'text/javascript',body:EXCEL});
   const file=path.join(ROOT,decodeURIComponent(url.pathname));if(!file.startsWith(ROOT+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});
   return route.fulfill({contentType:TYPES[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});});
  await page.goto(ORIGIN+'/');await page.locator(T+'[aria-busy=false] .tax-card').first().waitFor();
@@ -181,21 +181,22 @@ async function payrollMonths(page){
  assert.equal(await rows().filter({hasText:'가상 딜러A'}).count(),1,'a half-year view lists it once, in April');
 }
 async function lateReveal(page){
+ const entered=require('./synthetic-resident-number.cjs').syntheticResidentNumber('900909','100000');
  const panel=page.locator('#tax-panel'),dialog=page.locator('.tax-dialog[open]');
  await page.getByRole('tab',{name:'인건비 (3.3%)'}).click();await page.locator('.tax-seg[data-mode=month]').click();await page.getByRole('combobox',{name:'연도'}).selectOption('2026');await page.getByRole('combobox',{name:'기간'}).selectOption('3');
  await page.evaluate(()=>{__state.delay=600;});
  const broker=panel.locator('.tax-row',{hasText:'가상 알선'}).filter({has:page.getByRole('button',{name:'저장 번호 불러오기'})});
  await broker.getByRole('button',{name:'저장 번호 불러오기'}).click();
- await panel.getByRole('button',{name:'가상 알선 번호 입력'}).click();await dialog.getByLabel('주민등록번호').fill('9009091000009');await dialog.getByRole('button',{name:'적용'}).click();
+ await panel.getByRole('button',{name:'가상 알선 번호 입력'}).click();await dialog.getByLabel('주민등록번호').fill(entered);await dialog.getByRole('button',{name:'적용'}).click();
  await page.locator('.tax-status[data-tone=warn]').waitFor();assert.match(await page.locator('.tax-status').textContent(),/직접 입력한 번호를 유지/);
  await panel.getByRole('button',{name:'번호 보기 가상 알선'}).first().click();
- assert.match(await panel.textContent(),/900909-1000009/);assert.doesNotMatch(await panel.textContent(),/900202-1000002/);
+ assert.match(await panel.textContent(),new RegExp(entered));assert.doesNotMatch(await panel.textContent(),/900202-1000002/);
  await page.evaluate(()=>{__state.delay=20;});
  // Reload with temporary inputs asks; cancel keeps them, accept clears and reads again.
  const loads=await page.evaluate(()=>__state.loads);
  await page.evaluate(()=>{__state.answer=false;});await page.getByRole('button',{name:'다시 불러오기'}).click();await page.waitForTimeout(100);
  assert.equal(await page.evaluate(()=>__state.loads),loads);assert.match(await page.evaluate(()=>__state.confirms.at(-1).title),/다시 불러올까요/);
- assert.match(await panel.textContent(),/900909-1000009/);
+ assert.match(await panel.textContent(),new RegExp(entered));
  await page.evaluate(()=>{__state.answer=true;});await page.getByRole('button',{name:'다시 불러오기'}).click();
  await page.waitForFunction(n=>__state.loads===n+1,loads);await page.locator('#snote-tax-materials[aria-busy=false]').waitFor();
  assert.doesNotMatch(await panel.textContent(),/\*{6}|900909/,'reload starts without supplements or numbers');

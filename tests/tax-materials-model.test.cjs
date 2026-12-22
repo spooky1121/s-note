@@ -175,6 +175,18 @@ test('a payment moved to another month follows that month, not its sale month',(
  assert.equal(M.payrollEntries(d,H1,edits).entries.length,1,'a half-year view shows it once');
 });
 
+test('a payment identity conflict across months blocks both rows before download',()=>{
+ const entries=['2026-02','2026-03'].map((month,i)=>({month,id:String(i),name:['가상가','가상나'][i],amount:100}));
+ const people=M.payrollPeople(entries,new Map([['0',NO_A],['1',NO_A]]));
+ assert.equal(people.length,2);assert.equal(M.payrollExport(people).length,0);
+});
+test('no silent truncation of long expense lists, and corrected dates precede the purchase if entered',()=>{
+ const costs=Array.from({length:301},()=>({key:'repair',label:'가상 수리',amount:10}));
+ const d=data(vehicle({costs})),g=M.expenseGroups(d,MAR)[0];
+ assert.equal(g.undatedCount,301);
+ const earlier=M.expenseGroups(d,M.period('month',2026,2),new Map([[g.items[1].id,{date:'2026-02-28'}]]));
+ assert.equal(M.expenseExport(earlier).length,1);
+});
 test('numbers are masked by default and formatted only when asked',()=>{
  assert.equal(M.mask(NO_A),'900101-1******');
  assert.equal(M.mask(BIZ),'123-45-*****');

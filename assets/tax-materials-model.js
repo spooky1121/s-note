@@ -43,7 +43,7 @@
   const seen=new Set(),vehicles=[];
   for(const v of raw.vehicles){
    if(!object(v)||typeof v.id!=='string'||!v.id||v.id.length>200||seen.has(v.id))throw Error('TAX_PROJECTION_INVALID');seen.add(v.id);
-   const costs=Array.isArray(v.costs)?v.costs.slice(0,300).filter(c=>object(c)&&money(c.amount)&&typeof c.key==='string').map(c=>freeze({key:text(c.key,80),label:text(c.label,60)||'기타 비용',amount:c.amount,review:REVIEW_KEYS.has(c.key)})):[];
+   const costs=Array.isArray(v.costs)?v.costs.filter(c=>object(c)&&money(c.amount)&&typeof c.key==='string').map(c=>freeze({key:text(c.key,80),label:text(c.label,60)||'기타 비용',amount:c.amount,review:REVIEW_KEYS.has(c.key)})):[];
    let income=null;
    if(object(v.income)){
     const i=v.income;
@@ -121,11 +121,11 @@
  function expenseGroups(data,p,edits=new Map(),copies=duplicates(data)){
   const groups=[];
   for(const v of data.vehicles){
-   if(v.purchaseAt&&v.purchaseAt>p.end)continue;
    const items=[],add=(key,label,amount,date,proof,review,index)=>{
     const id=v.id+'#'+key+'#'+index,e=edits.get(id)||{};
     const item={id,vehicleId:v.id,key,item:e.item??label,vendor:e.vendor??'',date:e.date??date,amount:e.amount??amount,proof:e.proof??proof,edited:Object.keys(e).length>0,defaultReview:review,purchase:key==='purchase'};
     if(item.date&&!inPeriod(item.date,p))return;
+    if(!item.date&&v.purchaseAt&&v.purchaseAt>p.end)return;
     item.state=proofState(item.proof);item.dateKnown=validDate(item.date);
     items.push(freeze(item));
    };
@@ -173,17 +173,22 @@
  // numbers: entry id or person key → 13 digits, held by the screen in memory.
  function numberFor(entry,numbers){const own=numbers.get(entry.id);if(own)return own;return entry.person?numbers.get(entry.person)||'':'';}
  function payrollPeople(entries,numbers=new Map()){
-  const groups=new Map(),people=[];
+  const groups=new Map(),people=[],namesByNumber=new Map();
   for(const e of entries){
    if(e.excluded)continue;
    const no=numberFor(e,numbers),valid=/^\d{13}$/.test(no),key=valid?e.month+'|'+no:e.month+'|entry|'+e.id;
    let g=groups.get(key);if(!g){g={key,month:e.month,no:valid?no:'',names:new Set(),entries:[],amount:0};groups.set(key,g);people.push(g);}
+   if(valid){
+    if(!namesByNumber.has(no))namesByNumber.set(no,new Set());
+    namesByNumber.get(no).add(e.name);
+   }
    g.names.add(e.name);g.entries.push(e);g.amount+=e.amount;
   }
   return freeze(people.map(g=>{
    const names=[...g.names].filter(Boolean),issues=[];
    if(!g.no)issues.push('주민번호 필요');
-   if(names.length!==1)issues.push(names.length?'같은 번호에 이름이 다릅니다':'성명 필요');
+   if(g.names.has('')||!names.length)issues.push('성명 필요');
+   if(names.length>1||namesByNumber.get(g.no)?.size>1)issues.push('같은 번호에 이름이 다릅니다');
    if(!(g.amount>0))issues.push('세전 지급액 확인');
    return freeze({key:g.key,month:g.month,no:g.no,name:names[0]||'',names:freeze(names),entries:freeze(g.entries),amount:g.amount,issues:freeze(issues),ready:issues.length===0});
   }).sort((a,b)=>a.month.localeCompare(b.month)||a.name.localeCompare(b.name,'ko')));

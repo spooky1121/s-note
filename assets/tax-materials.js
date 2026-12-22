@@ -5,7 +5,9 @@
    company, account or page changes, or when the screen closes. */
 (()=>{'use strict';
  if(window.SnoteTaxMaterials)return;
- const M=window.SnoteTaxMaterialsModel,doc=document,BASE=new URL('.',doc.currentScript?.src||location.href);
+ // Optional modules load in parallel. The model is ready when the group mounts.
+ const doc=document;
+ let M;
  const PAGE='acctTax',TABS=[['purchase','매입세액공제'],['expense','차량별 지출'],['payroll','인건비 (3.3%)']];
  let session=null,serial=0;
 
@@ -23,7 +25,7 @@
  const button=(label,props={},...children)=>el('button',{type:'button',class:'tax-button',...props},label,...children);
  const ICONS={search:'m16 16 5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0',reload:'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',download:'M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19h14',edit:'M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4',eye:'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',plus:'M12 5v14M5 12h14',lock:'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z'};
  function icon(name){const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg'),p=doc.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');p.setAttribute('d',ICONS[name]);svg.append(p);return svg;}
- const won=M.won,today=()=>{const d=new Date();return {y:d.getFullYear(),m:d.getMonth()+1};};
+ const won=(...args)=>M.won(...args),today=()=>{const d=new Date();return {y:d.getFullYear(),m:d.getMonth()+1};};
 
  // ---------- session lifetime ----------
  function current(s){
@@ -47,6 +49,7 @@
 
  // ---------- mount ----------
  function mount(host,{bridge=window.snoteAccountantBusinessBridge,confirm}={}){
+  M=window.SnoteTaxMaterialsModel;
   if(!(host instanceof Element)||!M||!bridge||typeof bridge.context!=='function'||typeof bridge.current!=='function'||typeof bridge.load!=='function')return false;
   let context;try{context=bridge.context(PAGE);}catch{return false;}
   if(!context?.ready||bridge.current(context)!==true){reset();return false;}
@@ -69,7 +72,7 @@
   const mode=el('div',{class:'tax-segment',role:'group','aria-label':'기간 단위'});
   for(const[value,label]of[['half','반기'],['month','월']])mode.append(button(label,{class:'tax-seg','aria-pressed':String(s.filter.mode===value),dataset:{mode:value},onclick:()=>{if(s.filter.mode===value)return;s.filter.mode=value;const t=today();s.filter.part=value==='half'?(t.m<=6?1:2):t.m;syncFilters(s);render(s);}}));
   const year=el('select',{class:'tax-select','aria-label':'연도',onchange:()=>{s.filter.year=Number(year.value);render(s);}});
-  for(let y=today().y+1;y>=2020;y--)year.append(el('option',{value:String(y),text:y+'년'}));
+  for(let y=today().y+1;y>=2000;y--)year.append(el('option',{value:String(y),text:y+'년'}));
   const part=el('select',{class:'tax-select','aria-label':'기간',onchange:()=>{s.filter.part=Number(part.value);render(s);}});
   const dealer=el('select',{class:'tax-select tax-dealer','aria-label':'딜러',onchange:()=>{s.filter.dealer=dealer.value;render(s);}});
   const query=el('input',{type:'search',class:'tax-query',maxLength:80,placeholder:'차량번호·차명·딜러 검색','aria-label':'차량번호·차명·딜러 검색',autocomplete:'off',spellcheck:false,oninput:()=>{s.filter.query=query.value;render(s);},onkeydown:e=>{if(e.key==='Escape'&&query.value){query.value='';s.filter.query='';render(s);}}});
@@ -118,8 +121,8 @@
   if(hasTemporary(s)){
    const ok=await Promise.resolve(s.confirm('다시 불러오면 이 화면에서 임시로 입력한 보완 내용과 주민번호가 모두 지워집니다.',{title:'자료를 다시 불러올까요?',confirmText:'지우고 다시 불러오기',cancelText:'취소',isCurrent:()=>current(s)})).catch(()=>false);
    if(ok!==true||!current(s))return;
-   const data=s.data;wipe(s);s.data=data;
   }
+  wipe(s);s.open.clear();s.panel.replaceChildren();s.stats.replaceChildren();
   await load(s);
  }
  function period(s){return M.period(s.filter.mode,s.filter.year,s.filter.part);}
@@ -214,7 +217,7 @@
   const r=views(s)?.purchase.find(x=>x.id===id);if(!r)return;
   const f={doc:select(r.doc,['',...M.PURCHASE_DOC_OPTIONS]),name:input(r.name,{maxLength:40}),no:input(r.no?M.format(r.no):'',{inputMode:'numeric',maxLength:16,'aria-describedby':'tax-no-hint'}),code:input(r.code,{inputMode:'numeric',maxLength:5}),
    model:input(r.model,{maxLength:40}),plate:input(r.plate,{maxLength:16}),vin:input(r.vin,{maxLength:40}),date:input(r.date,{type:'date'}),price:input(Number.isSafeInteger(r.price)?r.price.toLocaleString('ko-KR'):'',{inputMode:'numeric',maxLength:20}),
-   excluded:el('input',{type:'checkbox',checked:r.excluded&&!r.duplicate,disabled:r.duplicate}),reason:input(r.excluded&&!r.duplicate?r.excludeReason:'',{maxLength:40,placeholder:'예: 세금계산서 수취'})};
+   excluded:el('input',{type:'checkbox',checked:r.excluded&&!r.duplicate&&!r.invoice,disabled:r.duplicate}),reason:input(r.excluded&&!r.duplicate&&!r.invoice?r.excludeReason:'',{maxLength:40,placeholder:'제외 사유'})};
   const issues=r.issues.length?el('ul',{class:'tax-issues'},...r.issues.map(i=>el('li',{text:i.message}))):null;
   openDialog(s,(r.plate||'차량')+' 매입 보완',[
    el('p',{class:'tax-dialog-lead',text:'수정하면 검토 확인이 풀립니다. 입력값은 이 화면에만 남고 저장되지 않습니다.'}),issues,
@@ -320,6 +323,8 @@
   openDialog(s,first.name+' 주민등록번호 '+(had?'수정':'입력'),[el('p',{class:'tax-dialog-lead',text:lead+' 이 화면에만 잠시 남고 저장되지 않습니다.'}),field('주민등록번호',no,'하이픈 없이 숫자만 입력해도 됩니다.')],()=>{
    const d=M.digits(no.value);if(!/^\d{13}$/.test(d))return '주민등록번호는 숫자 13자리로 입력해 주세요.';
    for(const t of targets){s.numbers.set(t,d);s.revealing.delete(t);}
+   if(!onlyThis)for(const e of entries)if(e.person)s.numbers.delete(e.id);
+   s.revealed.clear();
    no.value='';return '';
   });
  }
@@ -374,7 +379,7 @@
   s.busy=true;render(s);status(s,'엑셀을 만들고 있습니다.');
   let url=null;
   try{
-   const {prepareTaxExcel}=await import(new URL('tax-materials-excel.mjs?v=2.389',BASE).href);
+   const {prepareTaxExcel}=await import('./tax-materials-excel.js?v=2.389');
    const create=await prepareTaxExcel();
    // Re-check the account, company, filters and data after every await before building.
    if(!current(s))return;
