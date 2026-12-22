@@ -14,6 +14,7 @@
  .tax-dealer{min-width:130px}
  .tax-search{display:flex;align-items:center;gap:8px;flex:1 1 220px;min-width:0;max-width:360px;min-height:40px;padding:0 12px;border:1px solid var(--tx-line);border-radius:10px;background:#fff}
  .tax-search svg{width:17px;height:17px;flex:none;stroke:#93a1b1}
+ #snote-app #snote-tax-materials label.tax-search:not(.snote-search-active){padding:0 12px!important;height:42px}
  .tax-query{width:100%;min-width:0;height:38px;border:0!important;outline:none!important;background:transparent;color:var(--tx-text);font:inherit;font-size:13px;box-shadow:none!important}
  .tax-search:focus-within,.tax-select:focus-visible{border-color:var(--tx-accent);box-shadow:0 0 0 3px #0096fe1f;outline:none}
  .tax-icon-button{display:inline-grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid var(--tx-line);border-radius:10px;background:#fff;color:#5d6f84;cursor:pointer}

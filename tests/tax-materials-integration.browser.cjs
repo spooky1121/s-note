@@ -64,6 +64,11 @@ async function check(browser,role){
    if(output)await p.screenshot({path:path.join(output,role+'-tax-'+width+'.png')});
   }
   await p.setViewportSize({width:1440,height:960});
+  const query=p.locator('.tax-query');
+  assert.equal(await query.evaluate(el=>getComputedStyle(el).backgroundImage),'none','shared search frame must not add a second icon');
+  await query.fill('11가1001');
+  assert.equal(await p.locator('#tax-panel .tax-row:not(.tax-row-head)').count(),1);
+  await query.fill('');await query.blur();
   await exercise({p,state,body});assert.deepEqual(errors,[]);
   assert.equal(state.writes.length,writes);assert.equal(state.boxWrites.length,0);
   console.log('PASS no dataset/document writes');

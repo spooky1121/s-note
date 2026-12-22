@@ -236,7 +236,6 @@ async function layout(page,width){
  }
  const small=await page.locator('#tax-panel button:visible').evaluateAll(list=>list.filter(b=>{const r=b.getBoundingClientRect();return r.height<32;}).map(b=>b.textContent));
  assert.deepEqual(small,[],'buttons stay comfortably tappable');
- 
 }
 
 (async()=>{

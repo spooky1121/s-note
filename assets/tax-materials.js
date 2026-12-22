@@ -77,7 +77,7 @@
   const dealer=el('select',{class:'tax-select tax-dealer','aria-label':'딜러',onchange:()=>{s.filter.dealer=dealer.value;render(s);}});
   const query=el('input',{type:'search',class:'tax-query',maxLength:80,placeholder:'차량번호·차명·딜러 검색','aria-label':'차량번호·차명·딜러 검색',autocomplete:'off',spellcheck:false,oninput:()=>{s.filter.query=query.value;render(s);},onkeydown:e=>{if(e.key==='Escape'&&query.value){query.value='';s.filter.query='';render(s);}}});
   const reload=button('',{class:'tax-icon-button','aria-label':'다시 불러오기',title:'다시 불러오기',onclick:()=>void reloadData(s)});reload.append(icon('reload'));
-  const filters=el('div',{class:'tax-filters'},mode,year,part,dealer,el('label',{class:'tax-search'},icon('search'),query),reload);
+  const filters=el('div',{class:'tax-filters'},mode,year,part,dealer,el('label',{class:'tax-search search'},icon('search'),query),reload);
   const stats=el('div',{class:'tax-stats',role:'list','aria-label':'조회 요약'});
   const tabs=el('div',{class:'tax-tabs',role:'tablist','aria-label':'세무자료 종류'});
   for(const[key,label]of TABS){const tab=el('button',{type:'button',role:'tab',class:'tax-tab',id:'tax-tab-'+key,'aria-controls':'tax-panel','aria-selected':String(s.tab===key),tabIndex:s.tab===key?0:-1,dataset:{tab:key},text:label,
