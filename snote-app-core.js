@@ -254,7 +254,7 @@ function salePrice(c){return c.status==='판매완료'&&Number.isFinite(Number(c
 function formatKm(value){return num(Number(String(value??0).replaceAll(',',''))||0)}
 const pages={dashboard:{title:'대시보드',head:'대시보드',sub:'',eyebrow:'OVERVIEW',icon:'home'},contractOffice:{title:'업무',head:'업무',sub:'',eyebrow:'DOCUMENT OFFICE',icon:'document'},contractArchive:{title:'서류함',head:'서류함',sub:'',eyebrow:'DOCUMENT ARCHIVE',icon:'document'},buy:{title:'매입 관리',head:'차량 매입 관리',sub:'',eyebrow:'PURCHASE',icon:'purchase'},sell:{title:'판매 완료',head:'판매 완료 차량',sub:'',eyebrow:'SOLD VEHICLES',icon:'sold'},companyBuy:{title:'상사 매입',head:'상사 매입 관리',sub:'',eyebrow:'COMPANY PURCHASE',icon:'purchase'},prestock:{title:'선재고 관리',head:'선재고 관리',sub:'선재고 지급·상환 내역과 잔액을 관리합니다.',eyebrow:'PRESTOCK LEDGER',icon:'wallet'},inventoryFinance:{title:'재고금융 관리',head:'재고금융 관리',sub:'보유 차량의 재고대출금과 금융사를 통합 조회합니다.',eyebrow:'INVENTORY FINANCE',icon:'loan'},monthly:{title:'월정산',head:'월별 결산표',sub:'딜러별 수수료와 운영비, 통장 잔액·재고금융·미수금을 월별로 정리합니다.',eyebrow:'MONTHLY ACCOUNTING',icon:'calendar'},finance:{title:'수익 · 정산',head:'수익 및 정산',sub:'재고 및 판매 실적, 이번달 수익 리포트와 차량별 손익을 확인합니다.',eyebrow:'FINANCE',icon:'profit'},users:{title:'고객 관리',head:'고객 관리',sub:'매입·판매 고객 이력을 관리합니다.',eyebrow:'CUSTOMERS',icon:'customers'},dealerLookup:{title:'통합 조회',head:'통합 조회',sub:'',eyebrow:'VEHICLE LOOKUP',icon:'search'},dealerForms:{title:'양식지함',head:'양식지함',sub:'상사 공용 양식을 확인하고 다운로드·인쇄하세요.',eyebrow:'FORMS',icon:'document'},companyListings:{title:'상사 매물',head:'상사 매물',sub:'',eyebrow:'COMPANY LISTINGS',icon:'cars'},recycle:{title:'휴지통',head:'휴지통',sub:'',eyebrow:'RECYCLE BIN',icon:'recycle'},vehicleInspection:{title:'차량 검수 도우미',head:'차량 검수 도우미',sub:'',eyebrow:'VEHICLE INSPECTION',icon:'inspection'},settings:{title:'설정.휴지통',head:'설정',sub:'직원 계정, 차량 모델 데이터, 업무 접근 권한을 관리합니다.',eyebrow:'SETTINGS',icon:'settings'}};
 pages.acctFinance={title:'매입금액 현황',head:'매입금액 현황',sub:'상사 전체 차량의 매입·대출 현황을 조회합니다.',eyebrow:'ACCOUNTING',icon:'loan'};
-const snote239AccountantPages=Object.freeze({acctOperations:['운영 서류함','document'],acctScanner:['스캐너','document'],acctBank:['은행','wallet'],acctTax:['세금','document'],acctLookup:['조회','search'],acctDealerIncome:['직원 사업소득','profit'],acctCustomers:['고객','customers'],acctInfo:['정보','customers'],acctAccounts:['계좌','wallet'],acctPhones:['전화번호','customers'],acctStaff:['직원','customers']});
+const snote239AccountantPages=Object.freeze({acctOperations:['운영 서류함','document'],acctScanner:['스캐너','document'],acctBank:['은행','wallet'],acctTax:['세무자료 관리','document'],acctLookup:['조회','search'],acctDealerIncome:['직원 사업소득','profit'],acctCustomers:['고객','customers'],acctInfo:['정보','customers'],acctAccounts:['계좌','wallet'],acctPhones:['전화번호','customers'],acctStaff:['직원','customers']});
 for(const [id,[title,icon]] of Object.entries(snote239AccountantPages))pages[id]={title,head:title,sub:'',eyebrow:'ACCOUNTING',icon};
 pages.acctInfo.sub='계좌 · 전화번호 · 직원';
 const snote240InformationTabs=Object.freeze(['accounts','contacts','staff']);
@@ -297,6 +297,17 @@ function snote244MountBusiness(){
   const message=document.createElement('p'),retry=document.createElement('button');message.textContent='자료를 불러오지 못했습니다.';retry.type='button';retry.textContent='다시 불러오기';retry.className='btn-ghost';retry.onclick=snote244MountBusiness;host.replaceChildren(message,retry);
  });
 }
+let snote389TaxIntent=0;
+function snote389MountTax(){
+ const host=$('alt-content'),actor=currentUser,intent=++snote389TaxIntent;
+ const options={bridge:window.snoteAccountantBusinessBridge,confirm:(message,settings)=>window.snoteConfirm(message,settings)};
+ if(window.SnoteTaxMaterials){window.SnoteTaxMaterials.mount(host,options);return;}
+ host.textContent='세무자료 화면을 준비하고 있습니다.';
+ void window.SnoteFeatures.load('taxMaterials').then(()=>{if(intent===snote389TaxIntent&&currentUser===actor&&route==='acctTax'&&host===$('alt-content'))snote389MountTax();}).catch(()=>{
+  if(intent!==snote389TaxIntent||currentUser!==actor||route!=='acctTax')return;
+  const message=document.createElement('p'),retry=document.createElement('button');message.textContent='세무자료 화면을 불러오지 못했습니다.';retry.type='button';retry.className='btn-ghost';retry.textContent='다시 시도';retry.onclick=()=>{if(currentUser===actor&&route==='acctTax')snote389MountTax();};host.replaceChildren(message,retry);
+ });
+}
 function snote239PageLabel(page){return isAccountant()?({contractArchive:'차량서류',contractOffice:'양식지',buy:'매입·매도',sell:'매입·매도',acctCustomers:'매입·매도',inventoryFinance:'재고금융',prestock:'재고금융',monthly:'운영 정산'}[page]||pages[page]?.title):pages[page]?.title;}
 function snote239RenderAccountantTabs(){
  const host=$('snote-accountant-section-tabs');if(!host)return;
@@ -310,6 +321,7 @@ function snote239MountAccountantPage(){
  if(route==='acctInfo'){snote240MountInformation();return true;}
  if(route==='acctScanner'){snote247MountScanner();return true;}
  if(['acctCustomers','acctDealerIncome','acctOperations'].includes(route)){snote244MountBusiness();return true;}
+ if(route==='acctTax'){snote389MountTax();return true;}
  const directory=window.snoteAccountantDirectoryBridge?.snapshot?.()||{ready:false,members:[]};
  if(window.SnoteAccountantNavigation)window.SnoteAccountantNavigation.mountPage($('alt-content'),route,{members:directory.members,ready:directory.ready,navigate:page=>navigate(page)});
  else $('alt-content').textContent='화면을 준비하고 있습니다.';
@@ -320,6 +332,7 @@ function snote239ResetAccountantWorkspace(){
  if(window.SnoteScanner)window.SnoteScanner.reset({type:'snote:auth-reset'});
  else try{for(const key of Object.keys(sessionStorage))if(key.startsWith('snote:scanner-session:v1:'))sessionStorage.removeItem(key);}catch{}
  snote244BusinessIntent++;window.SnoteAccountantBusinessPages?.reset();
+ snote389TaxIntent++;window.SnoteTaxMaterials?.reset();
  snote240InformationIntent++;snote240InformationTab='accounts';snote240InformationPreparedTab=null;window.snoteResetAccountantInformation?.();
  window.SnoteAccountantInformation?.reset();
  window.SnoteAccountantNavigation?.reset();
@@ -622,7 +635,7 @@ function snote253MessageCurrent(check=()=>true){
 }
 function snotePrepareRouteChange(isCurrent=()=>true){
  const actor=currentUser,page=route,current=()=>currentUser===actor&&route===page&&isCurrent();
- const guards=[()=>window.SnoteDealerForms?.beforeLeave?.()??true,()=>window.SnoteScanner?.beforeLeave?.()??true,()=>window.SnoteAccountantInformation?.beforeLeave?.()??true,()=>window.SnoteAccountantBusinessPages?.beforeLeave?.()??true,()=>window.SnoteDealerSchedulerUI?.beforeLeave?.()??true,()=>window.SnoteGoogleCalendarSettings?.beforeLeave?.()??true,()=>window.SnoteMobilePopupHistory?.prepareRouteChange()??true,()=>typeof window.SnoteContractOffice?.beforeLeave==='function'?window.SnoteContractOffice.beforeLeave():true,()=>typeof window.SnotePaymentAccounts?.prepareRouteChange==='function'?window.SnotePaymentAccounts.prepareRouteChange():true,()=>typeof window.snoteProfileEditor?.prepareRouteChange==='function'?window.snoteProfileEditor.prepareRouteChange():true,()=>typeof window.snoteIncomePrepareRouteChange==='function'?window.snoteIncomePrepareRouteChange():true];
+ const guards=[()=>window.SnoteDealerForms?.beforeLeave?.()??true,()=>window.SnoteScanner?.beforeLeave?.()??true,()=>window.SnoteAccountantInformation?.beforeLeave?.()??true,()=>window.SnoteAccountantBusinessPages?.beforeLeave?.()??true,()=>window.SnoteTaxMaterials?.beforeLeave?.()??true,()=>window.SnoteDealerSchedulerUI?.beforeLeave?.()??true,()=>window.SnoteGoogleCalendarSettings?.beforeLeave?.()??true,()=>window.SnoteMobilePopupHistory?.prepareRouteChange()??true,()=>typeof window.SnoteContractOffice?.beforeLeave==='function'?window.SnoteContractOffice.beforeLeave():true,()=>typeof window.SnotePaymentAccounts?.prepareRouteChange==='function'?window.SnotePaymentAccounts.prepareRouteChange():true,()=>typeof window.snoteProfileEditor?.prepareRouteChange==='function'?window.snoteProfileEditor.prepareRouteChange():true,()=>typeof window.snoteIncomePrepareRouteChange==='function'?window.snoteIncomePrepareRouteChange():true];
  function prepare(index=0){
   if(!current())return false;
   for(let i=index;i<guards.length;i++){

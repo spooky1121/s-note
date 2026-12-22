@@ -26,6 +26,7 @@
   googleCalendar:['google-calendar-settings.js?v=2.355'],
   dealerForms:['image-print.js?v=2.319','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.315'],
   recycle:['recycle-bin.js?v=2.383'],
+  taxMaterials:['tax-materials-model.js?v=2.389','tax-materials.js?v=2.389'],
   companyPurchase:['company-purchase.js?v=2.172'],
   dashboardNews:['dashboard-news.js?v=2.241'],
   listWorkflow:['vehicle-list-workflow.js?v=2.262'],
@@ -50,6 +51,7 @@
   googleCalendar:['google-calendar-settings.css?v=2.351'],
   dealerForms:['dealer-forms.css?v=2.327'],
   recycle:['recycle-bin.css?v=2.383'],
+  taxMaterials:['tax-materials.css?v=2.389'],
   scanReview:['scanner-review.css?v=2.375'],
   scanner:['scanner.css?v=2.280','scanner-review.css?v=2.375'],
   office:['contract-office.css?v=2.346']

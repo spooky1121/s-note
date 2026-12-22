@@ -513,7 +513,7 @@ window.addEventListener('pageshow',event=>{if(event.persisted&&route==='companyL
 // These views receive minimal, live company projections, never resident identities.
 const snote244BusinessContexts=new WeakMap();
 function snote244BusinessContext(page=route){
- if(!['acctCustomers','acctDealerIncome','acctOperations'].includes(page)||route!==page||!isAccountant()||!S.ready||S.loading||!snoteWorkspaceVisible())return null;
+ if(!['acctCustomers','acctDealerIncome','acctOperations','acctTax'].includes(page)||route!==page||!isAccountant()||!S.ready||S.loading||!snoteWorkspaceVisible())return null;
  const office=snote130OfficeContext(),purchase=snoteCompanyPurchaseContext();
  if(!office?.ready||!purchase?.ready||!purchase.canRead||purchase.role!=='accountant'||!snoteCompanyPurchaseCurrent(purchase))return null;
  const context=Object.freeze({ready:true,key:JSON.stringify([office.key,purchase.key,page,snoteNavigationSession,snote220CatalogEpoch])});
@@ -526,6 +526,49 @@ function snote244BusinessCurrent(context){
 function snote244BusinessAssert(context){if(!snote244BusinessCurrent(context))throw Object.assign(Error('로그인 또는 상사 연결이 변경되었습니다.'),{code:'CONTEXT_CHANGED'});}
 const snote244Clean=(value,max=120)=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,'').slice(0,max);
 const snote244Date=value=>{const day=snotePurchaseDateSortKey(value);return day&&!day.startsWith('0000')?day:'';};
+// v2.389 tax materials: vehicle, cost and saved settlement figures only. No customer
+// identities travel here; a broker's stored number is fetched per vehicle on request.
+async function snote389TaxProjection(context,byId){
+ const math=await import('./assets/income-settlement-model.js?v=2.174');snote244BusinessAssert(context);
+ const whole=v=>{const n=typeof v==='number'?v:typeof v==='string'&&v.trim()?Number(v):NaN;return Number.isSafeInteger(n)&&n>=0?n:null;};
+ const vehicles=[];
+ for(const [key,car] of byId){
+  if(!car)continue;const scope=S.carScopes.get(car),costs=[];
+  for(const [field,label] of COST_FIELDS){const amount=whole(car.costs?.[field]);if(amount)costs.push({key:field,label,amount});}
+  const interest=whole(car.costs?.inventoryInterest);if(interest)costs.push({key:'inventoryInterest',label:'재고 이자',amount:interest});
+  for(const item of normalizeRepairItems(car)){const amount=whole(item.amount);if(amount)costs.push({key:'repair',label:snote244Clean(item.memo,60)||'수리비',amount});}
+  const custom=globalThis.SnoteCustomCosts?.normalize(car.customCosts)||{},labels=car.customCostLabels&&typeof car.customCostLabels==='object'?car.customCostLabels:{};
+  for(const [id,amount] of Object.entries(custom))if(amount>0)costs.push({key:id,label:snote244Clean(labels[id],60)||'추가 비용',amount});
+  let income=null;
+  if(car.status==='판매완료'){
+   income={complete:false};
+   if(snote135IncomeComplete(car)){try{const record=car.incomeSettlement,document=math.normalizeDocument(record.document),totals=math.calculate(document).totals;
+    income={complete:true,dealerAmount:Number.isSafeInteger(totals.purchaseIncome)?totals.purchaseIncome:null,brokerAmount:Number.isSafeInteger(totals.brokerIncome)?totals.brokerIncome:null,brokerName:snote244Clean(document.cells?.H49,100),brokerIdentityStored:Object.hasOwn(record,'privateCipher')};}catch{income={complete:false};}}
+  }
+  vehicles.push({id:key,plate:snote244Clean(car.plate,32),model:snote244Clean(car.model,200),vin:snote244Clean(car.vin,40),year:snote244Clean(car.year,8),status:snote244Clean(car.status,20),purchaseAt:snote244Date(car.purchaseAt),soldAt:snote244Date(car.soldAt),buy:whole(car.buy),dealerName:snote244Clean(dealerLabel(car),100),dealerKey:snote244Clean(scope?.ownerId,80),costs,income});
+ }
+ snote244BusinessAssert(context);return {complete:true,vehicles};
+}
+async function snote389RevealBroker(context,vehicleId,isCurrent=()=>true){
+ snote244BusinessAssert(context);const saved=snote244BusinessContexts.get(context);
+ if(saved.page!=='acctTax'||typeof vehicleId!=='string')throw Object.assign(Error('요청을 확인해 주세요.'),{code:'TAX_REQUEST_INVALID'});
+ let owner,carId;try{[owner,carId]=JSON.parse(vehicleId);}catch{}
+ const car=cars.find(c=>snoteCompanyCarAllowed(c)&&S.carScopes.get(c)?.ownerId===owner&&String(c.id)===carId);
+ if(!car||car.status!=='판매완료'||!car.incomeSettlement||!Object.hasOwn(car.incomeSettlement,'privateCipher'))throw Object.assign(Error('저장된 알선딜러 번호가 없습니다.'),{code:'TAX_IDENTITY_MISSING'});
+ const profile=snoteProfileContext(),assert=()=>{snote244BusinessAssert(context);snoteProfileAssert(profile);if(!isCurrent()||profile?.companyId!==saved.office.companyId||profile?.userId!==saved.office.userId)throw Object.assign(Error('로그인 또는 상사 연결이 변경되었습니다.'),{code:'CONTEXT_CHANGED'});};
+ assert();const bound=await snoteProfilePinned(profile);assert();
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ try{
+  const response=await fetch('/api/income-settlement',{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,
+   headers:{Authorization:'Bearer '+bound.token,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({action:'load',companyId:saved.office.companyId,ownerId:owner,carId})});
+  assert();let data=null;try{data=await response.json();}catch{}assert();
+  const value=data?.document?.cells?.H50;data=null;
+  if(!response.ok)throw Object.assign(Error('알선딜러 번호를 불러오지 못했습니다.'),{code:response.status===403||response.status===401?'FORBIDDEN':'NETWORK'});
+  if(typeof value!=='string'||!/^\d{13}$/.test(value))throw Object.assign(Error('저장된 알선딜러 번호를 확인하지 못했습니다.'),{code:'TAX_IDENTITY_MISSING'});
+  return value;
+ }catch(error){if(error?.name==='AbortError')throw Object.assign(Error('응답 시간이 초과되었습니다.'),{code:'NETWORK'});throw error;}
+ finally{clearTimeout(timer);controller.abort();}
+}
 let snote246OfficeDocumentClient=null;
 async function snote246OfficeRequest(context,value,isCurrent=()=>true){
  snote244BusinessAssert(context);const saved=snote244BusinessContexts.get(context),profile=snoteProfileContext();
@@ -570,6 +613,7 @@ window.snoteAccountantBusinessBridge=Object.freeze({
  uploadDocument(context,value,isCurrent){snote244BusinessAssert(context);return snote246OfficeDocuments().upload(context,value,isCurrent);},
  deleteDocument(context,value,isCurrent){snote244BusinessAssert(context);return snote246OfficeDocuments().remove(context,value,isCurrent);},
  openDocument(context,kind,origin,isCurrent){snote244BusinessAssert(context);return snote246OfficeDocuments().open(context,kind,origin,isCurrent);},
+ revealBrokerIdentity(context,vehicleId,isCurrent){return snote389RevealBroker(context,vehicleId,isCurrent);},
  async load(context,page){
   snote244BusinessAssert(context);const saved=snote244BusinessContexts.get(context);if(page!==saved.page)throw Error('BUSINESS_PAGE_INVALID');
   if(page==='acctOperations')return snote246OfficeDocuments().load(context);
@@ -586,6 +630,7 @@ window.snoteAccountantBusinessBridge=Object.freeze({
     customers.push({id:key,name:snote244Clean(row.name),phone:snote244Clean(row.phone,40),plate:snote244Clean(car.plate,32),model:snote244Clean(car.model,200),soldAt:snote244Date(car.soldAt),dealerName:snote244Clean(dealerLabel(car))});
    }return {complete:true,customers};
   }
+  if(page==='acctTax')return snote389TaxProjection(context,soldMap());
   const math=await import('./assets/income-settlement-model.js?v=2.174');snote244BusinessAssert(context);
   const incomes=[];for(const [key,car] of soldMap()){if(!car||car.status!=='판매완료'||window.snoteWorkPriorityFilter?.matches?.(car,'acctDealerIncome')===false)continue;let amount=null;const record=car.incomeSettlement;
    if(snote135IncomeComplete(car)){try{const value=math.calculate(math.normalizeDocument(record.document)).totals.purchaseIncome;if(Number.isSafeInteger(value)&&Math.abs(value)<=9999999999999)amount=value;}catch{}}
