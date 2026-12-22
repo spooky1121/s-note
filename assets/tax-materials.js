@@ -33,7 +33,7 @@
  function wipe(s){
   // Drop every supplement and number this screen held. Strings cannot be zeroed in JS;
   // releasing all references (and the DOM that showed them) is what we can do.
-  s.numbers.clear();s.revealed.clear();s.edits.purchase.clear();s.edits.expense.clear();s.edits.payroll.clear();s.manual.length=0;s.data=null;
+  s.numbers.clear();s.revealed.clear();s.revealing.clear();s.edits.purchase.clear();s.edits.expense.clear();s.edits.payroll.clear();s.manual.length=0;s.data=null;
   if(s.dialog?.open)try{s.dialog.close();}catch{}
  }
  function reset(){const s=session;session=null;if(!s)return;s.live=false;clearInterval(s.timer);wipe(s);s.root.replaceChildren();s.root.remove();}
@@ -54,7 +54,7 @@
   reset();
   const t=today(),s={host,bridge,context,live:true,id:++serial,busy:false,loading:false,data:null,confirm:typeof confirm==='function'?confirm:(message=>Promise.resolve(window.confirm(message))),
    filter:{mode:'half',year:t.y,part:t.m<=6?1:2,dealer:'all',query:''},tab:'purchase',state:{purchase:'all',expense:'all',payroll:'all'},
-   edits:{purchase:new Map(),expense:new Map(),payroll:new Map()},manual:[],numbers:new Map(),revealed:new Set(),open:new Set(),manualSeq:0,version:0};
+   edits:{purchase:new Map(),expense:new Map(),payroll:new Map()},manual:[],numbers:new Map(),revealed:new Set(),revealing:new Map(),open:new Set(),manualSeq:0,version:0};
   build(s);session=s;host.replaceChildren(s.root);
   s.timer=setInterval(()=>{if(session===s&&!current(s))reset();},250);
   void load(s);return true;
@@ -73,7 +73,7 @@
   const part=el('select',{class:'tax-select','aria-label':'기간',onchange:()=>{s.filter.part=Number(part.value);render(s);}});
   const dealer=el('select',{class:'tax-select tax-dealer','aria-label':'딜러',onchange:()=>{s.filter.dealer=dealer.value;render(s);}});
   const query=el('input',{type:'search',class:'tax-query',maxLength:80,placeholder:'차량번호·차명·딜러 검색','aria-label':'차량번호·차명·딜러 검색',autocomplete:'off',spellcheck:false,oninput:()=>{s.filter.query=query.value;render(s);},onkeydown:e=>{if(e.key==='Escape'&&query.value){query.value='';s.filter.query='';render(s);}}});
-  const reload=button('',{class:'tax-icon-button','aria-label':'다시 불러오기',title:'다시 불러오기',onclick:()=>void load(s)});reload.append(icon('reload'));
+  const reload=button('',{class:'tax-icon-button','aria-label':'다시 불러오기',title:'다시 불러오기',onclick:()=>void reloadData(s)});reload.append(icon('reload'));
   const filters=el('div',{class:'tax-filters'},mode,year,part,dealer,el('label',{class:'tax-search'},icon('search'),query),reload);
   const stats=el('div',{class:'tax-stats',role:'list','aria-label':'조회 요약'});
   const tabs=el('div',{class:'tax-tabs',role:'tablist','aria-label':'세무자료 종류'});
@@ -111,20 +111,30 @@
   }catch(error){if(!current(s))return;s.data=null;render(s);status(s,error?.code==='CONTEXT_CHANGED'?'로그인 또는 상사 연결이 바뀌었습니다.':'자료를 불러오지 못했습니다. 다시 불러오기를 눌러 주세요.','error');}
   finally{if(session===s){s.loading=false;s.root.setAttribute('aria-busy','false');}}
  }
- function period(s){return M.period(s.filter.mode,s.filter.year,s.filter.part);}
- function scoped(s){
-  if(!s.data)return null;const f=s.filter;
-  const vehicles=s.data.vehicles.filter(v=>(f.dealer==='all'||(v.dealerKey||v.dealerName)===f.dealer)&&M.matches(f.query,v.plate,v.model,v.dealerName));
-  return {complete:true,vehicles};
+ // Edits are keyed to the loaded rows. Reloading could attach them to changed source rows,
+ // so a reload with temporary inputs asks first and starts clean.
+ async function reloadData(s){
+  if(!current(s)||s.loading||s.busy)return;
+  if(hasTemporary(s)){
+   const ok=await Promise.resolve(s.confirm('다시 불러오면 이 화면에서 임시로 입력한 보완 내용과 주민번호가 모두 지워집니다.',{title:'자료를 다시 불러올까요?',confirmText:'지우고 다시 불러오기',cancelText:'취소',isCurrent:()=>current(s)})).catch(()=>false);
+   if(ok!==true||!current(s))return;
+   const data=s.data;wipe(s);s.data=data;
+  }
+  await load(s);
  }
+ function period(s){return M.period(s.filter.mode,s.filter.year,s.filter.part);}
+ function visible(s,v){const f=s.filter;return (f.dealer==='all'||(v.dealerKey||v.dealerName)===f.dealer)&&M.matches(f.query,v.plate,v.model,v.dealerName);}
+ // Rules (duplicates, periods by supplemented dates, per-number totals) run on the whole
+ // company list first; the dealer and search filters only narrow what is shown.
  function views(s){
-  const data=scoped(s);if(!data)return null;const p=period(s);
-  const purchase=M.purchaseRows(data,p,s.edits.purchase);
-  const expense=M.expenseGroups(data,p,s.edits.expense);
-  // Hand-added people are not tied to a vehicle, so the dealer filter does not hide them.
-  const manual=s.filter.dealer==='all'?s.manual.filter(m=>M.matches(s.filter.query,m.name)):[];
-  const payroll=M.payrollEntries(data,p,s.edits.payroll,manual);
-  const people=M.payrollPeople(payroll.entries,s.numbers);
+  if(!s.data)return null;const p=period(s),show=v=>visible(s,v),copies=M.duplicates(s.data);
+  const purchase=M.purchaseRows(s.data,p,s.edits.purchase,copies).filter(r=>show(r.vehicle));
+  const expense=M.expenseGroups(s.data,p,s.edits.expense,copies).filter(g=>show(g.vehicle));
+  const all=M.payrollEntries(s.data,p,s.edits.payroll,s.manual);
+  // Hand-added people are not tied to a vehicle, so a dealer filter hides them.
+  const entries=all.entries.filter(e=>e.vehicle?show(e.vehicle):s.filter.dealer==='all'&&M.matches(s.filter.query,e.name));
+  const payroll={entries,pending:all.pending.filter(x=>show(x.vehicle))};
+  const people=M.payrollPeople(entries.filter(e=>!e.excluded),s.numbers);
   return {p,purchase,expense,payroll,people};
  }
 
@@ -135,16 +145,19 @@
   if(!v){fill(s.panel,el('div',{class:'tax-empty'},el('strong',{text:s.loading?'자료를 불러오고 있습니다.':'자료가 없습니다.'})));return;}
   ({purchase:renderPurchase,expense:renderExpense,payroll:renderPayroll})[s.tab](s,v);
  }
- function card(label,value,note,tone){return el('div',{class:'tax-card',role:'listitem',dataset:{tone:tone||''}},el('span',{class:'tax-card-label',text:label}),el('strong',{class:'tax-card-value',text:value}),el('span',{class:'tax-card-note',text:note}));}
+ function card(s,label,value,note,tone,tab,state){
+  const go=()=>{s.tab=tab;s.state[tab]=state;syncFilters(s);render(s);s.tabs.querySelector('[data-tab="'+tab+'"]')?.focus();};
+  return el('div',{role:'listitem'},el('button',{type:'button',class:'tax-card',dataset:{tone:tone||''},'aria-label':label+' '+value+', '+note+' 보기',onclick:go},el('span',{class:'tax-card-label',text:label}),el('strong',{class:'tax-card-value',text:value}),el('span',{class:'tax-card-note',text:note})));
+ }
  function renderStats(s,v){
   if(!v){s.stats.replaceChildren();return;}
   const live=v.purchase.filter(r=>r.state!=='excluded'),missing=v.purchase.filter(r=>r.state==='missing'),ready=v.purchase.filter(r=>r.state==='ready');
-  const unpaid=v.expense.flatMap(g=>g.items).filter(i=>i.state==='missing');
+  const unpaid=v.expense.flatMap(g=>g.items).filter(i=>i.state==='missing'&&i.dateKnown);
   s.stats.replaceChildren(
-   card('조회 매입',live.length+'건',won(live.reduce((t,r)=>t+(Number.isSafeInteger(r.price)?r.price:0),0)),''),
-   card('누락',missing.length+'건','필수 항목 보완 필요',missing.length?'warn':''),
-   card('준비 완료',ready.length+'건','검토 확인 · 내보내기 대상',ready.length?'ok':''),
-   card('미수취 합계',won(unpaid.reduce((t,i)=>t+i.amount,0)),unpaid.length+'건 증빙 미수취',unpaid.length?'warn':''));
+   card(s,'조회 매입',live.length+'건',won(live.reduce((t,r)=>t+(Number.isSafeInteger(r.price)?r.price:0),0)),'','purchase','all'),
+   card(s,'누락',missing.length+'건','필수 항목 보완 필요',missing.length?'warn':'','purchase','missing'),
+   card(s,'준비 완료',ready.length+'건','검토 확인 · 내보내기 대상',ready.length?'ok':'','purchase','ready'),
+   card(s,'미수취 합계',won(unpaid.reduce((t,i)=>t+i.amount,0)),unpaid.length+'건 증빙 미수취',unpaid.length?'warn':'','expense','missing'));
  }
  function chips(s,kind,labels,counts){
   const wrap=el('div',{class:'tax-chips',role:'group','aria-label':'상태 필터'});
@@ -161,8 +174,8 @@
  const PURCHASE_TONE={missing:'warn',review:'info',ready:'ok',excluded:'muted'};
  function renderPurchase(s,v){
   const counts={all:v.purchase.length};for(const r of v.purchase)counts[r.state]=(counts[r.state]||0)+1;
-  const rows=v.purchase.filter(r=>s.state.purchase==='all'||r.state===s.state.purchase),ready=v.purchase.filter(r=>r.state==='ready');
-  const exportButton=button('',{class:'tax-button tax-primary',disabled:!ready.length||s.busy,onclick:()=>void exportKind(s,'purchase')},icon('download'),' 준비 완료 '+ready.length+'건 엑셀 (.xls)');
+  const rows=v.purchase.filter(r=>s.state.purchase==='all'||r.state===s.state.purchase),ready=rows.filter(r=>r.state==='ready');
+  const exportButton=button('',{class:'tax-button tax-primary',disabled:!ready.length||s.busy,onclick:()=>void exportKind(s,'purchase')},icon('download'),' 보이는 준비 완료 '+ready.length+'건 엑셀 (.xls)');
   const table=el('div',{class:'tax-table tax-purchase',role:'table','aria-label':'중고차 매입 목록'},
    el('div',{class:'tax-row tax-row-head',role:'row'},...['취득일','차량','공급자','거래구분','취득금액','상태','검토',''].map(h=>el('span',{role:'columnheader',text:h}))));
   for(const r of rows){
@@ -170,7 +183,7 @@
     onchange:()=>{const e={...(s.edits.purchase.get(r.id)||{}),review:reviewBox.checked};s.edits.purchase.set(r.id,e);render(s);}});
    const issues=r.excluded?r.excludeReason:r.issues.map(i=>i.message).join(' · ');
    table.append(el('div',{class:'tax-row',role:'row',dataset:{state:r.state}},
-    el('span',{role:'cell',class:'tax-date',text:r.date||'날짜 없음'}),
+    el('span',{role:'cell',class:'tax-date'},r.date||pill('취득일 미입력','warn')),
     el('span',{role:'cell'},vehicleCell(r.vehicle,r.plate,r.model)),
     el('span',{role:'cell',class:'tax-supplier'},el('strong',{text:r.name||'공급자 미입력'}),el('span',{class:'tax-masked',text:r.no?M.mask(r.no):'번호 미입력'})),
     el('span',{role:'cell',class:'tax-doc',text:r.doc||'-'}),
@@ -181,7 +194,7 @@
   }
   fill(s.panel,
    el('div',{class:'tax-panel-tools'},chips(s,'purchase',M.PURCHASE_STATES,counts),exportButton),
-   el('p',{class:'tax-note',text:'취득일 기준입니다. 같은 차량·취득일·금액의 상사 매입 중복은 한 건만 남깁니다. 세금계산서를 받은 매입은 공제 제외로 바꿔 주세요. 필수 항목을 채우고 검토를 체크해야 준비 완료가 됩니다.'}),
+   el('p',{class:'tax-note',text:'취득일 기준입니다(보완한 날짜가 우선). 취득일이 없는 매입은 모든 기간에 보이니 날짜를 채워 주세요. 같은 차량·취득일·금액의 중복은 전체 목록에서 한 건만 남깁니다. 거래구분을 세금계산서로 고르면 공제 제외됩니다. 필수 항목을 채우고 검토를 체크해야 준비 완료가 되며, 보이는 준비 완료 건만 내려받습니다.'}),
    rows.length?table:empty(v.purchase.length?'이 상태의 매입이 없습니다.':'이 기간에 취득한 차량이 없습니다.','기간·딜러·검색 조건을 확인해 주세요.'));
  }
  function field(label,input,hint){return el('label',{class:'tax-field'},el('span',{class:'tax-field-label',text:label}),input,hint?el('small',{text:hint}):null);}
@@ -199,15 +212,15 @@
  function readMoney(text){const d=String(text).replace(/[,\s원]/g,'');if(!/^\d{1,15}$/.test(d))return null;const n=Number(d);return Number.isSafeInteger(n)?n:null;}
  function purchaseDialog(s,id){
   const r=views(s)?.purchase.find(x=>x.id===id);if(!r)return;
-  const f={doc:select(r.doc,['',...M.PURCHASE_DOCS]),name:input(r.name,{maxLength:40}),no:input(r.no?M.format(r.no):'',{inputMode:'numeric',maxLength:16,'aria-describedby':'tax-no-hint'}),code:input(r.code,{inputMode:'numeric',maxLength:5}),
+  const f={doc:select(r.doc,['',...M.PURCHASE_DOC_OPTIONS]),name:input(r.name,{maxLength:40}),no:input(r.no?M.format(r.no):'',{inputMode:'numeric',maxLength:16,'aria-describedby':'tax-no-hint'}),code:input(r.code,{inputMode:'numeric',maxLength:5}),
    model:input(r.model,{maxLength:40}),plate:input(r.plate,{maxLength:16}),vin:input(r.vin,{maxLength:40}),date:input(r.date,{type:'date'}),price:input(Number.isSafeInteger(r.price)?r.price.toLocaleString('ko-KR'):'',{inputMode:'numeric',maxLength:20}),
    excluded:el('input',{type:'checkbox',checked:r.excluded&&!r.duplicate,disabled:r.duplicate}),reason:input(r.excluded&&!r.duplicate?r.excludeReason:'',{maxLength:40,placeholder:'예: 세금계산서 수취'})};
   const issues=r.issues.length?el('ul',{class:'tax-issues'},...r.issues.map(i=>el('li',{text:i.message}))):null;
   openDialog(s,(r.plate||'차량')+' 매입 보완',[
    el('p',{class:'tax-dialog-lead',text:'수정하면 검토 확인이 풀립니다. 입력값은 이 화면에만 남고 저장되지 않습니다.'}),issues,
-   el('div',{class:'tax-grid'},field('거래구분',f.doc,'영수증(개인) 또는 계산서'),field('공급자명',f.name,'30자 이하'),field('사업자·주민번호',f.no,'숫자 10자리 또는 13자리'),field('거래처코드 (선택)',f.code,'숫자 5자리 이하'),
+   el('div',{class:'tax-grid'},field('거래구분',f.doc,'세금계산서를 고르면 공제 제외'),field('공급자명',f.name,'30자 이하'),field('사업자·주민번호',f.no,'숫자 10자리 또는 13자리'),field('거래처코드 (선택)',f.code,'숫자 5자리 이하'),
     field('품명(차종)',f.model,'30자 이하'),field('차량번호',f.plate,'12자 이하'),field('차대번호',f.vin,'30자 이하'),field('취득일자',f.date),field('취득금액',f.price,'원 단위')),
-   r.duplicate?el('p',{class:'tax-note',text:'같은 거래가 이미 목록에 있어 자동으로 제외된 건입니다.'}):el('label',{class:'tax-inline'},f.excluded,' 공제 제외',f.reason)
+   r.duplicate?el('p',{class:'tax-note',text:'같은 거래가 이미 목록에 있어 자동으로 제외된 건입니다.'}):el('label',{class:'tax-inline'},f.excluded,' 공제 제외 (세금계산서 외 사유)',f.reason)
   ],()=>{
    const no=M.digits(f.no.value),price=f.price.value.trim()?readMoney(f.price.value):null;
    if(f.price.value.trim()&&price===null)return '취득금액은 숫자로 입력해 주세요.';
@@ -222,26 +235,27 @@
  function renderExpense(s,v){
   const all=v.expense.flatMap(g=>g.items),counts={all:all.length};for(const i of all)counts[i.state]=(counts[i.state]||0)+1;
   const groups=v.expense.map(g=>({...g,shown:g.items.filter(i=>s.state.expense==='all'||i.state===s.state.expense)})).filter(g=>g.shown.length);
-  const exportButton=button('',{class:'tax-button tax-primary',disabled:!groups.length||s.busy,onclick:()=>void exportKind(s,'expense')},icon('download'),' 보이는 지출 엑셀 (.xlsx)');
+  const shown=groups.flatMap(g=>g.shown),dated=shown.filter(i=>i.dateKnown),undated=shown.filter(i=>!i.dateKnown),sum=list=>list.reduce((t,i)=>t+i.amount,0);
+  const exportButton=button('',{class:'tax-button tax-primary',disabled:!dated.length||s.busy,onclick:()=>void exportKind(s,'expense')},icon('download'),' 기간 내 확인 '+dated.length+'건 엑셀 (.xlsx)');
   const list=el('div',{class:'tax-groups'});
   for(const g of groups){
-   const sum=g.shown.reduce((t,i)=>t+i.amount,0);
+   const known=g.shown.filter(i=>i.dateKnown),unknown=g.shown.filter(i=>!i.dateKnown);
    const body=el('div',{class:'tax-table tax-expense',role:'table','aria-label':g.vehicle.plate+' 지출'},
     el('div',{class:'tax-row tax-row-head',role:'row'},...['일자','항목','지급처','금액','증빙',''].map(h=>el('span',{role:'columnheader',text:h}))));
-   for(const i of g.shown)body.append(el('div',{class:'tax-row',role:'row',dataset:{state:i.state}},
+   for(const i of g.shown)body.append(el('div',{class:'tax-row'+(i.purchase?' tax-purchase-line':''),role:'row',dataset:{state:i.state,dated:String(i.dateKnown)}},
     el('span',{role:'cell',class:'tax-date'},i.dateKnown?i.date:pill('날짜 미확인','info')),
-    el('span',{role:'cell',text:i.item}),el('span',{role:'cell',class:i.vendor?'':'tax-faint',text:i.vendor||'미입력'}),
+    el('span',{role:'cell',class:i.purchase?'tax-strong':'',text:i.item}),el('span',{role:'cell',class:i.vendor?'':'tax-faint',text:i.vendor||'지급처 미입력'}),
     el('span',{role:'cell',class:'tax-money',text:won(i.amount)}),
     el('span',{role:'cell'},pill(i.proof||'미확인',EXPENSE_TONE[i.state])),
     el('span',{role:'cell',class:'tax-actions'},button('수정',{class:'tax-button tax-small','aria-label':g.vehicle.plate+' '+i.item+' 수정',onclick:()=>expenseDialog(s,i.id)}))));
    list.append(el('article',{class:'tax-group'},
-    el('header',{class:'tax-group-head'},vehicleCell(g.vehicle),el('span',{class:'tax-group-meta',text:[g.vehicle.dealerName,g.vehicle.purchaseAt?'매입 '+g.vehicle.purchaseAt:'매입일 없음'].join(' · ')}),el('strong',{class:'tax-money',text:won(sum)})),body));
+    el('header',{class:'tax-group-head'},vehicleCell(g.vehicle),el('span',{class:'tax-group-meta',text:[g.vehicle.dealerName,g.vehicle.purchaseAt?'매입 '+g.vehicle.purchaseAt:'매입일 없음'].join(' · ')}),
+     el('span',{class:'tax-group-sums'},el('strong',{class:'tax-money',text:'기간 내 '+won(sum(known))}),unknown.length?el('small',{text:'날짜 미확인 '+unknown.length+'건 '+won(sum(unknown))}):null)),body));
   }
-  const total=groups.reduce((t,g)=>t+g.shown.reduce((x,i)=>x+i.amount,0),0);
   fill(s.panel,
    el('div',{class:'tax-panel-tools'},chips(s,'expense',M.EXPENSE_STATES,counts),exportButton),
-   el('p',{class:'tax-note',text:'지출일 기준이며 지난 기간에 매입한 차량의 지출도 포함합니다. 날짜가 없는 지출은 매입일로 추정하지 않고 날짜 미확인으로 둡니다. 이체내역만·간이영수증·증빙 없음은 미수취입니다.'}),
-   groups.length?el('div',{class:'tax-total'},el('span',{text:groups.length+'대 · '+groups.reduce((t,g)=>t+g.shown.length,0)+'건'}),el('strong',{text:'합계 '+won(total)})):null,
+   el('p',{class:'tax-note',text:'지출일 기준입니다. 차량 매입가는 매입일에 한 줄로 들어갑니다. 지난 기간에 매입한 차량의 날짜 없는 지출도 보이지만, 매입일로 추정하지 않고 날짜 미확인으로 따로 셉니다. 날짜 미확인 건은 기간 합계와 엑셀에서 빠지니, 날짜를 채우면 해당 기간에 들어갑니다.'}),
+   groups.length?el('div',{class:'tax-total'},el('span',{},el('strong',{text:'기간 내 확인 '+dated.length+'건 · '+won(sum(dated))})),undated.length?el('span',{class:'tax-total-aside',text:'날짜 미확인 '+undated.length+'건 · '+won(sum(undated))+' (합계·엑셀 제외)'}):null):null,
    groups.length?list:empty(all.length?'이 증빙 상태의 지출이 없습니다.':'이 기간에 해당하는 지출이 없습니다.','기간·딜러·검색 조건을 확인해 주세요.'));
  }
  function expenseDialog(s,id){
@@ -259,19 +273,20 @@
  // (3) payroll
  function renderPayroll(s,v){
   const people=v.people,state=s.state.payroll,shown=people.filter(p=>state==='all'||(state==='ready'?p.ready:!p.ready));
-  const ready=people.filter(p=>p.ready);
-  const filters=el('div',{class:'tax-chips',role:'group','aria-label':'상태 필터'},...[['all','전체',people.length],['ready','준비 완료',ready.length],['missing','보완 필요',people.length-ready.length]].map(([k,l,n])=>button('',{class:'tax-chip','aria-pressed':String(state===k),dataset:{state:k},onclick:()=>{s.state.payroll=k;render(s);}},l,el('span',{class:'tax-chip-count',text:String(n)}))));
+  const ready=shown.filter(p=>p.ready),readyAll=people.filter(p=>p.ready);
+  const filters=el('div',{class:'tax-chips',role:'group','aria-label':'상태 필터'},...[['all','전체',people.length],['ready','준비 완료',readyAll.length],['missing','보완 필요',people.length-readyAll.length]].map(([k,l,n])=>button('',{class:'tax-chip','aria-pressed':String(state===k),dataset:{state:k},onclick:()=>{s.state.payroll=k;render(s);}},l,el('span',{class:'tax-chip-count',text:String(n)}))));
   const tools=el('div',{class:'tax-panel-tools'},filters,el('div',{class:'tax-tool-group'},
    button('',{class:'tax-button',onclick:()=>manualDialog(s,null)},icon('plus'),' 수기 추가'),
-   button('',{class:'tax-button tax-primary',disabled:!ready.length||s.busy,onclick:()=>void exportKind(s,'payroll')},icon('download'),' 준비 완료 '+ready.length+'명 엑셀 (.xlsx)')));
+   button('',{class:'tax-button tax-primary',disabled:!ready.length||s.busy,onclick:()=>void exportKind(s,'payroll')},icon('download'),' 보이는 준비 완료 '+ready.length+'명 엑셀 (.xlsx)')));
   const list=el('div',{class:'tax-table tax-payroll',role:'table','aria-label':'인별 인건비'},
    el('div',{class:'tax-row tax-row-head',role:'row'},...['월','성명','주민등록번호','세전 지급액','반영','상태',''].map(h=>el('span',{role:'columnheader',text:h}))));
   for(const p of shown){
    const open=s.open.has(p.key),first=p.entries[0],shownNo=p.no?(s.revealed.has(p.key)?M.format(p.no):M.mask(p.no)):'';
    const numberCell=el('span',{role:'cell',class:'tax-number'});
-   if(p.no){numberCell.append(el('span',{class:'tax-masked',text:shownNo}),button('',{class:'tax-icon-button tax-tiny','aria-label':(s.revealed.has(p.key)?'번호 숨기기':'번호 보기')+' '+p.name,'aria-pressed':String(s.revealed.has(p.key)),onclick:()=>{s.revealed.has(p.key)?s.revealed.delete(p.key):s.revealed.add(p.key);render(s);}},icon('eye')));}
-   else if(p.entries.length===1&&first.identityStored)numberCell.append(button('저장 번호 불러오기',{class:'tax-button tax-small',onclick:()=>void reveal(s,first)}),button('입력',{class:'tax-button tax-small tax-ghost',onclick:()=>numberDialog(s,first)}));
-   else numberCell.append(button('번호 입력',{class:'tax-button tax-small',onclick:()=>numberDialog(s,first)}));
+   if(p.no){numberCell.append(el('span',{class:'tax-masked',text:shownNo}),button('',{class:'tax-icon-button tax-tiny','aria-label':(s.revealed.has(p.key)?'번호 숨기기':'번호 보기')+' '+p.name,'aria-pressed':String(s.revealed.has(p.key)),onclick:()=>{s.revealed.has(p.key)?s.revealed.delete(p.key):s.revealed.add(p.key);render(s);}},icon('eye')),
+    button('수정',{class:'tax-button tax-small tax-ghost','aria-label':p.name+' 번호 수정',onclick:()=>numberDialog(s,p.entries)}));}
+   else if(p.entries.length===1&&first.identityStored)numberCell.append(button(s.revealing.has(first.id)?'불러오는 중':'저장 번호 불러오기',{class:'tax-button tax-small',disabled:s.revealing.has(first.id),onclick:()=>void reveal(s,first)}),button('입력',{class:'tax-button tax-small tax-ghost','aria-label':first.name+' 번호 입력',onclick:()=>numberDialog(s,[first])}));
+   else numberCell.append(button('번호 입력',{class:'tax-button tax-small',onclick:()=>numberDialog(s,[first])}));
    const toggle=button(p.entries.length+'건 보기',{class:'tax-link','aria-expanded':String(open),onclick:()=>{open?s.open.delete(p.key):s.open.add(p.key);render(s);}});
    list.append(el('div',{class:'tax-row',role:'row',dataset:{state:p.ready?'ready':'missing'}},
     el('span',{role:'cell',class:'tax-date',text:p.month}),
@@ -284,7 +299,8 @@
     el('span',{role:'cell',class:'tax-person'},el('span',{text:e.name}),el('small',{text:e.role==='수기'?'수기 입력':e.role+' 딜러 · '+e.vehicle.plate})),
     el('span',{role:'cell',class:'tax-faint',text:e.source==='settlement'?'매도 '+e.vehicle.soldAt:''}),
     el('span',{role:'cell',class:'tax-money',text:won(e.amount)}),el('span',{role:'cell'}),el('span',{role:'cell'}),
-    el('span',{role:'cell',class:'tax-actions'},button('수정',{class:'tax-button tax-small','aria-label':e.name+' 지급 수정',onclick:()=>e.source==='manual'?manualDialog(s,e.id):entryDialog(s,e)}),
+    el('span',{role:'cell',class:'tax-actions'},e.source==='settlement'?button('번호',{class:'tax-button tax-small tax-ghost','aria-label':e.name+' '+(e.vehicle?.plate||'')+' 이 지급의 번호 변경',onclick:()=>numberDialog(s,[e],true)}):null,
+     button('수정',{class:'tax-button tax-small','aria-label':e.name+' 지급 수정',onclick:()=>e.source==='manual'?manualDialog(s,e.id):entryDialog(s,e)}),
      button('제외',{class:'tax-button tax-small tax-ghost','aria-label':e.name+' 지급 제외',onclick:()=>excludeEntry(s,e)}))));
   }
   const excluded=v.payroll.entries.filter(e=>e.excluded);
@@ -295,19 +311,28 @@
    shown.length?list:empty(people.length?'이 상태의 인원이 없습니다.':'이 기간에 반영할 인건비가 없습니다.','판매완료 차량의 정산서가 저장되어 있는지 확인해 주세요.'));
  }
  function excludeEntry(s,e){if(e.source==='manual'){const m=s.manual.find(x=>x.id===e.id);if(m)m.excluded=true;}else s.edits.payroll.set(e.id,{...(s.edits.payroll.get(e.id)||{}),excluded:true});render(s);}
- function numberDialog(s,e){
-  const target=e.person||e.id,no=input('',{inputMode:'numeric',maxLength:14,placeholder:'숫자 13자리'});
-  openDialog(s,e.name+' 주민등록번호',[el('p',{class:'tax-dialog-lead',text:e.person?'같은 딜러 계정의 다른 지급에도 함께 적용됩니다. 이 화면에만 잠시 남고 저장되지 않습니다.':'이 지급 건에만 적용됩니다. 이 화면에만 잠시 남고 저장되지 않습니다.'}),field('주민등록번호',no,'하이픈 없이 숫자만 입력해도 됩니다.')],()=>{
+ // entries: every payment the new number should apply to. A dealer's own number is kept per
+ // account; onlyThis keeps the change on one payment (e.g. a broker paid under another number).
+ function numberDialog(s,entries,onlyThis=false){
+  const first=entries[0],targets=[...new Set(entries.map(e=>onlyThis||!e.person?e.id:e.person))];
+  const had=entries.some(e=>M.numberFor(e,s.numbers)),no=input('',{inputMode:'numeric',maxLength:14,placeholder:'숫자 13자리'});
+  const lead=onlyThis?'이 지급 한 건에만 적용됩니다.':first.person?'같은 딜러 계정의 다른 지급에도 함께 적용됩니다.':entries.length>1?'이 사람으로 묶인 '+entries.length+'건에 함께 적용됩니다.':'이 지급 건에만 적용됩니다.';
+  openDialog(s,first.name+' 주민등록번호 '+(had?'수정':'입력'),[el('p',{class:'tax-dialog-lead',text:lead+' 이 화면에만 잠시 남고 저장되지 않습니다.'}),field('주민등록번호',no,'하이픈 없이 숫자만 입력해도 됩니다.')],()=>{
    const d=M.digits(no.value);if(!/^\d{13}$/.test(d))return '주민등록번호는 숫자 13자리로 입력해 주세요.';
-   s.numbers.set(target,d);no.value='';return '';
+   for(const t of targets){s.numbers.set(t,d);s.revealing.delete(t);}
+   no.value='';return '';
   });
  }
  async function reveal(s,e){
-  if(!current(s)||typeof s.bridge.revealBrokerIdentity!=='function')return;
+  if(!current(s)||typeof s.bridge.revealBrokerIdentity!=='function'||s.revealing.has(e.id))return;
+  // A number typed while the request is in flight wins over the late response.
+  const token={},before=s.numbers.get(e.id);s.revealing.set(e.id,token);render(s);
   status(s,'저장된 알선딜러 번호를 불러오고 있습니다.');
   try{const value=await s.bridge.revealBrokerIdentity(s.context,e.vehicle.id,()=>current(s));if(!current(s))return;
-   if(!/^\d{13}$/.test(value||''))throw Error('invalid');s.numbers.set(e.id,value);status(s,e.name+' 번호를 불러왔습니다. 기본으로 가려서 표시합니다.','ok');render(s);}
-  catch(error){if(current(s))status(s,error?.code==='CONTEXT_CHANGED'?'로그인 또는 상사 연결이 바뀌었습니다.':'저장된 번호를 불러오지 못했습니다. 직접 입력해 주세요.','error');}
+   if(s.revealing.get(e.id)!==token||s.numbers.get(e.id)!==before){status(s,'직접 입력한 번호를 유지했습니다.','warn');return;}
+   if(!/^\d{13}$/.test(value||''))throw Error('invalid');s.numbers.set(e.id,value);status(s,e.name+' 번호를 불러왔습니다. 기본으로 가려서 표시합니다.','ok');}
+  catch(error){if(current(s)&&s.revealing.get(e.id)===token)status(s,error?.code==='CONTEXT_CHANGED'?'로그인 또는 상사 연결이 바뀌었습니다.':'저장된 번호를 불러오지 못했습니다. 직접 입력해 주세요.','error');}
+  finally{if(session===s&&s.revealing.get(e.id)===token){s.revealing.delete(e.id);render(s);}}
  }
  function entryDialog(s,e){
   const month=input(e.month,{type:'month'}),name=input(e.name,{maxLength:40}),amount=input(String(e.amount.toLocaleString('ko-KR')),{inputMode:'numeric',maxLength:20});
@@ -333,9 +358,9 @@
  const FILES={purchase:['중고차 매입세액공제','xls'],expense:['차량별 지출','xlsx'],payroll:['사업소득 인건비','xlsx']};
  function exportRows(s,kind){
   const v=views(s);if(!v)return null;
-  if(kind==='purchase')return M.purchaseExport(v.purchase);
+  if(kind==='purchase')return M.purchaseExport(v.purchase.filter(r=>s.state.purchase==='all'||r.state===s.state.purchase));
   if(kind==='expense')return M.expenseExport(v.expense.map(g=>({...g,items:g.items.filter(i=>s.state.expense==='all'||i.state===s.state.expense)})).filter(g=>g.items.length));
-  return M.payrollExport(v.people);
+  return M.payrollExport(v.people.filter(p=>s.state.payroll!=='missing'));
  }
  const signature=(s,kind,rows)=>JSON.stringify([s.context.key,s.version,s.filter,s.state[kind],rows]);
  async function exportKind(s,kind){

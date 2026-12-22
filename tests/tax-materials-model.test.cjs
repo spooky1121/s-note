@@ -64,23 +64,67 @@ test('the same deal recorded twice is kept once and excluded rows never export',
  assert.equal(M.purchaseExport(M.purchaseRows(d,H1,edits)).length,0);
 });
 
-test('expenses are dated by their own date; undated spending is never moved to the purchase date',()=>{
+test('expenses: the purchase is one dated line, spending keeps its own date and undated items stay apart',()=>{
  const d=data(vehicle({purchaseAt:'2025-11-02',costs:[{key:'polish',label:'차량광택비용',amount:150000},{key:'repair',label:'범퍼 수리',amount:300000},{key:'acquisitionTax',label:'취득세',amount:50000}]}),
-  vehicle({carId:'car-2',purchaseAt:'2026-08-01',costs:[{key:'polish',label:'차량광택비용',amount:1}]}));
+  vehicle({carId:'car-2',purchaseAt:'2026-08-01',costs:[{key:'polish',label:'차량광택비용',amount:1}]}),
+  vehicle({carId:'car-3',purchaseAt:'2026-02-01',buy:7000000,invoice:true}));
  const groups=M.expenseGroups(d,H1);
- assert.equal(groups.length,1,'a vehicle bought after the period has no spending in it');
- const items=groups[0].items;assert.equal(items.length,3,'an earlier purchase still shows its spending');
- assert(items.every(i=>i.date===''&&!i.dateKnown));
- assert.deepEqual(items.map(i=>i.state),['unknown','unknown','review'],'taxes start in separate review');
- const [polish,repair]=items;
+ assert.equal(groups.length,2,'a vehicle bought after the period has nothing in it');
+ const old=groups.find(g=>g.vehicle.purchaseAt==='2025-11-02');
+ assert.equal(old.items.length,3,'an earlier purchase shows its undated spending, but not its purchase line');
+ assert(old.items.every(i=>i.date===''&&!i.dateKnown&&!i.purchase));
+ assert.deepEqual([old.total,old.undatedCount,old.undatedTotal],[0,3,500000],'undated spending is counted apart, not in the period total');
+ assert.deepEqual(old.items.map(i=>i.state),['unknown','unknown','review'],'taxes start in separate review');
+ const fresh=groups.find(g=>g.vehicle.purchaseAt==='2026-02-01');
+ assert.deepEqual(fresh.items.map(i=>[i.item,i.date,i.amount,i.proof,i.purchase]),[['차량 매입','2026-02-01',7000000,'세금계산서',true]]);
+ assert.equal(fresh.total,7000000);
+ assert.deepEqual(M.expenseExport(groups).map(r=>[r.item,r.date]),[['차량 매입','2026-02-01']],'undated spending is never exported');
+ const [polish,repair]=old.items;
  const edits=new Map([[polish.id,{date:'2025-12-20',proof:'카드전표'}],[repair.id,{date:'2026-02-03',vendor:'가상 공업사',proof:'이체내역만'}]]);
- const after=M.expenseGroups(d,H1,edits)[0].items;
- assert.equal(after.length,2,'spending dated before the period leaves it');
- const moved=after.find(i=>i.id===repair.id);assert.equal(moved.state,'missing');
- assert.deepEqual(M.expenseExport(M.expenseGroups(d,H1,edits)).map(r=>[r.item,r.date,r.proof]),[['범퍼 수리','2026-02-03','이체내역만'],['취득세','','별도 검토']]);
+ const after=M.expenseGroups(d,H1,edits).find(g=>g.vehicle.purchaseAt==='2025-11-02');
+ assert.equal(after.items.length,2,'spending dated before the period leaves it');
+ assert.equal(after.items.find(i=>i.id===repair.id).state,'missing');
+ assert.deepEqual([after.total,after.undatedCount],[300000,1]);
+ assert.deepEqual(M.expenseExport(M.expenseGroups(d,H1,edits)).map(r=>[r.item,r.date,r.proof]),[['범퍼 수리','2026-02-03','이체내역만'],['차량 매입','2026-02-01','세금계산서']]);
+ // The same undated item is not counted in every month: a month total never includes it.
+ for(const m of [1,2,3])assert.equal(M.expenseExport(M.expenseGroups(d,M.period('month',2026,m))).filter(r=>r.item==='취득세').length,0);
  for(const proof of ['세금계산서','계산서','카드전표','현금영수증'])assert.equal(M.proofState(proof),'received');
  for(const proof of ['이체내역만','간이영수증','증빙 없음'])assert.equal(M.proofState(proof),'missing');
  assert.equal(M.proofState(''),'unknown');
+});
+
+test('a supplemented purchase date decides the period; undated purchases are listed until dated',()=>{
+ const d=data(vehicle({purchaseAt:''}),vehicle({carId:'car-2',purchaseAt:'2026-03-10',plate:'99하9999'}));
+ let rows=M.purchaseRows(d,H1);
+ const undated=rows.find(r=>!r.date);assert(undated);assert(undated.issues.some(i=>i.field==='date'));
+ assert(M.purchaseRows(d,M.period('half',2026,2)).some(r=>r.id===undated.id),'an undated purchase shows in every period');
+ const moved=rows.find(r=>r.date==='2026-03-10'),edits=new Map([[moved.id,{date:'2026-08-05'}],[undated.id,{date:'2026-04-01'}]]);
+ rows=M.purchaseRows(d,H1,edits);
+ assert(!rows.some(r=>r.id===moved.id),'a purchase moved to August leaves the first half');
+ assert.equal(rows.find(r=>r.id===undated.id).date,'2026-04-01');
+ assert(M.purchaseRows(d,M.period('half',2026,2),edits).some(r=>r.id===moved.id));
+ assert(!M.purchaseRows(d,M.period('half',2026,2),edits).some(r=>r.id===undated.id),'once dated it no longer appears everywhere');
+});
+
+test('tax invoice purchases are excluded, from the source flag or the chosen document type, and the supplier name defaults from the source',()=>{
+ const d=data(vehicle({invoice:true,supplierName:'가상 법인'}),vehicle({carId:'car-2',plate:'77사7777',supplierName:'가상 개인'}));
+ const rows=M.purchaseRows(d,H1);
+ const invoice=rows.find(r=>r.plate==='12가3456'),plain=rows.find(r=>r.plate==='77사7777');
+ assert.deepEqual([invoice.doc,invoice.state,invoice.excludeReason,invoice.name],['세금계산서','excluded','세금계산서 수취','가상 법인']);
+ assert.equal(plain.name,'가상 개인');
+ const chosen=M.purchaseRows(d,H1,new Map([[plain.id,{doc:'세금계산서',no:NO_A,review:true}]])).find(r=>r.id===plain.id);
+ assert.equal(chosen.state,'excluded');assert.equal(M.purchaseExport([chosen]).length,0);
+ const back=M.purchaseRows(d,H1,new Map([[invoice.id,{doc:'계산서',no:BIZ,review:true}]])).find(r=>r.id===invoice.id);
+ assert.equal(back.state,'ready','choosing another document type brings it back');
+ assert(M.PURCHASE_DOC_OPTIONS.includes('세금계산서')&&!M.PURCHASE_DOCS.includes('세금계산서'));
+});
+
+test('duplicates are decided over the whole list, so filtering cannot revive a copy',()=>{
+ const d=data(vehicle(),vehicle({id:JSON.stringify(['company','copy']),dealerName:'상사',dealerKey:'company'}));
+ const copies=M.duplicates(d);assert.equal(copies.size,1);
+ const companyOnly=M.purchaseRows(d,H1,new Map(),copies).filter(r=>r.dealerKey==='company');
+ assert.deepEqual(companyOnly.map(r=>r.state),['excluded'],'the company copy stays excluded when only its dealer is shown');
+ assert.deepEqual(M.expenseGroups(d,H1).map(g=>g.items.filter(i=>i.purchase).length),[1],'the copy adds no second purchase line');
 });
 
 function sold(carId,soldAt,over={}){return vehicle({carId,status:'판매완료',soldAt,income:{complete:true,dealerAmount:1000000,brokerAmount:0,brokerName:'',brokerIdentityStored:false,...over}});}
@@ -120,6 +164,15 @@ test('payroll uses sale month as a reference, keeps unfinished settlements out a
  assert.deepEqual(next.map(e=>[e.name,e.amount]),[['가상 딜러A',900000],['가상 수기',400000]]);
  const excluded=M.payrollEntries(d,MAR,new Map([[entries[0].id,{excluded:true}]])).entries;
  assert.equal(M.payrollPeople(excluded).length,0,'excluded entries leave the totals');
+});
+
+test('a payment moved to another month follows that month, not its sale month',()=>{
+ const d=data(sold('c1','2026-03-05'));
+ const id=M.payrollEntries(d,MAR).entries[0].id,edits=new Map([[id,{month:'2026-04'}]]);
+ assert.equal(M.payrollEntries(d,MAR,edits).entries.length,0,'it leaves March');
+ const april=M.payrollEntries(d,M.period('month',2026,4),edits).entries;
+ assert.deepEqual(april.map(e=>[e.month,e.saleMonth]),[['2026-04','2026-03']]);
+ assert.equal(M.payrollEntries(d,H1,edits).entries.length,1,'a half-year view shows it once');
 });
 
 test('numbers are masked by default and formatted only when asked',()=>{

@@ -23,6 +23,8 @@
 
  // ---------- Labels shared with the screen and the workbook ----------
  const PURCHASE_DOCS=freeze(['영수증','계산서']);
+ // 세금계산서 purchases are not used-car credit documents: choosing it excludes the row.
+ const PURCHASE_DOC_OPTIONS=freeze([...PURCHASE_DOCS,'세금계산서']);
  const PROOF=freeze({
   received:freeze(['세금계산서','계산서','카드전표','현금영수증']),
   missing:freeze(['이체내역만','간이영수증','증빙 없음']),
@@ -48,7 +50,7 @@
     income=i.complete===true?freeze({complete:true,dealerAmount:signed(i.dealerAmount),brokerName:text(i.brokerName,100),brokerAmount:signed(i.brokerAmount),brokerIdentityStored:i.brokerIdentityStored===true}):freeze({complete:false});
    }
    vehicles.push(freeze({id:v.id,plate:text(v.plate,32),model:text(v.model,200),vin:compact(text(v.vin,40)),year:text(String(v.year??''),8),status:text(v.status,20),
-    purchaseAt:day(v.purchaseAt),soldAt:day(v.soldAt),buy:money(v.buy),dealerName:text(v.dealerName,100)||'담당 미지정',dealerKey:text(v.dealerKey,80),costs:freeze(costs),income}));
+    purchaseAt:day(v.purchaseAt),soldAt:day(v.soldAt),buy:money(v.buy),invoice:v.invoice===true,supplierName:text(v.supplierName,100),dealerName:text(v.dealerName,100)||'담당 미지정',dealerKey:text(v.dealerKey,80),costs:freeze(costs),income}));
   }
   return freeze({complete:true,vehicles:freeze(vehicles)});
  }
@@ -78,20 +80,33 @@
  }
  // The same deal recorded twice (dealer list and company purchase) is kept once.
  const dealKey=v=>v.purchaseAt&&v.buy&&compact(v.plate)?[compact(v.plate),v.purchaseAt,v.buy].join('|'):null;
- function purchaseRows(data,p,edits=new Map()){
-  const rows=[],first=new Map();
+ // Duplicates are decided over the whole company list before any dealer/search filter,
+ // so filtering never brings an excluded copy back.
+ function duplicates(data){
+  const first=new Map(),copies=new Map();
+  for(const v of data.vehicles){const key=dealKey(v);if(!key)continue;if(first.has(key))copies.set(v.id,first.get(key));else first.set(key,v.id);}
+  return copies;
+ }
+ // A row belongs to the period of its supplemented date first, then its recorded date.
+ // Rows with no date at all are listed in every period until one is supplemented.
+ function purchaseRows(data,p,edits=new Map(),copies=duplicates(data)){
+  const rows=[];
   for(const v of data.vehicles){
-   if(!inPeriod(v.purchaseAt,p))continue;
-   const key=dealKey(v),duplicateOf=key&&first.has(key)?first.get(key):null;if(key&&!duplicateOf)first.set(key,v.id);
-   const e=edits.get(v.id)||{};
+   const e=edits.get(v.id)||{},date=e.date??v.purchaseAt;
+   if(date&&!inPeriod(date,p))continue;
+   const duplicateOf=copies.get(v.id)||null,doc=e.doc??(v.invoice?'세금계산서':'');
+   const invoice=doc==='세금계산서';
    const row={id:v.id,vehicle:v,dealerName:v.dealerName,dealerKey:v.dealerKey,
-    doc:e.doc??'',code:e.code??'',no:e.no??'',name:e.name??'',model:e.model??v.model,plate:e.plate??v.plate,vin:e.vin??v.vin,date:e.date??v.purchaseAt,price:e.price??v.buy,
-    review:e.review===true,excluded:!!duplicateOf||e.excluded===true,excludeReason:duplicateOf?'동일 거래 중복':e.excluded===true?(e.excludeReason||'공제 제외'):'',duplicate:!!duplicateOf,edited:Object.keys(e).some(k=>!['review'].includes(k))};
+    doc,code:e.code??'',no:e.no??'',name:e.name??v.supplierName,model:e.model??v.model,plate:e.plate??v.plate,vin:e.vin??v.vin,date:date||'',price:e.price??v.buy,
+    review:e.review===true,duplicate:!!duplicateOf,invoice,
+    excluded:!!duplicateOf||invoice||e.excluded===true,
+    excludeReason:duplicateOf?'동일 거래 중복':invoice?'세금계산서 수취':e.excluded===true?(e.excludeReason||'공제 제외'):'',
+    edited:Object.keys(e).some(k=>k!=='review')};
    row.issues=purchaseIssues(row);
    row.state=row.excluded?'excluded':row.issues.length?'missing':row.review?'ready':'review';
    rows.push(freeze(row));
   }
-  rows.sort((a,b)=>a.date.localeCompare(b.date)||a.plate.localeCompare(b.plate,'ko'));
+  rows.sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.plate.localeCompare(b.plate,'ko'));
   return freeze(rows);
  }
  function purchaseExport(rows){
@@ -100,29 +115,35 @@
 
  // ---------- (2) Per-vehicle purchase, upkeep and repair spending ----------
  function proofState(proof){if(PROOF.received.includes(proof))return 'received';if(PROOF.missing.includes(proof))return 'missing';if(PROOF.review.includes(proof))return 'review';return 'unknown';}
- function expenseGroups(data,p,edits=new Map()){
+ // Spending is dated by its own date. The purchase itself is one line dated by the purchase.
+ // Undated spending (of vehicles bought by period end) stays visible but apart: it is
+ // counted separately and never exported, so it is not filed again every month.
+ function expenseGroups(data,p,edits=new Map(),copies=duplicates(data)){
   const groups=[];
   for(const v of data.vehicles){
-   // Spending is dated by its own date; undated spending of vehicles bought by period end stays visible as 미확인.
    if(v.purchaseAt&&v.purchaseAt>p.end)continue;
-   const items=[];
-   v.costs.forEach((c,index)=>{
-    const id=v.id+'#'+c.key+'#'+index,e=edits.get(id)||{};
-    const item={id,vehicleId:v.id,key:c.key,item:e.item??c.label,vendor:e.vendor??'',date:e.date??'',amount:e.amount??c.amount,proof:e.proof??(c.review?'별도 검토':''),edited:Object.keys(e).length>0,defaultReview:c.review};
+   const items=[],add=(key,label,amount,date,proof,review,index)=>{
+    const id=v.id+'#'+key+'#'+index,e=edits.get(id)||{};
+    const item={id,vehicleId:v.id,key,item:e.item??label,vendor:e.vendor??'',date:e.date??date,amount:e.amount??amount,proof:e.proof??proof,edited:Object.keys(e).length>0,defaultReview:review,purchase:key==='purchase'};
     if(item.date&&!inPeriod(item.date,p))return;
     item.state=proofState(item.proof);item.dateKnown=validDate(item.date);
     items.push(freeze(item));
-   });
+   };
+   // A duplicate copy of the same deal must not count the purchase twice.
+   if(v.buy&&!copies.has(v.id))add('purchase','차량 매입',v.buy,v.purchaseAt,v.invoice?'세금계산서':'',false,0);
+   v.costs.forEach((c,index)=>add(c.key,c.label,c.amount,'',c.review?'별도 검토':'',c.review,index));
    if(!items.length)continue;
-   items.sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
-   groups.push(freeze({vehicle:v,items:freeze(items),total:items.reduce((s,i)=>s+i.amount,0)}));
+   items.sort((a,b)=>(b.purchase-a.purchase)||(a.date||'9999').localeCompare(b.date||'9999'));
+   const dated=items.filter(i=>i.dateKnown),undated=items.filter(i=>!i.dateKnown);
+   groups.push(freeze({vehicle:v,items:freeze(items),total:dated.reduce((s,i)=>s+i.amount,0),undatedTotal:undated.reduce((s,i)=>s+i.amount,0),undatedCount:undated.length}));
   }
-  groups.sort((a,b)=>(a.vehicle.purchaseAt||'').localeCompare(b.vehicle.purchaseAt||'')||a.vehicle.plate.localeCompare(b.vehicle.plate,'ko'));
+  groups.sort((a,b)=>(a.vehicle.purchaseAt||'9999').localeCompare(b.vehicle.purchaseAt||'9999')||a.vehicle.plate.localeCompare(b.vehicle.plate,'ko'));
   return freeze(groups);
  }
+ // Only spending confirmed inside the period is exported.
  function expenseExport(groups){
   const rows=[];
-  for(const g of groups)for(const i of g.items)rows.push({plate:g.vehicle.plate,model:g.vehicle.model,dealer:g.vehicle.dealerName,date:i.dateKnown?i.date:'',item:i.item,vendor:i.vendor,amount:i.amount,proof:i.proof||'미확인'});
+  for(const g of groups)for(const i of g.items)if(i.dateKnown)rows.push({plate:g.vehicle.plate,model:g.vehicle.model,dealer:g.vehicle.dealerName,date:i.date,item:i.item,vendor:i.vendor,amount:i.amount,proof:i.proof||'미확인'});
   return rows;
  }
 
@@ -132,15 +153,17 @@
  function payrollEntries(data,p,edits=new Map(),manual=[]){
   const entries=[],pending=[];
   for(const v of data.vehicles){
-   if(!v.income||!inPeriod(v.soldAt,p))continue;
-   const month=v.soldAt.slice(0,7);
-   if(!v.income.complete){pending.push(freeze({vehicle:v,month}));continue;}
+   if(!v.income||!v.soldAt)continue;
+   const saleMonth=v.soldAt.slice(0,7);
+   if(!v.income.complete){if(inPeriod(v.soldAt,p))pending.push(freeze({vehicle:v,month:saleMonth}));continue;}
    const sources=[{role:'담당',name:v.dealerName,amount:v.income.dealerAmount,person:v.dealerKey?'member:'+v.dealerKey:null,stored:false},
     {role:'알선',name:v.income.brokerName,amount:v.income.brokerAmount,person:null,stored:v.income.brokerIdentityStored}];
    for(const s of sources){
     if(!s.amount||s.amount<=0)continue;
-    const id=v.id+'#'+s.role,e=edits.get(id)||{};
-    entries.push(freeze({id,source:'settlement',vehicle:v,month:e.month??month,role:s.role,name:e.name??s.name,amount:e.amount??s.amount,person:s.person,identityStored:s.stored,excluded:e.excluded===true,edited:Object.keys(e).length>0}));
+    const id=v.id+'#'+s.role,e=edits.get(id)||{},month=e.month??saleMonth;
+    // The supplemented month decides the period, so a moved payment follows its new month.
+    if(!months(p).includes(month))continue;
+    entries.push(freeze({id,source:'settlement',vehicle:v,month,saleMonth,role:s.role,name:e.name??s.name,amount:e.amount??s.amount,person:s.person,identityStored:s.stored,excluded:e.excluded===true,edited:Object.keys(e).length>0}));
    }
   }
   for(const m of manual)if(m&&(!m.month||months(p).includes(m.month)))entries.push(freeze({id:m.id,source:'manual',vehicle:null,month:m.month,role:'수기',name:text(m.name,100),amount:signed(m.amount)??0,person:null,identityStored:false,excluded:m.excluded===true,edited:true}));
@@ -177,7 +200,7 @@
  function format(value){const d=digits(value);if(d.length===13)return d.slice(0,6)+'-'+d.slice(6);if(d.length===10)return d.slice(0,3)+'-'+d.slice(3,5)+'-'+d.slice(5);return d;}
  const won=v=>Number.isSafeInteger(v)?v.toLocaleString('ko-KR')+'원':'-';
 
- return freeze({PURCHASE_DOCS,PROOF,PROOF_OPTIONS,PURCHASE_STATES,EXPENSE_STATES,PURCHASE_FIELDS,LIMITS,
+ return freeze({PURCHASE_DOCS,PURCHASE_DOC_OPTIONS,duplicates,PROOF,PROOF_OPTIONS,PURCHASE_STATES,EXPENSE_STATES,PURCHASE_FIELDS,LIMITS,
   normalize,period,months,inPeriod,matches,validDate,digits,
   purchaseIssues,purchaseRows,purchaseExport,proofState,expenseGroups,expenseExport,
   payrollEntries,payrollPeople,payrollExport,numberFor,mask,format,won});

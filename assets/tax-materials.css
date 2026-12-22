@@ -21,7 +21,10 @@
  .tax-icon-button.tax-tiny{width:36px;height:36px;border-color:transparent;background:transparent}
  .tax-icon-button[aria-pressed=true]{color:var(--tx-accent)}
  .tax-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
- .tax-card{display:flex;flex-direction:column;gap:3px;min-width:0;padding:14px 16px;border:1px solid var(--tx-line);border-radius:12px;background:#fff}
+ .tax-stats>[role=listitem]{display:flex;min-width:0}
+ .tax-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;min-width:0;padding:14px 16px;border:1px solid var(--tx-line);border-radius:12px;background:#fff;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+ .tax-card:hover{border-color:#c9dcef;box-shadow:0 2px 10px #1b2c490d}
+ .tax-card:focus-visible{outline:2px solid var(--tx-accent);outline-offset:2px}
  .tax-card-label{color:var(--tx-muted);font-size:12px;font-weight:600}
  .tax-card-value{color:var(--tx-ink);font-size:20px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  .tax-card-note{color:#93a1b1;font-size:12px}
@@ -84,9 +87,15 @@
  .tax-group-head{display:flex;align-items:center;gap:14px;margin:0 0 8px;padding:0 4px}
  .tax-group-head .tax-vehicle{flex-direction:row;align-items:baseline;gap:8px}
  .tax-group-meta{flex:1;color:var(--tx-muted);font-size:12px}
- .tax-group-head .tax-money{color:var(--tx-ink);font-size:14px}
+ .tax-group-sums{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+ .tax-group-sums .tax-money{color:var(--tx-ink);font-size:14px}
+ .tax-group-sums small{color:var(--tx-info);font-size:12px;white-space:nowrap}
+ .tax-strong{color:var(--tx-ink);font-weight:650}
+ .tax-purchase-line{background:#fbfdff}
  .tax-total{display:flex;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 16px;border-radius:12px;background:var(--tx-soft);font-size:13px}
+ .tax-total{flex-wrap:wrap;align-items:center}
  .tax-total strong{color:var(--tx-ink);font-variant-numeric:tabular-nums}
+ .tax-total-aside{color:var(--tx-info);font-size:12.5px}
  .tax-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:48px 16px;border:1px dashed #dfe6ee;border-radius:12px;color:var(--tx-muted);font-size:13px;text-align:center}
  .tax-empty strong{color:#4b5d72;font-size:14px}
  .tax-dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:16px;box-shadow:0 24px 64px #0f1e3233;color:var(--tx-text)}
@@ -139,5 +148,8 @@
   .tax-panel-tools>.tax-primary{width:100%}
   .tax-grid{grid-template-columns:1fr}
   .tax-form{padding:18px}
+  /* Small screens keep every label at 12px or larger. */
+  .tax-chip-count,.tax-pill,.tax-field small,.tax-card-note,.tax-note,.tax-state small,.tax-vehicle span,.tax-supplier span,.tax-person small,.tax-group-meta,.tax-sub{font-size:12px}
+  .tax-group-sums{align-items:flex-start}
  }
 }
