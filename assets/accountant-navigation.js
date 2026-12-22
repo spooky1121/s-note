@@ -14,7 +14,7 @@
   acctOperations:freeze({label:'운영 서류함',icon:'folder'}),
   acctScanner:freeze({label:'스캐너',icon:'scanner'}),
   acctBank:freeze({label:'은행',icon:'bank'}),
-  acctTax:freeze({label:'세금',icon:'receipt'}),
+  acctTax:freeze({label:'세무자료 관리',icon:'receipt'}),
   inventoryFinance:freeze({label:'재고금융',icon:'wallet'}),
   prestock:freeze({label:'재고금융',icon:'wallet'}),
   acctLookup:freeze({label:'조회',icon:'search'}),
@@ -126,7 +126,7 @@
  const content=freeze({
   acctOperations:freeze({description:'상사 운영에 필요한 문서를 모아보는 공간입니다.',empty:'운영 문서 보관 기능을 준비하고 있습니다.',link:'저장된 매입·매도 문서 보기',page:'contractArchive'}),
   acctBank:freeze({description:'은행 업무와 입출금 내역을 정리하는 공간입니다.',empty:'은행 업무 기능을 준비하고 있습니다.',link:'선재고 계좌·거래 내역 보기',page:'prestock'}),
-  acctTax:freeze({description:'상사 세금 업무를 정리하는 공간입니다.',empty:'세금 업무 기능을 준비하고 있습니다.'}),
+  acctTax:freeze({description:'매입세액공제·차량 지출·인건비 신고 자료를 정리합니다.',empty:'세무자료를 준비하고 있습니다.'}),
   acctLookup:freeze({description:'차량과 업무 자료를 확인하는 공간입니다.',empty:'조회 기능을 준비하고 있습니다.',link:'차량서류 조회',page:'contractArchive'}),
   acctDealerIncome:freeze({description:'딜러별 소득 정산을 확인하는 공간입니다.',empty:'판매완료 차량에서 기존 소득정산을 확인할 수 있습니다.',link:'판매완료 차량 보기',page:'sell'}),
   acctAccounts:freeze({description:'업무에 필요한 계좌 정보를 확인하는 공간입니다.',empty:'계좌 정보 모아보기를 준비하고 있습니다.',link:'선재고 계좌 보기',page:'prestock'}),
