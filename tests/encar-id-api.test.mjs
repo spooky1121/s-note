@@ -547,16 +547,26 @@ test('invalid optional VIN types, length and excluded characters are rejected be
 test('normalization coalesces the same VIN while different VIN, absent VIN, provider credentials and diagnostic mode stay isolated',async t=>{
  const s=fixture(t),seen=[],held=[],controllers=[];const lookup=options=>new Promise(resolve=>{seen.push({kind:'lookup',options});held.push(()=>resolve({status:'found',plate:PLATE,id:'43123456',provider:'overseas',sourceUrl:source()}));}),probe=options=>new Promise(resolve=>{seen.push({kind:'probe',options});held.push(()=>resolve(report()));}),handler=createEncarIdHandler({lookup,probe});
  const call=(body,env=ENV,signal)=>run(handler,request(body,{signal}),env),vin='KMHXX00XXPU000001',vin2='KMHXX00XXPU000002';
- controllers.push(new AbortController());const first=call({plate:PLATE,vin},ENV,controllers[0].signal);await until(()=>seen.length===1);
- const same=call({plate:' １２가-３４５６ ',vin:vin.toLowerCase()});await until(()=>s.calls.length===4);await new Promise(resolve=>setImmediate(resolve));assert.equal(seen.length,1);
- const otherVin=call({plate:PLATE,vin:vin2});await until(()=>seen.length===2);
- const absent=call({plate:PLATE});await until(()=>seen.length===3);
- const credential=call({plate:PLATE,vin},{...ENV,TAVILY_API_KEY:'other-synthetic-key'});await until(()=>seen.length===4);
- const diagnostic=call({plate:PLATE,vin,diagnostic:'simple'});await until(()=>seen.length===5);
+ // A fixed number of setImmediate turns can elapse before the asynchronous
+ // provider key is ready on a busy runner. Keep each exact barrier time-bounded.
+ async function waitForVinStep(check){
+  const deadline=performance.now()+2000;
+  while(!check()){
+   if(performance.now()>=deadline)assert.fail('VIN fixture barrier: '+s.calls.length+' auth calls, '+seen.length+' provider calls');
+   await new Promise(resolve=>setTimeout(resolve,2));
+  }
+ }
+ t.after(()=>held.forEach(release=>release()));
+ controllers.push(new AbortController());const first=call({plate:PLATE,vin},ENV,controllers[0].signal);await waitForVinStep(()=>seen.length===1);
+ const same=call({plate:' １２가-３４５６ ',vin:vin.toLowerCase()});await waitForVinStep(()=>s.calls.length===4);await new Promise(resolve=>setImmediate(resolve));assert.equal(seen.length,1);
+ const otherVin=call({plate:PLATE,vin:vin2});await waitForVinStep(()=>seen.length===2);
+ const absent=call({plate:PLATE});await waitForVinStep(()=>seen.length===3);
+ const credential=call({plate:PLATE,vin},{...ENV,TAVILY_API_KEY:'other-synthetic-key'});await waitForVinStep(()=>seen.length===4);
+ const diagnostic=call({plate:PLATE,vin,diagnostic:'simple'});await waitForVinStep(()=>seen.length===5);
  assert.equal(s.calls.length,12,'Every joining request still authenticates independently');assert.deepEqual(seen.map(row=>[row.kind,row.options.vin||null]),[['lookup',vin],['lookup',vin2],['lookup',null],['lookup',vin],['probe',vin]]);
  controllers[0].abort();const cancelled=await first;assert.equal(cancelled.status,408);assert.equal(seen[0].options.signal.aborted,false,'The second normalized-VIN consumer keeps the shared operation alive');
  held.forEach(release=>release());const responses=await Promise.all([same,otherVin,absent,credential,diagnostic]);assert(responses.every(row=>row.status===200));assert(responses.every(row=>!JSON.stringify(row.body).includes(vin)));assert.equal(responses.at(-1).body.status,'diagnostic');
- const fresh=call({plate:PLATE,vin});await until(()=>seen.length===6);held.at(-1)();assert.equal((await fresh).status,200);assert.equal(s.calls.length,14,'Completed VIN lookups are not a credential or result cache');
+ const fresh=call({plate:PLATE,vin});await waitForVinStep(()=>seen.length===6);held.at(-1)();assert.equal((await fresh).status,200);assert.equal(s.calls.length,14,'Completed VIN lookups are not a credential or result cache');
 });
 
 test('a valid optional VIN reaches only the bounded global fallback after the seven initial publisher searches',async t=>{
