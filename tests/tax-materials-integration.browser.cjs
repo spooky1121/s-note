@@ -127,6 +127,17 @@ async function exercise({p,state,body}){
  assert(!(await panel.innerText()).includes('가상알선인'));
  await period.selectOption('3');await p.locator('#tax-tab-purchase').click();assert(!await row.getByRole('checkbox').isChecked());
  assert(!await p.evaluate(id=>[localStorage,sessionStorage].some(s=>Object.values(s).some(v=>v.includes(id))),no));
+ // Cancel leaves the current form intact. A committed departure must remove it
+ // synchronously, even when the user returns before the 250 ms session timer.
+ await row.getByRole('button',{name:'11가1001 보완'}).click();
+ await dialog.getByLabel('공급자명').fill('나가기 테스트용');await apply();
+ const dashboard=p.locator('#desktop-nav [data-page="dashboard"]');
+ await dashboard.click();await p.locator('#snote-message-dialog[open] [data-message-cancel]').click();
+ assert((await row.innerText()).includes('나가기 테스트용'));
+ await dashboard.click();await accept.click();await p.waitForFunction(()=>route==='dashboard');
+ assert.equal(await p.locator('#snote-tax-materials').count(),0);
+ await p.locator('#desktop-nav [data-page="acctTax"]').click();await row.waitFor();
+ assert(!(await row.innerText()).includes('나가기 테스트용'));
  console.log('PASS reassigned month, stale settlement guard, temporary inputs cleared');
 }
 (async()=>{

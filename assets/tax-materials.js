@@ -43,7 +43,8 @@
  function beforeLeave(){
   const s=session;if(!s||!current(s)||!hasTemporary(s))return true;
   if(s.busy){status(s,'엑셀을 만드는 중입니다. 끝난 뒤 이동해 주세요.','warn');return false;}
-  return Promise.resolve(s.confirm('이 화면에서 임시로 입력한 보완 내용과 주민번호는 저장되지 않습니다. 이동하면 모두 지워집니다.',{title:'세무자료 화면을 나갈까요?',confirmText:'지우고 이동',cancelText:'계속 작업',isCurrent:()=>current(s)})).then(ok=>{if(ok===true&&session===s)wipe(s);return ok===true;},()=>false);
+  // Another leave guard can still cancel. Clear the DOM and data together on commit.
+  return Promise.resolve(s.confirm('이 화면에서 임시로 입력한 보완 내용과 주민번호는 저장되지 않습니다. 이동하면 모두 지워집니다.',{title:'세무자료 화면을 나갈까요?',confirmText:'지우고 이동',cancelText:'계속 작업',isCurrent:()=>current(s)})).then(ok=>ok===true&&current(s),()=>false);
  }
  function status(s,message,tone=''){if(session!==s)return;s.status.textContent=message;s.status.dataset.tone=tone;}
 
@@ -394,5 +395,6 @@
  }
 
  for(const name of['snote:auth-reset','pagehide'])window.addEventListener(name,reset);
+ window.addEventListener('snote:route-changed',event=>{if(session&&event.detail?.page!==PAGE)reset();});
  window.SnoteTaxMaterials=Object.freeze({mount,reset,beforeLeave});
 })();
