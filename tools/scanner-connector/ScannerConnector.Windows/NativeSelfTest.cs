@@ -70,15 +70,17 @@ internal static class NativeSelfTest
                 using var resource = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Snote.ScannerConnector.Windows.Licenses." + notice);
                 Require(resource is not null && resource.Length > 100);
             }
+            stage = "generated pixel fidelity";
+            NativeImageFidelityTests.Run();
             stage = "browser trust";
             TrustStoreRoundTrip();
             Console.WriteLine("PASS native JPEG encode, byte/pixel bounds, metadata mismatch, cancellation and input cleanup; no device or user data accessed");
             Console.WriteLine("PASS Windows DPAPI browser trust persistence, corruption rejection, scope isolation, entry bound and persistent reset");
             return 0;
         }
-        catch
+        catch (Exception error)
         {
-            Console.Error.WriteLine("FAIL native " + stage + " self-test");
+            Console.Error.WriteLine($"FAIL native {stage} self-test; {error.GetType().Name}: {error.Message}");
             return 1;
         }
     }
