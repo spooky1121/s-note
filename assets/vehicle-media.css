@@ -22,15 +22,54 @@
  #vehicle-overlay #acct-registration-preview>img:focus-visible{outline:2px solid #8badf1;outline-offset:3px}
 }
 
-/* A catalog cutout needs the entire silhouette even in a square thumbnail. */
-#snote-app #list-screen .car-thumb > img[data-model-image],
-#snote-app .company-listing-thumb img[data-model-image]{object-fit:contain!important;background:#fff}
-#zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지"][src^="data:image/webp"]:not([hidden])){background:#fff;border-radius:8px}
+/* The original 400 × 250 WebPs have transparent margins. Double the usable
+   width of each view, reserving a separate line below the wheels. */
+@media screen {
+ #list-table {--model-photo-width:80px}
+ #list-mobile {--model-photo-width:192px}
+ .company-listing-thumb {--model-photo-width:98px}
+ #snote-app #list-screen[data-vehicle-view] #list-mobile > :is(.vehicle-card,.acct-mobile-card):has(> .car-thumb > img[data-model-image]) {
+  grid-template-columns:var(--model-photo-width) minmax(0,1fr)
+ }
+ #snote-app :is(#list-screen[data-vehicle-view] .car-thumb,#alt-content .company-listing-thumb):has(> img[data-model-image]:not([hidden])) {
+  width:var(--model-photo-width)!important;min-width:var(--model-photo-width)!important;
+  height:calc(var(--model-photo-width) * .625 + 12px)!important;
+  box-sizing:border-box;padding:0 0 12px;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important
+ }
+ #snote-app #list-screen .car-thumb > img[data-model-image],
+ #snote-app .company-listing-thumb img[data-model-image]{object-fit:contain!important;background:transparent!important}
+ #snote-app .company-listing-vehicle:has(> .company-listing-thumb > img[data-model-image]:not([hidden])) {
+  flex-wrap:wrap;row-gap:4px
+ }
+ #snote-app .company-listing-thumb:has(> img[data-model-image]:not([hidden])) + .company-listing-words {flex-basis:100px}
+ #snote-app #list-screen .car-thumb:has(> img[data-model-image]) > .snote-shared-vehicle-marker--photo{max-width:32px}
+}
+@media screen and (min-width:1600px) {
+ #list-table {--model-photo-width:92px}
+}
+@media screen and (min-width:761px) {
+ #snote-app #list-screen[data-vehicle-view=cards] #list-mobile:has(.car-thumb > img[data-model-image]) {
+  grid-template-columns:repeat(auto-fill,minmax(min(368px,100%),1fr))
+ }
+ #snote-app #list-screen[data-vehicle-view=cards] #list-mobile .vehicle-card:has(> .car-thumb > img[data-model-image]) > .car-thumb {grid-row:1/4}
+ #snote-app #list-screen[data-vehicle-view=cards] #list-mobile .vehicle-card:has(> .car-thumb > img[data-model-image]) .vehicle-price {grid-column:1/-1;text-align:right}
+ #snote-app #list-screen[data-vehicle-view=cards] #list-mobile .vehicle-card:has(> .car-thumb > img[data-model-image]) .vehicle-title {word-break:keep-all}
+}
+@media screen and (max-width:760px) {
+ #list-mobile {--model-photo-width:84px}
+ #list-screen[data-vehicle-view=cards] #list-mobile {--model-photo-width:176px}
+ #list-screen[data-vehicle-view=cards] #list-mobile > .snote-workflow-card {--model-photo-width:96px}
+ .company-listing-thumb {--model-photo-width:84px}
+}
+@media screen and (max-width:360px) {
+ #list-screen[data-vehicle-view=cards] #list-mobile {--model-photo-width:144px}
+ #snote-app #list-screen[data-vehicle-view=list] #list-mobile > .snote-workflow-card:has(> .car-thumb > img[data-model-image]){padding-inline:8px;column-gap:6px}
+}
+#zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지"][src^="data:image/webp"]:not([hidden])){background:transparent}
 #zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지"][src^="data:image/webp"]:not([hidden]))::after{content:"참고 이미지";position:absolute;top:-34px;left:0;color:#fff;font-size:13px;font-weight:600}
 #snote-app :is(#list-screen .car-thumb,.company-listing-thumb):has(>img[data-model-image]:not([hidden]))::after{
  content:"참고 이미지";position:absolute;z-index:3;bottom:0;left:50%;transform:translateX(-50%);
- pointer-events:none;white-space:nowrap;border-radius:4px 4px 0 0;padding:0 2px;
- background:#334155e6;color:#fff;font:600 8px/12px sans-serif;letter-spacing:-.3px
+ pointer-events:none;white-space:nowrap;color:#64748b;font:500 9px/12px sans-serif;letter-spacing:-.2px
 }
 #snote-app :is(#list-screen .car-thumb,.company-listing-thumb):has(>img[data-model-image="similar"]:not([hidden]))::after,
 #zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지 · 유사 차량"][src^="data:image/webp"]:not([hidden]))::after{content:"유사 차량"}
