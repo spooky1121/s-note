@@ -124,6 +124,10 @@ async function check(width){
   if(await p.locator('#list-screen').getAttribute('data-vehicle-view')!==mode)await p.locator('#snote-vehicle-view-switch').click();
   const thumb=n=>p.locator('#list-screen .car-thumb:visible').filter({has:p.locator('[data-snote-list-photo="encar-car-'+n+'"]')});
   const featured=thumb(1).locator('img[data-model-image]'),unknown=thumb(2).locator('img');
+  const size=locator=>locator.evaluate(e=>{
+   const rect=e.getBoundingClientRect();
+   return [rect.width,rect.height,e.parentElement.getBoundingClientRect().height];
+  });
   const checkDefault=async()=>{
    await featured.waitFor({state:'visible',timeout:8000});
    const props=await featured.evaluate(async e=>{await e.decode();return [e.naturalWidth,e.naturalHeight,getComputedStyle(e).objectFit,e.alt];});
@@ -140,6 +144,7 @@ async function check(width){
    assert.equal(await unknown.getAttribute('data-model-image'),null);
   };
   await checkDefault();
+  const referenceSize=await size(featured);
   const requests=await p.evaluate(()=>__modelRequests);
   assert(requests.some(q=>q.make==='기아'&&q.family==='카니발'&&q.generation==='카니발 4세대'&&q.id===id&&q.version===version));
   assert(!JSON.stringify(requests).includes('12가3456'),'No license plate in model image requests');
@@ -162,7 +167,14 @@ async function check(width){
   const actual=thumb(1).locator('img');
   await actual.evaluate(e=>e.decode());
   assert.equal(await actual.getAttribute('src'),real);assert.equal(await actual.getAttribute('data-model-image'),null);
+  assert.deepEqual(await size(actual),referenceSize);
+  assert.equal(await actual.evaluate(e=>getComputedStyle(e).objectFit),'cover');
   assert.doesNotMatch(await thumb(1).evaluate(e=>getComputedStyle(e,'::after').content),/참고 이미지/);
+  await thumb(1).locator('[data-snote-list-photo]').click();
+  await p.waitForFunction(()=>document.getElementById('zoom-overlay').dataset.imageState==='ready',null,{timeout:6000});
+  assert.equal(await p.locator('#zoom-image').getAttribute('src'),real);
+  assert.deepEqual(await p.locator('#zoom-image').evaluate(e=>[e.naturalWidth,e.naturalHeight]),[640,320]);
+  await p.keyboard.press('Escape');await p.locator('#zoom-overlay').waitFor({state:'hidden'});
   await p.evaluate(()=>{mediaByCar['encar-car-1']=[];delete covers['encar-car-1'];renderCars();});
   await checkDefault();
   assert(await p.evaluate(()=>__originalStore===JSON.stringify({cars,mediaByCar,covers,writes:__encarFixtureWrites})),
@@ -172,11 +184,13 @@ async function check(width){
    renderCars();
   });
   await thumb(2).locator('img[data-model-image="similar"]').waitFor({state:'visible',timeout:6000});
-  assert.equal(await thumb(2).locator('img').evaluate(e=>e.clientWidth),width===390?96:80);
-  assert.match(await thumb(2).evaluate(e=>getComputedStyle(e,'::after').content),/유사 차량/);
+  assert.deepEqual(await size(thumb(2).locator('img')),referenceSize);
+  assert.equal(await thumb(2).evaluate(e=>getComputedStyle(e,'::after').content),'none');
+  assert.doesNotMatch(await thumb(2).locator('img').evaluate(e=>e.title+' '+e.alt),/유사\s*차량/);
   await thumb(2).locator('[data-snote-list-photo]').click();
   await p.waitForFunction(()=>document.getElementById('zoom-overlay').dataset.imageState==='ready',null,{timeout:6000});
-  assert.match(await p.locator('#zoom-image-frame').evaluate(e=>getComputedStyle(e,'::after').content),/유사 차량/);
+  assert.equal(await p.locator('#zoom-image-frame').evaluate(e=>getComputedStyle(e,'::after').content),'none');
+  assert.doesNotMatch(await p.locator('#zoom-image').getAttribute('alt'),/유사\s*차량/);
   await p.keyboard.press('Escape');await p.locator('#zoom-overlay').waitFor({state:'hidden'});
   await p.evaluate(()=>{Object.assign(cars.find(c=>c.id==='encar-car-2'),{make:'포드',group:'트랜짓 커넥트',generation:'트랜짓 커넥트',model:'포드 트랜짓 커넥트'});renderCars();});
   await legacyAndRaces(p,thumb);
