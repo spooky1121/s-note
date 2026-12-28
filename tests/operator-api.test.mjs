@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hkdfSync } from 'node:crypto';
 import { onRequest } from '../functions/api/operator.js';
+import { operatorUpdates } from '../functions/_shared/operator-updates.mjs';
 import { getResidentEncryptionKeys } from '../functions/api/customer-intake.js';
 import { encryptIdentityCipher, decryptIdentityCipher } from '../functions/_shared/customer-identity-codec.js';
 
@@ -100,6 +101,69 @@ test('same-origin POST, bearer shape, request type and configuration fail closed
  const s=fixture(t);
  for(const options of [{method:'GET'},{headers:{Origin:'https://foreign.invalid'}},{headers:{Authorization:''}},{headers:{'Sec-Fetch-Site':'cross-site'}},{headers:{'Content-Type':'text/plain'}},{raw:'{broken'},{env:{...ENV,SUPABASE_SERVICE_ROLE_KEY:''}}]){const r=await call({action:'context'},options);assert(r.status>=400);}
  assert.equal(s.serviceCalls.length,0);assert.equal(s.calls.length,0);
+});
+async function requestUpdates(state,fields={},options={}) {
+ const start=state.calls.length;
+ const {response,status,body}=await call({action:'updates',...fields},options);
+ assert.match(response.headers.get('Cache-Control'),/no-store/);
+ const text=JSON.stringify(body);
+ for(const hidden of [ACTOR,SESSION,JWT,RRN,ENV.SUPABASE_SERVICE_ROLE_KEY,ENV.CUSTOMER_INTAKE_OTP_SECRET,'operator@example.test','private revoked']){
+  assert(!text.includes(hidden),'Update responses must not expose session, customer or server details');
+ }
+ assert.equal(state.serviceCalls.length,0);
+ const paths=state.calls.slice(start).map(c=>c.url.pathname);
+ const auth=['/auth/v1/user','/rest/v1/rpc/snote_operator_context'];
+ assert.deepEqual(paths,status===200?auth:auth.slice(0,paths.length),'Only operator authentication may contact the backend');
+ if(status!==200){
+  assert.equal(body.ok,false);
+  for(const key of ['items','total','currentVersion'])assert(!Object.hasOwn(body,key));
+ }
+ return {status,body};
+}
+test('operator updates default to the newest 20 releases and paginate without changing the current version',async t=>{
+ const s=fixture(t);
+ assert(operatorUpdates.length>20,'The history must cover a second page');
+ for(const [fields,start] of [[{},0],[{query:{query:'',page:1}},0],[{query:{page:2}},20]]){
+  const {status,body}=await requestUpdates(s,fields);
+  assert.equal(status,200);
+  assert.deepEqual(body,{ok:true,currentVersion:operatorUpdates[0].version,total:operatorUpdates.length,items:operatorUpdates.slice(start,start+20)});
+  for(const item of body.items){
+   assert.deepEqual(Object.keys(item).sort(),['changes','date','title','version']);
+   assert.match(item.date,/^\d{4}-\d{2}-\d{2}$/);
+   assert.match(item.version,/^\d+\.\d+$/);
+   assert(item.title.trim()&&Array.isArray(item.changes)&&item.changes.length&&item.changes.every(change=>change.trim()));
+  }
+ }
+});
+test('operator updates search versions and Korean change descriptions and handle no matches',async t=>{
+ const s=fixture(t),release=operatorUpdates.find(item=>item.version==='2.391');
+ assert(release);
+ const documents=operatorUpdates.filter(item=>[item.title,...item.changes].some(text=>text.replace(/\s+/gu,'').includes('성능기록부')));
+ assert(documents.includes(release));
+ for(const [query,matches] of [['v2.391',[release]],['2.391',[release]],['성능 기록부',documents],['fixture-no-such-release-8bdf',[]]]){
+  const {status,body}=await requestUpdates(s,{query:{query,page:1}});
+  assert.equal(status,200);
+  assert.deepEqual(body,{ok:true,currentVersion:operatorUpdates[0].version,total:matches.length,items:matches.slice(0,20)});
+ }
+});
+test('operator updates reject unknown fields and malformed searches or pages',async t=>{
+ const s=fixture(t);
+ const invalid=[null,[],{pageSize:100},{query:{}},{query:'a'.repeat(121)},{query:'a\nb'},...[0,-1,1.5,'2',1000001].map(page=>({page}))];
+ for(const fields of [{actorId:ACTOR},...invalid.map(query=>({query}))]){
+  const {status,body}=await requestUpdates(s,fields);
+  assert.equal(status,400);
+  assert.equal(body.code,'INVALID_REQUEST');
+ }
+});
+test('operator updates deny missing, anonymous, unlisted and revoked sessions',async t=>{
+ const s=fixture(t);
+ assert.equal((await requestUpdates(s,{},{headers:{Authorization:''}})).status,401);
+ s.user={id:ACTOR,is_anonymous:true};
+ assert.equal((await requestUpdates(s)).status,401);
+ s.user=undefined;s.allowed=false;
+ assert.equal((await requestUpdates(s)).status,403);
+ s.allowed=true;s.sessionLive=false;
+ assert([401,403].includes((await requestUpdates(s)).status));
 });
 test('context and list preserve pagination and KRW while suppressing customer, encrypted and plaintext resident identifiers',async t=>{
  const s=fixture(t,{vehicle:{id:SOURCE.carId,model:'합성 차량',buy:100,costs:{repair:5},identityCipher:'smi1.private',incomeSettlement:{privateCipher:'isi1.private'},customerSnapshot:{name:'private'},extra:'확인 '+RRN}});
