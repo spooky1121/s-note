@@ -53,7 +53,7 @@
   const converted=window.SnoteMoney?.car(raw);if(!converted||typeof converted!=='object')return null;
   const id=idFor(item),previous=entries.get(id);const clean={...converted};delete clean.car;delete clean.entry;delete clean.carId;
   const car=Object.freeze({...clean,id,ownerId:'cld_'+item.ownerId.replaceAll('-','').slice(0,18),km:clean.km??clean.mileage??'',model:raw.model.slice(0,200),plate:typeof raw.plate==='string'?raw.plate.slice(0,30):''});
-  return{item:{...item},car,revision:value.revision,moneyUnit:raw.moneyUnit,access:cap,url:previous?.url||null,photoAt:previous?.photoAt||0,readAt:Date.now(),photoJob:null,documentGroups:null};
+  return{item:{...item},car,revision:value.revision,moneyUnit:raw.moneyUnit,access:cap,url:previous?.url||null,emptyPhoto:previous?.emptyPhoto===true,photoAt:previous?.photoAt||0,readAt:Date.now(),photoJob:null,documentGroups:null};
  }
  function incomingItems(result){
   if(!Array.isArray(result)||result.length>1000)throw Error('INVALID_RESPONSE');
@@ -143,12 +143,17 @@
   }catch{return false;}finally{if(searchOpening===pending)searchOpening=null;}})();
   return pending.promise;
  }
- function paintPhoto(entry){const src=entry.url||(typeof fallbackImage==='function'?fallbackImage(entry.car).src:'');for(const image of document.querySelectorAll('img[data-received-share-photo]'))if(image.dataset.receivedSharePhoto===entry.car.id)image.src=src;}
+ function paintPhoto(entry){const src=entry.url||(typeof fallbackImage==='function'?fallbackImage(entry.car).src:'');for(const image of document.querySelectorAll('img[data-received-share-photo]'))if(image.dataset.receivedSharePhoto===entry.car.id){
+   image.onerror=null;delete image.dataset.modelKey;delete image.dataset.modelImage;image.removeAttribute('title');
+   image.alt=entry.car.model+' 공유 차량 사진';image.src=src;
+   if(entry.emptyPhoto&&!entry.url)window.SnoteModelImages?.apply(image,window.SnoteModelImages.key(entry.car));
+  }}
  async function photo(entry){const now=Date.now();if(!live()||!visible.has(entry.car.id)||entries.get(entry.car.id)!==entry||entry.photoJob||now-entry.photoAt<(entry.url?30000:15000))return;const c=context(),version=epoch;entry.photoAt=now;
   const current=()=>version===epoch&&sameAccount(c)&&live()&&visible.has(entry.car.id)&&entries.get(entry.car.id)===entry;
   let candidate=null;entry.photoJob=(async()=>{try{const result=await bridge().rpc(c,args(entry,'media'));if(!current()||!Array.isArray(result))return;
    const groups=['registration','inspection1','inspection2'].filter(group=>result.some(row=>row?.group===group));if(JSON.stringify(entry.documentGroups)!==JSON.stringify(groups)){entry.documentGroups=groups;repaint();}
-   const first=result.find(row=>row?.group==='photos'&&typeof row.path==='string');if(!first){revoke(entry);entry.photoAt=Date.now();paintPhoto(entry);return;}
+   const first=result.find(row=>row?.group==='photos'&&typeof row.path==='string');entry.emptyPhoto=!first;
+   if(!first){revoke(entry);entry.photoAt=Date.now();paintPhoto(entry);return;}
    const blob=await bridge().file(c,first.path);if(!current()||!(blob instanceof Blob)||!/^image\/(jpeg|png|webp)$/.test(blob.type))return;
    candidate=URL.createObjectURL(blob);photoCandidates.set(candidate,entry);const preview=new Image();preview.src=candidate;await preview.decode();if(!current()||!photoCandidates.has(candidate)||!preview.naturalWidth)return;
    const previous=entry.url;entry.url=candidate;entry.photoAt=Date.now();photoCandidates.delete(candidate);candidate=null;paintPhoto(entry);if(previous)URL.revokeObjectURL(previous);
@@ -157,7 +162,7 @@
  }
  const observer=new IntersectionObserver(records=>{for(const record of records)if(record.isIntersecting){const entry=entries.get(record.target.dataset.receivedSharePhoto);if(entry)void photo(entry);observer.unobserve(record.target);}},{rootMargin:'100px'});
  function scan(){if(!live())return;const now=Date.now();for(const image of document.querySelectorAll('img[data-received-share-photo]')){const entry=entries.get(image.dataset.receivedSharePhoto);if(entry&&visible.has(entry.car.id)&&!entry.photoJob&&now-entry.photoAt>=(entry.url?30000:15000))observer.observe(image);}}
- function thumbnail(car){if(!has(car))return null;const entry=entries.get(car.id),fallback=typeof fallbackImage==='function'?fallbackImage(car).src:'';return'<img src="'+escaped(entry.url||fallback)+'" alt="'+escaped(car.model)+' 공유 차량 사진" data-received-share-photo="'+escaped(car.id)+'" />';}
+ function thumbnail(car){if(!has(car))return null;const entry=entries.get(car.id),fallback=typeof fallbackImage==='function'?fallbackImage(car).src:'',key=entry.emptyPhoto&&!entry.url&&window.SnoteModelImages?.key(car);return'<img '+(key?'data-model-key="'+escaped(key)+'" ':'')+'src="'+escaped(entry.url||fallback)+'" alt="'+escaped(car.model)+' 공유 차량 사진" data-received-share-photo="'+escaped(car.id)+'" />';}
  function open(id,event){const entry=entries.get(String(id));if(!entry||!visible.has(String(id))||!live())return false;event?.preventDefault();event?.stopPropagation();
   if(window.SnoteSharedVehicleDetail?.open)void window.SnoteSharedVehicleDetail.open(entry.item);else if(typeof toast==='function')toast('공유 차량 화면을 불러오지 못했습니다. 새로고침해 주세요.');return true;
  }

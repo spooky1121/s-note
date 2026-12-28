@@ -49,7 +49,17 @@
    void (async()=>{try{
     const blob=await s.bridge.thumbnail(s.context,{id:job.row.id,ownerId:job.row.ownerId},{signal:job.controller.signal});
     if(!thumbCurrent(s,job))return;
-    if(blob===null){job.status='empty';return;}
+    if(blob===null){
+     const images=window.SnoteModelImages;
+     const src=images&&await images.lookup(images.key(job.row));
+     if(!thumbCurrent(s,job))return;
+     if(!src){job.status='empty';return;}
+     job.image.dataset.modelImage='';job.image.alt=model(job.row)+' 기본 이미지';
+     job.box.title='차종 기본 이미지';job.image.src=src;
+     await job.image.decode();
+     if(thumbCurrent(s,job)){job.placeholder.setAttribute('hidden','');job.image.hidden=false;job.status='ready';}
+     return;
+    }
     if(!(blob instanceof Blob)||!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size<1||blob.size>MEDIA_BYTES)throw Error('INVALID_THUMBNAIL');
     job.url=URL.createObjectURL(blob);job.image.onload=()=>{if(!thumbCurrent(s,job)){releaseThumb(job);return;}if(job.image.naturalWidth>0&&job.image.naturalHeight>0){job.placeholder.setAttribute('hidden','');job.image.hidden=false;job.status='ready';}else{releaseThumb(job);job.status='failed';}};
     job.image.onerror=()=>{releaseThumb(job);job.status='failed';};job.image.src=job.url;

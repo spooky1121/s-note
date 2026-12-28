@@ -84,7 +84,7 @@
   const css=getComputedStyle(svg),cw=parseFloat(css.width),ch=parseFloat(css.height);if(!(cw>0&&ch>0)||css.display==='none')return;
   let box;try{box=svg.getBBox();}catch{return;}
   const sw=stroke(svg),w=box.width+sw,h=box.height+sw;if(!(w>0&&h>0))return;
-  const step=stepKind(host),target=host.matches(closeControls)?16:step?(host.closest('#vehicle-overlay .detail-repair')?6.5:13):glyphSize;
+  const step=stepKind(host),target=host.matches(closeControls)?16:step?(host.closest('#vehicle-overlay .vehicle-adjustments')?6.5:13):glyphSize;
   // Fit the viewBox to the ink first, so short '+' paths and full-size disks get the same visual weight.
   const pad=Math.max(w,h)*.01,x=box.x-sw/2-pad,y=box.y-sw/2-pad,vw=w+pad*2,vh=h+pad*2;
   const fitted=[x,y,vw,vh].map(n=>Number(n.toFixed(4))).join(' ');
