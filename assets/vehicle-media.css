@@ -26,4 +26,11 @@
 #snote-app #list-screen .car-thumb > img[data-model-image],
 #snote-app .company-listing-thumb img[data-model-image]{object-fit:contain!important;background:#fff}
 #zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지"][src^="data:image/webp"]:not([hidden])){background:#fff;border-radius:8px}
-#zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지"][src^="data:image/webp"]:not([hidden]))::after{content:"차종 기본 이미지";position:absolute;top:-34px;left:0;color:#fff;font-size:13px;font-weight:600}
+#zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지"][src^="data:image/webp"]:not([hidden]))::after{content:"참고 이미지";position:absolute;top:-34px;left:0;color:#fff;font-size:13px;font-weight:600}
+#snote-app :is(#list-screen .car-thumb,.company-listing-thumb):has(>img[data-model-image]:not([hidden]))::after{
+ content:"참고 이미지";position:absolute;z-index:3;bottom:0;left:50%;transform:translateX(-50%);
+ pointer-events:none;white-space:nowrap;border-radius:4px 4px 0 0;padding:0 2px;
+ background:#334155e6;color:#fff;font:600 8px/12px sans-serif;letter-spacing:-.3px
+}
+#snote-app :is(#list-screen .car-thumb,.company-listing-thumb):has(>img[data-model-image="similar"]:not([hidden]))::after,
+#zoom-image-frame:has(> #zoom-image[alt^="차종 기본 이미지 · 유사 차량"][src^="data:image/webp"]:not([hidden]))::after{content:"유사 차량"}

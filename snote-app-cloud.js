@@ -1331,7 +1331,7 @@ async function restoreDatasets(){
 S.conflict=conflict;S.idleRecoveryRetry=retry&&!conflict;
  S.idleRecoveryNotice=conflict?'● 미저장 변경사항을 보관했습니다 · 서버 자료와 비교가 필요합니다':retry?'● 이전 작업의 미저장 변경사항을 복구했습니다 · 서버 저장 대기 중':'';
  snote184CaptureFinanceSettings(financeSettings);snote184CaptureFinanceLedger(financeLedger);snote184CapturePrestockLedger(prestockLedger);
- }finally{if(current()){S.loading=false;if(S.ready)snote216InitMonthly();}}
+ }finally{if(current()){S.loading=false;if(S.ready){snote216InitMonthly();window.SnoteModelImages?.scan(byId('list-screen'));}}}
 }
 async function prepareLegacyAccount(pass){
  if(!accountDB)accountDB=await openAccountDB({migrate:false});
@@ -3408,7 +3408,7 @@ async function reload(){if(!S.ready)return;
  const before={client:S.client,user:S.user,company:S.company?.id,epoch:cloudWriteEpoch,queue:[...S.queue],conflict:S.conflict};
  const current=()=>S.client===before.client&&S.user===before.user&&S.company?.id===before.company;
  snote216ResetMonthly();snoteEncarLinksReset();S.ready=false;snoteRefreshSalesOverview();clearTimeout(S.timer);S.queue.clear();
- try{if(cloudFlushTask)await cloudFlushTask;S.queue.clear();S.conflict=false;await Promise.all([restoreDatasets({discardIdleRecovery:true}),snoteLoadDealerRates({force:true})]);loadCarsForUser();loadCovers();await refreshMedia();await Promise.all([window.SnoteFinanceLock?.load(currentUser),window.SnoteDashboardDisplay?.load(currentUser)]);buildStats();navigate(route);S.ready=true;if(route==='prestock'&&byId('prestock-card')){snote136PrestockScope=snote136PrestockContext()?.key||'';refreshPrestockDisplay();}snoteRefreshSalesOverview();snoteStartAccessTracking();snote315StartLiveSync();showStatus('● 서버 자료 다시 불러옴');snote216InitMonthly();}
+ try{if(cloudFlushTask)await cloudFlushTask;S.queue.clear();S.conflict=false;await Promise.all([restoreDatasets({discardIdleRecovery:true}),snoteLoadDealerRates({force:true})]);loadCarsForUser();loadCovers();await refreshMedia();await Promise.all([window.SnoteFinanceLock?.load(currentUser),window.SnoteDashboardDisplay?.load(currentUser)]);buildStats();navigate(route);S.ready=true;window.SnoteModelImages?.scan(byId('list-screen'));if(route==='prestock'&&byId('prestock-card')){snote136PrestockScope=snote136PrestockContext()?.key||'';refreshPrestockDisplay();}snoteRefreshSalesOverview();snoteStartAccessTracking();snote315StartLiveSync();showStatus('● 서버 자료 다시 불러옴');snote216InitMonthly();}
  catch(e){if(current()){
   // A failed read did not replace the local data. Keep both queued edits and
   // uncertain requests recoverable instead of reporting an empty save queue.
@@ -3417,7 +3417,7 @@ async function reload(){if(!S.ready)return;
    for(const[key,pending]of cloudPendingWrites)if(pending.client===before.client&&pending.user===before.user&&pending.company===before.company&&pending.epoch===before.epoch)S.queue.add(key);
    S.conflict=before.conflict;
   }
-  S.ready=true;if(route==='prestock'&&byId('prestock-card')){snote136PrestockScope=snote136PrestockContext()?.key||'';refreshPrestockDisplay();}snoteRefreshSalesOverview();snoteStartAccessTracking();fail(e,'새로고침');snote216InitMonthly();
+  S.ready=true;window.SnoteModelImages?.scan(byId('list-screen'));if(route==='prestock'&&byId('prestock-card')){snote136PrestockScope=snote136PrestockContext()?.key||'';refreshPrestockDisplay();}snoteRefreshSalesOverview();snoteStartAccessTracking();fail(e,'새로고침');snote216InitMonthly();
  }}
 }
 status.addEventListener('click',reload);

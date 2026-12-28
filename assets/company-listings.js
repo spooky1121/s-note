@@ -51,11 +51,11 @@
     if(!thumbCurrent(s,job))return;
     if(blob===null){
      const images=window.SnoteModelImages;
-     const src=images&&await images.lookup(images.key(job.row));
+     const result=images&&await images.resolveImage(images.key(job.row));
      if(!thumbCurrent(s,job))return;
-     if(!src){job.status='empty';return;}
-     job.image.dataset.modelImage='';job.image.alt=model(job.row)+' 기본 이미지';
-     job.box.title='차종 기본 이미지';job.image.src=src;
+     if(!result?.src){job.status='empty';return;}
+     images.describe(job.image,result,model(job.row));
+     job.box.title=job.image.title;job.image.src=result.src;
      await job.image.decode();
      if(thumbCurrent(s,job)){job.placeholder.setAttribute('hidden','');job.image.hidden=false;job.status='ready';}
      return;
