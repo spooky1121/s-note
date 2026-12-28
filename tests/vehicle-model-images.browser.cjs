@@ -128,6 +128,13 @@ async function check(width){
    await featured.waitFor({state:'visible',timeout:8000});
    const props=await featured.evaluate(async e=>{await e.decode();return [e.naturalWidth,e.naturalHeight,getComputedStyle(e).objectFit,e.alt];});
    assert.deepEqual(props.slice(0,3),[400,250,'contain']);assert.match(props[3],/기본 이미지/);
+   const box=await featured.evaluate(e=>{
+    const t=e.parentElement,css=getComputedStyle(t),rect=e.getBoundingClientRect();
+    return [rect.width,rect.height,css.backgroundColor,css.backgroundImage,css.borderTopWidth,
+     getComputedStyle(e).backgroundColor,t.getBoundingClientRect().bottom-rect.bottom];
+   });
+   const transparent='rgba(0, 0, 0, 0)',expectedWidth=width===390?96:80;
+   assert.deepEqual(box,[expectedWidth,expectedWidth*250/400,transparent,'none','0px',transparent,12]);
    assert.match(await thumb(1).evaluate(e=>getComputedStyle(e,'::after').content),/참고 이미지/);
    assert.match(await unknown.getAttribute('src'),/vehicle-placeholder\.webp/);
    assert.equal(await unknown.getAttribute('data-model-image'),null);
@@ -141,6 +148,7 @@ async function check(width){
   await p.waitForFunction(()=>document.getElementById('zoom-overlay').dataset.imageState==='ready',null,{timeout:6000});
   assert.equal(await p.locator('#zoom-image').getAttribute('src'),source);
   assert.match(await p.locator('#zoom-image-frame').evaluate(e=>getComputedStyle(e,'::after').content),/참고 이미지/);
+  assert.equal(await p.locator('#zoom-image-frame').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   assert.equal(await p.locator('#vehicle-overlay').isVisible(),false);
   await p.keyboard.press('Escape');await p.locator('#zoom-overlay').waitFor({state:'hidden'});
   const real=await p.evaluate(async()=>{
@@ -164,6 +172,7 @@ async function check(width){
    renderCars();
   });
   await thumb(2).locator('img[data-model-image="similar"]').waitFor({state:'visible',timeout:6000});
+  assert.equal(await thumb(2).locator('img').evaluate(e=>e.clientWidth),width===390?96:80);
   assert.match(await thumb(2).evaluate(e=>getComputedStyle(e,'::after').content),/유사 차량/);
   await thumb(2).locator('[data-snote-list-photo]').click();
   await p.waitForFunction(()=>document.getElementById('zoom-overlay').dataset.imageState==='ready',null,{timeout:6000});
