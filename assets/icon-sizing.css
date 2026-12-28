@@ -13,7 +13,7 @@
  .snote-original-step-prefix{display:none!important}
  .snote-step-plus{--snote-step-background:#edf4ff;--snote-step-color:#0033a8;--snote-step-radius:14px}
  .snote-step-minus{--snote-step-background:#fff0f1;--snote-step-color:#9f0716;--snote-step-radius:14px}
- #vehicle-overlay .detail-repair :is(.snote-step-plus,.snote-step-minus){--snote-step-radius:7px}
+ #vehicle-overlay .vehicle-adjustments :is(.snote-step-plus,.snote-step-minus){--snote-step-radius:7px}
  .snote-step-plus:is(:hover,:focus-visible){--snote-step-background:#dce9ff}
  .snote-step-minus:is(:hover,:focus-visible){--snote-step-background:#ffe0e3}
  .snote-step-circle{transition:background-color .15s ease,translate .14s ease,opacity .15s ease!important}

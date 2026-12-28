@@ -187,3 +187,35 @@
  #vehicle-overlay #car-cost-section .detail-repair .repair-top{margin-bottom:6px}
  #vehicle-overlay .detail-repair .repair-total{margin-top:6px;padding-top:6px}
 }
+
+/* Vehicle-level costs and income share the available width in the money tab. */
+@media screen{
+ #vehicle-overlay #car-cost-section .vehicle-adjustments{
+  grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;min-width:0
+ }
+ #vehicle-overlay #car-cost-section .vehicle-adjustments>.repair-group:not([hidden]){
+  container-type:inline-size;display:flex;flex-direction:column;gap:9px;min-width:0;margin:0;padding:11px 12px;border:1px solid #e6eaf0;border-radius:10px;background:#fafbfd
+ }
+ #vehicle-overlay #car-cost-section .vehicle-adjustments .repair-top{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0
+ }
+ #vehicle-overlay #car-cost-section .vehicle-adjustments .repair-top strong{margin:0;color:#35455c;font-size:12px;font-weight:650}
+ #vehicle-overlay #car-cost-section .vehicle-adjustments .repair-rows{display:grid;gap:8px;margin-bottom:auto}
+ #vehicle-overlay .vehicle-body #car-cost-section .vehicle-adjustments :is(.repair-row,.income-row){
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,36%) 32px;align-items:center;gap:6px;min-width:0
+ }
+ #vehicle-overlay #car-cost-section .vehicle-adjustments input{box-sizing:border-box;width:100%;min-width:0;padding-inline:9px}
+ #vehicle-overlay #car-cost-section .vehicle-adjustments .detail-money-input{text-align:right;font-variant-numeric:tabular-nums}
+ #vehicle-overlay #car-cost-section .vehicle-adjustments :is(.section-button,.repair-remove){justify-self:end;align-self:center;margin:0;padding:0;width:32px;height:32px}
+ #vehicle-overlay #car-cost-section .vehicle-adjustments .repair-total{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding-top:9px;border-top:1px solid #e7ebf1;font-size:11px;color:#667489
+ }
+ #vehicle-overlay #car-cost-section .vehicle-adjustments .repair-total strong{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+ #vehicle-overlay #vehicle-income-total{color:#087f65}
+ #vehicle-overlay #vehicle-sale-income{color:#64748b;font-size:11px}
+ #vehicle-overlay[data-snote-shared-detail] .detail-income,#vehicle-overlay .detail-income[hidden],body.accountant-mode #vehicle-overlay .detail-income{display:none!important}
+ @container (max-width:360px){
+  #vehicle-overlay .vehicle-body #car-cost-section .vehicle-adjustments :is(.repair-row,.income-row){grid-template-columns:minmax(0,1fr) 36px}
+  #vehicle-overlay .vehicle-adjustments :is(.repair-memo,.income-label){grid-column:1/-1}
+ }
+}

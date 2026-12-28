@@ -2010,7 +2010,7 @@ function snote220CatalogContext(){
  return member?{key:S.company.id+':'+S.user.id+':'+snote220CatalogEpoch,company_id:S.company.id,user_id:S.user.id,canWrite:member.role!=='accountant'}:null;
 }
 function snote220CheckCatalog(context){if(!context||snote220CatalogContext()?.key!==context.key)throw snote220CatalogError('CONTEXT_CHANGED','로그인 또는 상사가 변경되었습니다.');}
-function snote220InvalidateCatalog(){snote316SocialReset({reason:'catalog'});snote220CatalogEpoch++;S.companyOwners.clear();window.snoteResetPurchaseScope?.();window.snoteResetVehicleTaxonomy?.();if(byId('overlay')?.classList.contains('open'))closeAdd();}
+function snote220InvalidateCatalog(){snote316SocialReset({reason:'catalog'});snote220CatalogEpoch++;window.SnoteModelImages?.reset();S.companyOwners.clear();window.snoteResetPurchaseScope?.();window.snoteResetVehicleTaxonomy?.();if(byId('overlay')?.classList.contains('open'))closeAdd();}
 function snote220MapCatalogError(error){
  const code=error?.code;
  if(['PGRST202','PGRST205','42P01','42883'].includes(code))return snote220CatalogError('SETUP_REQUIRED','상사 공용 차종 DB 설정이 필요합니다.');
@@ -2044,6 +2044,7 @@ async function snote220ConfirmVehicle(context,carId,entry=null){
 window.snoteVehicleTaxonomyBridge={context:snote220CatalogContext,hasSession:()=>!!S.user||S.ready||S.busy,
  read:context=>snote220CatalogRpc(context,'snote_vehicle_taxonomy_list'),
  manifest:context=>snote220CatalogRpc(context,'snote_vehicle_catalog_manifest'),
+ modelImages:(context,models)=>snote220CatalogRpc(context,'snote_vehicle_model_images',{p_models:models}),
  upsert:(context,entry)=>{snote220CheckCatalog(context);if(!context.canWrite)throw snote220CatalogError('FORBIDDEN','차종을 추가할 권한이 없습니다.');return snote220CatalogRpc(context,'snote_vehicle_taxonomy_upsert',{p_entry:entry,p_expected_company_id:context.company_id});},
  confirmVehicle:snote220ConfirmVehicle};
 
@@ -2701,14 +2702,22 @@ function snoteDocumentContext(){
  const actor=S.members.find(m=>m.user_id===S.user.id&&m.company_id===S.company.id&&m.active===true&&['dealer','admin'].includes(m.role));
  const owner=S.members.find(m=>m.company_id===S.company.id&&m.active===true&&['dealer','admin'].includes(m.role)&&ownerAlias(m.user_id)===car.ownerId);
  if(!actor||!owner||actor.role!==currentUser.role||(actor.role==='dealer'&&owner.user_id!==actor.user_id))return null;
- return {key:JSON.stringify([S.company.id,S.user.id,owner.user_id,car.id,snote224VehicleOpen,snoteEncarLinksEpoch]),companyId:S.company.id,ownerId:owner.user_id,ownerAlias:car.ownerId,carId:String(car.id),actor:currentUser,car};
+ return {key:JSON.stringify([S.company.id,S.user.id,actor.role,owner.user_id,car.id,snote224VehicleOpen,snoteEncarLinksEpoch]),companyId:S.company.id,ownerId:owner.user_id,ownerAlias:car.ownerId,carId:String(car.id),actor:currentUser,car};
 }
 function snoteDocumentCurrent(base){const now=snoteDocumentContext();return !!base&&!!now&&now.key===base.key&&now.actor===base.actor&&now.car===base.car;}
-window.snoteDocumentMmsBridge={context:snoteDocumentContext,current:snoteDocumentCurrent,kind:()=>activeDocTab==='inspection'?'inspection':'registration',
+window.snoteDocumentMmsBridge={context:snoteDocumentContext,current:snoteDocumentCurrent,
  async token(base){if(!snoteDocumentCurrent(base))return null;const {data,error}=await S.client.auth.getSession();return !error&&snoteDocumentCurrent(base)?data?.session?.access_token||null:null;},
  async flush(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const result=await flush();if(!snoteDocumentCurrent(base)||result?.ok!==true||S.conflict)throw Error('기존 서버 저장을 먼저 확인해 주세요.');},
  files(base){if(!snoteDocumentCurrent(base))return [];return carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&row.blob&&['registration','inspection1','inspection2'].includes(row.group)).map(row=>({id:row.id,group:row.group,blob:row.blob}));},
- async refresh(base){if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');await serverMediaRefresh({afterPending:true});if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');const files=carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&['registration','inspection1','inspection2'].includes(row.group));const loaded=await Promise.all(files.map(row=>snoteMediaEnsure(row)));if(!snoteDocumentCurrent(base)||loaded.some(row=>!row?.blob))throw Error('차량 서류를 불러오지 못했습니다. 다시 시도해 주세요.');}
+ async refresh(base){
+  if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');
+  await serverMediaRefresh({afterPending:true});
+  if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');
+  const files=carFiles(base.carId).filter(row=>row.ownerId===base.ownerAlias&&SNOTE174_DOCUMENT_GROUPS.has(row.group));
+  // One unavailable page must not block the other authorized documents.
+  await Promise.allSettled(files.map(row=>snoteMediaEnsure(row)));
+  if(!snoteDocumentCurrent(base))throw Error('차량이나 계정이 변경되었습니다.');
+ }
 };
 // A view-scoped acknowledgement check prevents discarding an edit that a later
 // successful autosave already confirmed. No payload or credentials are exposed.
