@@ -1,0 +1,44 @@
+/* Operator releases use the existing list search, refresh and pagination controls. */
+@media screen and (min-width:761px) {
+ .sidebar #operator-navigation {min-height:0;overflow-y:auto}
+}
+.show-updates .list-toolbar {align-items:center}
+.show-updates .service-list-title {font-size:16px;font-weight:650;color:#192c41}
+.show-updates .list-meta {margin:16px 0 9px}
+.show-updates .list-meta > span {color:#64748b;font-variant-numeric:tabular-nums}
+#operator-updates {
+ border:1px solid #e5ebf1;border-radius:14px;background:#fff;
+ overflow:hidden;overflow-wrap:anywhere;color:#243c52
+}
+#operator-updates article {
+ position:relative;display:grid;grid-template-columns:138px minmax(0,1fr);
+ gap:18px;padding:23px 26px 23px 31px
+}
+#operator-updates article+article {border-top:1px solid #edf0f3}
+#operator-updates .latest {background:#f2f9ff}
+#operator-updates .latest::before {content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#0096fe}
+#operator-updates header {display:flex;align-items:start;flex-direction:column;gap:7px;font-variant-numeric:tabular-nums}
+#operator-updates .update-version {color:#35516b;font-size:15px;font-weight:700;line-height:1.5;letter-spacing:-.2px}
+#operator-updates .latest .update-version {color:#006bb5}
+#operator-updates time {font-size:12px;color:#5a7085;line-height:1.5}
+#operator-updates h2 {margin:0;font-size:16px;font-weight:650;line-height:1.5;letter-spacing:-.3px;word-break:keep-all}
+#operator-updates .update-latest {
+ display:inline-block;vertical-align:middle;white-space:nowrap;margin-left:9px;padding:2px 8px;
+ font-size:11px;line-height:1.5;font-weight:600;letter-spacing:0;border-radius:6px;background:#d8edff;color:#0064a6
+}
+#operator-updates ul {padding:0;margin:7px 0 0;list-style:none}
+#operator-updates li {margin:0;line-height:1.7;color:#4e6377;font-size:14px;word-break:keep-all}
+#operator-updates li+li {margin-top:4px}
+#operator-updates li:not(:only-child) {position:relative;padding-left:13px}
+#operator-updates li:not(:only-child)::before {content:"";position:absolute;left:0;top:.72em;width:4px;height:4px;border-radius:50%;background:#91a7ba}
+@media screen and (max-width:760px) {
+ #operator-navigation button {word-break:keep-all;overflow-wrap:anywhere;text-align:center}
+ .show-updates .service-list-title {font-size:14px}
+ #operator-updates article {grid-template-columns:minmax(0,1fr);padding:17px;gap:8px}
+ #operator-updates header {align-items:center;flex-direction:row;gap:10px}
+ #operator-updates .update-version {font-size:13px}
+ #operator-updates time {font-size:11px}
+ #operator-updates h2 {font-size:15px}
+ #operator-updates ul {margin-top:5px}
+ #operator-updates li {font-size:13px;line-height:1.6}
+}

@@ -152,7 +152,7 @@
   mounted.set(container,controller);controllers.add(controller);refresh();return controller;
  }
  function menuId(element){const attr=element.dataset.page||element.dataset.workspaceId||element.dataset.reorderId,match=element.getAttribute('onclick')?.match(/^navigate\('([a-zA-Z]+)'\)$/);const id=attr||match?.[1];return ROUTES.has(id)?id:null;}
- function scan(){scanQueued=false;for(const[id,section,getId]of[['desktop-nav','sidebar',menuId],['mobile-drawer-nav','sidebar',menuId],['operator-navigation','operator-sidebar',e=>['vehicles','accounts','access','support','sms','encar','vision','server'].includes(e.dataset.view)?e.dataset.view:null]]){
+ function scan(){scanQueued=false;for(const[id,section,getId]of[['desktop-nav','sidebar',menuId],['mobile-drawer-nav','sidebar',menuId],['operator-navigation','operator-sidebar',e=>['vehicles','accounts','access','support','sms','encar','vision','server','updates'].includes(e.dataset.view)?e.dataset.view:null]]){
   const element=document.getElementById(id),prior=automatic.get(id);let fixed=false;try{fixed=fixedAccountantSidebar(element,section,window.snoteWorkspaceOrderBridge?.context?.());}catch{}
   // The accountant hierarchy has a fixed parent/child order. Keep its saved preferences dormant.
   if(prior&&(!element||prior.element!==element||fixed)){prior.controller.destroy();automatic.delete(id);}if(!element||fixed)continue;

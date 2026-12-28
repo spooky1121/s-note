@@ -3,6 +3,7 @@ import '../../assets/sale-registration-model.js';
 import { readBoundedBytes } from '../_shared/api-security.js';
 import { createTransferRewrapper } from '../_shared/operator-transfer.js';
 import { operatorProviderStatus } from '../_shared/operator-services.js';
+import { operatorUpdates } from '../_shared/operator-updates.mjs';
 
 // Platform operations are authorized twice: verified Auth user + a live-session
 // database allowlist. Company admin roles and browser-supplied identities confer
@@ -367,6 +368,20 @@ async function serviceStatus(c, jwt, actor, b, env) {
 async function perform(c, jwt, actor, b, env) {
   const action = b.action;
   if (action === 'context') { fields(b, ['action']); return actor; }
+  if (action === 'updates') {
+    fields(b, ['action', 'query']);
+    const query = b.query === undefined ? {} : b.query;
+    fields(query, ['page', 'query']);
+    const { page = 1 } = query;
+    if (!Number.isSafeInteger(page) || page < 1 || page > 1000000) fail('INVALID_REQUEST');
+    const normalize = text => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
+    const term = normalize(label(query.query === undefined ? '' : query.query, 120, true));
+    const matches = term ? operatorUpdates.filter(({ version, date, title, changes }) =>
+      ['v' + version, date, date.replaceAll('-', '.'), title, ...changes].some(text => normalize(text).includes(term))
+    ) : operatorUpdates;
+    return { currentVersion: operatorUpdates[0].version, total: matches.length,
+      items: matches.slice((page - 1) * 20, page * 20) };
+  }
   if (action === 'services') return serviceStatus(c,jwt,actor,b,env);
   if (action === 'account-avatar') { fields(b,['action','userId']);return accountAvatar(c,jwt,actor,b.userId); }
   if (action === 'support-unread') {
@@ -462,7 +477,7 @@ export async function onRequest({ request, env }) {
     const authorization = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(request.headers.get('Authorization') || '');
     if (!authorization || authorization[1].length < 30 || authorization[1].length > 6000) fail('UNAUTHORIZED');
     const b = await requestJson(request); if (!object(b) || typeof b.action !== 'string') fail('INVALID_REQUEST');
-    const c = configuration(env), actor = await authorize(c, authorization[1]);
+    const c = configuration(env, { readOnly: b.action === 'updates' }), actor = await authorize(c, authorization[1]);
     const result = await perform(c, authorization[1], actor, b, env);
     return result instanceof Response ? result : json({ ok: true, ...result });
   } catch (error) {
