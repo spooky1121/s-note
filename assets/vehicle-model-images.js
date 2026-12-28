@@ -199,9 +199,9 @@
  }
  async function lookup(k){return (await resolveImage(k))?.src||'';}
  function describe(img,result,generation){
-  const label=result.similar?'유사 차량':'참고 이미지';
+  const label=result.similar?'대체 사진':'참고 이미지';
   img.dataset.modelImage=result.similar?'similar':'reference';
-  img.title=label+' · 실제 차량과 외관이 다를 수 있습니다';
+  img.title='실제 차량과 외관이 다를 수 있습니다';
   img.alt='차종 기본 이미지 · '+label+(generation?' · '+generation:'');
  }
  function apply(img,k){
