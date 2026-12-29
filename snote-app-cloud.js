@@ -1107,10 +1107,30 @@ window.snoteEnsureDocumentCompany=()=>{
  state.task=(async()=>{const result=await snoteReadCompanyProfile(context.companyId,context.client);if(!snote2184ProfileCurrent(context)||snote2184ProfileState!==state)throw Error('CONTEXT_CHANGED');if(result.error)throw result.error;if(result.data?.id!==context.companyId)throw Error('INVALID_COMPANY_PROFILE');S.company={...S.company,...result.data};state.ready=true;return true;})().finally(()=>{state.task=null;});return state.task;
 };
 async function readCompany(){
- snote2184ProfileEpoch++;snote2184ProfileState=null;S.companyOwners.clear();
+ const epoch=++snote2184ProfileEpoch;snote2184ProfileState=null;S.companyOwners.clear();
  const client=S.client,user=S.user,userId=user?.id;
- const current=()=>S.client===client&&S.user===user&&S.user?.id===userId;
+ const current=()=>epoch===snote2184ProfileEpoch&&S.client===client&&S.user===user&&S.user?.id===userId;
  const checkCurrent=()=>{if(!current())throw Error('CONTEXT_CHANGED');};
+ if(typeof client.rpc==='function'){
+  const {data:login,error}=await client.rpc('snote_login_company');
+  checkCurrent();
+  if(!error){
+   if(login===null)return false;
+   if(!userId||login?.userId!==userId)throw Error('CONTEXT_CHANGED');
+   if(login.active===false)throw Error('관리자가 비활성화한 계정입니다.');
+   const {company,members}=login,ids=new Set();
+   if(login.active!==true||typeof company?.id!=='string'||!company.id||!Array.isArray(members))throw Error('INVALID_LOGIN_COMPANY');
+   for(const member of members){
+    if(member?.company_id!==company.id||member.active!==true||typeof member.user_id!=='string'||!member.user_id||
+       ids.has(member.user_id)||!['admin','dealer','accountant'].includes(member.role))throw Error('INVALID_LOGIN_COMPANY');
+    ids.add(member.user_id);
+   }
+   if(!ids.has(userId))throw Error('INVALID_LOGIN_COMPANY');
+   S.company=company;S.members=members;S.alias=ownerAlias(userId);return true;
+  }
+  // Older installations may lack the RPC or the optional phone column.
+  if(!['PGRST202','42883','PGRST204','42703'].includes(error.code))throw error;
+ }
  let {data,error}=await client.from('zc_members').select('user_id,company_id,role,display_name,active').eq('user_id',userId).maybeSingle();if(error)throw error;
  checkCurrent();
  if(!data)return false;
@@ -1334,18 +1354,22 @@ S.conflict=conflict;S.idleRecoveryRetry=retry&&!conflict;
  }finally{if(current()){S.loading=false;if(S.ready){snote216InitMonthly();window.SnoteModelImages?.scan(byId('list-screen'));}}}
 }
 async function prepareLegacyAccount(pass){
- if(!accountDB)accountDB=await openAccountDB({migrate:false});
- let me=null;const all=[];
- for(const member of S.members){
-  const alias=ownerAlias(member.user_id),own=member.user_id===S.user.id;
+ const {members,user,company}=S;
+ const all=await Promise.all(members.map(async member=>{
+  const alias=ownerAlias(member.user_id),own=member.user_id===user.id;
   const seed=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(member.user_id));
   const salt=[...new Uint8Array(seed).slice(0,16)].map(v=>v.toString(16).padStart(2,'0')).join('');
-  let a={username:alias,name:member.display_name||'직원',company:S.company.name,employeeNo:own?'CLOUD-STAFF':'CLOUD',role:member.role==='admin'?'admin':member.role==='accountant'?'accountant':'dealer',union:'',phone:member.phone||'',salt,
+  return {username:alias,name:member.display_name||'직원',company:company.name,employeeNo:own?'CLOUD-STAFF':'CLOUD',role:member.role==='admin'?'admin':member.role==='accountant'?'accountant':'dealer',union:'',phone:member.phone||'',salt,
    passwordHash:own&&pass?await hashPassword(pass,salt):'requires-cloud-reauth',createdAt:Date.now()};
-  all.push(a);if(own)me=a;
- }
- await new Promise((resolve,reject)=>{let tx=accountDB.transaction('users','readwrite'),store=tx.objectStore('users');for(const a of all)store.put(a);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});
- return me;
+ }));
+ const account=all[members.findIndex(member=>member.user_id===user.id)];
+ if(!account)throw Error('로그인한 직원의 소속을 확인할 수 없습니다.');
+ return {account,all};
+}
+async function persistLegacyAccounts(all,check){
+ if(!accountDB)accountDB=await openAccountDB({migrate:false});
+ check();
+ await new Promise((resolve,reject)=>{let tx=accountDB.transaction('users','readwrite'),store=tx.objectStore('users');for(const a of all)store.put(a);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)});
 }
 function snoteShowOnboarding(){
  const profile=S.user?.user_metadata?.snote_registration;
@@ -1381,15 +1405,20 @@ async function hydrateWorkspace(pass,registrationCurrent=null){
   if(!await readCompany())throw Error('가입 정보가 처리되었지만 소속 상사를 확인하지 못했습니다. 다시 로그인해 주세요.');
  }
  check();byId('zc86-onboard').hidden=true;
- await Promise.all([restoreDatasets(),snoteLoadDealerRates({force:true})]);check();
- if(typeof restoreFinanceCompanies==='function')restoreFinanceCompanies();
- const account=await prepareLegacyAccount(pass);check();
- if(pass)await zc80RememberLogin(pass,account);else zc80SensitiveLock();
- check();
+ // restoreDatasets starts a new catalog epoch synchronously. Capture that scope.
+ const datasets=restoreDatasets();
  const workspaceUser=S.user,workspaceCompany=S.company?.id,workspaceClient=S.client,workspaceEpoch=snote220CatalogEpoch;
+ const workspaceCurrent=()=>S.user===workspaceUser&&S.company?.id===workspaceCompany&&S.client===workspaceClient&&snote220CatalogEpoch===workspaceEpoch&&(!registrationCurrent||registrationCurrent()===true);
+ const checkWorkspace=()=>{check();if(!workspaceCurrent())throw Error('로그인 정보가 변경되었습니다. 다시 로그인해 주세요.');};
+ // Only compute account data in parallel. Persist after both the data load and scope checks succeed.
+ const [,,{account,all}]=await Promise.all([datasets,snoteLoadDealerRates({force:true}),prepareLegacyAccount(pass)]);checkWorkspace();
+ if(typeof restoreFinanceCompanies==='function')restoreFinanceCompanies();
+ await persistLegacyAccounts(all,checkWorkspace);checkWorkspace();
+ if(pass)await zc80RememberLogin(pass,account,workspaceCurrent);else zc80SensitiveLock();
+ checkWorkspace();
  const initialPage=['buy','sell','users','recycle','companyBuy'].includes(snotePendingPage)?snotePendingPage:'dashboard';
- if(window.SnoteRouteFeatures){const prepared=await window.SnoteRouteFeatures.prepare(initialPage,{role:account.role,isCurrent:()=>S.user===workspaceUser&&S.company?.id===workspaceCompany&&S.client===workspaceClient&&snote220CatalogEpoch===workspaceEpoch&&(!registrationCurrent||registrationCurrent()===true)});if(!prepared)throw Error('업무 화면 준비가 변경되었습니다. 다시 로그인해 주세요.');}
- check();await enterWorkspace(account,{deferMedia:true,isCurrent:registrationCurrent});check();
+ if(window.SnoteRouteFeatures){const prepared=await window.SnoteRouteFeatures.prepare(initialPage,{role:account.role,isCurrent:workspaceCurrent});if(!prepared)throw Error('업무 화면 준비가 변경되었습니다. 다시 로그인해 주세요.');}
+ checkWorkspace();await enterWorkspace(account,{deferMedia:true,isCurrent:workspaceCurrent});checkWorkspace();
  S.ready=true;snoteRefreshSalesOverview();snoteStartAccessTracking();S.authPassword=null;gate.hidden=true;byId('zc86-topbar').hidden=false;byId('zc-cloud-banner')&&(byId('zc-cloud-banner').hidden=false);
  window.dispatchEvent(new Event('snote:scheduler-context-changed'));
  document.body.classList.add('zc86-online');
@@ -1523,28 +1552,156 @@ function snoteMediaBindingCurrent(row,binding=snoteMediaBindings.get(row)){
  if(!binding||!snoteMediaCurrent(binding.base)||snoteMediaBindings.get(row)!==binding)return false;
  return binding.kind==='model'?binding.request===snoteServerModelEpoch&&modelPhotos.includes(row):(mediaByCar[row.carId]||[]).includes(row);
 }
+// List thumbnails are private derivatives. Never assign a derivative to the
+// original blob/url used by the viewer, attachments or downloads.
+async function snoteVehicleThumbnailImage(blob,handle){
+ const src=URL.createObjectURL(blob);
+ try{
+  const image=new Image();image.src=src;await image.decode();
+  return handle(image);
+ }finally{URL.revokeObjectURL(src);}
+}
+async function snoteEncodeVehicleThumbnail(blob){
+ return snoteVehicleThumbnailImage(blob,image=>{
+  const canvas=document.createElement('canvas');canvas.width=400;canvas.height=250;
+  const ctx=canvas.getContext('2d'),w=image.naturalWidth,h=image.naturalHeight;
+  const scale=Math.max(canvas.width/w,canvas.height/h);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(image,(canvas.width-w*scale)/2,(canvas.height-h*scale)/2,w*scale,h*scale);
+  for(const quality of [.8,.62,.45]){
+   const data=canvas.toDataURL('image/webp',quality);
+   if(!data.startsWith('data:image/webp;base64,'))break;
+   const encoded=data.slice(data.indexOf(',')+1);
+   if(encoded&&encoded.length<=87384&&atob(encoded).length<=65536)return encoded;
+  }
+  return null;
+ });
+}
+async function snoteVehicleThumbnailRpc(client,name,args){
+ const controller=new AbortController();let timer;
+ try{
+  const request=client.rpc('snote_vehicle_thumbnail_'+name,args);
+  const result=await Promise.race([
+   request.abortSignal?request.abortSignal(controller.signal):request,
+   new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null);},3500);})
+  ]);
+  return result&&!result.error?result.data:null;
+ }finally{clearTimeout(timer);}
+}
+async function snoteSaveVehicleThumbnails(base,records,metadata){
+ // Decode up to five originals one at a time to limit memory on phones.
+ const writes=[];
+ for(const [i,row] of records.entries()){
+  if(row.group!=='photos'||!snoteRecycleCurrent(base))continue;
+  try{
+   const data=await snoteEncodeVehicleThumbnail(row.blob);
+   if(!data||!snoteRecycleCurrent(base))continue;
+   const file=metadata[i];
+   writes.push(snoteVehicleThumbnailRpc(S.client,'save',{
+    p_company:base.companyId,p_owner:base.userId,p_id:file.id,p_path:file.file_path,p_webp:data
+   }).catch(()=>false));
+  }catch(_){/* An unreadable image must not invalidate an accepted original. */}
+ }
+ await Promise.all(writes);
+}
+// For older uploads use only originals already needed on screen, and only
+// in the uploader's own session. Never enumerate or download media to backfill.
+let snoteThumbnailWork=Promise.resolve();
+const snoteNewPhotoPaths=new Set();
+function snoteQueueVehicleThumbnail(row,binding){
+ if(row.thumbnailReady!==false||binding.thumbnailQueued||!row.blob||snoteNewPhotoPaths.has(row.filePath))return;
+ const {base}=binding;
+ if(base.user.id!==row.cloudOwnerId||!['dealer','admin'].includes(base.role))return;
+ binding.thumbnailQueued=true;
+ const current=()=>snoteMediaBindingCurrent(row,binding)&&row.thumbnailReady===false;
+ snoteThumbnailWork=snoteThumbnailWork.then(async()=>{
+  if(!current())return;
+  const data=await snoteEncodeVehicleThumbnail(row.blob);
+  if(!data||!current())return;
+  const saved=await snoteVehicleThumbnailRpc(base.client,'save',{
+   p_company:base.companyId,p_owner:row.cloudOwnerId,p_id:String(row.id),p_path:row.filePath,p_webp:data
+  });
+  if(saved===true&&current()){
+   // Keep the exact bytes just generated. A repaint shouldn't fetch them again.
+   row.thumbnailUrl=URL.createObjectURL(snoteVehicleThumbnailBlob(data));
+   mediaObjectUrls.push(row.thumbnailUrl);row.thumbnailReady=true;
+  }
+ }).catch(()=>{}); // An optional derivative can be retried at the next login.
+}
+function snoteVehicleThumbnailBlob(data){
+ return new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/webp'});
+}
+async function snoteReadVehicleThumbnail(row,base){
+ const data=await snoteVehicleThumbnailRpc(base.client,'read',{
+  p_company:base.companyId,p_owner:row.cloudOwnerId,p_id:String(row.id),p_path:row.filePath
+ });
+ if(typeof data!=='string'||!data||data.length>87384)return null;
+ const blob=snoteVehicleThumbnailBlob(data);
+ // A bad derivative must never strand the list on a broken image.
+ return snoteVehicleThumbnailImage(blob,image=>image.naturalWidth===400&&image.naturalHeight===250?blob:null);
+}
 function snoteMediaCancelPending(){
- for(const [row,entry]of snoteMediaPending)if(!snoteMediaBindingCurrent(row,entry.binding)){entry.cancelled=true;if(!snoteMediaActive.has(entry))clearTimeout(entry.timer);entry.resolve(null);snoteMediaPending.delete(row);}
+ for(const [key,entry]of snoteMediaPending)if(!snoteMediaBindingCurrent(entry.row,entry.binding)){
+  entry.cancelled=true;entry.resolve(null);snoteMediaPending.delete(key);
+ }
  snoteMediaQueue.splice(0,snoteMediaQueue.length,...snoteMediaQueue.filter(entry=>!entry.cancelled));snoteMediaPump();
 }
 function snoteMediaPump(){
- while(snoteMediaActive.size<4&&snoteMediaQueue.length){const entry=snoteMediaQueue.shift();if(entry.cancelled)continue;const {row,binding}=entry;if(!snoteMediaBindingCurrent(row,binding)||!entry.explicit&&![...entry.targets.values()].some(snoteMediaTargetCurrent)){entry.resolve(null);if(snoteMediaPending.get(row)===entry)snoteMediaPending.delete(row);continue;}
+ while(snoteMediaActive.size<4&&snoteMediaQueue.length){
+  const entry=snoteMediaQueue.shift();if(entry.cancelled)continue;
+  const {row,binding,key}=entry;
+  if(!snoteMediaBindingCurrent(row,binding)||!entry.explicit&&![...entry.targets.values()].some(snoteMediaTargetCurrent)){
+   entry.resolve(null);if(snoteMediaPending.get(key)===entry)snoteMediaPending.delete(key);continue;
+  }
   snoteMediaActive.add(entry);
-  void(async()=>{try{
-   const result=await Promise.race([binding.base.client.storage.from(BUCKET).download(row.filePath),new Promise((_,reject)=>{entry.timer=setTimeout(()=>reject(Error('사진 응답이 지연되고 있습니다. 다시 눌러 주세요.')),15000);})]);
-   if(entry.cancelled||!snoteMediaBindingCurrent(row,binding)){entry.resolve(null);return;}if(result.error)throw result.error;if(!(result.data instanceof Blob))throw Error('사진을 불러오지 못했습니다. 다시 눌러 주세요.');
-   const url=URL.createObjectURL(result.data);if(!snoteMediaBindingCurrent(row,binding)){URL.revokeObjectURL(url);entry.resolve(null);return;}row.blob=result.data;row.url=url;(binding.kind==='model'?modelPhotoUrls:mediaObjectUrls).push(url);entry.resolve(row);
-  }catch(error){if(!entry.cancelled&&snoteMediaBindingCurrent(row,binding))entry.reject(error);else entry.resolve(null);}
-  finally{clearTimeout(entry.timer);snoteMediaActive.delete(entry);if(snoteMediaPending.get(row)===entry)snoteMediaPending.delete(row);snoteMediaPump();}})();
+  void snoteMediaDownload(entry).then(entry.resolve,error=>{
+   if(!entry.cancelled&&snoteMediaBindingCurrent(row,binding))entry.reject(error);else entry.resolve(null);
+  }).finally(()=>{
+   clearTimeout(entry.timer);snoteMediaActive.delete(entry);
+   if(snoteMediaPending.get(key)===entry)snoteMediaPending.delete(key);
+   snoteMediaPump();
+  });
  }
 }
-function snoteMediaEnsure(row,target=null){
- if(!row?.filePath)return Promise.resolve(row?.blob&&row?.url?row:null);
- const binding=snoteMediaBindings.get(row);if(!snoteMediaBindingCurrent(row,binding))return Promise.resolve(null);if(row.blob&&row.url)return Promise.resolve(row);
- const prior=snoteMediaPending.get(row);if(prior?.binding===binding&&!prior.cancelled){if(target)prior.targets.set(target.image,target);else prior.explicit=true;return prior.promise;}
- let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;}),entry={row,binding,promise,resolve,reject,explicit:!target,targets:new Map(target?[[target.image,target]]:[]),cancelled:false,timer:null};snoteMediaPending.set(row,entry);snoteMediaQueue.push(entry);snoteMediaPump();return promise;
+async function snoteMediaDownload(entry){
+ const {row,binding,thumbnail}=entry;
+ let blob;
+ if(thumbnail){
+  blob=await snoteReadVehicleThumbnail(row,binding.base);
+  if(!blob)return null;
+ }else{
+  const result=await Promise.race([binding.base.client.storage.from(BUCKET).download(row.filePath),
+   new Promise((_,reject)=>{entry.timer=setTimeout(()=>reject(Error('사진 응답이 지연되고 있습니다. 다시 눌러 주세요.')),15000);})]);
+  if(result.error)throw result.error;
+  if(!(result.data instanceof Blob))throw Error('사진을 불러오지 못했습니다. 다시 눌러 주세요.');
+  blob=result.data;
+ }
+ if(entry.cancelled||!snoteMediaBindingCurrent(row,binding))return null;
+ const url=URL.createObjectURL(blob);
+ if(thumbnail)row.thumbnailUrl=url;else{row.blob=blob;row.url=url;}
+ (binding.kind==='model'?modelPhotoUrls:mediaObjectUrls).push(url);
+ return row;
 }
-function snoteMediaRevoke(row){if(row?.url){try{URL.revokeObjectURL(row.url);}catch{}mediaObjectUrls=mediaObjectUrls.filter(url=>url!==row.url);modelPhotoUrls=modelPhotoUrls.filter(url=>url!==row.url);delete row.url;delete row.blob;}}
+function snoteMediaEnsure(row,target=null,thumbnail=false){
+ if(!row?.filePath)return Promise.resolve(row?.blob&&row?.url?row:null);
+ const binding=snoteMediaBindings.get(row);if(!snoteMediaBindingCurrent(row,binding))return Promise.resolve(null);
+ if(thumbnail?row.thumbnailUrl:row.blob&&row.url)return Promise.resolve(row);
+ // A pending thumbnail must never satisfy an explicit full-size request.
+ const key=thumbnail?binding:row,prior=snoteMediaPending.get(key);
+ if(prior?.binding===binding&&!prior.cancelled){if(target)prior.targets.set(target.image,target);else prior.explicit=true;return prior.promise;}
+ let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
+ const entry={key,row,binding,thumbnail,promise,resolve,reject,explicit:!target,targets:new Map(target?[[target.image,target]]:[]),cancelled:false,timer:null};
+ snoteMediaPending.set(key,entry);snoteMediaQueue.push(entry);snoteMediaPump();return promise;
+}
+function snoteMediaRevoke(row){
+ for(const key of ['url','thumbnailUrl']){
+  const url=row?.[key];if(!url)continue;
+  try{URL.revokeObjectURL(url);}catch{}
+  mediaObjectUrls=mediaObjectUrls.filter(value=>value!==url);modelPhotoUrls=modelPhotoUrls.filter(value=>value!==url);
+  delete row[key];
+ }
+ if(row)delete row.blob;
+}
 function snoteMediaFingerprint(row){return JSON.stringify([row.id,row.carId,row.ownerId,row.filePath,row.group,row.filename,row.createdAt,row.keySuffix]);}
 const snoteMediaObserved=new WeakSet();let snoteMediaObserver=null;
 function snoteMediaObserve(root=document,refresh=false){
@@ -1555,7 +1712,19 @@ function snoteMediaObserve(root=document,refresh=false){
 async function snoteMediaLoadImage(image){
  const id=image.dataset.snoteMediaLazy,owner=image.dataset.snoteMediaOwner,matches=Object.values(mediaByCar).flat().filter(row=>String(row.id)===id&&row.ownerId===owner);if(matches.length!==1||!image.isConnected||!image.getClientRects().length)return;
  const row=matches[0],binding=snoteMediaBindings.get(row),target={image,page:route};image.dataset.snoteMediaState='loading';
- try{const result=await snoteMediaEnsure(row,target);if(!result||!snoteMediaTargetCurrent(target)){if(image.isConnected&&snoteMediaBindingCurrent(row,binding))image.dataset.snoteMediaState='waiting';return;}if(!image.isConnected||!snoteMediaBindingCurrent(row,binding)||image.dataset.snoteMediaLazy!==id||image.dataset.snoteMediaOwner!==owner)return;image.src=result.url;image.dataset.snoteMediaState='ready';snoteMediaObserver?.unobserve(image);}
+ const listPhoto=image.hasAttribute('data-snote-list-thumbnail')&&row.group==='photos'&&row.thumbnailReady;
+ try{
+  let result=null;
+  if(listPhoto&&!binding?.thumbnailFailed){
+   result=await snoteMediaEnsure(row,target,true).catch(()=>null);
+   if(!result&&snoteMediaTargetCurrent(target)&&snoteMediaBindingCurrent(row,binding))binding.thumbnailFailed=true;
+  }
+  if(!result&&(!listPhoto||snoteMediaTargetCurrent(target)))result=await snoteMediaEnsure(row,target);
+  if(!result||!snoteMediaTargetCurrent(target)){if(image.isConnected&&snoteMediaBindingCurrent(row,binding))image.dataset.snoteMediaState='waiting';return;}
+  if(!image.isConnected||!snoteMediaBindingCurrent(row,binding)||image.dataset.snoteMediaLazy!==id||image.dataset.snoteMediaOwner!==owner)return;
+  if(image.hasAttribute('data-snote-list-thumbnail')&&row.group==='photos')snoteQueueVehicleThumbnail(row,binding);
+  image.src=(listPhoto&&result.thumbnailUrl)||result.url;image.dataset.snoteMediaState='ready';snoteMediaObserver?.unobserve(image);
+ }
  catch(_){if(image.isConnected&&snoteMediaBindingCurrent(row,binding)){image.dataset.snoteMediaState='error';image.title='사진을 불러오지 못했습니다. 눌러서 다시 시도해 주세요.';}}
 }
 window.snoteMediaDemand=Object.freeze({ensure:row=>snoteMediaEnsure(row),observe:snoteMediaObserve});
@@ -1630,7 +1799,17 @@ async function snote315ReadMedia(base){
   const r=await snoteReadAllRows(()=>base.client.from('zc_media').select('*',countDocuments?{count:'exact'}:undefined).eq('company_id',base.companyId).order('owner_id',{ascending:true}).order('id',{ascending:true}),{isCurrent:current});if(!current())throw snoteMediaScopeError();if(r.error)throw r.error;
   const all=(r.data||[]).filter(m=>m.company_id===base.companyId&&!['modelPhoto','companyStamp','companyLogo','companyOfficeStamp'].includes(m.group_name)),documentSlots=new Map();
   for(const row of all)if(row.company_id===base.companyId&&typeof row.owner_id==='string'&&typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)){const key=ownerAlias(row.owner_id)+'\u0000'+row.car_id;if(!documentSlots.has(key))documentSlots.set(key,new Set());documentSlots.get(key).add(row.group_name);}
-  for(const m of all){if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,filename:m.original_name,createdAt:new Date(m.created_at).getTime()},row=cached.get(snoteMediaFingerprint(metadata))||metadata;if(!cached.has(snoteMediaFingerprint(metadata)))snoteMediaBindings.set(row,{base,request,kind:'vehicle'});(next[row.carId]||(next[row.carId]=[])).push(row);}
+  for(const m of all){
+   if(typeof m.owner_id!=='string'||typeof m.car_id!=='string'||typeof m.file_path!=='string')continue;
+   const metadata={id:m.id,carId:m.car_id,ownerId:ownerAlias(m.owner_id),cloudOwnerId:m.owner_id,filePath:m.file_path,group:m.group_name,
+    filename:m.original_name,createdAt:new Date(m.created_at).getTime(),thumbnailReady:m.group_name==='photos'?m.thumbnail_ready:undefined};
+   const prior=cached.get(snoteMediaFingerprint(metadata));
+   // Marking a derivative ready must not invalidate an open full-size viewer.
+   const row=prior&&(!prior.thumbnailReady||metadata.thumbnailReady===true)?prior:metadata;
+   if(row===metadata)snoteMediaBindings.set(row,{base,request,kind:'vehicle'});
+   else row.thumbnailReady=metadata.thumbnailReady;
+   (next[row.carId]||(next[row.carId]=[])).push(row);
+  }
   if(!current())throw snoteMediaScopeError();const nextRows=Object.values(next).flat(),changed=previous.length!==nextRows.length||nextRows.some(row=>!previous.includes(row)),activeBefore=previous.filter(row=>row.carId===activeCarId),activeAfter=next[activeCarId]||[],activeChanged=activeBefore.length!==activeAfter.length||activeAfter.some(row=>!activeBefore.includes(row));mediaByCar=next;for(const row of previous)if(!(next[row.carId]||[]).includes(row))snoteMediaRevoke(row);snoteMediaCancelPending();
   const previousSnapshot=snote174VehicleDocumentSnapshot;
   snote174VehicleDocumentSnapshot={current:()=>snoteMediaCurrent(base),requestEpoch:request,complete:countDocuments&&Array.isArray(r.data)&&Number.isSafeInteger(r.count)&&r.count===r.data.length&&r.data.every(row=>row.company_id===base.companyId),documentRows:all.filter(row=>typeof row.car_id==='string'&&SNOTE174_DOCUMENT_GROUPS.has(row.group_name)).map(row=>({carId:row.car_id,group:row.group_name})),groups:new Map([...documentSlots].map(([key,present])=>[key,[...SNOTE174_DOCUMENT_GROUPS].filter(group=>present.has(group))]))};if(changed||!previousSnapshot||previousSnapshot.complete!==snote174VehicleDocumentSnapshot.complete){snote315PaintLiveChange(()=>{renderCars();window.dispatchEvent(new Event('snote:vehicle-documents-ready'));if(activeCarId&&activeChanged)snote315RefreshVehicleMedia();});}snoteMediaObserve(document,true);
@@ -4371,7 +4550,13 @@ async function snoteRecycleWriteMedia(records,removeIds,assertCurrent=()=>{}){
   }
   assertCurrent();
   let data;try{data=await snoteRecycleRpc(base,'snote_recycle_media',{p_company:base.companyId,p_owner:target.owner,p_car_id:carIds[0],p_remove:remove,p_records:metadata,p_expected:before.carsRevision,p_expected_covers:before.coversRevision},true,true,assertCurrent);}catch(error){uncertain=error?.uncertain===true||error?.code==='RECYCLE_CONTEXT_CHANGED'&&error?.requestNotSent!==true;throw error;}
-  committed=true;await snoteRecycleApply(base,data,snapshots,true);
+  committed=true;
+  // Only confirmed rows may acquire a thumbnail. A failed derivative does
+  // not roll back (or delete) the user's original photo.
+  for(const path of uploaded)snoteNewPhotoPaths.add(path);
+  try{
+   await Promise.all([snoteRecycleApply(base,data,snapshots,true),snoteSaveVehicleThumbnails(base,records,metadata)]);
+  }finally{for(const path of uploaded)snoteNewPhotoPaths.delete(path);}
  }catch(error){
   // Never remove an upload after an acknowledged/uncertain transaction: it may be active.
   if(uploaded.length&&!committed&&!uncertain&&snoteRecycleCurrent(base,true))try{const cleanup=await S.client.storage.from(BUCKET).remove(uploaded);if(cleanup.error)showStatus('● 첨부파일 저장 실패 · 연결 복구 후 다시 확인해 주세요','bad');}catch(_){showStatus('● 첨부파일 저장 실패 · 연결 복구 후 다시 확인해 주세요','bad');}
@@ -4444,6 +4629,16 @@ window.snoteVehicleShareBridge={
  async notification(c,args){if(!this.current(c))throw Error('CONTEXT_CHANGED');const r=await S.client.rpc('snote_vehicle_notifications',args);if(!this.current(c))throw Error('CONTEXT_CHANGED');if(r.error)throw r.error;return r.data;},
  async reply(c,args){if(!this.current(c))throw Error('CONTEXT_CHANGED');const r=await S.client.rpc('snote_vehicle_share_reply',args);if(!this.current(c))throw Error('CONTEXT_CHANGED');if(r.error)throw r.error;return r.data;},
  async leave(c,args){if(!this.current(c))throw Error('CONTEXT_CHANGED');const r=await S.client.rpc('snote_vehicle_share_leave',args);if(!this.current(c))throw Error('CONTEXT_CHANGED');if(r.error)throw r.error;return r.data;},
+ async thumbnail(c,item,photo){
+  if(!this.current(c)||item?.state!=='accepted'||photo?.group!=='photos'||typeof photo.id!=='string'||!photo.id||typeof photo.path!=='string')return null;
+  // An administrator may upload on behalf of the seller. Storage owner and
+  // company are taken from the accepted media tuple, never from the recipient.
+  const [companyId,cloudOwnerId,car,file,...extra]=photo.path.split('/');
+  if(extra.length||companyId!==item.companyId||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cloudOwnerId)||car!==encodeURIComponent(item.carId)||!['jpg','png','webp'].some(ext=>file===encodeURIComponent(photo.id)+'.'+ext))return null;
+  const client=S.client;
+  const blob=await snoteReadVehicleThumbnail({cloudOwnerId,id:photo.id,filePath:photo.path},{client,companyId}).catch(()=>null);
+  return this.current(c)&&S.client===client?blob:null;
+ },
  async file(c,path){if(!this.current(c))throw Error('로그인 정보가 변경되었습니다.');const r=await S.client.storage.from('zc-vehicle-private').download(path);if(!this.current(c))throw Error('로그인 정보가 변경되었습니다.');if(r.error)throw r.error;return r.data;}
 };
 window.snoteSharedContractBridge={

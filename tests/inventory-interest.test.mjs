@@ -1,8 +1,24 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import '../assets/inventory-interest.js';
 import {createSource,createDocument,calculate} from '../assets/income-settlement-model.js';
 const I=globalThis.SnoteInventoryInterest,rates=[['검증금융',100000,6]];
 const car=(extra={})=>({id:'interest-test',status:'판매중',purchaseAt:'2026-01-01',inventoryLoan:1000,inventoryLender:'검증금융',buy:1000,soldPrice:1500,...extra});
+test('a dashboard of active cars needs only one Seoul formatter per runtime',()=>{
+ let created=0;
+ const context={Date:class extends Date{constructor(...args){super(...(args.length?args:['2026-02-01T15:00:00Z']));}},Intl:{DateTimeFormat:class extends Intl.DateTimeFormat{
+  constructor(...args){super(...args);created++;}
+ }}};
+ runInNewContext(readFileSync(new URL('../assets/inventory-interest.js',import.meta.url),'utf8'),context);
+ const interest=context.SnoteInventoryInterest;
+ interest.calculate(car({status:'판매완료',soldAt:'2026-02-01'}),rates);
+ interest.calculate(car(),rates,{today:'2026-02-01'});
+ assert.equal(created,0);
+ assert.equal(interest.today(),'2026-02-02');
+ for(let i=0;i<150;i++)assert.equal(interest.calculate(car(),rates).end,'2026-02-02');
+ assert.equal(created,1);
+});
 test('daily interest rounds once to won, respects elapsed calendar days and leap day',()=>{
  assert.equal(I.calculate(car(),rates,{today:'2026-02-01'}).amountWon,50959);
  assert.equal(I.calculate(car(),rates,{today:'2026-01-01'}).amountWon,0);

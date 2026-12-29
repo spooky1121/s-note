@@ -2,7 +2,12 @@
 (function(root){
  'use strict';
  if(root.SnoteInventoryInterest)return;
- const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ let seoulDateFormatter;
+ function today(){
+  // Reuse the formatter across rows, keeping the date current across Seoul midnight.
+  seoulDateFormatter??=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
+  return seoulDateFormatter.format(new Date());
+ }
  function day(value){const m=/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(String(value||''));if(!m)return null;const y=+m[1],mo=+m[2],d=+m[3];if(y<1900||y>9999)return null;const n=Date.UTC(y,mo-1,d),dt=new Date(n);return dt.getUTCFullYear()===y&&dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?n:null;}
  function startDate(car){
   const explicit=!!car&&Object.hasOwn(car,'inventoryStartedAt'),value=explicit?car.inventoryStartedAt:car?.purchaseAt;

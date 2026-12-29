@@ -9,6 +9,7 @@ const ORIGIN='https://thumbnail.example',ENDPOINT='/api/company-listing-thumbnai
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
 const JPEG=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAABAAIDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAVAQEBAAAAAAAAAAAAAAAAAAAEB//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AHAEqb//2Q==','base64');
 const WEBP=Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAQAAAAdQxJpVtf+BiOh/AAA=','base64');
+const THUMBNAIL='UklGRiQAAABXRUJQVlA4TBgAAAAvj0E+EAcQEREQEiT+P28kov8Z//nP/ys=';
 // Synthetic camera-style data after the complete outer JPEG, never a real photo.
 const JPEG_TRAILER=Buffer.alloc(27682,0x37);
 Buffer.from('00000018ftypmp42synthetic-motion-payload').copy(JPEG_TRAILER);
@@ -27,10 +28,13 @@ before(()=>{originalFetch=globalThis.fetch;globalThis.fetch=async(input,init={})
   return Response.json(state.contextOverride||{ok:true,companyId:state.target.companyId,actorId:state.contextCalls>1&&state.switchActor?OWNER:ACTOR,sessionId:state.contextCalls>1&&state.switchSession?ACTOR:SESSION});
  }
  assert.equal(h.get('apikey'),ENV.SUPABASE_SERVICE_ROLE_KEY);assert.equal(h.get('authorization'),'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);
- if(url.pathname.endsWith('/snote_company_listing_thumbnail_pointer')){
+ const withThumbnail=url.pathname.endsWith('/snote_company_listing_photo_thumbnail');
+ if(withThumbnail&&state.noMigration)return Response.json({code:'PGRST202'},{status:404});
+ if(withThumbnail||url.pathname.endsWith('/snote_company_listing_thumbnail_pointer')){
   assert.deepEqual(body,{p_actor:ACTOR,p_session:SESSION,p_company:state.target.companyId,p_owner:state.target.ownerId,p_id:state.target.id});state.pointerCalls++;
   if(state.pointerDeny||state.pointerCalls>1&&state.latePointerDeny)return Response.json({code:'42501'},{status:403});
-  return Response.json(state.pointerOverride||{ok:true,companyId:state.target.companyId,ownerId:state.target.ownerId,id:state.target.id,photo:state.pointerCalls>1&&Object.hasOwn(state,'changed')?state.changed:state.photo});
+  const pointer=state.pointerOverride||{ok:true,companyId:state.target.companyId,ownerId:state.target.ownerId,id:state.target.id,photo:state.pointerCalls>1&&Object.hasOwn(state,'changed')?state.changed:state.photo};
+  return Response.json(withThumbnail?{pointer,webp:state.webp??null}:pointer);
  }
  assert.equal(init.method,'GET');assert.equal(url.pathname,'/storage/v1/object/zc-vehicle-private/'+state.photo.path.split('/').map(encodeURIComponent).join('/'));assert.equal(url.search,'');assert.equal(url.hash,'');
  if(state.onStorage)state.onStorage();if(state.redirect)return new Response(null,{status:302,headers:{Location:'https://not-allowed.example/private'}});if(state.missing)return Response.json({error:'synthetic missing'},{status:404});
@@ -46,6 +50,46 @@ function privateResponse(result){assert.match(result.response.headers.get('Cache
 
 test('actual endpoint returns selected JPEG, PNG and WebP bytes with two live authorization and pointer checks',async()=>{
  for(const[bytes,mime]of[[PNG,'image/png'],[JPEG,'image/jpeg'],[WEBP,'image/webp']]){reset();state.bytes=bytes;state.mime=mime;state.photo=photo(bytes,mime);const result=await call();assert.equal(result.status,200);assert.deepEqual(result.bytes,new Uint8Array(bytes));assert.equal(result.response.headers.get('Content-Type'),mime);assert.equal(result.response.headers.get('Content-Length'),String(bytes.length));assert.equal(state.contextCalls,2);assert.equal(state.pointerCalls,2);assert.equal(state.calls.length,5);privateResponse(result);}
+});
+test('private 400×250 thumbnail skips the original download and still rechecks session and exact source',async()=>{
+ state.webp=THUMBNAIL;
+ const r=await call();
+ assert.equal(r.status,200);
+ assert.deepEqual(r.bytes,new Uint8Array(Buffer.from(THUMBNAIL,'base64')));
+ assert.equal(r.response.headers.get('Content-Type'),'image/webp');
+ assert.equal(r.response.headers.get('Content-Length'),String(r.bytes.length));
+ assert.match(r.response.headers.get('Content-Disposition'),/vehicle-thumbnail\.webp/);
+ assert.deepEqual(state.calls.map(x=>x.path.split('/').at(-1)),[
+  'snote_company_listing_thumbnail_context','snote_company_listing_photo_thumbnail',
+  'snote_company_listing_thumbnail_context','snote_company_listing_thumbnail_pointer'
+ ]);
+ privateResponse(r);
+ // Include a valid, ignorable RIFF chunk up to the 64 KiB thumbnail limit.
+ // Larger than the metadata-only 8 KiB RPC response budget.
+ const padded=Buffer.alloc(65536);
+ const length=Buffer.from(THUMBNAIL,'base64').copy(padded);
+ padded.writeUInt32LE(padded.length-8,4);
+ padded.write('JUNK',length);padded.writeUInt32LE(padded.length-length-8,length+4);
+ reset();state.webp=padded.toString('base64');
+ const largest=await call();assert.equal(largest.status,200);
+ assert.deepEqual(largest.bytes,new Uint8Array(padded));assert(state.calls.every(c=>c.method==='POST'));
+ for(const change of [{revoke:true},{switchActor:true},{switchSession:true},{latePointerDeny:true},{changed:null},{changed:photo(PNG,'image/png',BODY,'replacement')}]){
+  reset();Object.assign(state,{webp:THUMBNAIL},change);
+  const denied=await call();assert([403,409].includes(denied.status));assert.equal(denied.bytes,undefined);
+  assert(state.calls.every(c=>c.method==='POST'));privateResponse(denied);
+ }
+});
+test('absent migration or invalid thumbnail falls back to the verified source only',async()=>{
+ for(const fallback of [{noMigration:true},{webp:'!invalid'},{webp:PNG.toString('base64')},{webp:WEBP.toString('base64')},{webp:'A'.repeat(87388)}]){
+  reset();Object.assign(state,fallback);const r=await call();
+  assert.equal(r.status,200);assert.deepEqual(r.bytes,new Uint8Array(PNG));
+  assert.equal(r.response.headers.get('Content-Type'),'image/png');
+  assert.equal(state.calls.filter(x=>x.method==='GET').length,1);privateResponse(r);
+ }
+ reset();state.webp='A'.repeat(100000);
+ const over=await call();assert.equal(over.status,502);assert.equal(over.bytes,undefined);privateResponse(over);
+ reset();state.webp=THUMBNAIL;state.photo=null;
+ const empty=await call();assert.equal(empty.status,204);assert.equal(empty.bytes,undefined);privateResponse(empty);
 });
 test('camera JPEG with a 27,682-byte appended payload returns only its complete JPEG prefix',async()=>{
  state.bytes=CAMERA_JPEG;state.mime='image/jpeg';state.photo=photo(CAMERA_JPEG,'image/jpeg');
