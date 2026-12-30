@@ -1,13 +1,23 @@
-/* One readable numeric badge on the avatar; keep the profile hover animation. */
+/* The mobile drawer reparents the profile outside #snote-app. */
 @media screen{
  #snote-profile-menu .snote-profile-social-item{display:flex;align-items:center;justify-content:space-between;gap:12px}
  #snote-profile-menu .snote-profile-social-count{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:7px;background:#e9f2fc;color:#2267ad;font-size:10px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
  #snote-profile-menu .snote-profile-social-count[hidden]{display:none!important}
- #snote-app #snote-profile-trigger.snote-has-notifications::after{content:none!important;display:none!important}
- #snote-app #snote-profile-trigger>.snote-profile-unread-badge{position:absolute;left:calc(var(--profile-collapsed-width,48px) - 18px);top:-3px;z-index:3;display:grid;place-items:center;box-sizing:border-box;width:22px;height:22px;border:2px solid #fff;border-radius:50%;background:#e83e52;color:#fff;font:750 10px/1 var(--snote-font-family,sans-serif);font-variant-numeric:tabular-nums;letter-spacing:-.3px;pointer-events:none;animation:snote-profile-unread-blink 1.35s ease-in-out infinite}
- #snote-app #snote-profile-trigger>.snote-profile-unread-badge[data-overflow=true]{font-size:8.5px}
- #snote-app #snote-profile-trigger>.snote-profile-unread-badge[hidden]{display:none!important}
+ #snote-profile-trigger.snote-has-notifications::after{content:none!important;display:none!important}
+ #snote-profile-trigger>.snote-profile-unread-badge,
+ #mobile-menu-trigger>.snote-profile-unread-badge{
+  position:absolute;left:18px;top:0;z-index:3;display:grid;place-items:center;
+  width:20px;height:20px;box-sizing:border-box;padding:0;border:1.5px solid #fff;border-radius:50%;
+  background:#dc1834;color:#fff;font:750 10px/1 var(--snote-font-family,sans-serif);
+  font-variant-numeric:tabular-nums;letter-spacing:-.3px;pointer-events:none;
+  animation:snote-profile-unread-blink .5s ease-in-out infinite
+ }
+ #mobile-drawer #snote-profile-trigger>.snote-profile-unread-badge{left:27px}
+ #mobile-menu-trigger{position:relative;overflow:visible}
+ #mobile-menu-trigger>.snote-profile-unread-badge{left:auto;right:-3px;top:-3px}
+ .snote-profile-unread-badge[data-overflow=true] {font-size:8px!important}
+ .snote-profile-unread-badge[hidden],#mobile-menu-trigger[aria-expanded=true]>.snote-profile-unread-badge{display:none!important}
 }
-@keyframes snote-profile-unread-blink{0%,100%{opacity:1}50%{opacity:.35}}
-@media(prefers-reduced-motion:reduce){#snote-app #snote-profile-trigger>.snote-profile-unread-badge{animation:none!important;opacity:1}}
-@media print{#snote-profile-unread-badge{display:none!important}}
+@keyframes snote-profile-unread-blink{0%,100%{opacity:1}50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.snote-profile-unread-badge{animation:none!important;opacity:1}}
+@media print{.snote-profile-unread-badge{display:none!important}}

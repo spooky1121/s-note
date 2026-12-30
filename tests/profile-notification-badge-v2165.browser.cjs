@@ -27,23 +27,67 @@ async function seed(f){
  await f.page.waitForFunction(()=>document.getElementById('snote-profile-trigger').dataset.unreadCount==='5');
 }
 async function refresh(p,notifications,support){await p.evaluate(({notifications,support})=>{Object.assign(__profileBadge,{notifications,support});window.dispatchEvent(new Event('snote-vehicle-changed'));document.dispatchEvent(new Event('visibilitychange'));},{notifications,support});await p.waitForFunction(total=>document.getElementById('snote-profile-trigger').dataset.unreadCount===String(total),notifications+support);}
+async function geometry(badge,width) {
+ await badge.waitFor({state:'visible'});
+ const shape=await badge.evaluate(el=>{
+  const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+  return {width:r.width,height:r.height,left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+   radius:s.borderRadius,animation:s.animationName,period:s.animationDuration,color:s.backgroundColor,
+   legacy:getComputedStyle(el.closest('button'),'::after').display};
+ });
+ assert.equal(shape.width,20);assert.equal(shape.height,20);assert.equal(shape.radius,'50%');
+ assert.notEqual(shape.animation,'none');assert.equal(shape.period,'0.5s');assert.equal(shape.color,'rgb(220, 24, 52)');
+ assert(shape.left>=0&&shape.right<=width&&shape.top>=0,JSON.stringify(shape));
+ return shape;
+}
 async function run(width){
  const f=await fixture(width),p=f.page;try{
   await p.waitForFunction(()=>!!window.SnoteProfileNotificationBadge);await seed(f);
-  const profile=p.locator('#snote-profile-trigger'),badge=p.locator('#snote-profile-unread-badge');
+  const cnote=await p.locator('html.cnote').count()>0,mobile=width<=760;
+  const profile=p.locator('#snote-profile-trigger'),active=p.locator(cnote?'.cn-me':'#snote-profile-trigger');
+  const badge=active.locator(cnote?'.cn-unread-badge':'#snote-profile-unread-badge');
+  const trigger=p.locator(cnote?'#cn-topbar [data-cn=side]':'#mobile-menu-trigger');
+  const menuBadge=trigger.locator(cnote?'.cn-unread-badge':'#snote-mobile-unread-badge');
+  const tick=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await tick();
   assert.equal(await badge.textContent(),'5');assert.match(await profile.getAttribute('aria-label'),/새 알림 2개, 새 상담 메시지 3개/);
-  const initial=await badge.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),profile=e.parentElement;return{width:r.width,height:r.height,left:r.left,right:r.right,top:r.top,bottom:r.bottom,radius:s.borderRadius,animation:s.animationName,legacy:getComputedStyle(profile,'::after').display};});
-  assert(initial.width>=20&&initial.width<=24&&initial.height===initial.width);assert.equal(initial.radius,'50%');assert.equal(initial.legacy,'none');assert.notEqual(initial.animation,'none');assert(initial.left>=0&&initial.right<=width&&initial.top>=0);
+  if(mobile){
+   assert.equal(await menuBadge.textContent(),'5');await geometry(menuBadge,width);
+   await p.screenshot({path:path.join(OUT,'mobile-menu-'+width+'.png'),animations:'disabled'});
+   await trigger.click();
+   await active.waitFor({state:'visible'});
+   await p.locator(cnote?'#cn-side':'#mobile-drawer').evaluate(e=>Promise.all(e.getAnimations().map(a=>a.finished.catch(()=>{}))));
+   assert(await menuBadge.isHidden());
+  }
+  const initial=await geometry(badge,width);
+  if(!cnote)assert.equal(initial.legacy,'none');
+  if(cnote)assert.match(await active.getAttribute('aria-label'),/알림 5개/);
   await p.evaluate(()=>{for(let n=0;n<3;n++){window.dispatchEvent(new Event('snote-vehicle-changed'));document.dispatchEvent(new Event('visibilitychange'));}});await p.waitForTimeout(80);assert.equal(await badge.textContent(),'5','Repeated observations must replace counts, not accumulate them');
-  await p.evaluate(()=>snoteOpenNotifications());await p.locator('#snote-notifications-dialog').waitFor({state:'visible'});await p.waitForFunction(()=>document.getElementById('snote-profile-trigger').dataset.unreadCount==='3');
+  await p.screenshot({path:path.join(OUT,'profile-badge-'+width+'.png'),animations:'disabled'});
+  const prior=await active.getAttribute('onclick');
+  await active.click();assert.equal(await active.getAttribute('aria-expanded'),'true');
+  await refresh(p,11,3);await tick();assert.equal(await badge.textContent(),'14');
+  assert.equal(await active.getAttribute('aria-expanded'),'true','A new count does not close the profile menu');
+  await refresh(p,2,3);await tick();
+  await p.locator(cnote?'.cn-mepop button[data-cn=profile]':'#snote-profile-notifications').filter({hasText:'알림'}).first().click();
+  await p.locator('#snote-notifications-dialog').waitFor({state:'visible'});
+  await p.waitForFunction(()=>document.getElementById('snote-profile-trigger').dataset.unreadCount==='3');
   await p.getByRole('button',{name:'알림 닫기',exact:true}).click();await p.locator('#snote-notifications-dialog').waitFor({state:'hidden'});
-  await p.evaluate(()=>SnoteChatbot.open());await p.getByRole('button',{name:'상담원 연결',exact:true}).click();await p.waitForFunction(()=>document.getElementById('snote-profile-trigger').dataset.unreadCount==='0');assert.equal(await badge.isHidden(),true,'The final read acknowledgement must hide the profile badge');await p.evaluate(()=>SnoteChatbot.close(false));
-  await refresh(p,120,2);assert.equal(await badge.textContent(),'99+');assert.match(await profile.getAttribute('aria-label'),/새 알림 120개, 새 상담 메시지 2개/);
-  await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await badge.evaluate(e=>getComputedStyle(e).animationName),'none');await p.emulateMedia({reducedMotion:'no-preference'});
-  await refresh(p,2,3);const writes=await p.evaluate(()=>__encarFixtureWrites.length);
-  await p.screenshot({path:path.join(OUT,'profile-badge-'+width+'.png')});
-  const prior=await p.evaluate(()=>({expanded:document.getElementById('snote-profile-trigger').getAttribute('aria-expanded'),onclick:document.getElementById('snote-profile-trigger').getAttribute('onclick')}));
-  await profile.click();assert.equal(await profile.getAttribute('aria-expanded'),'true');await p.evaluate(()=>snoteCloseProfileMenu(false));assert.equal(await profile.getAttribute('onclick'),prior.onclick);assert.equal(await p.evaluate(()=>__encarFixtureWrites.length),writes);
+  if(mobile)await refresh(p,0,0); // Mobile polls support status, support chat itself is desktop-only.
+  else {
+   await p.evaluate(()=>SnoteChatbot.open());await p.getByRole('button',{name:'상담원 연결',exact:true}).click();
+   await p.waitForFunction(()=>document.getElementById('snote-profile-trigger').dataset.unreadCount==='0');
+   await p.evaluate(()=>SnoteChatbot.close(false));
+  }
+  await tick();assert(await badge.evaluate(e=>e.hidden),'The final read acknowledgement must hide the profile badge');
+  if(mobile)assert(await menuBadge.isHidden());
+  await refresh(p,120,2);await tick();assert.equal(await badge.textContent(),'99+');
+  assert.match(await profile.getAttribute('aria-label'),/새 알림 120개, 새 상담 메시지 2개/);
+  if(mobile){assert.equal(await menuBadge.textContent(),'99+');await geometry(menuBadge,width);}
+  await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await badge.evaluate(e=>getComputedStyle(e).animationName),'none');
+  if(mobile)assert.equal(await menuBadge.evaluate(e=>getComputedStyle(e).animationName),'none');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await refresh(p,2,3);assert.equal(await active.getAttribute('onclick'),prior);assert.equal(await p.evaluate(()=>__encarFixtureWrites.length),0);
   results.push({kind:'actual unread sum/read acknowledgements/99+/reduced motion/menu',width,initial,passed:true});
   if(width===1440){
    await p.evaluate(()=>{__profileBadge.holdSummary=true;window.dispatchEvent(new Event('snote-vehicle-changed'));});await p.waitForFunction(()=>__profileBadge.waiting);

@@ -1,4 +1,4 @@
-/* Reuse the two authenticated unread streams; do not add another server poll. */
+/* Reuse the authenticated unread streams; do not add another server poll. */
 (()=>{'use strict';
  if(window.SnoteProfileNotificationBadge)return;
  const sources=new Map(),names=new Set(['notifications','support','friends','messages']);
@@ -6,16 +6,29 @@
  const bridge=source=>source==='notifications'?window.snoteVehicleShareBridge:source==='support'?window.snoteSupportChatBridge:window.snoteFriendsBridge;
  function current(source,context){try{return !!context&&bridge(source)?.current(context)===true;}catch{return false;}}
  function attribute(element,name,value){if(element.getAttribute(name)!==value)element.setAttribute(name,value);}
+ function showCount(host,id,total){
+  let badge=byId(id);
+  if(!badge){
+   badge=document.createElement('span');badge.id=id;badge.className='snote-profile-unread-badge';
+   badge.setAttribute('aria-hidden','true');badge.hidden=true;host.append(badge);
+  }
+  const label=total>99?'99+':String(total);
+  if(badge.textContent!==label)badge.textContent=label;
+  if(badge.hidden!==(total===0))badge.hidden=total===0;
+  attribute(badge,'data-overflow',String(total>99));
+ }
  function render(){
   const profile=byId('snote-profile-trigger');if(!profile)return;
   for(const[source,value]of sources)if(!current(source,value.context))sources.delete(source);
   const notifications=sources.get('notifications')?.count||0,support=sources.get('support')?.count||0,friends=sources.get('friends')?.count||0,messages=sources.get('messages')?.count||0;
   const total=Math.min(Number.MAX_SAFE_INTEGER,notifications+support+friends+messages);
-  let badge=byId('snote-profile-unread-badge');
-  if(!badge){badge=document.createElement('span');badge.id='snote-profile-unread-badge';badge.className='snote-profile-unread-badge';badge.setAttribute('aria-hidden','true');badge.hidden=true;profile.append(badge);}
-  const label=total>99?'99+':String(total);if(badge.textContent!==label)badge.textContent=label;
-  if(badge.hidden!==(total===0))badge.hidden=total===0;
-  attribute(badge,'data-overflow',String(total>99));
+  showCount(profile,'snote-profile-unread-badge',total);
+  const mobileMenu=byId('mobile-menu-trigger');
+  if(mobileMenu){
+   showCount(mobileMenu,'snote-mobile-unread-badge',total);
+   if(total)attribute(mobileMenu,'aria-description','새 알림 '+total+'개');
+   else mobileMenu.removeAttribute('aria-description');
+  }
   profile.classList.toggle('snote-has-notifications',total>0);
   attribute(profile,'data-unread-count',String(total));
   attribute(profile,'data-notification-count',String(notifications));
