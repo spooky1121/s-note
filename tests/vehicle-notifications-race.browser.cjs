@@ -30,7 +30,11 @@ async function setup(page,{holdRead=false}={}){
   };
   window.dispatchEvent(new Event('snote-vehicle-changed'));
  },holdRead);
- await page.locator('#snote-profile-trigger.snote-has-notifications').waitFor();
+ await page.locator('#snote-profile-trigger.snote-has-notifications').waitFor({state:'attached'});
+ const mobile=page.viewportSize().width<=760,cn=await page.locator('html.cnote').count()>0;
+ const badge=cn?(mobile?'#cn-topbar .cn-unread-badge':'.cn-me .cn-unread-badge'):(mobile?'#snote-mobile-unread-badge':'#snote-profile-unread-badge');
+ await page.locator(badge).waitFor({state:'visible'});
+ assert.equal(await page.locator(badge).textContent(),'1');
 }
 
 async function permissionVersionRace(page,width,f){

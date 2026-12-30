@@ -1836,7 +1836,8 @@ function snote315PaintLiveChange(paint){
 function snote315LiveCurrent(state){return !!state&&snote315Live===state&&S.ready&&!S.loading&&snoteMediaCurrent(state.base);}
 function snote315StopLiveSync(){
  const state=snote315Live;if(!state)return;snote315Live=null;clearTimeout(state.timer);clearInterval(state.poll);
- if(state.channel)try{void state.base.client.removeChannel(state.channel);}catch{}
+ clearTimeout(state.wakeTimer);clearTimeout(state.wakeRetry);
+ for(const channel of [state.channel,state.wakeChannel])if(channel)try{void state.base.client.removeChannel(channel);}catch{}
 }
 function snote315QueueLive(state,{datasets=false,media=false}={}){
  if(!snote315LiveCurrent(state)){if(snote315Live===state)snote315StopLiveSync();return;}
@@ -1907,9 +1908,56 @@ async function snote315ReadVehicleDatasets(state){
   window.dispatchEvent(new CustomEvent('snote:company-cars-ready',{detail:{key:snoteCompanyPurchaseContext()?.key}}));
  });
 }
+// Personal changes carry no bodies or totals. Missing publication or a socket
+// error must not interrupt the company inventory stream or disable fallback.
+window.SnoteNotificationSignal=Object.freeze({
+ connected:()=>snote315LiveCurrent(snote315Live)&&snote315Live.wakeConnected===true
+});
+function snoteQueueNotificationWake(state){
+ if(!snote315LiveCurrent(state)||state.wakeTimer||document.hidden||navigator.onLine===false)return;
+ state.wakeTimer=setTimeout(()=>{
+  state.wakeTimer=null;
+  if(snote315LiveCurrent(state)&&!document.hidden&&navigator.onLine!==false)
+   window.dispatchEvent(new Event('snote:notification-wake'));
+ },100);
+}
+// A terminal channel close needs a new subscription. Supabase automatically
+// rejoins temporary errors and timeouts on the existing channel.
+function snoteRetryNotifications(state){
+ if(!snote315LiveCurrent(state)||state.wakeRetry)return;
+ state.wakeRetry=setTimeout(()=>{
+  state.wakeRetry=null;
+  if(!snote315LiveCurrent(state)||state.wakeConnected)return;
+  if(document.hidden||navigator.onLine===false){snoteRetryNotifications(state);return;}
+  snoteWatchNotifications(state);
+ },30000);
+}
+function snoteWatchNotifications(state){
+ const {client,user}=state.base;
+ if(typeof client.channel!=='function')return;
+ try{
+  const previous=state.wakeChannel;
+  state.wakeChannel=null;
+  if(previous)void client.removeChannel(previous);
+  const channel=state.wakeChannel=client.channel('snote-notifications:'+user.id);
+  for(const event of ['INSERT','UPDATE'])state.wakeChannel.on('postgres_changes',{
+   event,schema:'public',table:'snote_notification_wake',filter:'user_id=eq.'+user.id
+  },change=>{
+   if(state.wakeChannel===channel&&change?.new?.user_id===user.id)snoteQueueNotificationWake(state);
+  });
+  channel.subscribe(status=>{
+   if(state.wakeChannel!==channel||!snote315LiveCurrent(state))return;
+   state.wakeConnected=status==='SUBSCRIBED';
+   // Catch up even on the first join, including changes during login.
+   if(state.wakeConnected)snoteQueueNotificationWake(state);
+   else if(status==='CLOSED')snoteRetryNotifications(state);
+  });
+ }catch{state.wakeConnected=false;snoteRetryNotifications(state);}
+}
 function snote315StartLiveSync(){
  snote315StopLiveSync();const base=snoteMediaScope();if(!S.ready||!snoteMediaCurrent(base))return;
- const state={base,channel:null,timer:null,poll:null,task:null,datasets:false,media:false,connected:false,subscribed:false,deferred:false};snote315Live=state;
+ const state={base,channel:null,timer:null,poll:null,task:null,datasets:false,media:false,connected:false,subscribed:false,deferred:false,wakeConnected:false,wakeTimer:null,wakeRetry:null,wakeChannel:null};snote315Live=state;
+ snoteWatchNotifications(state);
  if(typeof base.client.channel==='function')try{
   state.channel=base.client.channel('snote-vehicles:'+base.companyId+':'+base.user.id)
    .on('postgres_changes',{event:'*',schema:'public',table:'zc_datasets',filter:'company_id=eq.'+base.companyId},()=>snote315QueueLive(state,{datasets:true}))
@@ -1926,7 +1974,7 @@ window.addEventListener('snote:sales-data-changed',snote315RetryDeferred);
 window.addEventListener('snote:auth-reset',snote315StopLiveSync);
 window.addEventListener('pagehide',snote315StopLiveSync);
 window.addEventListener('pageshow',event=>{if(event.persisted&&S.ready){snote315StartLiveSync();snote315QueueLive(snote315Live,{datasets:true,media:true});}});
-window.addEventListener('online',()=>{if(snote315Live)snote315QueueLive(snote315Live,{datasets:true,media:true});});
+window.addEventListener('online',()=>{if(snote315Live){snote315QueueLive(snote315Live,{datasets:true,media:true});snoteQueueNotificationWake(snote315Live);}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&snote315Live)snote315QueueLive(snote315Live,{datasets:true,media:true});});
 refreshMedia=async function(){if(!S.ready&&!S.user)return prevRefresh();try{await serverMediaRefresh({afterPending:true})}catch(e){if(e?.code!=='CONTEXT_CHANGED')fail(e,'사진 조회')}};
 updateDB=async function(records,removeIds=[]){
@@ -2563,6 +2611,14 @@ async function snoteSupportChatRpc(context,name,args={}){
  if(!result.data||typeof result.data!=='object'||Array.isArray(result.data))throw Error('상담 메세지의 서버 응답을 확인하지 못했습니다.');return result.data;
 }
 window.snoteSupportChatBridge={context:snoteSupportChatContext,current:snoteSupportChatCurrent,
+ async unread(context){
+  try{return await snoteSupportChatRpc(context,'snote_support_unread');}
+  catch(error){
+   // Support servers still on the previous schema during rollout.
+   if(!['PGRST202','42883'].includes(error?.code))throw error;
+   return this.history(context,{limit:1,before:null});
+  }
+ },
  history(context,{limit=50,before=null}={}){if(!Number.isSafeInteger(limit)||limit<1||limit>100||before!==null&&(!Number.isSafeInteger(before)||before<1))throw Error('상담 조회 조건을 확인해 주세요.');return snoteSupportChatRpc(context,'snote_support_messages',{p_limit:limit,p_before:before});},
  send(context,{text,requestId}){if(typeof text!=='string'||!text.trim()||text.length>2000||typeof requestId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(requestId))throw Error('상담 내용을 확인해 주세요.');return snoteSupportChatRpc(context,'snote_support_send',{p_text:text.trim(),p_request_id:requestId});},
  read(context,{messageIds}){if(!Array.isArray(messageIds)||messageIds.length>100||messageIds.some(id=>typeof id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)))throw Error('확인한 메세지를 다시 불러와 주세요.');return snoteSupportChatRpc(context,'snote_support_read',{p_message_ids:messageIds});}

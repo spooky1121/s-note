@@ -1,0 +1,11 @@
+#mobile-support-replies[hidden],#mobile-support-replies [hidden],#snote-notifications-dialog .mobile-support-has-replies{display:none!important}
+#mobile-support-replies{margin:12px 0;min-width:0}
+#mobile-support-replies button{display:block;width:100%;min-height:42px;padding:9px 12px;border:1px solid #d7e3f4;border-radius:10px;background:#f3f7fe;color:#214f9c;font-size:13px;font-weight:650;cursor:pointer}
+html.cnote #mobile-support-replies button{background:#f3f8f5;border-color:#ccdfd7;color:#195844}
+#mobile-support-replies button:disabled{opacity:.6;cursor:wait}
+#mobile-support-replies .mobile-support-status{margin:10px 0;font-size:13px}
+#mobile-support-replies .mobile-support-status:empty{display:none}
+#mobile-support-replies .mobile-support-reply{padding:12px 2px;border-bottom:1px solid #e4e9ee}
+#mobile-support-replies time{font-size:11px;color:#58667a}
+#mobile-support-replies .mobile-support-reply p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 0;font-size:14px;line-height:1.6}
+@media print{#mobile-support-replies{display:none!important}}

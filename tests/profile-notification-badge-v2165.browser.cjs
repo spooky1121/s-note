@@ -18,6 +18,7 @@ async function seed(f){
     if(args.p_action==='list')return{data:{unread:state.notifications,items:Array.from({length:Math.min(state.notifications,2)},(_,i)=>({id:'99999999-9999-4999-8999-'+String(i+1).padStart(12,'0'),eventType:'changed',car:'합성 차량 '+i,actor:'합성 딜러',createdAt:'2026-11-21T01:00:00Z',readAt:null,changes:[]}))},error:null};
     if(args.p_action==='read'){state.notifications=0;return{data:{unread:0},error:null};}
    }
+   if(name==='snote_support_unread'){state.calls.push({name,args});return{data:{unreadCount:state.support},error:null};}
    if(name==='snote_support_messages'){state.calls.push({name,args});return{data:{messages:messages().slice(-args.p_limit),hasMore:false,nextBefore:null,unreadCount:state.support},error:null};}
    if(name==='snote_support_read'){state.calls.push({name,args});state.support=0;return{data:{unreadCount:0},error:null};}
    return original(name,args);
