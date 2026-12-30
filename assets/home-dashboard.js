@@ -51,7 +51,7 @@
    open.append(title,amount,node('span',task.description,'snote-home-priority-description'),footer);open.setAttribute('aria-label',task.label+' · '+(task.count===null?statusText:number(task.count)+'대')+' · 확인하기');open.onclick=()=>taskAction(task.kind,key);card.append(open);
    if(task.items.length){const list=node('ul',null,'snote-home-priority-items');for(const row of task.items.slice(0,2)){
     const item=node('li'),button=node('button',null,'snote-home-priority-item');button.type='button';button.dataset.homeTaskId=row.id;button.dataset.homeTaskOwner=row.ownerId;button.disabled=open.disabled;
-    const copy=node('span',null,'snote-home-priority-item-copy');copy.append(node('strong',row.model||'차량 정보'),node('small',row.plate||'차량번호 확인'));
+    const copy=node('span',null,'snote-home-priority-item-copy');copy.append(node('strong',root.SnoteVehicleListName?.car(row)||row.model||'차량 정보'),node('small',row.plate||'차량번호 확인'));
     const detail=Number.isSafeInteger(row.days)?row.days+'일':row.missingGroups?row.missingGroups.length+'종 미비':'';button.append(copy,node('span',detail,'snote-home-priority-item-note'));button.onclick=()=>taskAction(task.kind,key,{id:row.id,ownerId:row.ownerId});item.append(button);list.append(item);
    }card.append(list);}grid.append(card);
   }panel.append(grid);return panel;

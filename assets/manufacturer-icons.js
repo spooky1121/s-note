@@ -120,10 +120,41 @@
     image.setAttribute('aria-hidden', 'true'); image.decoding = 'async'; image.loading = 'lazy';
     frame.append(image); return frame;
   }
-  function html(make, label = make) {
-    const slug = resolve(make, label), text = escape(label);
+  function html(make, label = make, display = label) {
+    const slug = resolve(make, label), text = escape(display);
     return slug ? '<span class="snote-manufacturer-icon-frame" data-snote-manufacturer="' + slug + '" aria-hidden="true" style="' + frameStyle(slug) + '"><img class="snote-manufacturer-icon" src="' + escape(source(slug)) + '" alt="" width="22" height="14" aria-hidden="true" decoding="async" loading="lazy"></span>' + text : text;
   }
+  // Keep the original model for lookups, search and details. Remove only one
+  // complete make prefix, since a generation can itself start with a brand.
+  function formatListName(model, make) {
+    const title = String(model ?? '').trim();
+    const explicit = String(make ?? '').trim();
+    const key = normalize(explicit), expected = aliases.get(key);
+    const folded = title.toLowerCase();
+    const match = (prefix, slug) => {
+      if (!folded.startsWith(prefix)) return '';
+      const rest = title.slice(prefix.length);
+      if (!/^[\s·/|:_–—-]/u.test(rest) &&
+          !(explicit && (/^\d/u.test(rest) || (/[가-힣]$/u.test(prefix) && /^[A-Z]/u.test(rest))))) return '';
+      if (explicit && key !== normalize(prefix) && (!expected || expected !== slug)) return '';
+      const short = rest.replace(/^[\s·/|:_–—-]+/u, '');
+      return /[\p{L}\p{N}]/u.test(short) ? short : '';
+    };
+    // Longest first handles multi-word makes such as Land Rover and Renault Korea.
+    for (const [prefix, slug] of prefixes) {
+      const short = match(prefix, slug);
+      if (short) return short;
+    }
+    return (explicit && match(explicit.toLowerCase(), expected)) || title;
+  }
+  function listCarName(car) {
+    return formatListName(car.model, car.make || car.brand || car.manufacturer || car.taxonomyCatalogRef?.make);
+  }
+  function listHtml(car, separateMake = false) {
+    const label = listCarName(car);
+    return separateMake ? escape(label) : html(car.make || car.brand || car.manufacturer, car.model, label);
+  }
+  window.SnoteVehicleListName = Object.freeze({format: formatListName, car: listCarName, html: listHtml});
   function manufacturerHtml(make, model = '') {
     const explicit = String(make ?? '').trim(), slug = resolve(explicit, model);
     const label = explicit || (slug ? names[slug][0] : '') || '제조사 미입력';

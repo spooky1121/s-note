@@ -34,7 +34,7 @@
       for (const row of rows) {
         const button = node('button', null, 'snote-unified-result'); button.type = 'button';
         button.dataset.unifiedResult = String(found.indexOf(row));
-        const copy = node('span', null, 'snote-unified-copy'), title = node('strong', row.title);
+        const copy = node('span', null, 'snote-unified-copy'), title = node('strong', kind === 'vehicle' ? root.SnoteVehicleListName?.format(row.title, row.make) || row.title : row.title);
         if (kind === 'vehicle') { const icon = root.SnoteManufacturerIcons?.create?.(row.make, row.title); if (icon) title.prepend(icon); }
         copy.append(title);
         if (row.detail) copy.append(node('small', row.detail));
