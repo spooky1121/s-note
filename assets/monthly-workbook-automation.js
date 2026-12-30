@@ -1,4 +1,4 @@
-import {mergeDealerActivity,dealerMemberId,normalizeDealerActivity} from './monthly-workbook-dealers.js?v=2.379';
+import {mergeDealerActivity,dealerMemberId,normalizeDealerActivity} from './monthly-workbook-dealers.js?v=2.398';
 import {normalizeBook,validateBook,calculate,dealerFees} from './monthly-workbook-model.js?v=2.379';
 
 const fields=['buyRate','sellRate','yardRate'],MAX=999999999999;
@@ -55,7 +55,7 @@ export function createDealerAutomation(api){
  const matching=()=>active()&&activity?.companyId===current().companyId&&activity?.month===api.month();
  const notice=text=>api.notice(text||'');
  const past=()=>{const now=typeof api.currentMonth==='function'?api.currentMonth():kstMonth();return typeof now==='string'&&api.month()<now;};
- function reset(){clearTimeout(timer);timer=null;activity=null;rates=null;requests=null;priorRates=null;sourceError='';rateError='';ambiguousNames=[];proposal=null;applyError='';staleConfirm=false;notice('');}
+ function reset(){clearTimeout(timer);timer=null;activity=null;rates=null;requests=null;priorRates=null;sourceError='';rateError='';ambiguousNames=[];proposal=null;applyError='';staleConfirm=false;api.showAcquisitionTax?.(null);notice('');}
  function request(){
   reset();const scope=current();if(!active())return;
   const month=api.month();requests={scope,month,activity:api.id('dealer-activity'),rates:api.id('dealer-rates')};
@@ -69,6 +69,7 @@ export function createDealerAutomation(api){
   if(data.type==='SNOTE_MONTHLY_WORKBOOK_DEALERS'&&data.requestId===requests.activity){
    try{activity=normalizeDealerActivity(data.dealerActivity,{companyId:current().companyId,month:api.month()});if(!activity)throw Error('INVALID_ACTIVITY');sourceError=activity.ready?'':String(data.dealerActivity?.message||'딜러 정보를 확인하지 못했습니다. 기존 입력은 유지했습니다.');}
    catch{activity=null;sourceError='딜러 정보를 확인하지 못했습니다. 기존 입력은 유지했습니다.';}
+   api.showAcquisitionTax?.(matching()&&activity.ready?activity.acquisitionTax:null);
    apply();return true;
   }
   if(data.type==='SNOTE_MONTHLY_RATE_RESULT'&&data.requestId===requests.rates){

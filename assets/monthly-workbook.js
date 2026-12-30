@@ -1,5 +1,5 @@
 import './snote-storage-compat.js?v=2.201';
-import {createDealerAutomation} from './monthly-workbook-automation.js?v=2.379';
+import {createDealerAutomation} from './monthly-workbook-automation.js?v=2.398';
 import {createDraftStore} from './monthly-workbook-drafts.js?v=2.361';
 import {formatNumberInput} from './number-format.js?v=2.49';
 import {createBook,normalizeBook,validateBook,calculate,parseNumber,listBooks,mergeMonth,fingerprint,exportCSV,normalizeInventoryFinance,shadowedDealerIds,DEFAULT_COLUMN_LABELS,defaultRules,EXEMPT_FIELDS} from './monthly-workbook-model.js?v=2.379';
@@ -30,6 +30,22 @@ const RECALC_FIELDS={buyFee:'매입비',sellFee:'매도비',yardFee:'마당비',
 function recalcLine(item){const unit=COUNT_FIELDS.has(item.field)?'대':'원',show=value=>value===null?'빈칸':fmt(value)+unit;return '· '+(item.name||'이름 없음')+' '+(RECALC_FIELDS[item.field]||item.field)+': '+show(item.from)+' → '+show(item.to);}
 $('dealer-recalc').addEventListener('click',async()=>{const e=current(),proposal=dealerAutomation.pendingConfirmation();if(!canEdit(e)||!proposal)return;const isCurrent=confirmationCurrent(e);const lines=proposal.details.slice(0,8).map(recalcLine);if(proposal.details.length>8)lines.push('· 외 '+(proposal.details.length-8)+'개 항목');const text=(proposal.past?monthLabel(activeMonth)+' 자료는 지난 달 자료입니다. ':'')+'자동 집계 결과 '+proposal.count+'개 항목을 저장하시겠습니까?'+(lines.length?'\n'+lines.join('\n'):'');if(!await window.snoteConfirm(text,{isCurrent})||!isCurrent())return;if($('book-fields').contains(document.activeElement))document.activeElement.blur();if(dealerAutomation.confirm(proposal.token))message('자동 집계 결과를 반영했습니다.','success');else message(dealerAutomation.pendingConfirmation()?'확인하는 동안 자동 집계 내용이 바뀌었습니다. 바뀐 내용을 다시 확인해 주세요.':'자동 집계 결과를 반영하지 못했습니다. 안내를 확인해 주세요.','error');});
 const dealerAutomation=createDealerAutomation({scope:()=>scope,month:()=>activeMonth,currentMonth:()=>todayMonth(),entry:()=>current(),books:()=>booksForCalculation(),id,post,
+ showAcquisitionTax(summary){
+  const panel=$('purchase-tax-summary'),amount=$('purchase-tax-amount'),details=$('purchase-tax-details');
+  panel.hidden=!summary;
+  amount.textContent='';details.textContent='';
+  if(summary){
+   const {amountWon,confirmedCount,missingAmounts,missingPurchaseDates}=summary;
+   const parts=[];
+   if(confirmedCount)parts.push('세액 입력 '+fmt(confirmedCount)+'대'+(missingAmounts||missingPurchaseDates?' 소계':''));
+   if(summary.estimatedCount)parts.push('예상 취득세 '+fmt(summary.estimatedCount)+'대 포함');
+   if(missingAmounts)parts.push('세액 미확인 '+fmt(missingAmounts)+'대');
+   if(missingPurchaseDates)parts.push('매입일 미확인 '+fmt(missingPurchaseDates)+'대 제외');
+   amount.textContent=amountWon===null?'확인 필요':fmt(amountWon)+'원';
+   details.textContent=parts.join(' · ');
+  }
+  sendHeight();
+ },
  notice(text){$('dealer-source-status').textContent=text;$('dealer-source-status').hidden=!text;sendHeight();},
  canApply(){const e=current();return canEdit(e)&&!e.invalid.size&&!e.conflict&&!e.recovery&&!e.pending&&!inFlight&&!reloadRequest&&!$('book-fields').contains(document.activeElement);},
  commit(book){const e=current();if(!e)return;e.book=book;renderGroup('dealers');controlState();markChanged(e);},controls:lockDealerControls});

@@ -68,7 +68,11 @@ test('actual iframe, origin, initialized context, role and request syntax are re
 
 test('accountant and admin read exact active company members plus one bounded company RPC, then emit only summary',async()=>{
  for(const role of ['accountant','admin']){
-  const f=fixture({role});await f.message(f.request());const result=activity(f);
+  const f=fixture({role});
+  f.responses.inventory.data.datasets[0].payload[0].costs={acquisitionTax:34.429,repair:555678};
+  await f.message(f.request());const result=activity(f);
+  assert.deepEqual(result.acquisitionTax,{amountWon:344290,confirmedCount:1,missingAmounts:0,missingPurchaseDates:0});
+  assert.doesNotMatch(JSON.stringify(f.posts),/34\.429|555678|costs/);
   assert.equal(result.ready,true);assert.equal(result.companyId,COMPANY);assert.equal(result.month,'2026-11');
   assert.deepEqual(result.dealers.map(row=>[row.name,row.buyCount,row.sellCount]),[['관리자',0,0],['딜러',1,1]]);
   assert.equal(f.trace.length,2);const[directory,cars]=f.trace;

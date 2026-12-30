@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="assets/monthly-workbook.css?v=2.379">
   <link rel="stylesheet" href="assets/message-popup.css?v=2.268">
   <script src="assets/message-popup.js?v=2.268" defer></script>
-  <script type="module" src="assets/monthly-workbook.js?v=2.380"></script>
+  <script type="module" src="assets/monthly-workbook.js?v=2.398"></script>
 <link rel="stylesheet" href="assets/popup-controls.css?v=2.36">
 <script src="assets/popup-controls.js?v=2.183" defer></script>
 <link rel="stylesheet" href="assets/reference-theme.css?v=2.59">
@@ -49,6 +49,10 @@
     <div class="toolbar-actions"><button id="save-now" class="button primary" type="button" disabled>저장</button><button id="new-template" class="button" type="button" disabled>새 월 양식</button><button id="xlsx-button" class="button" type="button" disabled>엑셀 저장</button><button id="statement-xlsx-button" class="button" type="button" title="선택한 월의 결산서 양식을 엑셀 파일로 저장" disabled>결산서 양식</button><button id="csv-button" class="button" type="button" disabled>CSV</button><button id="print-button" class="button" type="button" disabled>인쇄</button></div>
   </div>
   <div id="message" class="notice" role="status" aria-live="polite" tabindex="-1" hidden></div>
+  <div id="purchase-tax-summary" class="notice" role="status" hidden>
+    <strong>매입 차량 취득세 <span id="purchase-tax-amount"></span></strong> <span id="purchase-tax-details"></span>
+    <p>상사 전체의 매입일 기준입니다. 차량 원가에 포함된 금액이므로 월정산 지출에 다시 더하지 않습니다.</p>
+  </div>
   <div id="draft-banner" class="notice draft-notice" hidden><div><strong>이 브라우저에 저장 전 입력이 있습니다.</strong><p id="draft-description"></p></div><div class="notice-actions"><button id="recover-draft" class="button primary" type="button">작성 내용 복구</button><button id="discard-draft" class="button" type="button">서버 자료 사용</button></div></div>
   <div id="conflict-banner" class="notice conflict-notice" role="alert" hidden><strong>다른 화면에서 이 월의 자료가 변경되었습니다.</strong><p id="conflict-description"></p><p>작성 중인 내용은 유지했습니다. 어느 자료를 사용할지 선택해 주세요.</p><div class="notice-actions"><button id="export-draft" class="button" type="button">작성본 CSV 받기</button><button id="read-server" class="button" type="button">서버 자료 다시 읽기</button><button id="overwrite-server" class="button primary" type="button">현재 작성본으로 저장</button></div></div>
   <fieldset id="book-fields" disabled><legend class="sr-only">운영 정산 입력표</legend><div class="primary-grid">

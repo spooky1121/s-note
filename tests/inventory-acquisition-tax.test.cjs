@@ -1,0 +1,147 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const tax = require('../assets/inventory-acquisition-tax.js');
+require('../assets/money.js');
+
+const purchase = Object.freeze({
+  priceWon: 33_000_000, category: 'passenger', use: 'private',
+  stock: true, acquiredOn: '2026-12-30'
+});
+const estimate = overrides => tax.calculate(Object.freeze({...purchase, ...overrides}));
+
+test('all eight reported payments agree with the invoice amounts in KRW', () => {
+  for (const [priceWon, expected] of [
+    [32_790_000, 344_290], [34_790_000, 365_290], [35_790_000, 375_790],
+    [38_790_000, 407_290], [33_000_000, 346_500], [28_500_000, 0], [29_000_000, 304_500]
+  ]) {
+    const result = estimate({priceWon});
+    assert.equal(result.rate, 7);
+    assert.equal(result.amountWon, expected, String(priceWon));
+  }
+  const light = estimate({priceWon: 7_000_000, category: 'lightPassenger'});
+  assert.equal(light.rate, 4);
+  assert.equal(light.amountWon, 0);
+});
+
+test('compare the unrounded gross tax with KRW 2 million, then apply 15% to the entire gross', () => {
+  for (const [category, lastExempt, grossHundredths] of [
+    ['passenger', 28_571_428, 199_999_996],
+    ['truck', 40_000_000, 200_000_000],
+    ['lightPassenger', 50_000_000, 200_000_000]
+  ]) {
+    const edge = estimate({category, priceWon: lastExempt});
+    assert.equal(edge.gross100, grossHundredths);
+    assert.equal(edge.relief, 'stockExempt');
+    assert.equal(edge.amountWon, 0);
+    const over = estimate({category, priceWon: lastExempt + 1});
+    assert.equal(over.relief, 'stock85');
+    assert.equal(over.amountWon, 300_000);
+  }
+  assert.equal(estimate({priceWon: 28_571_429}).gross100, 200_000_003);
+  // Gross 2,000,066.67 × 15% reaches 300,010.0005. Rounding gross first loses 10 won.
+  assert.equal(estimate({priceWon: 28_572_380}).amountWon, 300_000);
+  assert.equal(estimate({priceWon: 28_572_381}).amountWon, 300_010);
+  assert.equal(estimate({priceWon: 1_000_000_000_000}).amountWon, 10_500_000_000);
+});
+
+test('legal vehicle category and use determine the rate regardless of name and fuel', () => {
+  for (const [category, rate] of Object.entries({
+    passenger: 7, van: 5, truck: 5, special: 5, lightPassenger: 4, lightVan: 4, lightTruck: 4
+  })) {
+    const input = {category, stock: false, model: '경차', fuel: '전기', priceWon: 60_000_000};
+    assert.equal(estimate(input).amountWon, 600_000 * rate);
+    assert.equal(estimate({...input, use: 'business'}).amountWon, 2_400_000);
+  }
+  assert.equal(estimate({stock: false, priceWon: 500_000}).amountWon, 0);
+  assert.equal(estimate({stock: false, priceWon: 500_001}).amountWon, 35_000);
+});
+
+test('full purchase price is the default and the verified supply price is never inferred', () => {
+  const supply = {basis: 'supply', basisWon: 30_000_000, vatWon: 3_000_000, vatConfirmed: true};
+  const full = estimate({...supply, basis: 'price'});
+  assert.equal(full.baseWon, 33_000_000);
+  assert.equal(full.amountWon, 346_500);
+  assert.equal(estimate(supply).amountWon, 315_000);
+  for (const vatConfirmed of [undefined, false, 1, 'true']) {
+    assert.throws(() => estimate({...supply, vatConfirmed}), /부가세/);
+  }
+  assert.throws(() => estimate({...supply, basisWon: 33_000_001}), /공급가액/);
+  assert.equal(estimate({basis: 'custom', basisWon: 28_500_000}).amountWon, 0);
+  assert.equal(estimate({basis: 'custom', basisWon: 34_790_000}).amountWon, 365_290);
+});
+
+test('VAT requires the actual documented amounts, and never reduces a statutory floor', () => {
+  const proof = {basis:'supply', basisWon:32_790_000, vatWon:210_000, vatConfirmed:true};
+  assert.equal(estimate(proof).amountWon, 344_290);
+  for (const vatWon of [undefined, 0, 210_001, -1, 210_000.1])
+    assert.throws(() => estimate({...proof,vatWon}), /부가세/);
+  assert.equal(estimate({...proof,standardWon:33_000_000}).baseWon,33_000_000);
+});
+
+test('standard value, no reported price and verified statutory exceptions', () => {
+  const standardWon = 34_790_000;
+  assert.equal(estimate({standardWon}).amountWon,365_290);
+  assert.equal(estimate({standardWon, basis:'custom',basisWon:1_000_000}).baseWon,standardWon);
+  assert.equal(estimate({standardWon:31_000_000}).baseWon,33_000_000);
+  assert.equal(estimate({noDeclaration:true,standardWon:31_000_000}).baseWon,31_000_000);
+  assert.throws(() => estimate({noDeclaration:true}),/시가표준액/);
+  assert.throws(() => estimate({standardWon:-1}),/시가표준액/);
+  for (const exception of ['ledger', true, 'other', ['auction']])
+    assert.throws(() => estimate({standardWon,exception}),/법정 예외/);
+  for (const exception of Object.keys(tax.exceptions)) {
+    assert.equal(estimate({standardWon,exception}).baseWon,33_000_000);
+    assert.equal(estimate({noDeclaration:true,standardWon,exception}).standardApplied,false);
+  }
+});
+
+test('use the acquisition day and only the most favorable eligible relief', () => {
+  assert.throws(() => estimate({acquiredOn: '2024-12-31'}), /직접 입력/);
+  for (const acquiredOn of ['2025-01-01', '2027-12-31']) {
+    assert.equal(estimate({acquiredOn}).amountWon, 346_500);
+  }
+  assert.equal(estimate({acquiredOn: '2028-01-01'}).amountWon, 2_310_000);
+  const electric = {electric: true, acquiredOn: '2026-12-31'};
+  assert.equal(estimate(electric).relief, 'stock85');
+  assert.equal(estimate(electric).amountWon, 346_500);
+  assert.equal(estimate({...electric, priceWon: 28_500_000}).amountWon, 0);
+  assert.equal(estimate({...electric, stock: false}).amountWon, 910_000);
+  assert.equal(estimate({...electric, stock: false, acquiredOn: '2027-01-01'}).amountWon, 2_310_000);
+  assert.equal(estimate({...electric, acquiredOn: '2027-01-01'}).amountWon, 346_500);
+  const light = {category: 'lightPassenger', stock: false, lightRelief: true, priceWon: 40_000_000};
+  assert.equal(estimate(light).amountWon, 850_000);
+  assert.equal(estimate({...light, ...electric}).relief, 'electric');
+  assert.equal(estimate({...light, ...electric}).amountWon, 200_000);
+  assert.equal(estimate({...light, use: 'business'}).amountWon, 1_600_000);
+  assert.equal(estimate({...light, acquiredOn: '2027-12-31'}).amountWon, 850_000);
+  assert.equal(estimate({...light, acquiredOn: '2028-01-01'}).amountWon, 1_600_000);
+  for (const category of ['lightVan', 'lightTruck']) {
+    assert.equal(estimate({...light, category}).amountWon, 0);
+    assert.equal(estimate({...light, category, priceWon: 60_000_000}).amountWon, 360_000);
+  }
+});
+
+test('invalid amounts, dates and missing registration details cannot silently trigger an estimate', () => {
+  for (const value of [undefined, null, '', '33,000,000', -1, 0.1, NaN, Infinity, 1_000_000_000_001]) {
+    assert.throws(() => estimate({priceWon: value}));
+    for (const basis of ['custom', 'supply']) {
+      assert.throws(() => estimate({basis, basisWon: value, vatConfirmed: true}));
+    }
+  }
+  for (const acquiredOn of [undefined, '2025-02-29', '2026-13-01', '2026-2-03', '2026-03-01T00:00:00Z']) {
+    assert.throws(() => estimate({acquiredOn}), /날짜/);
+  }
+  for (const invalid of [
+    {category: ['passenger']}, {category: undefined, model: '승용차', fuel: '전기'}, {category: 'toString'}, {category: 'unknown'},
+    {use: undefined}, {use: 'dealer'}, {basis: 'guess'}, {basis: 'custom', basisWon: 0}
+  ]) assert.throws(() => estimate(invalid));
+});
+
+test('stored vehicle costs round-trip in integer KRW including a manual amount and an explicit zero', () => {
+  const {storeCar, car} = globalThis.SnoteMoney;
+  for (const acquisitionTax of [estimate({priceWon: 32_790_000}).amountWon, 0, 344_297]) {
+    const original = {moneyUnit: 'KRW', buy: 32_790_000, costs: {acquisitionTax, purchaseFee: 91_050}};
+    const wire = JSON.parse(JSON.stringify(storeCar(original)));
+    assert.deepEqual(car(wire), original);
+  }
+});
