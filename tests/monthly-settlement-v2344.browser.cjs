@@ -55,6 +55,32 @@ function configuredWorkbook(bytes,buyRate=100){
 }
 (async()=>{browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});try{
  {
+  const f=await fixture(375);try{
+   const panel=f.frame.locator('#purchase-tax-summary');
+   await selectMonth(f,'2026-10');
+   const totals=()=>f.frame.locator('.settlement-breakdown dd').allTextContents();
+   const before=await totals();
+   const activity=amountWon=>f.page.evaluate(amountWon=>TEST.activity(undefined,{dealerActivity:{
+    acquisitionTax:{amountWon,confirmedCount:1,estimatedCount:1,missingAmounts:1,missingPurchaseDates:2}
+   }}),amountWon);
+   await activity(344290);await tick(f);
+   assert.match(await panel.textContent(),/344,290원.*소계.*예상 취득세 1대 포함.*세액 미확인 1대.*매입일 미확인 2대/);
+   assert.match(await panel.textContent(),/원가에 포함/);
+   assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth),true);
+   await activity(0);await tick(f);
+   assert.equal(await f.frame.locator('#purchase-tax-amount').textContent(),'0원');
+   assert.deepEqual(await totals(),before);
+   assert.equal(await f.page.evaluate(()=>TEST.saves.length),0);
+   await selectMonth(f,'2026-11');await tick(f);
+   assert.equal(await panel.isVisible(),false);
+   await activity(346500);await tick(f);assert.equal(await panel.isVisible(),true);
+   await f.page.evaluate(()=>TEST.reset());await tick(f);
+   assert.equal(await panel.isVisible(),false);
+   assert.doesNotMatch(await panel.textContent(),/346,500/);
+   pass('mobile acquisition tax summary leaves prior month and totals untouched and clears on month or account switch');
+  }finally{await close(f);}
+ }
+ {
   const f=await fixture();try{
    assert.equal(f.requests.some(name=>/monthly-workbook-(?:xlsx|rate-settings)|xlsx.full/.test(name)),false,'No optional export/settings module on initial load');
    assert.equal(await f.frame.locator('#save-status').isVisible(),false);assert.equal(await f.frame.locator('#footer-status').isVisible(),false);

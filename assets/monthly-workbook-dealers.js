@@ -1,8 +1,10 @@
-/** Company-scoped dealer names and vehicle-date counts. No financial inputs are derived. */
+/** Company-scoped dealer counts and a read-only purchase tax summary. */
+import './money.js?v=2.76';
 import { normalizeBook } from './monthly-workbook-model.js?v=2.379';
 
 const NIL = '00000000-0000-0000-0000-000000000000';
 const PREFIX = 'dealer-member:';
+const MAX_VEHICLE_COST_WON = 1_000_000_000_000;
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) && value !== NIL;
 const monthOK = value => typeof value === 'string' && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -23,11 +25,34 @@ export function dealerMemberId(id) {
   return uuid(memberId) ? memberId : null;
 }
 
+// The company RPC returns the stored wire format, before the editor fills blank costs.
+function savedAcquisitionTax(car) {
+  if (!record(car.costs)) return null;
+  const raw = car.costs.acquisitionTax;
+  if (typeof raw !== 'number' && typeof raw !== 'string') return null;
+  const text = String(raw).trim(), krw = car.moneyUnit === 'KRW';
+  if (!krw && Object.hasOwn(car, 'moneyUnit')) return null;
+  if (text.length > 40 || !(krw ? /^\d+(?:\.0+)?$/ : /^\d+(?:\.\d{1,4}0*)?$/).test(text)) return null;
+  const amount = krw ? Number(text) : globalThis.SnoteMoney.toWon(text);
+  return Number.isSafeInteger(amount) && amount >= 0 && amount <= MAX_VEHICLE_COST_WON ? amount : null;
+}
+
+function normalizeTaxSummary(value) {
+  if (!record(value)) return null;
+  const { amountWon, confirmedCount, estimatedCount = 0, missingAmounts, missingPurchaseDates } = value;
+  if (!count(estimatedCount) || estimatedCount > confirmedCount) return null;
+  if (![confirmedCount, missingAmounts, missingPurchaseDates].every(count)) return null;
+  if (amountWon !== null && (!Number.isSafeInteger(amountWon) || amountWon < 0 || amountWon > confirmedCount * MAX_VEHICLE_COST_WON)) return null;
+  if (!confirmedCount && (missingAmounts || missingPurchaseDates) && amountWon !== null) return null;
+  return { amountWon, confirmedCount, missingAmounts, missingPurchaseDates, ...(estimatedCount ? { estimatedCount } : {}) };
+}
+
 /** Only call with a complete company RPC and an exact-count active member read. */
 export function buildDealerActivity({ companyId, month, key, members, datasets, owners }) {
   if (!uuid(companyId) || !monthOK(month) || typeof key !== 'string' || !key || key.length > 2000
       || !Array.isArray(members) || members.length > 50 || !Array.isArray(datasets) || datasets.length > 2000 || !Array.isArray(owners)) invalid();
   const dealers = [], byId = new Map(), datasetKeys = new Set(), sourceOwners = new Set();
+  const acquisitionTax = { amountWon: 0, confirmedCount: 0, missingAmounts: 0, missingPurchaseDates: 0 };
   for (const member of members) {
     if (!record(member) || !uuid(member.user_id) || member.company_id !== companyId || member.active !== true
         || !['dealer', 'admin'].includes(member.role) || typeof member.display_name !== 'string' || member.display_name.length > 120 || byId.has(member.user_id)) invalid();
@@ -48,8 +73,19 @@ export function buildDealerActivity({ companyId, month, key, members, datasets, 
       if (!record(car) || !['string', 'number'].includes(typeof car.id) || !String(car.id).trim() || String(car.id).length > 200
           || typeof car.id === 'number' && !Number.isSafeInteger(car.id) || ids.has(String(car.id)) || typeof car.status !== 'string') invalid();
       ids.add(String(car.id));
-      if (!dealer) continue; // Former/inactive owners retain their existing workbook rows.
       const bought = dateMonth(car.purchaseAt);
+      // All company purchases count once, even after sale or owner deactivation.
+      if (!bought) acquisitionTax.missingPurchaseDates++;
+      else if (bought === month) {
+        const amount = savedAcquisitionTax(car);
+        if (amount === null) acquisitionTax.missingAmounts++;
+        else {
+          acquisitionTax.confirmedCount++;
+          acquisitionTax.amountWon += amount;
+          if (car.inventoryAcquisitionTax?.mode === 'auto') acquisitionTax.estimatedCount = (acquisitionTax.estimatedCount || 0) + 1;
+        }
+      }
+      if (!dealer) continue; // Former/inactive owners retain their existing workbook rows.
       if (!bought) dealer.missingPurchaseDates++;
       else if (bought === month) dealer.buyCount++;
       if (car.status === '판매완료') {
@@ -70,7 +106,9 @@ export function buildDealerActivity({ companyId, month, key, members, datasets, 
     if (dealer.missingPurchaseDates) dealer.buyCount = null;
     if (dealer.missingSoldDates) dealer.sellCount = null;
   }
-  return { companyId, month, key, ready: true, dealers };
+  if (!Number.isSafeInteger(acquisitionTax.amountWon)
+      || !acquisitionTax.confirmedCount && (acquisitionTax.missingAmounts || acquisitionTax.missingPurchaseDates)) acquisitionTax.amountWon = null;
+  return { companyId, month, key, ready: true, dealers, acquisitionTax };
 }
 
 export function normalizeDealerActivity(value, { companyId, month } = {}) {
@@ -89,7 +127,8 @@ export function normalizeDealerActivity(value, { companyId, month } = {}) {
     seen.add(dealer.memberId); dealers.push({ memberId: dealer.memberId, name: sameName(dealer.name), buyCount: dealer.buyCount, sellCount: dealer.sellCount,
       missingPurchaseDates: dealer.missingPurchaseDates, missingSoldDates: dealer.missingSoldDates });
   }
-  return { companyId: value.companyId, month: value.month, key: value.key, ready: true, dealers };
+  return { companyId: value.companyId, month: value.month, key: value.key, ready: true, dealers,
+    acquisitionTax: normalizeTaxSummary(value.acquisitionTax) };
 }
 
 /** Links only unambiguous names; fees, memo, inactive rows and unrelated sections survive. */

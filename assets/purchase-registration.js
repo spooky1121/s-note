@@ -120,6 +120,7 @@
    if(isSale()){try{readSaleDraft(true);}catch(error){return reportError(error.message,2,error.field);}return true;}
    if(money(by('new-buy'),true)===null)return reportError('매입가를 원 단위 숫자로 입력해 주세요.',2,'new-buy');
    if(money(by('new-sell'))===null)return reportError('판매예정가를 원 단위 숫자로 입력해 주세요.',2,'new-sell');
+   try{window.SnotePurchaseTax?.sync('new',{strict:true});}catch(error){return reportError(error.message,2,error.field);}
    for(const el of panels[1].querySelectorAll('.cost-fieldgrid input.detail-money-input,.repair-amount'))if(money(el)===null)return reportError('비용을 0 이상 원 단위 숫자로 입력해 주세요.',2,el);
    for(const el of panels[1].querySelectorAll('.repair-memo'))if(!providedValid(el))return reportError('추가비용 메모를 확인해 주세요.',2,el);
   }
@@ -134,6 +135,7 @@
  function visibleControls(){return [...root.querySelectorAll('button,input,select,textarea,[tabindex="0"]')].filter(el=>!el.disabled&&!el.hidden&&el.getClientRects().length);}
  function showStep(which,{focus=true}={}){
   if(!form)return false;step=Math.max(1,Math.min(3,Number(which)||1));
+  if(step!==2)window.SnotePurchaseTax?.dismissNotice();
   panels.forEach((panel,i)=>{panel.hidden=i!==step-1;});
   progress.forEach((item,i)=>{item.classList.toggle('is-current',i===step-1);item.classList.toggle('is-complete',i<step-1);if(i===step-1)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');});
   previous.hidden=step===1;next.hidden=step===3;complete.hidden=step!==3;counter.textContent=step+' / 3';
@@ -210,7 +212,7 @@
   if(!mount())return;cancelClose();
   if(!keepPending)setMode(mode);
   ensureDialog();
-  if(!keepPending)reset();else{setPending(true);showStep(3,{focus:false});}
+  if(!keepPending){reset();window.SnotePurchaseTax?.startNew(!isSale());}else{setPending(true);showStep(3,{focus:false});}
   if(!isSale()){window.SnoteVehicleCostSettings?.renderRegistrationFields({resume:keepPending});
    if(!keepPending)void window.SnoteVehicleCostSettings?.refresh({view:'new',force:true});}
   applyModeControls();

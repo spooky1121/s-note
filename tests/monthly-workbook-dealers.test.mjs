@@ -17,6 +17,66 @@ function source(overrides = {}) {
 }
 const activity = overrides => buildDealerActivity(source(overrides));
 const linked = (book, memberId) => book.dealers.find(row => dealerMemberId(row.id) === memberId);
+const taxed = (id, acquisitionTax, extra = {}) => ({ ...car(id), costs: { acquisitionTax }, ...extra });
+const summary = rows => activity({ datasets: [dataset(first, rows)], owners: [{ id: first }] }).acquisitionTax;
+
+test('estimates are labelled and counted once with manual and confirmed taxes, never from metadata', () => {
+  const entries = ['auto','confirmed','manual'].map((mode,i) => taxed(mode, [34.429,1,0][i], {inventoryAcquisitionTax:{mode,priceWon:33000000}}));
+  const result = summary(entries);
+  assert.equal(result.estimatedCount,1);
+  assert.equal(result.amountWon,354290);
+  const activityWithTax = {...activity(),acquisitionTax:result};
+  assert.deepEqual(normalizeDealerActivity(activityWithTax,{companyId}).acquisitionTax,result);
+  assert.equal(normalizeDealerActivity({...activityWithTax,acquisitionTax:{...result,estimatedCount:4}},{companyId}).acquisitionTax,null);
+});
+
+test('purchase tax uses saved amounts once in KRW, independent of sale date, active membership and dealer fees', () => {
+  const cases = source({ datasets: [
+    dataset(first, [
+      taxed('one', 34.429, { status: '판매완료', soldAt: '2026-12-01', buy: 9999 }),
+      taxed('two', '365290', { moneyUnit: 'KRW' }),
+      taxed('zero', 0),
+      taxed('sold', 100, { purchaseAt: '2026-10-31', status: '판매완료', soldAt: '2026-11-12' }),
+      taxed('future', 'bad', { purchaseAt: '2026-12-01' })
+    ]),
+    dataset(second, [taxed('one', '0.0001', { purchaseAt: '2026/11/1' })]),
+    dataset(former, [taxed('old', 375790, { moneyUnit: 'KRW', purchaseAt: '2026.11.30' })])
+  ], owners: [{ id: first }, { id: second }, { id: former }] });
+  const before = structuredClone(cases);
+  const result = buildDealerActivity(cases);
+  assert.deepEqual(result.acquisitionTax, { amountWon: 1085371, confirmedCount: 5, missingAmounts: 0, missingPurchaseDates: 0 });
+  assert.deepEqual(cases, before);
+  assert.deepEqual(result.dealers.map(row => row.buyCount), [3, 1]);
+  const book = createBook(cases.month), withTax = mergeDealerActivity(book, result, { companyId });
+  assert.deepEqual(withTax, mergeDealerActivity(book, { ...result, acquisitionTax: undefined }, { companyId }));
+  assert.equal(JSON.stringify(withTax.book).includes('acquisitionTax'), false);
+});
+
+test('a stored zero and a complete empty month differ from missing dates and malformed or absent tax', () => {
+  assert.deepEqual(summary([]), { amountWon: 0, confirmedCount: 0, missingAmounts: 0, missingPurchaseDates: 0 });
+  assert.deepEqual(summary([taxed('exempt', 0, { moneyUnit: 'KRW' })]), { amountWon: 0, confirmedCount: 1, missingAmounts: 0, missingPurchaseDates: 0 });
+  const undated = [undefined, '', '2026-11-31', 'not-a-date'].map((purchaseAt, id) => taxed('u' + id, 100, { purchaseAt }));
+  assert.deepEqual(summary(undated), { amountWon: null, confirmedCount: 0, missingAmounts: 0, missingPurchaseDates: 4 });
+  const invalid = [null, '', ' ', 'abc', -1, '123원', true, 0.00001, 1e20, Number.MAX_SAFE_INTEGER].map((value, id) => taxed('i' + id, value));
+  invalid.push(car('missing'), taxed('fraction', 1.5, { moneyUnit: 'KRW' }), taxed('unit', 50, { moneyUnit: 'USD' }),
+    taxed('over-limit', 1_000_000_000_001, { moneyUnit: 'KRW' }));
+  assert.deepEqual(summary(invalid), { amountWon: null, confirmedCount: 0, missingAmounts: invalid.length, missingPurchaseDates: 0 });
+  assert.deepEqual(summary([...invalid, ...undated, taxed('known', '34.429')]),
+    { amountWon: 344290, confirmedCount: 1, missingAmounts: invalid.length, missingPurchaseDates: undated.length });
+  const overflow = Array.from({ length: 9008 }, (_, id) => taxed(id, 1_000_000_000_000, { moneyUnit: 'KRW' }));
+  assert.deepEqual(summary(overflow), { amountWon: null, confirmedCount: overflow.length, missingAmounts: 0, missingPurchaseDates: 0 });
+});
+
+test('the child accepts only aggregate tax fields and never infers a total from a malformed or stale source', () => {
+  const value = activity(), acquisitionTax = summary([taxed('saved', 0)]);
+  const normalize = input => normalizeDealerActivity({ ...value, acquisitionTax: input }, { companyId }).acquisitionTax;
+  assert.deepEqual(normalize({ ...acquisitionTax, customer: 'hidden' }), acquisitionTax);
+  for (const invalid of [undefined, null, {}, { ...acquisitionTax, amountWon: -1 }, { ...acquisitionTax, amountWon: 1.2 },
+    { ...acquisitionTax, amountWon: Number.MAX_SAFE_INTEGER + 1 }, { ...acquisitionTax, missingAmounts: '1' },
+    { ...acquisitionTax, confirmedCount: 0, missingAmounts: 1 }]) assert.equal(normalize(invalid), null);
+  assert.equal(normalizeDealerActivity(value, { companyId: foreignId }), null);
+  assert.equal(normalizeDealerActivity(value, { month: '2026-12' }), null);
+});
 
 test('exact purchase month and completed sold month count independently using authoritative dataset owner', () => {
   const rows = [car('purchase', '2026/11/3'), car('sold', '2026-10-01', '판매완료', '2026.11.4'), car('both', '2026-11-30', '판매완료', '2026-11-30'),
