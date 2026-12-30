@@ -50,6 +50,45 @@ function fixture({user={username:A,role:'dealer'},rows=fleet(),filter='all',page
 }
 const plain=html=>String(html).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
 
+const financeVehicleNames = [
+ {fields:{make:'현대',model:'제네시스 쿠페'},label:'제네시스 쿠페'},
+ {fields:{make:'현대',model:'제네시스 DH'},label:'제네시스 DH'},
+ {fields:{make:'현대',model:'현대 제네시스 DH'},label:'제네시스 DH'},
+ {fields:{make:'',brand:'Hyundai',model:'Genesis Coupe'},label:'Genesis Coupe'},
+ {fields:{manufacturer:'벤츠',model:'마이바흐 S 580 4MATIC'},label:'마이바흐 S 580 4MATIC'},
+ {fields:{make:'',taxonomyCatalogRef:{make:'현대'},model:'제네시스 BH'},label:'제네시스 BH'},
+ {fields:{make:'제네시스',model:'제네시스 GV80'},label:'GV80'},
+ {fields:{make:'기아',model:'기아K5'},label:'K5'},
+ {fields:{make:'테슬라',model:'테슬라 모델 Y 롱레인지'},label:'모델 Y 롱레인지'},
+ {fields:{make:'벤츠',model:'Mercedes Benz C 200'},label:'C 200'},
+ {fields:{make:'랜드로버',model:'Land Rover · 디펜더'},label:'디펜더'},
+ {fields:{make:'폴스타',model:'폴스타 폴스타 2'},label:'폴스타 2'},
+ {fields:{make:'현대',model:'더 뉴 그랜저'},label:'더 뉴 그랜저'},
+ {fields:{model:'BMW 520d'},label:'520d'},
+ {fields:{make:'현대',model:'',name:'제네시스 쿠페 2.0'},label:'제네시스 쿠페 2.0'}
+];
+
+for (const kind of ['sales','profit']) {
+ test(`${kind} detail only removes the matching manufacturer prefix from vehicle names`, () => {
+  const rows = financeVehicleNames.map(({fields}, index) =>
+   sold(index + 1, A, `2026-12-${String(index + 1).padStart(2, '0')}`, fields));
+  const f = fixture({rows});
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT,'assets/manufacturer-icons.js'),'utf8'), {
+   window:f.world, URL,
+   document:{currentScript:{src:'https://snote.test/assets/manufacturer-icons.js'},readyState:'loading',addEventListener(){}}
+  });
+  assert.equal(typeof f.world.SnoteVehicleListName?.format, 'function');
+
+  const model = f.run('snoteDealerFinanceModel()');
+  const html = f.run('snoteFinanceDetailHTML')(kind, model);
+  const names = Array.from(html.matchAll(/<td class="snote-fd-car" data-label="[^"]+">([^<]*)/g), match => match[1]);
+  assert.deepEqual(names, financeVehicleNames.map(({label}) => label));
+  assert.deepEqual(Array.from(model[kind].rows, row => row.name),
+   financeVehicleNames.map(({fields}) => fields.model || fields.name));
+  assert.deepEqual(rows.map(row => row.model), financeVehicleNames.map(({fields}) => fields.model));
+ });
+}
+
 test('every figure is the signed-in dealer’s own: other dealers and the dealer filter never leak in',()=>{
  for(const filter of ['all',B,ADMIN]){
   const f=fixture({filter}),m=f.run('snoteDealerFinanceModel()');
@@ -166,7 +205,7 @@ test('the page wiring keeps the table, pager, filter bar and cache keys on the o
  assert.match(core,/\|\|route==='finance'&&!isAccountant\(\);/,'the dealer filter bar is hidden on an admin’s own finance page');
  assert.match(core,/if\(next!=='finance'\)window\.snoteCloseFinanceDetail\?\.\(\);/,'navigate works even where only navigate is loaded');
  assert.equal((core.match(/window\.snoteCloseFinanceDetail\?\.\(\)/g)||[]).length>=2,true,'logout resets close the detail');
- assert.match(index,/snote-app-core\.js\?v=2\.398/);assert.match(index,/assets\/dealer-finance-detail\.css\?v=2\.373/);
+ assert.match(index,/snote-app-core\.js\?v=2\.401/);assert.match(index,/assets\/dealer-finance-detail\.css\?v=2\.373/);
   // The edited core is refreshed; unchanged finance styles keep their cache key.
   const release = index.match(/data-snote-release="(\d+\.\d+)"/)?.[1];
   const [major, minor] = release.split('.').map(Number);
