@@ -171,7 +171,7 @@ test('37 additional emblems are real transparent local PNGs, centered in unchang
 test('both entry points load the expanded registry version without changing the stylesheet version', () => {
   for (const [file, cssVersion] of [['index.html','2.316'], ['operator.html','2.271']]) {
     const html = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-    assert.equal((html.match(/assets\/manufacturer-icons\.js\?v=2\.372/g) || []).length, 1, file);
+    assert.equal((html.match(/assets\/manufacturer-icons\.js\?v=2\.397/g) || []).length, 1, file);
     assert(html.includes('assets/manufacturer-icons.css?v=' + cssVersion), file);
   }
 });
@@ -225,4 +225,30 @@ test('operator and shared vehicle make inputs retain values and read-only guards
     operator.value='신규 제조사'; operator.dispatchEvent(new f.w.Event('input', {bubbles:true}));
     assert.equal(operator.value, '신규 제조사'); assert.equal(operator.classList.contains('snote-manufacturer-input'), false); assert.equal(shared.readOnly, true);
   } finally { f.close(); }
+});
+test('vehicle list titles omit one matching make and preserve the model and trim', () => {
+ const f=fixture();
+ try {
+  const {format,car,html}=f.w.SnoteVehicleListName;
+  for(const [raw,make,expected] of [
+   ['기아 더 뉴 카니발 4세대 9인승','기아','더 뉴 카니발 4세대 9인승'],
+   ['제네시스 GV80','제네시스','GV80'],['제네시스 쿠페','현대','제네시스 쿠페'],
+   ['현대 제네시스 DH','현대','제네시스 DH'],['폴스타 폴스타 2','폴스타','폴스타 2'],
+   ['메르세데스-벤츠 E-클래스 W213','벤츠','E-클래스 W213'],
+   ['Mercedes Benz C 200','벤츠','C 200'],['BMW 520d',null,'520d'],
+   ['KG모빌리티(쌍용) 토레스','KG 모빌리티','토레스'],
+   ['쉐보레(GM대우) 스파크','쉐보레','스파크'],['기아K5','기아','K5'],
+   ['Land Rover · 디펜더',null,'디펜더'],['현대자동차  쏘나타',null,'쏘나타'],
+   ['기타 수입차 가상 모델','기타 수입차','가상 모델'],['테슬라 모델 Y',null,'모델 Y'],
+   ['더 뉴 그랜저','현대','더 뉴 그랜저'],['미니밴 L',null,'미니밴 L'],
+   ['현대','현대','현대'],['기아 -','기아','기아 -'],['BMWX5',null,'BMWX5'],
+   ['뉴 모델 현대',null,'뉴 모델 현대'],['',null,'']
+  ])assert.equal(format(raw,make),expected,raw);
+  const row=Object.freeze({model:'기아 K5 <b>GT</b>'});
+  assert.equal(car(row),'K5 <b>GT</b>');
+  assert.equal(html(row,true),'K5 &lt;b&gt;GT&lt;/b&gt;');
+  assert.match(html(row),/data-snote-manufacturer="kia"/);
+  assert.match(f.api.html('기아',row.model),/기아 K5/);
+  assert.equal(row.model,'기아 K5 <b>GT</b>');
+ }finally{f.close();}
 });

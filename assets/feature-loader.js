@@ -21,7 +21,7 @@
   documentImage:['document-image.js?v=2.334'],
   registrationReview:['registration-field-review.js?v=2.346'],
   dealerLookup:['dealer-lookup.js?v=2.316'],
-  companyListings:['company-listings.js?v=2.392'],
+  companyListings:['company-listings.js?v=2.397'],
   friendsMessages:['friends-messages.js?v=2.345'],
   googleCalendar:['google-calendar-settings.js?v=2.355'],
   dealerForms:['image-print.js?v=2.319','dealer-forms-client.js?v=2.278','dealer-forms-image.js?v=2.278','forms-spreadsheet-preview.js?v=2.278','dealer-forms.js?v=2.315'],

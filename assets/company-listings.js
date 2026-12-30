@@ -23,6 +23,7 @@
  const money=row=>row.sell===null?'미등록':number.format(row.sell)+'원';
  const mileage=row=>row.km===null?'미등록':number.format(row.km)+' km';
  const model=row=>row.model||[row.make,row.group,row.generation].filter(Boolean).join(' ')||'차량정보 미등록';
+ const listModel=row=>window.SnoteVehicleListName?.format(model(row),row.make)||model(row);
  const grade=row=>[row.grade,row.subgrade].filter(Boolean).join(' · ');
  function message(s,value,state='idle'){s.message.textContent=value;s.message.dataset.state=state;s.message.hidden=!value;}
  function closeDetail(s,restore=true){stopDocuments(s);if(!s.dialog)return;const dialog=s.dialog,opener=s.opener;s.dialog=null;s.openKey=null;s.opener=null;try{if(dialog.open)dialog.close();}catch{}dialog.replaceChildren();dialog.remove();if(restore&&current(s)){const target=opener?.isConnected?opener:s.search;if(target?.getClientRects().length)target.focus({preventScroll:true});}}
@@ -150,9 +151,9 @@
   s.count.textContent=number.format(rows.length)+'대';s.pageNumber=Math.max(0,Math.min(s.pageNumber,Math.ceil(rows.length/PAGE_SIZE)-1));const visible=rows.slice(s.pageNumber*PAGE_SIZE,(s.pageNumber+1)*PAGE_SIZE);
   stopThumbs(s);s.body.replaceChildren();
   for(const row of visible){
-   const tr=node('tr','company-listing-row');tr.dataset.companyVehicle=key(row);tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',(row.plate||model(row))+' 차량정보 보기');
+   const tr=node('tr','company-listing-row');tr.dataset.companyVehicle=key(row);tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label',(row.plate||listModel(row))+' 차량정보 보기');
    tr.addEventListener('click',()=>openDetail(s,row,tr));tr.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openDetail(s,row,tr);}});
-   const vehicle=node('td','company-listing-name'),vehicleCell=node('div','company-listing-vehicle'),words=node('div','company-listing-words');words.append(node('strong','',model(row)),brand(row));if(grade(row))words.append(node('small','company-listing-grade',grade(row)));vehicleCell.append(thumbnailBox(s,row),words);vehicle.append(vehicleCell);
+   const vehicle=node('td','company-listing-name'),vehicleCell=node('div','company-listing-vehicle'),words=node('div','company-listing-words');words.append(node('strong','',listModel(row)),brand(row));if(grade(row))words.append(node('small','company-listing-grade',grade(row)));vehicleCell.append(thumbnailBox(s,row),words);vehicle.append(vehicleCell);
    const plate=node('td','company-listing-plate',row.plate||'미등록'),spec=node('td','company-listing-spec');spec.append(node('span','',year(row)),node('small','',[mileage(row),row.fuel,row.color].filter(Boolean).join(' · ')));
    const dealer=node('td','company-listing-dealer',row.dealerName||'미등록'),price=node('td','company-listing-price',money(row)),state=node('td','company-listing-state');state.append(badge(row));
    tr.append(vehicle,plate,spec,dealer,price,state);s.body.append(tr);
