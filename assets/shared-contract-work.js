@@ -63,7 +63,8 @@
   if(!live())return false;
   if(state!=='registered'){toast(state==='missing'?'차량 등록 딜러의 입금계좌가 등록되어 있지 않습니다.':'차량 등록 딜러의 입금계좌를 확인하지 못했습니다. 다시 시도해 주세요.');return false;}
   if(!String(work.sourceCompany.name||'').trim()){toast('차량 등록 딜러의 상사 정보를 확인하지 못했습니다.');return false;}
-  const c=workCar;quoteCarId=c.id;delete document.getElementById('quote-overlay').dataset.snoteHistoryDirty;
+  const evData=await snoteQuoteEvData();if(!live())return false;
+  const c=workCar;snoteQuoteEvSetContext(c,c,evData);quoteCarId=c.id;delete document.getElementById('quote-overlay').dataset.snoteHistoryDirty;
   const set=(id,value)=>{const e=document.getElementById(id);if(e)e.value=String(value??'');};
   set('quote-car-name',c.model||'');set('quote-plate',c.plate||'');set('quote-grade',c.grade||'');set('quote-year',c.year||'');set('quote-km',formatKm(c.km||0)+'㎞');set('quote-extra',c.extra||'');set('quote-color',c.color||'');
   quoteVehiclePrice=Math.round(c.status==='판매완료'?salePrice(c):Number(c.sell)||0);
