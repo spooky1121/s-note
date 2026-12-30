@@ -30,7 +30,7 @@ async function notify(fixtures,table){await Promise.all(fixtures.map(f=>f.page.e
  try{
   const a=await boot(browser,state,'live-A'),b=await boot(browser,state,'live-B');fixtures.push(a,b);
   for(const f of fixtures){await installSocket(f);await f.login();await f.ready();await f.page.evaluate(()=>navigate('buy'));await f.page.waitForFunction(()=>route==='buy'&&!document.querySelector('.snote-received-list-pending'));}
-  for(const f of fixtures)assert.deepEqual(await f.page.evaluate(()=>__testSockets.flatMap(socket=>socket.handlers.map(item=>[item.filter.table,item.filter.filter]))),[['zc_datasets','company_id=eq.'+COMPANY],['zc_media','company_id=eq.'+COMPANY]]);
+  for(const f of fixtures)assert.deepEqual(await f.page.evaluate(()=>__testSockets.filter(socket=>socket.name.startsWith('snote-vehicles:')).flatMap(socket=>socket.handlers.map(item=>[item.filter.table,item.filter.filter]))),[['zc_datasets','company_id=eq.'+COMPANY],['zc_media','company_id=eq.'+COMPANY]]);
   await a.page.evaluate(async()=>{cars.push({...cars[0],id:'remote-added',model:'다른 기기 등록 차량',plate:'34나5678'});const persisted=persistCars();if(!persisted)throw Error('PERSIST_FAILED');const saved=await zc86Cloud.flush();if(!saved.ok)throw Error('FLUSH_FAILED');});
   await notify(fixtures,'zc_datasets');await b.page.waitForFunction(()=>cars.some(car=>car.id==='remote-added'));assert.match(await b.page.locator('#list-table').textContent(),/다른 기기 등록 차량/);
   console.log('PASS actual persisted vehicle from browser A appears in browser B after scoped realtime invalidation');

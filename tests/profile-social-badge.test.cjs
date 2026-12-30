@@ -20,6 +20,10 @@ test('old account replies cannot clear or replace the new account counts',t=>{
  f.push(0,0,null);assert.equal(f.badge().textContent,'7');f.reset();assert.equal(f.badge().hidden,true);assert.equal(f.counter('friends').hidden,true);assert.equal(f.profile.dataset.unreadCount,'0');
 });
 test('counters cap visually at 99+ and reject invalid event counts',t=>{
- const f=fixture(t);f.push(101,205);assert.equal(f.badge().textContent,'99+');assert.equal(f.counter('friends').textContent,'99+');assert.equal(f.counter('messages').textContent,'99+');
+ const f=fixture(t);
+ f.push(99,0);assert.equal(f.badge().textContent,'99');assert.equal(f.counter('friends').textContent,'99');
+ f.push(99,1);assert.equal(f.badge().textContent,'99+');assert.equal(f.profile.dataset.unreadCount,'100');
+ f.push(0,100);assert.equal(f.counter('messages').textContent,'99+');
+ f.push(101,205);assert.equal(f.badge().textContent,'99+');assert.equal(f.counter('friends').textContent,'99+');assert.equal(f.counter('messages').textContent,'99+');
  f.push(NaN,-1);assert.equal(f.profile.dataset.unreadCount,'306');f.push(0,0);assert.equal(f.badge().hidden,true);
 });
