@@ -9,9 +9,9 @@ async function database(){
   const db=new PGlite(process.env.SNOTE_FIXTURE_DB || 'memory://');
   if(!(await db.query("select to_regclass('snote_valuation_private.prices') as id")).rows[0].id){
     await db.exec(`create role anon; create role authenticated; create role service_role;
-      create schema snote_session_private; create schema snote_taxonomy_private;
-      create function snote_session_private.is_current() returns boolean language sql as
-      $$ select current_setting('fixture.session',true)='active' $$;
+      create schema auth; create schema snote_taxonomy_private;
+      create function auth.uid() returns uuid language sql as
+      $$ select case when current_setting('fixture.session',true)='active' then '11111111-1111-4111-8111-111111111111'::uuid end $$;
       create function snote_taxonomy_private.member(w boolean) returns integer language plpgsql as $$
       begin if current_setting('fixture.actor',true) not in ('admin','dealer') then raise insufficient_privilege; end if; return 1; end $$;`);
     await db.exec(sql);
@@ -34,7 +34,9 @@ async function check(db){
     await assert.rejects(search({}),{code:'42501'});
     await db.exec('reset role');
   }
-  await db.exec("set role authenticated; set fixture.session='active'; set fixture.actor='accountant'");
+  await db.exec("set role authenticated; set fixture.session='none'; set fixture.actor='dealer'");
+  await assert.rejects(search({}),{code:'42501'});
+  await db.exec("set fixture.session='active'; set fixture.actor='accountant'");
   await assert.rejects(search({}),{code:'42501'});
   await db.exec("set fixture.actor='dealer'");
   const {match,candidates,total}=await search({});

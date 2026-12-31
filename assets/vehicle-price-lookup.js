@@ -111,17 +111,17 @@
     const candidates = data.candidates.filter(row => valid(row, query))
       .sort((a,b) => score(b, query) - score(a, query));
     const complete = primary && candidates.length === data.total;
-    return {candidates, match:complete ? resolve(evidence, query, candidates) : null, total:data.total};
+    return {candidates, formatMissing:!!query.formatKey&&!primary, match:complete ? resolve(evidence, query, candidates) : null, total:data.total};
   }
   // Both the purchase form and read-only audits must verify the workbook
   // and the same residual table before displaying any reference value.
-  async function verifiedSearch(input, bridge, rules) {
+  async function verifiedRows(input, bridge, rules) {
     const ctx=bridge?.context();
     if(!ctx?.canWrite)throw Error('매입 권한을 확인해 주세요.');
     const result=await search(input,async query=>{
       const data=await bridge.prices(ctx,query);
       if(data?.source?.sha256!==source.sha256 || data.rules?.id!==rules.id
-          ||data.rules.sha256!==rules.sha256 ||data.rules.provisionalUnitWon!==rules.provisionalUnitWon)
+          ||data.rules.sha256!==rules.sha256 ||data.rules.standardUnitWon!==rules.standardUnitWon)
         throw Error('고시와 잔가율의 자료 버전을 확인해 주세요.');
       return data;
     });
@@ -134,6 +134,74 @@
     const official={...input,make:rows[0].make};
     const match=resolve(official,request(official),result.candidates);
     return {...result,match};
+  }
+  // These rules apply to an individual approved workbook, never to stored OCR.
+  const formatAliases=Object.freeze({2027:Object.freeze({TESLA:Object.freeze({'003':'3'})})});
+  function teslaTitle(value){
+    return key(value||'').replace(/^(?:TESLA|테슬라)/,'').replace(/^모델/,'MODEL')
+      .replace('프리미엄','PREMIUM').replace('스탠다드','STANDARD').replace('레인지','RANGE')
+      .replace('롱','LONG').replace('퍼포먼스','PERFORMANCE').replace('플러스','PLUS');
+  }
+  function teslaSpec(input,detail){
+    const title=teslaTitle(input.name);
+    const parts=/^(MODEL[3Y])(.*)$/.exec(title);
+    if(!parts||!['TESLA','테슬라'].includes(key(input.make||'')))return null;
+    const format=String(input.format||'').trim();
+    const mapped=formatAliases[input.year]?.TESLA[format]||format;
+    const edition=value=>value.replace(/^(LONGRANGE|PERFORMANCE)AWD$/,'$1');
+    const written=edition(parts[2]);
+    const grade=edition(teslaTitle(detail.grade)+teslaTitle(detail.subgrade));
+    const trim=written||grade;
+    const generation=teslaTitle(detail.generation);
+    const valid=!!trim&&(!grade||grade===trim)&&(!generation||generation===parts[1]||generation===parts[1]+trim)
+      &&(!input.model||teslaTitle(input.model)===parts[1]+trim)
+      &&input.category==='passenger'&&(!input.origin||input.origin==='imported')&&key(input.fuel||'')==='전기'
+      &&['private','business'].includes(detail.use);
+    return {mapped,format,title:parts[1]+trim,valid};
+  }
+  async function verifiedSearch(input,bridge,rules,detail={}){
+    const spec=teslaSpec(input,detail);
+    const query=spec?{...input,format:spec.mapped}:input;
+    const result=await verifiedRows(query,bridge,rules);
+    const rawFormat=String(input.format||'');
+    const audit={rawFormat,searchFormat:spec?.mapped||rawFormat,year:input.year};
+    if(!spec)return {...result,...audit};
+    const matches=result.candidates.filter(row=>row.kind==='format'&&row.makeKey==='TESLA'&&row.format===spec.mapped&&
+      row.category==='passenger'&&row.origin==='imported'&&row.eco&&row.fuelKey==='전기'&&row.nameKey===spec.title);
+    const match=spec.valid&&spec.mapped==='3'&&result.total===result.candidates.length&&matches.length===1?matches[0]:null;
+    return {...result,...audit,match,strict:true,method:!match?'review':spec.format!==spec.mapped?'tesla-003-2027':'exact'};
+  }
+  async function purchaseLookup(input,bridge,rules,detail){
+    const result=await verifiedSearch(input,bridge,rules,detail);
+    const {rawFormat,searchFormat,method}=result;
+    const decision={...purchaseDecision(input,result,detail),rawFormat,searchFormat,method};
+    if(decision.row||!input.format||!input.make||!input.category||!result.formatMissing)
+      return {result,decision};
+    // Missing format. Only an explicitly confirmed model entry may replace it.
+    // Prefix hits may be reviewed but never automatically priced by similarity.
+    const isRayEV=key(searchFormat)==='TAM52CW-B-4-G7A'&&['기아','KIA'].includes(key(input.make));
+    const model=input.model||(isRayEV?'레이EV':input.name);
+    if(!model||key(model).length<2)return {result,decision};
+    const byModel=await verifiedRows({...input,format:'',name:'',model},bridge,rules);
+    const brand=globalThis.SnoteRegistrationCatalog?.classify(input.name);
+    const maker=key(input.make),names=new Set([maker,aliases.get(maker)]);
+    if(brand?.labels.includes(maker))for(const m of brand.labels)names.add(m);
+    const rows=byModel.candidates.filter(r=>r.kind==='model'&&names.has(r.makeKey)&&r.modelKey===key(model));
+    // W is absent from the 2027 notice. Show reference rows apart from the
+    // selector, so none can be applied to W by choosing a similar identifier.
+    const ray=input.year===2027&&isRayEV;
+    if(ray){
+      const list=await verifiedRows({year:2027,origin:'domestic',category:'passenger',make:'기아',name:'레이EV',fuel:'전기',format:''},bridge,rules);
+      decision.comparisons=['V','U','S'].flatMap(letter=>list.candidates.filter(r=>r.make==='기아'&&r.nameKey==='레이EV'&&r.fuel==='전기'
+        &&r.format==='TAM52C'+letter+'-B-4-G7A'));
+    }
+    const complete=byModel.total===byModel.candidates.length;
+    if(!ray&&!result.strict&&complete&&rows.length===1&&input.origin&&input.model&&
+      (!rows[0].eco||rows[0].fuelKey===key(input.fuel||''))&&['private','business'].includes(detail.use)){
+      return {result:{...byModel,candidates:rows,total:1},decision:{...decision,row:rows[0],method:'model'}};
+    }
+    return {result:{...byModel,candidates:rows,total:complete?rows.length:byModel.total},
+      decision:{...decision,method:'model',fallback:true,canUseInitial:complete&&!rows.length}};
   }
   // Compare the complete model and trim. Sport, M Sport Pro and special
   // editions remain distinct. The registration and workbook strings stay raw.
@@ -165,6 +233,7 @@
   function purchaseDecision(input,result,detail={}) {
     const {candidates,match,total}=result;
     const original={row:match||null};
+    if(result.strict)return match&&!input.origin?{...original,inferredOrigin:match.origin}:original;
     if(!input.name||!input.make||!input.format||!request(input)||
        total!==candidates.length||input.model&&key(input.model)!==key(input.name))return original;
     // Only infer an origin for a probable row when the complete lookup
@@ -180,15 +249,9 @@
     const norm=v=>key(String(v||''));
     const make=norm(input.make),name=norm(input.name),format=norm(input.format);
     const generation=norm(detail.generation),grade=norm(detail.grade),trim=norm(detail.subgrade);
-    const years=[detail.modelYear,detail.manufactureYear,detail.manufactureYearMonth?.slice(0,4)].filter(Boolean);
     const modelYear=String(detail.modelYear||'');
     const same=candidates.filter(r=>r.kind==='format'&&r.category===categories.get(input.category)&&
       r.origin===input.origin&&r.formatKey===format);
-    if(!same.length&&!match){
-      const old=years.length>0&&(!detail.manufactureYearMonth||!detail.manufactureYear||
-        String(detail.manufactureYear)===detail.manufactureYearMonth.slice(0,4))&&years.every(y=>/^(19\d\d|2000)$/.test(String(y)));
-      return old&&total===0?{row:null,oldMiss:true}:original;
-    }
     const desired=aliases.get(make)||make;
     const mini=['미니','MINI','BMW'].includes(make)&&input.origin==='imported'&&
       ['클럽맨','쿠퍼클럽맨','미니쿠퍼클럽맨','CLUBMAN','COOPERCLUBMAN','MINICOOPERCLUBMAN'].includes(name);
@@ -227,11 +290,12 @@
     }else if(make==='현대'&&name==='스타렉스'&&generation==='그랜드스타렉스')label='그랜드스타렉스';
     else if(make==='현대'&&name==='제네시스'&&generation==='제네시스쿠페')label='제네시스쿠페';
     else if(make==='기아'&&name==='K5'&&generation==='K5하이브리드')label='K5하이브리드';
+    else if(make==='기아'&&name==='레이'&&generation.endsWith('레이EV')&&norm(input.fuel)==='전기')label='레이EV';
     else if(make==='기아'&&name==='카니발'&&grade.includes('하이리무진'))label='카니발하이리무진';
     else if(desired==='MERCEDES-BENZ'&&['GLC-클래스','GLC클래스','GLC-CLASS'].includes(name)&&grade==='GLC300E4MATIC')label='GLC300E4MATIC';
     if(label)return decide(family.filter(r=>r.nameKey===label),'분류표 차명·등급 대조');
     if(match)return original;
     return decide(family.filter(r=>r.nameKey===name),'제조사·차명·형식 표기 대조');
   }
-  return Object.freeze({source, search, verifiedSearch, purchaseDecision});
+  return Object.freeze({source, search, verifiedSearch, purchaseDecision, purchaseLookup});
 });

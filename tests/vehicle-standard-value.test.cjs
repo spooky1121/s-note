@@ -18,7 +18,7 @@ test('browser and Node use the same immutable, serializable rule and source', ()
   const result = estimate();
   assert.ok(Object.isFrozen(api.rules) && Object.isFrozen(result));
   assert.equal(result.sourceSha256,'ce4a6990692e1383530a891a4b0493b7c29756d49b47e008ef5a564ac9a0bfc4');
-  assert.equal(result.ruleId,'kr-vehicle-2027-477-v1');
+  assert.equal(result.ruleId,'kr-vehicle-2027-477-v2');
   assert.deepEqual(JSON.parse(JSON.stringify(browser.SnoteVehicleStandardValue.calculate(sample))),result);
 });
 
@@ -31,8 +31,8 @@ test('Tesla type 3 uses the selected price, then the shared tax calculator appli
   assert.equal(longRange.standardWon,34_000_000);
   assert.equal(longRange.warning,'');
   assert.equal(rwd.rawWon,26_515_000);
-  assert.equal(rwd.standardWon,26_510_000);
-  assert.match(rwd.warning,/절사 단위/);
+  assert.equal(rwd.standardWon,26_515_000);
+  assert.equal(rwd.warning,'');
   const calculateTax = standardWon => tax.calculate({
     acquiredOn:sample.acquiredOn, category:sample.category, use:sample.use,
     stock:true, priceWon:27_000_000, standardWon
@@ -87,17 +87,17 @@ test('Korean calendar dates and original year only, including a model year out o
   }
 });
 
-test('Daegu calculation examples reproduce provisional KRW 10,000 rounding without rounding the rate', () => {
+test('2027 calculation examples use KRW 1,000 rounding without rounding the rate', () => {
   for (const [priceWon,origin,use,age,rawWon,standardWon] of [
-    [35_400_000,'imported','private',4,14_584_800,14_580_000],
-    [27_800_000,'domestic','private',6,8_645_800,8_640_000],
-    [15_930_000,'domestic','business',3,3_122_280,3_120_000]
+    [35_400_000,'imported','private',4,14_584_800,14_584_000],
+    [27_800_000,'domestic','private',6,8_645_800,8_645_000],
+    [15_930_000,'domestic','business',3,3_122_280,3_122_000]
   ]) {
     const result = estimate({priceWon,origin,use,manufactureYear:2027-age});
     assert.equal(result.rawWon,rawWon);
     assert.equal(result.standardWon,standardWon);
-    assert.equal(result.unitWon,10_000);
-    assert.match(result.warning,/절사 단위는 관할 등록기관 확인 필요/);
+    assert.equal(result.unitWon,1_000);
+    assert.equal(result.warning,'');
   }
   // A positive value below the provisional unit must not become a confirmed zero.
   assert.throws(()=>estimate({priceWon:1_000}),/관할/);
@@ -134,9 +134,9 @@ test('changed purpose compounds by elapsed year with no intermediate rounding', 
   assert.deepEqual(mixed.annualPermille,[-221,-207,-170,-174]);
   assert.equal(mixed.rateText,'0.42351498826');
   assert.equal(mixed.rawWon,28_799_019);
-  assert.equal(mixed.standardWon,28_790_000);
+  assert.equal(mixed.standardWon,28_799_000);
   assert.match(mixed.warning,/연수/);
-  assert.match(mixed.warning,/절사 단위/);
+  assert.equal(mixed.unitWon,1000);
   assert.equal(estimate({...history,category:'van'}).rawWon,30_738_299);
   assert.equal(estimate({...history,category:'truck'}).rawWon,28_989_497);
   for (const annualUses of [null,[],Array(4),['business','private'],['business','unknown','private','private'],

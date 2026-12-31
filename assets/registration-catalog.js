@@ -81,6 +81,36 @@
     }
     return index.match(name);
   }
+  // Only a unique catalogue row may supply a trim. No first-row default,
+  // manufacture-year inference, or number substitution in a model code.
+  function detail(name,manufacturer='',db=root.SnoteVehicleCatalog){
+    if(!db||!clean(name))return null;
+    const rows=db.rows(),brand=db===root.SnoteVehicleCatalog?classify(name):create(rows).match(name);
+    if(!brand?.group||manufacturer&&!brand.labels.includes(key(manufacturer)))return null;
+    const group=rows.filter(r=>r.make===brand.make&&r.group===brand.group);
+    if(!group.length)return null;
+    const norm=value=>{
+      let s=key(value).replace(/[·()（）]/g,'');
+      if(brand.make==='BMW')s=s.replace(/M-?(?:스포츠(?:패키지)?|SPORT(?:PACKAGE)?|SP)$/,'MSPORT');
+      if(brand.make==='테슬라')s=s.replace(/MODEL([3YSX])/g,'모델$1').replace(/LONGRANGE/g,'롱레인지').replace(/PERFORMANCE/g,'퍼포먼스').replace(/^(롱레인지|퍼포먼스)AWD$/,'$1');
+      return s;
+    };
+    const titles=new Set([norm(name)]);
+    for(const label of brand.labels)if(norm(name).startsWith(label))titles.add(norm(name).slice(label.length));
+    const exact=[],models=new Set();
+    for(const row of group){
+      const g=norm(row.model);
+      for(const title of titles)if(title===g||title.startsWith(g)&&title.slice(g.length)===norm(row.grade+ (row.subgrade||'')))models.add(row.model);
+      if(!row.grade)continue;
+      const grade=norm(row.grade+(row.subgrade||''));
+      const labels=[row.model,row.group,row.model_group_eng_name].filter(Boolean).map(norm);
+      if(labels.some(label=>titles.has(label+grade)))exact.push(row);
+    }
+    const hits=exact.length?exact:group.filter(r=>models.has(r.model));
+    const generation=one(new Set((hits.length?hits:group).map(r=>r.model)));
+    const trim=exact.length===1?exact[0]:null;
+    return {make:brand.make,group:brand.group,generation,grade:trim?.grade||'',subgrade:trim?.subgrade||'',id:trim?.id||''};
+  }
   function category(type){
     const k=/^(?:경형|소형|중형|대형)?(승용|승합|화물|이륜)(?:자동차|차)?$/.exec(key(type));
     return k&&({승용:'passenger',승합:'van',화물:'truck',이륜:'motorcycle'})[k[1]];
@@ -112,8 +142,9 @@
     if(!data.origin&&!brand.ambiguousOrigin&&input.category&&input.format){
       try{
         const result=options.search?await options.search(input):await root.SnoteVehiclePriceLookup.verifiedSearch(
-          input,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules);
-        const rows=exactRows(result,input,brand);
+          input,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules,
+          {use:['자가용','비사업용','비영업용'].includes(data.usage)?'private':['사업용','영업용'].includes(data.usage)?'business':''});
+        const rows=result.strict?(result.match?[result.match]:[]):exactRows(result,input,brand);
         const found=one(new Set(rows.map(r=>origin(r.origin))));
         if(found){data.origin=found;derived.origin='2027 고시 형식표';}
       }catch{/* Missing reference data cannot invalidate a recognized field. */}
@@ -125,5 +156,5 @@
       /^(?:(?:현대|기아)(?:자동차)?\s*)?(?:포터\s*(?:2|II)|봉고\s*(?:3|III))(?![A-Z0-9])/i.test(clean(name))
       &&!/미니버스|승합/.test(clean(name)));
   }
-  return Object.freeze({create,classify,enrich,exactRows,excludedTruck});
+  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck});
 });

@@ -6,9 +6,10 @@
   const fields = by('overlay')?.querySelector('.zc71-fields');
   if (!fields || window.SnoteRegistrationTaxReview) return;
 
+  function create(fields,by,prefix) {
   const panel = document.createElement('section');
-  panel.id = 'zc-auto-reg-tax-review';
-  panel.setAttribute('aria-labelledby', 'zc-auto-reg-tax-title');
+  panel.id = prefix+'tax-review';
+  panel.setAttribute('aria-labelledby',prefix+'tax-title');
   panel.innerHTML = [
     '<h3 id="zc-auto-reg-tax-title">매입취득세 대조 <span>수동 확인 필요</span></h3>',
     '<p id="zc-auto-reg-tax-sources"></p>',
@@ -36,7 +37,7 @@
     '<label>차량총중량 (kg)<input id="zc-auto-reg-tax-grossWeightKg" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
     '<label class="tax-review-wide">제원관리번호<input id="zc-auto-reg-tax-specManagementNumber" maxlength="22" autocomplete="off" spellcheck="false"></label>',
     '</div><label id="zc-auto-reg-tax-conflict" hidden><input id="zc-auto-reg-tax-resolved" type="checkbox"> 등록증에서 서로 다른 값이 감지됐습니다. 원본 대조와 직접 수정을 마쳤습니다.</label><p id="zc-auto-reg-tax-zero" hidden>최대적재량이 0kg으로 보입니다. 원본을 확인하고 직접 입력하세요.</p><p id="zc-auto-reg-tax-note"  role="status"></p>'
-  ].join('');
+  ].join('').replaceAll('zc-auto-reg-',prefix);
   fields.after(panel);
   const control = key => by('tax-' + key);
   const year = raw => /^(?:19|20)\d{2}$/.test(raw) ? String(raw) : '';
@@ -139,5 +140,7 @@
     const made=control('manufactureYear').value;
     return (!made||year(made)) && !(made&&printedYear()&&made!==printedYear());
   }
-  window.SnoteRegistrationTaxReview = Object.freeze({reset, populate, read, confirmed});
+  return Object.freeze({panel,reset,populate,read,confirmed});
+  }
+  window.SnoteRegistrationTaxReview = Object.freeze({...create(fields,by,'zc-auto-reg-'),create});
 })();

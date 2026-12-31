@@ -47,7 +47,7 @@
     if(!category||!origin||!input.make||!input.name||!input.format)
       return '2027년 기준가격 · 차종, 국산/외산, 제작사, 차명, 형식 확인 필요';
     if(item.results.slice(0,6).includes('불일치'))return '등록증 대조값 불일치 · 기준가격 선택 보류';
-    const {match,total}=await lookup.verifiedSearch(input,bridge,values.rules);
+    const {match,total}=await lookup.verifiedSearch(input,bridge,values.rules,{use,modelYear:f.modelYear});
     if(!match)return '2027년 기준가격 후보 '+total+'건 · 정확한 형식과 차명, 연료원 확인 필요';
     const prefix='2027년 '+match.sheet+' '+match.row+'행 · 고시표 '+(match.eco?6:5)+'개 항목 일치 · 기준가격 '+won(match.priceWon)+' · ';
     if(!/^2027-/.test(item.acquiredOn))return prefix+'취득일이 2027년으로 확인되지 않아 시가표준액 적용 보류';

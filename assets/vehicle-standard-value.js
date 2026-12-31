@@ -8,11 +8,11 @@
 })(globalThis, function () {
   'use strict';
   const rules = Object.freeze({
-    id: 'kr-vehicle-2027-477-v1', from: '2027-01-01', until: '2027-12-31',
+    id: 'kr-vehicle-2027-477-v2', from: '2027-01-01', until: '2027-12-31',
     order: '행정안전부훈령 제477호 제27조',
     source: 'https://www.mois.go.kr/frt/bbs/type001/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000016&nttId=132200',
     sha256: 'ce4a6990692e1383530a891a4b0493b7c29756d49b47e008ef5a564ac9a0bfc4',
-    provisionalUnitWon: 10000
+    standardUnitWon: 1000
   });
   const family = Object.freeze({
     passenger:'passenger', lightPassenger:'passenger', van:'van', lightVan:'van',
@@ -75,7 +75,7 @@
   function calculate(input = {}) {
     const {acquiredOn, priceWon, category, origin, use, history, priorUse, annualUses} = input;
     const basis = yearBasis(input), {age}=basis;
-    if (!Number.isSafeInteger(priceWon) || priceWon <= 0 || priceWon % 1000 !== 0)
+    if (!Number.isSafeInteger(priceWon) || priceWon <= 0 || (!input.initialPrice && priceWon % 1000 !== 0))
       throw Error('2027년 고시 기준가격을 확인해 주세요. 천원 단위를 원으로 변환한 값이 필요합니다.');
     if (typeof category !== 'string' || !Object.hasOwn(family, category))
       throw Error('이 차종의 잔가율은 관할 등록기관에 확인해 주세요.');
@@ -112,23 +112,21 @@
       denominator = 1000n;
       rateText = '0.' + String(numerator).padStart(3,'0');
     }
-    // The order gives no vehicle rounding unit. Daegu's 2026 examples
-    // support a provisional KRW 10,000 unit. See docs/vehicle-standard-value.md.
+    // Drop fractions of KRW 1,000 once, after the complete rate product.
     const product = BigInt(priceWon) * numerator;
-    const unit = BigInt(rules.provisionalUnitWon);
+    const unit = BigInt(rules.standardUnitWon);
     const rawWon = Number(product / denominator);
     const standardWon = Number(product / (denominator * unit) * unit);
     if (!standardWon) throw Error('시가표준액 산정 기준을 관할 등록기관에 확인해 주세요.');
     const warning = [
       basis.yearSource==='modelYear' && '제작연도 미상 · 모델연도 적용 기준 확인 필요',
-      changed && '용도별 사용 연수는 관할 등록기관 확인 필요',
-      product % (denominator * unit) !== 0n && '절사 단위는 관할 등록기관 확인 필요'
+      changed && '용도별 사용 연수는 관할 등록기관 확인 필요'
     ].filter(Boolean).join(' · ');
     return Object.freeze({
       ruleId:rules.id, sourceSha256:rules.sha256, table:changed ? 16 : 15,
       acquiredOn, ...basis, priceWon, category, origin, use, history, appliedUse,
       ...(changed ? {annualUses:Object.freeze([...annualUses]), annualPermille:Object.freeze(annualPermille)} : {}),
-      rate:Number(rateText), rateText, rawWon, standardWon, unitWon:rules.provisionalUnitWon, warning
+      rate:Number(rateText), rateText, rawWon, standardWon, unitWon:rules.standardUnitWon, warning
     });
   }
   return Object.freeze({rules,yearBasis,calculate});

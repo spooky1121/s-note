@@ -29,6 +29,12 @@
       <label hidden>고시 후보 · 등록증과 대조 후 선택<select id="pv-candidates"></select></label>
       <div id="pv-match" role="status"></div>
       <button type="button" id="pv-retry" hidden>다시 조회</button>
+      <p id="pv-comparisons" hidden></p>
+      <div id="pv-fallback" hidden>
+        <small>① 기종별 기준가격 확인 → ② 증빙한 최초 취득가격과 잔가율 적용 → ③ 자료가 없거나 불분명하면 관할 등록관청에 확인하세요.</small>
+        <label>최초 취득가격 (원) <input id="pv-initial" type="text" inputmode="numeric" class="detail-money-input" autocomplete="off" placeholder="증빙된 최초 취득가격"></label>
+        <label class="purchase-tax-check"><input id="pv-initial-ok" type="checkbox">적용 가능한 기종별 가격이 없고 최초 취득가격 증빙을 확인했습니다.</label>
+      </div>
       <div id="pv-value"></div>
       <button type="button" id="pv-override" hidden aria-controls="new-tax-standard">확인한 시가표준액 직접 입력</button>
       <small>행정안전부 고시 제2026-87호 · 훈령 제477호</small>`;
@@ -44,7 +50,7 @@
       originals.set('name',snote98UsingOcrTitle()?by('new-model').value:snote98Choice('group'));
       originals.set('format',by('new-registration-format').value);
       originals.set('year',by('new-manufacture-year-month').value.slice(0,4));
-      for (const k of ['category','use']) if(evidence[k])get(k).value=evidence[k];
+      for (const k of ['category','use']) if(Object.hasOwn(evidence,k))get(k).value=evidence[k]||'';
       for (const k of ['make','name','format','fuel','origin']) el(k).value=evidence[k]||'';
       originals.set('model-year',by('new-year').value);
       el('model-year').value=evidence.modelYear||'';
@@ -65,6 +71,8 @@
     }
     function resetLookup(){
       clearTimeout(timer);seq++;waiting=false;clearAuto();decision={};rows=[];selected=match=null;
+      el('comparisons').hidden=true;show('comparisons','');
+      el('fallback').hidden=true;el('initial').value='';el('initial-ok').checked=false;
       choices.replaceChildren();choices.parentElement.hidden=true;el('retry').hidden=true;
       show('value','');show('match','');
     }
@@ -78,15 +86,24 @@
       timer=setTimeout(async()=>{
         if(!live())return;
         try{
-          const result=await lookup.verifiedSearch(input,window.snoteVehicleTaxonomyBridge,values.rules);
+          const found=await lookup.purchaseLookup(input,window.snoteVehicleTaxonomyBridge,values.rules,detail);
           if(!live()||ticket!==seq)return;
-          decision=lookup.purchaseDecision(input,result,detail);
-          rows=result.candidates;match=result.match;selected=decision.row;
+          decision=found.decision;
+          const result=found.result;
+          rows=result.strict?result.match?[result.match]:[]:result.candidates;
+          match=result.match;selected=decision.row;
+          if(decision.comparisons?.length){
+            el('comparisons').hidden=false;
+            show('comparisons','레이 EV W 형식 미등재 · 비교 전용 (자동 적용 안 함) · '+decision.comparisons.map(r=>r.format+' '+won(r.priceWon)).join(' / '));
+          }
+          el('fallback').hidden=!decision.fallback;
+          el('initial-ok').disabled=el('initial').disabled=!decision.canUseInitial;
           choices.add(new Option('선택 안 함 · '+result.total+'건',''));
           for (const [i,row] of rows.entries()) choices.add(new Option([row.make,row.name||row.model,row.format,row.fuel,won(row.priceWon),'행 '+row.row].filter(Boolean).join(' · '),String(i)));
           choices.parentElement.hidden=!rows.length;
           choices.value=selected?String(rows.indexOf(selected)):'';
-          if(decision.oldMiss)show('match','2000년 이하 · 형식 미조회 · 실제 세액을 확인하세요.');
+          if(decision.fallback)show('match','형식 미등재 · '+(rows.length?'기종별 기준가격을 대조해 선택하세요.':decision.canUseInitial?'기종별 가격 없음 · 최초 취득가격 확인 필요':'기종명을 구체적으로 입력하세요.'));
+          else if(result.strict&&!selected)show('match','확인 필요 · 테슬라 등급·형식·차종·연료·용도를 대조하세요.');
           else if(!selected)show('match','차량 형식/과표 확인 필요 · '+(rows.length?(result.total>rows.length?'상위 '+rows.length+'건입니다. 검색 조건을 확인하세요.':'등록증과 일치하는 후보를 직접 선택하세요.'):'일치하는 차량이 없습니다.'));
         }catch{
           if(!live()||ticket!==seq)return;
@@ -98,10 +115,11 @@
     }
     choices.addEventListener('change',()=>{
       selected=choices.value===''?null:rows[Number(choices.value)];
-      decision={};
+      decision={...decision,reason:'',method:'manual',inferredOrigin:null};
       clearAuto();show('match',selected?'':'차량 형식/과표 확인 필요');show('value','');
       updateAddSummary();
     },{signal});
+    el('initial').addEventListener('input',()=>{el('initial-ok').checked=false;},{signal});
     el('retry').addEventListener('click',()=>{key='';updateAddSummary();},{signal});
     el('override').addEventListener('click',()=>{
       if(el('override').hidden||!live())return;
@@ -146,7 +164,7 @@
       el('prior').parentElement.hidden=state!=='dealer';
       const modelYear=el('model-year').value.trim();
       const dates={acquiredOn,manufactureYear,manufactureYearMonth,modelYear};
-      const detail={...dates,generation:snote98Choice('generation'),grade:snote98Choice('grade'),
+      const detail={...dates,use,generation:snote98Choice('generation'),grade:snote98Choice('grade'),
         subgrade:typeof snote282GradeRecord==='function'?snote282GradeRecord('new')?.subgrade||'':''};
       const next=JSON.stringify([input,detail]);
       if(next!==key){key=next;query(input,detail);}
@@ -164,30 +182,33 @@
         identity.maxPayloadKg!=null&&'적재량 '+identity.maxPayloadKg+'kg',
         identity.displacementCc!=null&&'배기량 '+identity.displacementCc+'cc',identity.grossWeightKg!=null&&'총중량 '+identity.grossWeightKg+'kg',
         identity.specManagementNumber&&'제원관리번호 '+identity.specManagementNumber].filter(Boolean).join(' · '));
-      const info={identity,history:state,query:input};
-      if(!selected){
+      const info={identity,history:state,query:input,rawFormat:by('new-registration-format').value||input.format,searchFormat:decision.searchFormat||input.format,
+        lookupYear:input.year,method:decision.method||'review',requiresReview:!!input.format};
+      const initial=decision.canUseInitial&&el('initial-ok').checked&&readDetailMoney(el('initial').value);
+      if(!selected&&!initial){
         clearAuto();info.standardSource=standard.value?'manual':null;
-        if(decision.oldMiss&&!override&&!standard.value)info.oldMiss=true;
+        if(info.standardSource)info.method='authority';
         return info;
       }
-      const row=selected;
+      const row=selected||{origin:input.origin,category,priceWon:initial,sheet:null,row:null,make:input.make,name:input.name,format:null};
+      info.method=initial?'initialPrice':row.kind==='model'?'model':decision.reason?'likely':row===match?(decision.method||'exact'):'manual';
       info.source=lookup.source;
       info.selection={sheet:row.sheet,row:row.row,make:row.make,name:row.name,format:row.format,model:row.model,
-        origin:row.origin,category:row.category,fuel:row.fuel,priceWon:row.priceWon,matched:decision.reason?'likely':row===match?'exact':'manual'};
+        origin:row.origin,category:row.category,fuel:row.fuel,priceWon:row.priceWon,matched:info.method};
       if(decision.reason)info.selection.reason=decision.reason;
       if(decision.inferredOrigin)info.selection.originSource='official';
-      const matchLabel=decision.reason?'유력 · '+decision.reason:row===match?(row.eco?'6개 항목 일치':'5개 항목 일치 (일반표에 연료원 없음)'):'직접 선택';
-      show('match',[matchLabel,decision.inferredOrigin&&(row.origin==='domestic'?'고시표 국산':'고시표 외산'),row.make,row.name||row.model,row.format&&'형식 '+row.format,row.fuel,row.sheet+' '+row.row+'행'].filter(Boolean).join(' · '));
-      let text='공식 기준가격 '+won(row.priceWon);
+      const matchLabel=initial?'최초 취득가격 증빙':info.method==='model'?'기종별 기준가격 대조':info.method==='tesla-003-2027'?'2027 테슬라 형식 별칭 003 → 3':decision.reason?'유력 · '+decision.reason:row===match?(row.eco?'6개 항목 일치':'5개 항목 일치 (일반표에 연료원 없음)'):'직접 선택';
+      show('match',[matchLabel,decision.inferredOrigin&&(row.origin==='domestic'?'고시표 국산':'고시표 외산'),row.make,row.name||row.model,row.format&&'형식 '+row.format,row.fuel,row.sheet&&row.sheet+' '+row.row+'행'].filter(Boolean).join(' · '));
+      let text=(initial?'증빙 최초 취득가격 ':'공식 기준가격 ')+won(row.priceWon);
       try{
         if(!input.origin&&!decision.inferredOrigin)throw Error('국산·외산 구분을 확인해 주세요.');
         if(identity.firstRegistrationDate && (identity.firstRegistrationDate>acquiredOn ||
             identity.firstRegistrationDate.slice(0,4)<(manufactureYear||build)))
           throw Error('최초등록일과 제작연도를 확인해 주세요.');
         const calculation=values.calculate({...dates,category,origin:row.origin,use,history:state,
-          priorUse:el('prior').value,annualUses,priceWon:row.priceWon});
+          priorUse:el('prior').value,annualUses,priceWon:row.priceWon,initialPrice:!!initial});
         const {table,appliedUse,age,standardWon,warning,rateText}=calculation;
-        if(table===15 && row.standards?.[appliedUse]?.[Math.min(age,20)]!==standardWon)
+        if(!initial&&table===15 && row.standards?.[appliedUse]?.[Math.min(age,20)]!==standardWon)
           throw Error('DB 기준액과 계산 결과가 다릅니다. 관할 등록기관에 확인하세요.');
         info.calculation=calculation;
         text+=' · '+(calculation.yearSource==='modelYear'?'모델연도 ':'제작연도 ')+calculation.basisYear+'년 · '+(age===0?'1년 미만':'경과 '+age+'년')+' 잔가율 '+rateText+' · 차량 최저 과표(시가표준액) '+won(standardWon);
@@ -200,7 +221,7 @@
         show('override',autoStandard?'확인한 시가표준액 직접 입력':'DB 시가표준액 다시 적용');
       }catch(error){clearAuto();text+=' · 차량 형식/과표 확인 필요 · '+error.message;}
       show('value',text);
-      info.standardSource=autoStandard?'db':standard.value?'manual':null;
+      info.standardSource=autoStandard?(initial?'initialPrice':'db'):standard.value?'manual':null;
       return info;
     }
     function dates(){

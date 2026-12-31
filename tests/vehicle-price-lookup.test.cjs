@@ -41,7 +41,7 @@ before(async () => {
         assert.equal(row[field + 'Key'], row[field].normalize('NFKC').toUpperCase().replace(/\s+/gu,''));
       }
       if(row.make==='BMW'&&row.kind==='format'&&row.format)bmw.push(row);
-      if (row.make === 'TESLA' && row.format === '3' || row.format === '4K31' ||
+      if (row.nameKey==='레이EV'||row.make === 'TESLA' && row.format === '3' || row.format === '4K31' ||
           ['SV1AA-G7DF-G7A','017757','HRE8BZ-G5A','HF71','5X51','5V51','51BG','7M91','41DU','XJ31','9YA','SV1AA-G7DO-G7A','AXAH54L','TQ5JBN','BK-G20GA-0801','TFE4CBG-S','253953','KA4L7HBG-E-9DO-G5A'].includes(row.format) ||
           row.serial === 1 || row.name === 'RYKER' || row.name === 'CA100RS' ||
           row.kind === 'format' && (!row.formatKey || !row.rawCategory && !row.eco)) samples.push(row);
@@ -197,15 +197,6 @@ test('purchase-only decisions narrow verified rows by edition, trim and MINI mod
     ['기아','레이 EV','TAM52CW - B - 4 - G7A',{},{...domestic,fuel:'전기'}]
   ])assert.equal((await check(...args)).row,null);
 });
-test('old purchase zero is reserved for a completed miss with explicit years up through 2000',()=>{
-  const input={...tesla,make:'벤츠',name:'E-클래스',format:'UNLISTED'},none=reply([]);
-  const old=(years,res=none,patch={})=>!!lookup.purchaseDecision({...input,...patch},res,years).oldMiss;
-  assert.ok(old({modelYear:'2000'}));assert.ok(old({manufactureYear:'1998'}));
-  for(const years of [{},{modelYear:'2001'},{modelYear:'1999',manufactureYear:'2021'},{modelYear:'00'}])assert.ok(!old(years));
-  assert.ok(!old({modelYear:'1990'},{...none,total:5}));
-  assert.ok(!old({modelYear:'1990'},none,{format:''}));
-});
-
 test('BMW workbook rows retain their exact price and edition for each M Sport synonym',()=>{
   const target=bmw.filter(r=>/ M Sport(?: Package)?$/i.test(r.name));
   assert.equal(target.length,54);
@@ -218,5 +209,54 @@ test('BMW workbook rows retain their exact price and edition for each M Sport sy
     }
     const other={...row,name:row.name.replace(/M Sport(?: Package)?$/i,'MSP'),priceWon:row.priceWon+1000};
     assert.equal(lookup.purchaseDecision({...row,year:2027},reply([...family,other])).row,null);
+  }
+});
+
+const rules=require('../assets/vehicle-standard-value.js').rules;
+function verifiedFixture(edit=rows=>rows){
+  const queries=[];
+  return {queries,context:()=>({canWrite:true}),prices:async(_,q)=>{
+    queries.push(q);
+    const rows=samples.filter(r=>r.category===q.category&&(!q.origin||r.origin===q.origin)&&
+      (q.formatKey?r.formatKey===q.formatKey:(q.nameKey&&r.nameKey.startsWith(q.nameKey))||(q.modelKey&&r.modelKey.startsWith(q.modelKey))));
+    return {...reply(edit(rows)),source:lookup.source,rules};
+  }};
+}
+test('2027 Tesla approved format maps in lookup only and only with a unique supported edition and use',async()=>{
+  for(const [name,grade,line] of [['Model Y Long Range','롱 레인지 AWD',495],['모델 Y','RWD',497],
+    ['Model 3 Performance','퍼포먼스 AWD',473],['Model Y Premium RWD','프리미엄 RWD',500],['Model Y L','L',494],
+    ['Model 3 Long Range','롱레인지 AWD',472],['Model Y L AWD','L AWD',498]]){
+    for(const format of ['003','3']){
+      const input=Object.freeze({...tesla,name,format}),bridge=verifiedFixture();
+      const r=await lookup.purchaseLookup(input,bridge,rules,{use:'private',grade});
+      assert.equal(r.decision.row?.row,line,name);
+      assert.equal(r.decision.rawFormat,format);assert.equal(input.format,format);
+      assert.equal(r.decision.searchFormat,'3');assert.equal(bridge.queries[0].formatKey,'3');
+      assert.equal(r.decision.method,format==='003'?'tesla-003-2027':'exact');
+    }
+  }
+  for(const [patch,detail] of [[{name:'Model Y'},{}],[{name:'Model 3'},{}],[{}, {grade:'RWD'}],
+    [{name:'Model Y L'},{grade:'L AWD'}],[{}, {grade:'Premium Long Range AWD'}],[{fuel:''},{}],
+    [{fuel:'경유'},{}],[{origin:'domestic'},{}],[{category:'truck'},{}],[{make:'BMW'},{}],
+    [{},{use:''}],[{},{generation:'모델 3'}],[{name:'Model Y Premium'},{}]]){
+    const d=await lookup.purchaseLookup({...tesla,format:'003',...patch},verifiedFixture(),rules,{use:'private',...detail});
+    assert.equal(d.decision.row,null,JSON.stringify([patch,detail]));
+  }
+  const duplicate=verifiedFixture(rows=>rows.concat(rows.filter(row=>row.row===495)));
+  assert.equal((await lookup.purchaseLookup({...tesla,format:'003'},duplicate,rules,{use:'business'})).decision.row,null);
+});
+test('unlisted formats preserve all digits and letters, old cars do not default to zero, workbook years stay separate',async()=>{
+  for(const patch of [{format:'1003'},{format:'0003'},{format:'TAM52CW-B-4-G7A',make:'기아',name:'레이',origin:'domestic'},{format:'TAM52CW-B-4-G7A',make:'기아',name:'레이 EV',origin:'domestic'},
+    {format:'003',year:2026},{format:'003',year:2028}]){
+    const bridge=verifiedFixture(),r=await lookup.purchaseLookup({...tesla,...patch},bridge,rules,{use:'private',modelYear:'1999'});
+    assert.equal(r.decision.row,null);assert.equal(r.decision.oldMiss,undefined);
+    assert.ok(bridge.queries.every(q=>!q.formatKey||q.formatKey===patch.format));
+    if(patch.year)assert.equal(bridge.queries.length,0);
+    else {assert.equal(r.decision.fallback,true);assert.ok(bridge.queries.some(q=>q.modelKey.length>0));}
+    if(patch.make==='기아'){
+      assert.deepEqual(r.decision.comparisons.map(v=>[v.format,v.priceWon]),[
+        ['TAM52CV-B-4-G7A',26040000],['TAM52CU-B-4-G7A',27120000],['TAM52CS-B-4-G7A',27740000]]);
+      assert.ok(r.result.candidates.every(v=>v.kind==='model'));
+    }
   }
 });

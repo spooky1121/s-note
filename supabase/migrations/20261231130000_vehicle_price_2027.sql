@@ -37,7 +37,7 @@ declare
   mdl text:=coalesce(q->>'modelKey','');
   result jsonb;
 begin
-  if not snote_session_private.is_current() is true then raise insufficient_privilege; end if;
+  if auth.uid() is null then raise insufficient_privilege; end if;
   perform 1 from snote_taxonomy_private.member(true);
   if jsonb_typeof(q) is distinct from 'object' or octet_length(q::text)>4096
     or q->>'year' is distinct from '2027'

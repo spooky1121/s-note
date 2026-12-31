@@ -1,0 +1,25 @@
+#purchase-doc,#purchase-doc-facts {grid-column:1/-1;min-width:0;border-radius:12px;border:1px solid #d6e3f4;padding:14px;background:#f6f9ff;color:#223e63;margin-bottom:13px}
+#purchase-doc[hidden],#purchase-doc-facts[hidden],#purchase-doc [hidden]{display:none!important}
+#purchase-doc .doc-main,#purchase-doc .doc-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#purchase-doc .doc-copy{flex:1 1 165px;min-width:0}
+#purchase-doc strong,#purchase-doc-facts summary{font-size:14px;font-weight:750}
+#purchase-doc p,#purchase-doc-facts p{font-size:12px;margin:5px 0 0;line-height:1.5;overflow-wrap:anywhere;color:#516982}
+#purchase-doc button{font:inherit;font-size:13px;font-weight:700;color:#154d91;background:white;border-radius:9px;border:1px solid #b6cceb;min-height:40px;padding:8px 13px;cursor:pointer}
+#purchase-doc button[data-doc=run]{background:#1859bf;color:white;border-color:#1859bf}
+#purchase-doc button:disabled{opacity:.5;cursor:default}
+#purchase-doc img{height:60px;width:48px;object-fit:contain;background:#fff;border-radius:4px}
+#purchase-doc-facts{background:white;margin:14px 0 0}
+#purchase-doc-facts summary{cursor:pointer;color:#204d88}
+#purchase-doc-facts #purchase-doc-tax-review{border:0;background:none;margin:0;padding:0}
+#purchase-doc-facts #purchase-doc-tax-title{display:none}
+#purchase-doc-facts .doc-model{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:10px 0}
+#purchase-doc-facts .doc-model button{font-size:13px;font-weight:650;color:#16498c;border:1px solid #c7d7ec;background:#f5f8ff;border-radius:7px;height:38px;padding:0 10px}
+#purchase-doc-facts .doc-model label{font-size:12px;min-width:0}
+#purchase-doc-facts .doc-model input{width:100%;min-width:0;box-sizing:border-box;height:38px;padding:7px;border:1px solid #cbd8e7;border-radius:7px;font-size:16px}
+#purchase-doc [data-state=error]{color:#a23028}
+#purchase-doc [data-state=done]{color:#066952;font-weight:650}
+@media(max-width:560px){
+ #purchase-doc,#purchase-doc-facts{padding:11px}
+ #purchase-doc .doc-tools{width:100%}
+ #purchase-doc .doc-tools button{flex:1 1 auto;padding:8px;min-height:43px}
+}

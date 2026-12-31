@@ -111,6 +111,10 @@
  function validateStep(which){
   if(!mount())return false;applyRequired();clearMessage();
   if(which===1){
+   if(!isSale()&&window.SnotePurchaseDocument){
+    const issue=window.SnotePurchaseDocument.validate();
+    if(issue)return reportError(issue.message,1,issue.field);
+   }
    if(!choice('make'))return reportError('제조사를 입력해 주세요.',1,control('make'));
    if(!choice('group')&&!(ocrTitle()&&String(by('new-model')?.value||'').trim()))return reportError('차명을 입력해 주세요.',1,ocrTitle()?by('new-model'):control('group'));
    const fields=['new-plate','new-vin','new-year','new-km','new-purchase-date','new-registration-format','new-manufacture-year-month',...(ocrTitle()?['new-model']:[]),...['make','group','generation','grade'].filter(f=>by('new-'+f)?.value==='__manual__').map(f=>'snote98-'+f+'-input')];
@@ -211,7 +215,7 @@
   if(!mount())return;cancelClose();
   if(!keepPending)setMode(mode);
   ensureDialog();
-  if(!keepPending){reset();window.SnotePurchaseTax?.startNew(!isSale());}else{setPending(true);showStep(3,{focus:false});}
+  if(!keepPending){reset();window.SnotePurchaseTax?.startNew(!isSale());window.SnotePurchaseDocument?.start(panels[0],!isSale());}else{setPending(true);showStep(3,{focus:false});}
   if(!isSale()){window.SnoteVehicleCostSettings?.renderRegistrationFields({resume:keepPending});
    if(!keepPending)void window.SnoteVehicleCostSettings?.refresh({view:'new',force:true});}
   applyModeControls();

@@ -14,6 +14,7 @@ async function run(db,width) {
   const f=await W.setup(width),p=f.page, el=id=>p.locator('#'+id);
   let calls=0,queries=0,failLookup=false;
   try {
+    const verifyUpload=await require('./purchase-document-storage.cjs')(f);
     await p.exposeFunction('fixtureDb',async q=>{queries++;if(failLookup)throw Error('fixture lookup failure');return read(db)(q);});
     await p.evaluate(()=>{
       const client=__encarFixtureState.client, prior=client.rpc;
@@ -112,9 +113,23 @@ async function run(db,width) {
     assert.match(await el('pv-match').textContent(),/904행/);
     await change({'model-year':''});
     assert.equal(await el('pv-candidates').inputValue(),'');
-    await change({make:'벤츠',name:'구형 시험차',format:'NO-SUCH-FORMAT',year:'2000','model-year':'2000'});
-    assert.equal(await el('new-tax-badge').textContent(),'미조회 · 잠정');
-    assert.equal(await el('new-acquisitionTax').inputValue(),'0');
+    await change({make:'기아',origin:'domestic',name:'레이',format:'TAM52CW-B-4-G7A',fuel:'전기',year:'2026','model-year':'2026'});
+    assert.equal(await el('new-acquisitionTax').inputValue(),'');
+    assert.match(await el('pv-comparisons').textContent(),/26,040,000원.*27,120,000원.*27,740,000원/);
+    assert.equal(await el('pv-candidates').inputValue(),'');
+    await change({make:'벤츠',origin:'imported',fuel:'휘발유',name:'구형 시험차',format:'NO-SUCH-FORMAT',year:'2000','model-year':'2000'});
+    assert.equal(await el('new-tax-badge').textContent(),'확인 필요');
+    assert.equal(await el('new-acquisitionTax').inputValue(),'');
+    assert.equal(await el('pv-fallback').isVisible(),true);
+    await el('pv-initial').fill('50000001');
+    await el('pv-initial-ok').check();
+    assert.match(await el('pv-value').textContent(),/20년 초과/);
+    assert.equal(await el('new-tax-standard').inputValue(),'');
+    await change({year:'2024','model-year':'2025'});
+    await el('pv-initial').fill('50000001');
+    await el('pv-initial-ok').check();
+    await p.waitForFunction(()=>document.getElementById('new-tax-standard').value==='25,000,000');
+    assert.equal(await p.evaluate(()=>SnotePurchaseTax.read().valuation.method),'initialPrice');
     failLookup=true;
     await change({format:'TEST-NETWORK-ERROR'});
     assert.match(await el('pv-match').textContent(),/조회 실패/);
@@ -141,6 +156,7 @@ async function run(db,width) {
     await el('purchase-registration-next').click();
     await W.currentStep(p,3);
     const {row}=await W.completeAndWait(p);
+    if(width===1440)await verifyUpload(row.id);
     assert.equal(row.costs.acquisitionTax,357000);assert.equal(row.inventoryAcquisitionTax.appliedBaseWon,34000000);
     const meta=row.inventoryAcquisitionTax.valuation;
     assert.equal(row.registrationDates.acquiredOn,'2027-01-01');

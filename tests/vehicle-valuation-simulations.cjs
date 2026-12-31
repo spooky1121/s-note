@@ -30,7 +30,7 @@ async function main(db) {
   // division, independently of the importer's JS calculations.
   const stats=await db.query(`select count(*)::int n, count(*) filter(where private_won[4] is distinct from
     nullif(price_won*(case when category='passenger' and origin='imported' then 500 when category='passenger' then 518
-    when category='motorcycle' then 316 else 510 end)/10000000*10000,0))::int errors
+    when category='motorcycle' then 316 else 510 end)/1000000*1000,0))::int errors
     from snote_valuation_private.standards`);
   assert.equal(stats.rows[0].errors,0);checks.storedValues=stats.rows[0].n;
   // Independent 600 distinct, unambiguous official records covering all

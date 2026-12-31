@@ -103,7 +103,7 @@ addEventListener('DOMContentLoaded',()=>{
      const rate=light||v.use==='business'?4:v.category==='passenger'?7:5;
      const base=Math.max(Number(price),v.standardWon),gross=BigInt(base)*BigInt(rate);
      const due=gross<=200000000n?0:Number((gross*15n/100000n)*10n);
-     const check=BigInt(ref.priceWon)*BigInt(v.rateText.slice(2))/10000000n*10000n;
+     const check=BigInt(ref.priceWon)*BigInt(v.rateText.slice(2))/1000000n*1000n;
      result.tax=true;result.verified=calc.baseWon===base&&calc.amountWon===due&&calc.rate===rate&&Number(check)===v.standardWon;
      copy=['고시 기준가격  '+fmt(ref.priceWon),'적용 연도  '+v.basisYear+'년 ('+(v.yearSource==='modelYear'?'모델연도 대체':'제작연도')+')',
      '잔가율  '+v.rateText+' · '+(v.age?v.age+'년 경과':'1년 미만'),'시가표준액  '+fmt(v.standardWon),

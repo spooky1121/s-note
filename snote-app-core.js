@@ -3573,6 +3573,7 @@ function openAdd(options={}){
 }
 function closeAdd({animate=false}={}){
  const root=$('overlay'),pending=snotePurchaseCloseTask||window.SnotePurchaseRegistration?.pendingClose?.()||window.snoteDrawerMotion?.pending(root);if(animate&&pending)return pending;
+ window.SnotePurchaseDocument?.stop();
  const actor=currentUser,session=++snote220RegistrationSession;
  const valid=()=>currentUser===actor&&session===snote220RegistrationSession&&root.classList.contains('open');
  const finish=()=>{root.classList.remove('open');zcAutoRegPendingFile=null;return true;};
@@ -3615,6 +3616,8 @@ async function saveCar(e){
     if(snapshot)draft.inventoryAcquisitionTax=snapshot;
     const dates=window.SnotePurchaseTax.dates?.();
     if(dates)draft.registrationDates=dates;
+    const facts=window.SnotePurchaseDocument?.facts();
+    if(facts)draft.registrationEvidence=facts;
    }
    if(cloud&&!cloudContext)throw Error('서버 연결을 확인한 뒤 차량을 등록해 주세요.');
    const id='vehicle-'+actor.username+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
