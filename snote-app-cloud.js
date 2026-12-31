@@ -1768,7 +1768,7 @@ function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor
     const car=matches.length===1?matches[0]:null;
     const valuation=car?.inventoryAcquisitionTax?.valuation;
     const facts=valuation?.identity;
-    return {index,format:car?.registrationFormat||'',manufactureYearMonth:car?.manufactureYearMonth||'',
+    return {index,buyWon:car?.moneyUnit==='KRW'&&Number.isSafeInteger(car.buy)?car.buy:null,format:car?.registrationFormat||'',manufactureYearMonth:car?.manufactureYearMonth||'',
      make:car?.make||'',name:car?.group||car?.model||'',purchaseAt:car?.purchaseAt||'',
      modelYear:car?.registrationDates?.modelYear||facts?.modelYear,firstRegistrationDate:car?.registrationDates?.firstRegistrationDate||facts?.firstRegistrationDate,
      engineType:facts?.engineType,seatingCapacity:facts?.seatingCapacity,maxPayloadKg:facts?.maxPayloadKg,

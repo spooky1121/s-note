@@ -13,3 +13,11 @@
 #registration-crop button[data-crop=confirm]{background:#2656dd;color:white}
 #registration-crop button:disabled{opacity:.5}
 @media(max-width:600px){#registration-crop .crop-panes{grid-template-columns:minmax(0,1fr)}#registration-crop canvas{max-height:44dvh}#registration-crop{padding:12px;font-size:12px}}
+#registration-crop[open]{overflow:auto!important;max-height:calc(100dvh - 16px)!important;overscroll-behavior:contain}
+#registration-crop .crop-panes canvas{touch-action:pan-y}
+#registration-crop .crop-panes>canvas{touch-action:none;max-width:94%}
+@media(max-width:600px){
+ #registration-crop .crop-panes>canvas{max-height:31dvh}
+ #registration-crop .crop-panes div canvas{max-height:24dvh}
+ #registration-crop footer{bottom:-12px}
+}

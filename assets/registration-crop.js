@@ -4,7 +4,7 @@
   'use strict';
   const reviewed=new WeakSet();
   let cancel=()=>{},epoch=0;
-  async function choose(file){
+  async function choose(file,{specsOnly=false,analyze=false}={}){
     cancel();
     const ticket=++epoch;
     const bitmap=await createImageBitmap(file);
@@ -13,15 +13,17 @@
     dialog.id='registration-crop';
     dialog.setAttribute('aria-labelledby','crop-caption');
     dialog.innerHTML=`<h2 id="crop-caption">등록증 분석 영역 확인</h2>
-      <p>차량 정보와 제원만 드래그해 선택하세요. 항목 이름과 값을 함께 포함하고 소유자·주소·주민번호는 제외하세요.</p>
-      <div class="crop-tools"><button type="button" data-crop="rotate">90° 회전</button><button type="button" data-crop="undo">한 영역 취소</button><button type="button" data-crop="clear">다시 선택</button></div>
+      <p>표의 차량 정보와 제원을 자동 선택합니다. 미리보기에서 개인정보를 확인하세요. 잘못 선택된 경우 다시 선택 후 항목명과 값을 드래그하세요.</p>
+      <div class="crop-tools"><button type="button" data-crop="auto">영역 자동 설정</button><button type="button" data-crop="rotate">90° 회전</button><button type="button" data-crop="undo">한 영역 취소</button><button type="button" data-crop="clear">다시 선택</button></div>
       <div class="crop-panes"><canvas aria-label="등록증에서 영역 선택"></canvas>
         <div><strong>Google Vision 전송 미리보기</strong><p aria-live="polite"></p><canvas aria-label="전송할 차량 정보"></canvas></div></div>
       <footer><button type="button" data-crop="cancel">전송 안 함</button><button type="button" data-crop="confirm" disabled>선택 영역만 분석</button></footer>`;
     const [canvas,preview]=dialog.querySelectorAll('canvas'),button=k=>dialog.querySelector('[data-crop="'+k+'"]');
     const src=document.createElement('canvas'),ctx=canvas.getContext('2d'),pctx=preview.getContext('2d');
     const note=dialog.querySelector('[aria-live]');
-    let rects=[],origin,rotation=0,busy=false;
+    let rects=[],origin,rotation=0,busy=false,automatic=false;
+    if(analyze)button('confirm').textContent='영역 확인 후 1회 분석';
+    else if(specsOnly)button('confirm').textContent='선택 영역 사용';
     const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
     function draw(rect){
       ctx.drawImage(src,0,0);ctx.fillStyle='rgba(18,31,54,.48)';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -33,7 +35,7 @@
     function paint(){
       draw();
       button('undo').disabled=button('clear').disabled=button('confirm').disabled=rects.length===0;
-      note.textContent=rects.length?rects.length+'개 영역 · 개인정보가 없는지 확인하세요.':'영역을 직접 지정해 주세요.';
+      note.textContent=rects.length?(automatic?'자동 선택 ':'선택 ')+rects.length+'개 영역 · 소유자, 주소, 차량번호와 차대번호를 제외하세요.':'표 경계를 확인할 수 없습니다. 항목명과 값만 직접 선택하세요.';
       preview.hidden=!rects.length;
       preview.width=preview.height=1;
       if(!rects.length)return;
@@ -61,7 +63,8 @@
       c.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);
       const raw=c.getImageData(0,0,src.width,src.height).data, data=new Uint8Array(raw.length/4);
       for(let i=0;i<data.length;i++)data[i]=(raw[4*i]+2*raw[4*i+1]+raw[4*i+2])>>2;
-      rects=window.SnoteRegistrationRegions.detect({width:src.width,height:src.height,data});
+      rects=window.SnoteRegistrationRegions.detect({width:src.width,height:src.height,data},{specsOnly});
+      automatic=rects.length>0;
       paint();
     }
     function point(e){
@@ -78,12 +81,13 @@
     canvas.onpointerup=e=>{
       if(!origin||!e.isPrimary)return;
       const r=box(e);origin=null;
-      if(r.width>16&&r.height>8&&r.width*r.height<canvas.width*canvas.height*.66)rects.push(r);
+      if(r.width>16&&r.height>8&&r.width*r.height<canvas.width*canvas.height*.66){rects.push(r);automatic=false;}
       paint();
     };
     canvas.onpointercancel=()=>{origin=null;paint();};
+    button('auto').onclick=()=>{origin=null;prepare();};
     button('rotate').onclick=()=>{rotation=(rotation+1)%4;prepare();};
-    button('undo').onclick=()=>{rects.pop();paint();};
+    button('undo').onclick=()=>{automatic=false;rects.pop();paint();};
     button('clear').onclick=()=>{rects=[];paint();};
     document.body.append(dialog);
     try{

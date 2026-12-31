@@ -36,3 +36,45 @@
 #snote-registration-audit .audit-basis input {width:auto; min-width:0; vertical-align:middle}
 #snote-registration-audit .audit-value:not(:empty) {background:#f1f6ff; padding:10px; border-radius:8px; color:#194577}
 #snote-registration-audit [data-result="대조값 없음"] {color:#705400}
+
+/* The global native dialog leaves overflow visible for its close control.
+   Keep the title outside a single scrollable body, including on-screen keyboards. */
+dialog:is(#snote-registration-audit,#check-one).snote-popup-native[open] {
+  position:fixed;display:flex;flex-direction:column;box-sizing:border-box;
+  inset:var(--audit-top,0px) 0 auto; margin:0 auto; padding:0!important;
+  width:min(760px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px)!important;
+  height:var(--audit-height,calc(100dvh - 16px));max-height:var(--audit-height,calc(100dvh - 16px))!important;
+  overflow:hidden!important;overflow-wrap:anywhere;
+}
+dialog:is(#snote-registration-audit,#check-one) > header{
+  flex:none;display:flex;align-items:center;justify-content:space-between;
+  padding:10px 14px;margin:0;background:white;border-bottom:1px solid #dae3ed;
+}
+dialog:is(#snote-registration-audit,#check-one) > .snote-popup-native-body{
+  flex:1 1 auto;box-sizing:border-box;min-height:0;max-height:none!important;
+  width:100%;margin:0!important;padding:12px 16px max(28px,env(safe-area-inset-bottom));
+  overflow:auto!important;overscroll-behavior:contain;scroll-padding:16px;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y pinch-zoom;
+}
+:is(#snote-registration-audit,#check-one) input{min-width:0;max-width:100%;scroll-margin:12px 0}
+#check-one::backdrop{background:#13284277}
+#check-one output:not(:empty){display:block;margin:12px 0;padding:12px;border-radius:10px;background:#edf4ff;text-align:left;word-break:keep-all;overflow-wrap:anywhere}
+#check-one table th:nth-child(2){width:35%}
+#check-one table th:last-child{width:16%}
+#check-one :is(#again,#run){width:100%;white-space:normal}
+#check-one td:last-child{font-weight:600}
+#check-one td[data-verdict="일치"]{color:#077d56}
+#check-one td[data-verdict="불일치"]{color:#b33522}
+@media(max-width:600px){
+  dialog:is(#snote-registration-audit,#check-one)>.snote-popup-native-body{padding-inline:12px}
+  #check-one .snote-popup-native-body input:not([type=checkbox]){font-size:16px;min-height:42px}
+  #check-one .snote-popup-native-body :is(table,tbody){display:block}
+  #check-one .snote-popup-native-body thead{display:none}
+  #check-one .snote-popup-native-body tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid #dee6ef;padding:8px 0}
+  #check-one .snote-popup-native-body td{display:block;padding:3px;min-width:0;border:none}
+  #check-one td:first-child{font-weight:700}
+  #check-one td:nth-child(2){grid-area:2 / 1 / 3 / -1}
+  #check-one td:nth-child(3){grid-area:3 / 1 / 4 / -1}
+  #check-one td:nth-child(3):not(:empty)::before{content:"인식값  ";color:#516783}
+  #check-one td:last-child{grid-area:1 / 2}
+}

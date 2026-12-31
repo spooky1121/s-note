@@ -46,7 +46,7 @@
     }
     return {slope,rows};
   }
-  function find(ink,w,h) {
+  function find(ink,w,h,specsOnly) {
     const {slope,rows} = inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -111,7 +111,7 @@
           for (let x=mid-3; x<=mid+3; x++) if (at(x,y)) { border++; break; }
         }
         if (border < (group[6]-group[0])*0.93) continue;
-        options.push(crop(left,mid-3,group[4],group[6]));
+        options.push(crop(left,mid-3,group[specsOnly?0:4],group[6]));
       }
       return options.length===1 ? options : [];
     }
@@ -137,14 +137,23 @@
       if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
       if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
       if (!address.length || address.length>2 || !near(address,0.16,0.07) || address.some(x=>x>0.25)) continue;
-      matches.push([crop(left,right,lines[0],lines[3]),...specifications(left,right,lines[5],pitch)]);
+      // For audits exclude the registration number and VIN (left of the
+      // actual middle rules) and keep the labelled specification table.
+      const split=row=>Math.ceil(left+width*row[1]);
+      const header=specsOnly?[
+        crop(split(first),right,lines[0],lines[1]),
+        crop(left,right,lines[1],lines[2]),
+        crop(split(third),right,lines[2],lines[3])
+      ]:[crop(left,right,lines[0],lines[3])];
+      if(header.some(box=>box.height<8||box.width<16))continue;
+      matches.push([...header,...specifications(left,right,lines[5],pitch)]);
     }
     return matches.length===1 ? matches[0] : [];
   }
   function near(points,expected,tolerance) {
     return points.some(x=>Math.abs(x-expected)<=tolerance);
   }
-  function detect(image) {
+  function detect(image,{specsOnly=false}={}) {
     const {width,height,data} = image || {};
     if (!Number.isInteger(width) || !Number.isInteger(height) || !(data instanceof Uint8Array || data instanceof Uint8ClampedArray)
         || width*height!==data.length) return [];
@@ -161,7 +170,7 @@
       const index = sideways ? x*width+(h-1-y) : y*w+x;
       ink[y*w+x] = data[index] < paper-52 ? 1 : 0;
     }
-    const normal = find(ink,w,h), reversed = find(ink.reverse(),w,h);
+    const normal = find(ink,w,h,specsOnly), reversed = find(ink.reverse(),w,h,specsOnly);
     if (!!normal.length === !!reversed.length) return [];
     return (normal.length?normal:reversed).map(rect=>{
       const x = normal.length ? rect.x : w-rect.x-rect.width;

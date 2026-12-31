@@ -119,3 +119,22 @@ test('invalid or excessively large inputs fail closed and the browser API accept
   vm.runInNewContext(readFileSync(require.resolve('../assets/registration-regions.js'),'utf8'),context);
   assert.deepEqual(JSON.parse(JSON.stringify(context.window.SnoteRegistrationRegions.detect(image))),detect(image));
 });
+
+test('audit proposals exclude both identifiers, include specifications and stay clear of owner and inspection areas',()=>{
+  for(const skew of [0,7,-11]){
+    let image=synthetic({specs:true,skew});
+    for(let y=0;y<image.height;y++)for(let x=80;x<=480;x++){
+      const corrected=y-Math.round(skew*(x/image.width-.5));
+      if((corrected>=172&&corrected<204)||(corrected>=236&&corrected<268))
+        image.privatePixels[y*image.width+x]=1;
+    }
+    for(let turn=0;turn<4;turn++){
+      const boxes=detect(image,{specsOnly:true});
+      assert.equal(boxes.length,4);
+      safe(image,boxes);
+      if(!turn)assert.ok(boxes[3].x+boxes[3].width<480&&boxes[3].y<470);
+      image=rotate(image);
+    }
+  }
+  assert.deepEqual(detect(synthetic({missing:3}),{specsOnly:true}),[]);
+});

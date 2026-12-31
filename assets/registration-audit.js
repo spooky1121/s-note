@@ -1,6 +1,30 @@
 // Admin-only, in-memory comparison. No background reads, storage or uploads.
 (() => {
   'use strict';
+  // A native dialog cannot rely on the layout viewport when the IME opens.
+  function fitDialog(dialog){
+    const viewport=window.visualViewport;
+    function fit(){
+      if(!dialog.open)return;
+      const available=viewport?.height||window.innerHeight;
+      const height=Math.min(960,Math.max(1,available-16));
+      dialog.style.setProperty('--audit-top',Math.round((viewport?.offsetTop||0)+(available-height)/2)+'px');
+      dialog.style.setProperty('--audit-height',Math.floor(height)+'px');
+    }
+    function reveal(){
+      fit();
+      const input=document.activeElement;
+      if(dialog.contains(input)&&input?.tagName==='INPUT')
+        requestAnimationFrame(()=>{if(input===document.activeElement)input.scrollIntoView({block:'nearest'});});
+    }
+    fit();
+    (viewport||window).addEventListener('resize',reveal);
+    viewport?.addEventListener('scroll',fit);
+    dialog.addEventListener('close',()=>{
+      (viewport||window).removeEventListener('resize',reveal);
+      viewport?.removeEventListener('scroll',fit);
+    },{once:true});
+  }
   const overlay = document.getElementById('zc-auto-reg-overlay');
   const drop = document.getElementById('zc-auto-reg-drop');
   if (!overlay || !drop || window.SnoteRegistrationAudit) return;
@@ -120,7 +144,7 @@
   open.onclick = async () => {
     if (!refresh() || session) return;
     const s = session = {bridge:window.SnoteRegistrationAuditBridge, actor:actor(), items:[], queue:[]};
-    dialog.showModal();
+    dialog.showModal();fitDialog(dialog);
     show(s,'busy','검사 목록을 불러오는 중입니다.');
     try {
       const items = await s.bridge.list();
@@ -142,7 +166,7 @@
       const original = await s.bridge.image(s.queue[0].index);
       if (!valid(s)) return;
       s.choosing = true;
-      const crop = await window.SnoteRegistrationCrop.choose(original);
+      const crop = await window.SnoteRegistrationCrop.choose(original,{specsOnly:true});
       if (!valid(s)) return;
       if (!(crop instanceof Blob) || !crop.size || crop === original) return show(s,'select','분석할 영역을 다시 선택하세요.');
       preview.src = URL.createObjectURL(crop);
@@ -221,6 +245,6 @@
   window.addEventListener('snote:auth-reset', reset);
   window.addEventListener('pagehide', reset);
   new MutationObserver(refresh).observe(overlay,{attributes:true,attributeFilter:['hidden']});
-  window.SnoteRegistrationAudit = Object.freeze({refresh, reset});
+  window.SnoteRegistrationAudit = Object.freeze({refresh, reset, fitDialog});
   refresh();
 })();
