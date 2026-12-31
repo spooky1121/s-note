@@ -109,6 +109,7 @@ async function fixture(width=1440,savedCars=null,{primaryColor=null,weather=null
    return route.fulfill({headers,contentType:'application/json',body:JSON.stringify(data)});
   }
   if(url.origin!==ORIGIN){f.external.push(url.href);return route.abort();}
+  if(url.pathname==='/api/news.json'&&request.method()==='GET')return route.fulfill({json:{updatedAt:null,items:[]}});
   if(encarLogoUnavailable&&url.pathname===ENCAR_WORDMARK_PATH)return route.abort();
   if(lookupUnavailable&&url.pathname==='/assets/snote-encar-link.js')return route.fulfill({contentType:'application/javascript',body:'/* Synthetic unavailable lookup controller. */'});
   if(url.pathname==='/api/automotive-columns')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,code:'NEWS_NOT_CONFIGURED',error:'Synthetic news is not configured.'})});
