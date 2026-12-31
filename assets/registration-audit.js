@@ -190,12 +190,17 @@
       const first=!item.results;
       item.conflicts=[...new Set([...(item.conflicts||[]),...(data.taxEvidence?.conflicts||[])])]
         .filter(key=>data.taxEvidence?.[key]==null);
-      Object.assign(item,compare(item,data),{skipped:false});
+      const raw=compare(item,data);
+      const enriched=await window.SnoteRegistrationCatalog?.enrich({...data.taxEvidence,model:raw.actual[3],registrationFormat:raw.actual[4]});
+      if(!valid(s))return;
+      Object.assign(item,enriched?compare(item,{...data,taxEvidence:enriched.data}):raw,{skipped:false});
+      item.sources={...item.sources,...enriched?.derived};
       if(first||!item.manufactureYear||item.results[8]==='일치')item.manufactureYear=clean(data.taxEvidence?.manufactureYear);
       if(item.actual[8]&&item.results[8]==='일치')item.manufactureYear=item.actual[8].slice(0,4);
       item.results.forEach((result,i)=>{
         const cells=body.rows[i].cells;
         cells[2].textContent=item.actual[i]||(keys[i]==='maxPayloadKg'&&data.payloadZeroCandidate?'0 추정 · 원본 확인':'—');
+        if(item.sources[keys[i]])cells[2].textContent+=' · '+item.sources[keys[i]];
         cells[3].textContent=cells[3].dataset.result=result;
       });
       await evaluatePrice(s,item);

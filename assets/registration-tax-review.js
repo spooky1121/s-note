@@ -11,7 +11,8 @@
   panel.setAttribute('aria-labelledby', 'zc-auto-reg-tax-title');
   panel.innerHTML = [
     '<h3 id="zc-auto-reg-tax-title">매입취득세 대조 <span>수동 확인 필요</span></h3>',
-    '<p id="zc-auto-reg-tax-count" role="status"></p>',
+    '<p id="zc-auto-reg-tax-sources"></p>',
+    '<p id="zc-auto-reg-tax-count"  role="status"></p>',
     '<p>기준가격 조회에는 차종·국산/외산·제작사·차명·형식·연료원을 사용합니다. 등록증에 없는 정보는 비워 두세요.</p>',
     '<div class="tax-review-fields">',
     '<label>차종<select id="zc-auto-reg-tax-category"><option value="">선택</option>',
@@ -81,7 +82,9 @@
       invalid && '표시된 항목은 형식이나 범위를 확인해 주세요. 올바른 값만 반영됩니다.'
     ].filter(Boolean).join(' ');
   }
-  function populate(data,zeroCandidate=false) {
+  function populate(data,zeroCandidate=false,derived={}) {
+    control('sources').textContent=[derived.manufacturer&&'제작사 · '+derived.manufacturer,
+      derived.origin&&'국산/외산 · '+derived.origin].filter(Boolean).join(' / ');
     control('zero').hidden=!zeroCandidate;
     control('conflict').hidden=!data?.conflicts?.length;
     control('resolved').checked=false;

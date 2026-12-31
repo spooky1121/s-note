@@ -14,10 +14,9 @@ addEventListener('DOMContentLoaded',()=>{
  <strong role="status"></strong><button id="pick">영역 다시 선택</button>
  <img hidden alt="전송할 영역" style="display:block;max-height:32vh;width:100%;object-fit:contain">
  <div hidden id="form">
- <p>자동 인식과 등록값을 비교합니다. 대조값을 보완한 뒤 아래에서 재검산하세요. 최초 판정은 유지됩니다.</p>
+ <p>자동 인식과 등록값을 비교합니다. 대조값을 보완한 뒤 아래에서 재검산하세요. 최초 판정은 유지됩니다. 취득세 모의 계산에는 저장된 차대금을 사용합니다.</p>
  <table><thead><tr><th>항목</th><th>대조값</th><th>인식</th><th>판정</th></tr></thead><tbody></tbody></table>
  <label>검사용 취득일<input type="date" id="date"></label><small id="basis"></small>
- <label>확인한 실제 취득가격 (원) · 증빙이 없으면 차대금 전액<input id="cost" inputmode="numeric" autocomplete="off"></label>
  <label><input type="checkbox" id="history"> 용도 변경 없는 일반 중고차</label>
  <label><input type="checkbox" id="stock"> 매매업자 상품용 감면 요건 충족</label>
  <p>두 조건을 확인하지 않은 경우 해당 조건을 가정한 모의 계산만 표시합니다. 용도변경·다른 감면·과표 예외는 별도 확인이 필요합니다.</p>
@@ -32,7 +31,7 @@ addEventListener('DOMContentLoaded',()=>{
  let state=null,spent=false;
  const alive=s=>state===s&&s&&dialog.open&&s.actor===currentUser&&B.valid();
  function clear(){if(img.hasAttribute('src'))URL.revokeObjectURL(img.src);img.removeAttribute('src');img.hidden=true;}
- function close(){if(state?.choosing)SnoteRegistrationCrop.cancel();state=null;clear();B.release();$('tbody').replaceChildren();dialog.close();form.hidden=true;status.textContent=out.textContent=$('#basis').textContent='';$('#date').value=$('#cost').value='';for(const input of dialog.querySelectorAll('[type=checkbox]'))input.checked=false;}
+ function close(){if(state?.choosing)SnoteRegistrationCrop.cancel();state=null;clear();B.release();$('tbody').replaceChildren();dialog.close();form.hidden=true;status.textContent=out.textContent=$('#basis').textContent='';$('#date').value='';for(const input of dialog.querySelectorAll('[type=checkbox]'))input.checked=false;}
  $('#close').onclick=close;dialog.oncancel=e=>{e.preventDefault();close();};
  window.addEventListener('snote:auth-reset',close);window.addEventListener('pagehide',close);
  function refresh(){if(state&&!alive(state))close();trigger.hidden=!!state||!B.valid()||spent||!document.getElementById('zc-auto-reg-overlay').hidden;}
@@ -59,14 +58,14 @@ addEventListener('DOMContentLoaded',()=>{
    try{
     const rows=await B.list();if(!alive(s))return;
     const score=r=>C.expected(r).filter(Boolean).length+Number(!!r.format)*3+Number(!!r.manufactureYearMonth)*3+Number(r.buyWon>0)*4+Number(/^2027-/.test(r.purchaseAt))*10;
-    s.row=rows.filter(r=>r.name||r.format).sort((a,b)=>score(b)-score(a))[0];
+    s.row=rows.filter(r=>!SnoteRegistrationCatalog.excludedTruck(r)&&(r.name||r.format)).sort((a,b)=>score(b)-score(a))[0];
     if(!s.row){status.textContent='대조 가능한 등록증이 없습니다.';return;}
     s.expected=C.expected(s.row);s.inputs=C.keys.map((k,i)=>{
       const tr=$('tbody').insertRow();tr.insertCell().textContent=C.labels[k];const input=document.createElement('input');
       input.setAttribute('aria-label',C.labels[k]+' 대조값');input.placeholder='대조값 입력';input.autocomplete='off';input.maxLength=120;input.value=s.expected[i];tr.insertCell().append(input);tr.insertCell();tr.insertCell();return input;
     });
     const current=/^2027-/.test(s.row.purchaseAt);
-    $('#date').value=current?s.row.purchaseAt:'2027-01-01';$('#cost').value=s.row.buyWon?Number(s.row.buyWon).toLocaleString('ko-KR'):'';
+    $('#date').value=current?s.row.purchaseAt:'2027-01-01';
     $('#basis').textContent=current?'이번 취득일 기준':'기존 취득일이 2027년으로 확인되지 않아 2027년 1월 1일로 모의 계산합니다.';
     await crop(s);
    }catch{if(alive(s))status.textContent='등록증 목록을 확인하지 못했습니다.';}
@@ -81,8 +80,8 @@ addEventListener('DOMContentLoaded',()=>{
   if(input[8]&&input[8]!==s.expected[8]&&/^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(input[8]))item.manufactureYear=input[8].slice(0,4);
   const extra=input.filter((x,i)=>x&&(!a[i]||x!==s.expected[i])).length;
   const trial=!$('#history').checked||!$('#stock').checked||item.acquiredOn!==s.row.purchaseAt;
-  const price=$('#cost').value.trim().replace(/,/g,'');
-  const result={verdicts:s.item.results.map(v=>['일치','불일치','누락','대조값 없음'].indexOf(v)),supplemented:extra,simulation:trial,lookup:false,standard:false,tax:false,verified:false};
+  const price=s.row.buyWon;
+  const result={verdicts:s.item.raw.results.map(v=>['일치','불일치','누락','대조값 없음'].indexOf(v)),supplemented:extra,simulation:trial,lookup:false,standard:false,tax:false,verified:false};
   let v,ref,candidates=[],copy='';
   try{
    const look={verifiedSearch:async(...args)=>{const r=await SnoteVehiclePriceLookup.verifiedSearch(...args);ref=r.match;candidates=r.candidates||[];result.lookup=!!ref;return r;}};
@@ -96,7 +95,7 @@ addEventListener('DOMContentLoaded',()=>{
    if(!ref&&candidates.length)copy+='\n후보 · 자동 확정 보류\n'+candidates.slice(0,4).map(x=>[x.make,x.name||x.model,x.format,x.fuel,fmt(x.priceWon)].filter(Boolean).join(' ')).join('\n');
    if(v&&ref&&v.standardWon===ref.standards?.[v.appliedUse]?.[Math.min(v.age,20)]){
     result.standard=true;
-    if(!/^\d+$/.test(price)||Number(price)<=0||!T.validWon(Number(price)))copy+='\n취득가격을 확인해 주세요.';
+    if(!/^\d+$/.test(price)||Number(price)<=0||!T.validWon(Number(price)))copy+='\n저장된 차대금이 없어 취득세 계산을 보류합니다.';
     else if(v.category==='motorcycle')copy+='\n이륜차 세율은 별도 확인하세요.';
     else {
      const light=item.actual[0].startsWith('경형'),category=light?({passenger:'lightPassenger',truck:'lightTruck',van:'lightVan'})[v.category]:v.category;
@@ -108,7 +107,7 @@ addEventListener('DOMContentLoaded',()=>{
      result.tax=true;result.verified=calc.baseWon===base&&calc.amountWon===due&&calc.rate===rate&&Number(check)===v.standardWon;
      copy=['고시 기준가격  '+fmt(ref.priceWon),'적용 연도  '+v.basisYear+'년 ('+(v.yearSource==='modelYear'?'모델연도 대체':'제작연도')+')',
      '잔가율  '+v.rateText+' · '+(v.age?v.age+'년 경과':'1년 미만'),'시가표준액  '+fmt(v.standardWon),
-     '실제 취득가격  '+fmt(Number(price)),'적용 과세표준  '+fmt(calc.baseWon)+' ('+(calc.standardApplied?'시가표준액':'취득가격')+')',
+     '적용 과세표준  '+fmt(calc.baseWon)+' ('+(calc.standardApplied?'시가표준액':'저장 차대금')+')',
      '기본세율  '+calc.rate+'% · 상품용 감면 적용','예상 매입취득세  '+fmt(calc.amountWon),
      ref.sheet+' '+ref.row+'행 · '+(result.verified?'검산 일치':'검산 불일치'),v.warning].filter(Boolean).join('\n');
     }
@@ -133,9 +132,13 @@ addEventListener('DOMContentLoaded',()=>{
   try{
    const data=await B.recognize(s.crop);s.crop=null;
    if(!alive(s)||!data?.taxEvidence)throw Error();
-   s.item={expected:s.expected,...C.compare(s,data),conflicts:data.taxEvidence.conflicts,manufactureYear:data.taxEvidence.manufactureYear};
-   s.item.results.forEach((r,i)=>{const cells=$('tbody').rows[i].cells;cells[2].textContent=s.item.actual[i]||'—';cells[3].textContent=cells[3].dataset.verdict=r;s.inputs[i].disabled=false;});
-   status.textContent=['일치','불일치','누락','대조값 없음'].map(x=>x+' '+s.item.results.filter(r=>r===x).length).join(' · ')+'\n미인식 항목은 직접 보완해 재검산할 수 있습니다. 원래 판정은 유지됩니다.';
+   const raw=C.compare(s,data);
+   const enriched=await SnoteRegistrationCatalog.enrich({...data.taxEvidence,model:raw.actual[3],registrationFormat:raw.actual[4]});
+   if(!alive(s))return;
+   const merged=C.compare(s,{...data,taxEvidence:enriched.data});
+   s.item={expected:s.expected,...merged,raw,conflicts:data.taxEvidence.conflicts,manufactureYear:data.taxEvidence.manufactureYear};
+   s.item.results.forEach((r,i)=>{const cells=$('tbody').rows[i].cells;const source=enriched.derived[C.keys[i]];cells[2].textContent=(s.item.actual[i]||'—')+(source?' · '+source:'');cells[3].textContent=cells[3].dataset.verdict=r;s.inputs[i].disabled=false;});
+   status.textContent='DB 보완 후 · '+['일치','불일치','누락','대조값 없음'].map(x=>x+' '+s.item.results.filter(r=>r===x).length).join(' · ')+'\n미인식 항목은 직접 보완해 재검산할 수 있습니다. 원래 판정은 유지됩니다.';
    run.hidden=true;again.hidden=false;s.rev=0;await calculate(s);if(alive(s))out.scrollIntoView({block:'nearest'});
   }catch{if(alive(s))status.textContent='분석을 끝내지 못했습니다. 추가 호출을 중단했습니다.';}
  };

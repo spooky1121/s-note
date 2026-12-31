@@ -1,0 +1,129 @@
+// Match the verified S-NOTE classification snapshot. The KR market flag is
+// shared by domestic and imported vehicles and is never country-of-origin data.
+(function(root,factory){
+  const api=factory(root);
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  else root.SnoteRegistrationCatalog=api;
+})(globalThis,function(root){
+  'use strict';
+  const clean=x=>typeof x==='string'?x.normalize('NFKC').trim().replace(/\s+/gu,' '):'';
+  const key=x=>clean(x).toUpperCase().replace(/\s+/gu,'').replace(/^([A-Z]{1,3})-클래(스?)$/u,'$1클래$2');
+  const origin=x=>['domestic','국산'].includes(x)?'국산':['imported','외산','수입'].includes(x)?'외산':'';
+  const one=s=>s.size===1?[...s][0]:'';
+  function create(rows){
+    const names=new Map(),brands=new Map();
+    for(const row of rows){
+      const make=clean(row.make||row.manufacturer_value);
+      if(!make||/^기타/.test(make))continue;
+      if(!brands.has(make))brands.set(make,new Set());
+      const labels=brands.get(make);
+      for(const brand of [make,row.manufacturer_eng_name])if(key(brand))labels.add(key(brand));
+      const source=origin(row.origin||row.vehicle_origin);
+      const group=row.group||row.model_group_value;
+      const titles=[group,row.model||row.model_value,row.model_group_eng_name,row.model_eng_name];
+      // Require a complete, delimited class code. "GLA" is a token in
+      // GLA-Class, not in Gladiator. Keep collisions in the same maker set.
+      const code=/^([A-Z]{3})클래스$/.exec(key(group))?.[1];
+      if(code&&key(row.model_group_eng_name)===code+'-CLASS')titles.push(code,code+'클래');
+      for(const name of titles){
+        const k=key(name);
+        if(k.length<2)continue;
+        if(!names.has(k))names.set(k,new Map());
+        const byMake=names.get(k);
+        if(!byMake.has(make))byMake.set(make,{origins:new Set(),groups:new Set()});
+        const entry=byMake.get(make);
+        if(source)entry.origins.add(source);
+        if(group)entry.groups.add(group);
+      }
+    }
+    function match(text){
+      const title=clean(text).toUpperCase();
+      if(!title||title.length>160)return null;
+      const words=title.split(' ');
+      // Whole classification labels only. A trim may follow at a word boundary.
+      // Do not match an arbitrary substring or silently correct an identifier.
+      const starts=[{at:0}];
+      for(let start=1;start<Math.min(words.length,5);start++){
+        const brand=words.slice(0,start).join('');
+        for(const [make,labels] of brands)if(labels.has(brand))starts.push({at:start,make});
+      }
+      for(let end=words.length;end>0;end--){
+        const hits=new Map();
+        for(const {at,make} of starts){
+          if(at>=end||(!at&&starts.length>1&&end===1))continue;
+          const k=key(words.slice(at,end).join(''));
+          if(!make&&/^\d+$/.test(k)&&end!==words.length)continue;
+          for(const [m,entry] of names.get(k)||[]){
+            if(make&&m!==make)continue;
+            if(!hits.has(m))hits.set(m,{origins:new Set(),groups:new Set()});
+            const hit=hits.get(m);
+            for(const value of entry.origins)hit.origins.add(value);
+            for(const group of entry.groups)hit.groups.add(group);
+          }
+        }
+        if(!hits.size)continue;
+        if(hits.size!==1)return null;
+        const [make,{origins,groups}]=[...hits][0];
+        return {make,group:one(groups),origin:one(origins),ambiguousOrigin:origins.size>1,labels:[...brands.get(make)]};
+      }
+      return null;
+    }
+    return Object.freeze({match});
+  }
+  let source,version,index;
+  function classify(name){
+    const db=root.SnoteVehicleCatalog;
+    if(!db)return null;
+    if(db!==source||db.version()!==version||!index){
+      const rows=db.rows();
+      if(!rows.length)return null;
+      index=create(rows);source=db;version=db.version();
+    }
+    return index.match(name);
+  }
+  function category(type){
+    const k=/^(?:경형|소형|중형|대형)?(승용|승합|화물|이륜)(?:자동차|차)?$/.exec(key(type));
+    return k&&({승용:'passenger',승합:'van',화물:'truck',이륜:'motorcycle'})[k[1]];
+  }
+  // Only a complete set of exact format-and-name records may supply a missing
+  // origin. A manufacturer name in another language must be in the same DB row.
+  function exactRows(result,input,brand){
+    if(!input.format||!input.name||!brand||!result?.total||result.candidates.length!==result.total)return [];
+    return result.candidates.filter(r=>r.kind==='format'&&r.category===input.category&&
+      clean(r.format)===clean(input.format)&&clean(r.name).toUpperCase()===clean(input.name).toUpperCase()&&
+      brand.labels.includes(key(r.make))&&(!input.origin||r.origin===input.origin)&&
+      (!r.eco||!input.fuel||key(r.fuel)===key(input.fuel)));
+  }
+  async function enrich(fields,options={}){
+    const data={...fields},derived={};
+    if(!data.model||data.conflicts?.length)return {data,derived};
+    if(!options.index){
+      try{
+        if(!root.SnoteVehicleCatalog)await root.SnoteFeatures?.load('catalog');
+        await root.SnoteVehicleCatalog?.ready;
+      }catch{return {data,derived};}
+    }
+    const brand=options.index?options.index.match(data.model):classify(data.model);
+    if(!brand||data.manufacturer&&!brand.labels.includes(key(data.manufacturer)))return {data,derived};
+    if(!data.manufacturer){data.manufacturer=brand.make;derived.manufacturer='차량분류표';}
+    if(!data.origin&&brand.origin){data.origin=brand.origin;derived.origin='차량분류표';}
+    const input={category:category(data.vehicleType),year:2027,origin:'',make:data.manufacturer,
+      name:data.model,format:data.registrationFormat,fuel:data.fuelType||''};
+    if(!data.origin&&!brand.ambiguousOrigin&&input.category&&input.format){
+      try{
+        const result=options.search?await options.search(input):await root.SnoteVehiclePriceLookup.verifiedSearch(
+          input,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules);
+        const rows=exactRows(result,input,brand);
+        const found=one(new Set(rows.map(r=>origin(r.origin))));
+        if(found){data.origin=found;derived.origin='2027 고시 형식표';}
+      }catch{/* Missing reference data cannot invalidate a recognized field. */}
+    }
+    return {data,derived};
+  }
+  function excludedTruck(row){
+    return [row?.name,row?.model,row?.group].some(name=>
+      /^(?:(?:현대|기아)(?:자동차)?\s*)?(?:포터\s*(?:2|II)|봉고\s*(?:3|III))(?![A-Z0-9])/i.test(clean(name))
+      &&!/미니버스|승합/.test(clean(name)));
+  }
+  return Object.freeze({create,classify,enrich,exactRows,excludedTruck});
+});

@@ -3404,7 +3404,10 @@ zc77RunAutoRegistrationOCR=async function(file){
   if(!crop){zc77Busy=false;zc77Progress(0,'',false);zc77UpdateNext();$('zc-auto-reg-status').textContent='선택 영역을 전송하지 않았습니다. 차량 정보를 직접 입력해 주세요.';return;}
   timeout=setTimeout(()=>ctrl.abort(),60000);
   const fields=await snote334RecognizeVisionFields(crop,active,ctrl.signal,(percent,copy)=>zc77Progress(percent,copy),true);if(!active()||!fields)return;let found=0;
-  const evidence=fields.taxEvidence;
+  const info=await window.SnoteRegistrationCatalog?.enrich({...fields.taxEvidence,
+    model:fields.taxEvidence?.model||fields.model,registrationFormat:fields.taxEvidence?.registrationFormat||fields.registrationFormat});
+  if(!active())return;
+  const evidence=info?.data||fields.taxEvidence;
   if(evidence?.registrationFormat)fields.registrationFormat=evidence.registrationFormat;
   if(evidence?.model)fields.model=evidence.model;
   if(evidence?.manufactureYearMonth)fields.manufactureYearMonth=evidence.manufactureYearMonth;
@@ -3418,7 +3421,7 @@ zc77RunAutoRegistrationOCR=async function(file){
     else zc77SetField(k,'','','bad');
   }
   zc77Busy=false;zc77UpdateNext();
-  window.SnoteRegistrationTaxReview?.populate(evidence,fields.payloadZeroCandidate);
+  window.SnoteRegistrationTaxReview?.populate(evidence,fields.payloadZeroCandidate,info?.derived);
   snote200MarkOCR('google','Google Vision 기본 등록란 '+found+'/'+zc77Fields.length+'개 인식. 형식과 차량번호·차대번호를 등록증과 대조하세요.');
   zc77Progress(100,'자동차 등록증 판독 완료');
   // Keep completed progress visible on the fallback path.
@@ -3436,6 +3439,13 @@ function snote201Canon(value){return String(value||'').normalize('NFKC').toUpper
 function snote201BestCatalog(raw){
  const rows=domesticTaxonomy().filter(r=>r.make&&r.group&&r.model);
  const name=snote201Canon(raw);if(name.length<2||!rows.length)return null;
+ const classified=window.SnoteRegistrationCatalog?.classify(raw);
+ if(classified){
+  if(!classified.group)return null;
+  const {make,group}=classified;
+  const generations=new Set(rows.filter(r=>r.make===make&&r.group===group&&snote201Canon(r.model).length>=3&&name.includes(snote201Canon(r.model))).map(r=>r.model));
+  return {make,group,generation:generations.size===1?[...generations][0]:'',grade:''};
+ }
  const aliases=[['메르세데스벤츠',['벤츠','MERCEDESBENZ','MERCEDES']],['BMW',['비엠더블유']],['KG모빌리티',['쌍용','쌍용자동차','KGM']],['한국GM',['쉐보레','CHEVROLET']]];
  const makeNames=[...new Set(rows.map(r=>r.make))].filter(Boolean);
  function brandMatch(make){

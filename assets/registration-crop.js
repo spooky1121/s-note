@@ -2,9 +2,9 @@
 // go to the existing registration OCR endpoint. Never default to a full scan.
 (() => {
   'use strict';
-  const reviewed=new WeakSet();
+  const reviewed=new WeakSet(),proposed=new WeakSet();
   let cancel=()=>{},epoch=0;
-  async function choose(file,{specsOnly=false,analyze=false}={}){
+  async function choose(file,{specsOnly=false,analyze=false,suggest=false}={}){
     cancel();
     const ticket=++epoch;
     const bitmap=await createImageBitmap(file);
@@ -91,7 +91,15 @@
     button('clear').onclick=()=>{rects=[];paint();};
     document.body.append(dialog);
     try{
-      prepare();dialog.showModal();
+      prepare();
+      if(suggest){
+        if(!specsOnly||!automatic||rects.length<3)return null;
+        const blob=await new Promise(resolve=>preview.toBlob(resolve,'image/jpeg',.95));
+        if(ticket!==epoch||!blob?.size)return null;
+        proposed.add(blob);
+        return blob;
+      }
+      dialog.showModal();
       return await new Promise(resolve=>{
         cancel=()=>resolve(null);
         button('cancel').onclick=cancel;
@@ -111,6 +119,11 @@
       canvas.width=src.width=preview.width=0;
     }
   }
-  window.SnoteRegistrationCrop=Object.freeze({choose,approved:blob=>reviewed.has(blob),cancel(){epoch++;cancel();cancel=()=>{};}});
+  window.SnoteRegistrationCrop=Object.freeze({choose,
+    propose:file=>choose(file,{specsOnly:true,suggest:true}),
+    confirmPreview(blob){
+      if(!proposed.has(blob))return false;
+      proposed.delete(blob);reviewed.add(blob);return true;
+    },approved:blob=>reviewed.has(blob),cancel(){epoch++;cancel();cancel=()=>{};}});
   window.addEventListener('snote:auth-reset',()=>window.SnoteRegistrationCrop.cancel());
 })();

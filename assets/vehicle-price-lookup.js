@@ -118,13 +118,22 @@
   async function verifiedSearch(input, bridge, rules) {
     const ctx=bridge?.context();
     if(!ctx?.canWrite)throw Error('매입 권한을 확인해 주세요.');
-    return search(input,async query=>{
+    const result=await search(input,async query=>{
       const data=await bridge.prices(ctx,query);
       if(data?.source?.sha256!==source.sha256 || data.rules?.id!==rules.id
           ||data.rules.sha256!==rules.sha256 ||data.rules.provisionalUnitWon!==rules.provisionalUnitWon)
         throw Error('고시와 잔가율의 자료 버전을 확인해 주세요.');
       return data;
     });
+    if(result.match||!input.origin)return result;
+    const catalog=globalThis.SnoteRegistrationCatalog;
+    const brand=catalog?.classify(input.name);
+    if(!brand||brand.make!==input.make)return result;
+    const rows=catalog.exactRows(result,input,brand);
+    if(rows.length!==1)return result;
+    const official={...input,make:rows[0].make};
+    const match=resolve(official,request(official),result.candidates);
+    return {...result,match};
   }
   return Object.freeze({source, search, verifiedSearch});
 });
