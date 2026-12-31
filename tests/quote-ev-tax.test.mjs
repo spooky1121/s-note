@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { calculateQuoteTransfer } from '../assets/quote-transfer.mjs';
+// Legacy standalone catalog engine. Customer totals below use the transfer UI.
 import * as engine from '../assets/quote-ev-tax.mjs';
 const catalog=JSON.parse(fs.readFileSync(new URL('../assets/quote-ev-catalog.json',import.meta.url)));
 assert.equal(catalog.rows.length,883);
@@ -25,27 +27,48 @@ for(let pass=0;pass<5;pass++){
  }
 }
 console.log('PASS',n,'case groups; official catalog, repeated arithmetic and matching');
-// Real core excerpt executed with synthetic quote form fields. In the repo,
-// extract it directly from the complete production source, not copied logic.
-const corePath=new URL('../snote-app-core.js',import.meta.url);
-const core=fs.existsSync(corePath)?fs.readFileSync(corePath,'utf8'):fs.readFileSync(new URL('./quote-integration-excerpt.js',import.meta.url),'utf8');
-const snippet=core.slice(core.indexOf('let quoteCarId=null;'),core.includes('let snote95DocumentLogoReady')?core.indexOf('let snote95DocumentLogoReady'):undefined);
-const fields={};const $=id=>fields[id]||=( {value:'',textContent:'',previousElementSibling:{textContent:''}} );
-const context=vm.createContext({$,engine,catalog,assert,console});
-vm.runInContext(snippet,context);
-vm.runInContext(`
- quoteVehiclePrice=40000000;
- quoteEvContext={engine,catalog,quoteOn:'2027-01-01',identity:{make:'테슬라',group:'Model Y',grade:'Long Range'}};
- $('quote-sellingfee').value='440,000';updateQuoteTotals();
- assert.equal($('quote-acquisition').textContent,'1,400,000');
- assert.match($('quote-acquisition').previousElementSibling.textContent,/잠정/);
- assert.equal($('quote-transfer-subtotal').textContent,$('quote-bank-transfer').textContent);
- assert.equal($('quote-grand-total').textContent,quoteComma(quoteVehiclePrice+Number($('quote-bank-transfer').textContent.replaceAll(',',''))));
- $('quote-fee-label').value='전기차 감면';$('quote-fee').value='-1,400,000';updateQuoteTotals();
- assert.equal($('quote-acquisition').textContent,'2,800,000');
- assert.equal($('quote-transfer-subtotal').textContent,$('quote-bank-transfer').textContent);
- $('quote-fee-label').value='';$('quote-fee').value='';snoteQuoteEvReset();updateQuoteTotals();
- assert.equal($('quote-acquisition').textContent,'2,800,000');
- assert.doesNotMatch($('quote-acquisition').previousElementSibling.textContent,/감면/);
- `,context);
-console.log('PASS core quote totals, payment total, manual deduction suppression and reset');
+
+const core=fs.readFileSync(new URL('../snote-app-core.js',import.meta.url),'utf8');
+const start=core.indexOf('let quoteCarId=null;'), end=core.indexOf('let snote95DocumentLogoReady',start);
+assert(start>=0 && end>start);
+const fields={};
+const $=id=>fields[id]||={value:'',textContent:''};
+const saleWon=40_000_000;
+const tax=calculateQuoteTransfer({
+  saleWon, acquiredOn:'2027-01-01', category:'passenger', use:'private',
+  standardWon:35_000_000, standardConfirmed:true, fuel:'전기'
+});
+assert.equal(tax.taxWon,2_800_000);
+const estimate={saleWon,taxWon:tax.taxWon,bondWon:100_920,faceWon:1_200_000,versions:tax.versions};
+let snapshot;
+const context=vm.createContext({$,SnoteQuoteTransferUI:{snapshot:()=>snapshot}});
+vm.runInContext("'use strict';\n"+core.slice(start,end),context);
+// The UI owns these inputs. Totals must use the current snapshot, even during edits.
+fields['quote-acquisition']=Object.freeze({value:'2,800,000',textContent:''});
+fields['quote-bond']=Object.freeze({value:'100,920',textContent:''});
+$('quote-sellingfee').value='440,000';
+function checkTotals(transfer,grand) {
+  context.updateQuoteTotals();
+  assert.equal($('quote-transfer-subtotal').textContent,transfer);
+  assert.equal($('quote-bank-transfer').textContent,transfer);
+  assert.equal($('quote-grand-total').textContent,grand);
+  assert.equal($('quote-bank-car').textContent,'40,000,000');
+}
+for(const evStatus of ['가능','불가능','확인 필요']) {
+  snapshot={...estimate,evStatus};
+  checkTotals('3,340,920','43,340,920');
+}
+snapshot={...estimate,evStatus:'가능'};
+$('quote-fee-label').value='전기차 감면';
+$('quote-fee').value='-1,400,000';
+checkTotals('1,940,920','41,940,920');
+$('quote-fee-label').value='';
+$('quote-fee').value='';
+checkTotals('3,340,920','43,340,920');
+for(const key of ['taxWon','bondWon']) {
+  snapshot={...estimate,[key]:null};
+  checkTotals('확인 필요','확인 필요');
+}
+snapshot={...estimate,taxWon:0,bondWon:0};
+checkTotals('440,000','40,440,000');
+console.log('PASS customer totals, independent EV status, manual deductions and unresolved amounts');

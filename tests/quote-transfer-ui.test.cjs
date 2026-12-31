@@ -1,0 +1,189 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {JSDOM} = require('./encar/node_modules/jsdom');
+const createUI = require('../assets/quote-transfer-ui.js');
+
+function setup(t, options = {}) {
+  const rows = ['acquisition','bond-face','bond'].map(key =>
+    '<tr><td></td><td></td><td><input id="quote-' + key + '" aria-label="' + key + '"></td></tr>');
+  const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>');
+  const {document} = window;
+  const registry = {
+    regions:['가상도'], versions:{eco:'eco-v1',bond:'bond-v1'},
+    matchEco:options.matchEco || (input => ({status:input.model === '가상차' && input.technology === 'BEV' ? '가능' : '확인 필요',reason:'합성 자료'})),
+    calculateBond:options.calculateBond || (input => ({
+      faceWon:input.region === '가상도' ? 500000 : null,
+      costWon:input.bank.verified && input.region === '가상도' ? 13000 : null,reason:'합성 자료'
+    }))
+  };
+  const ui = createUI(document,options.tax || (() => import('../assets/quote-transfer.mjs')), options.rules || (async () => ({
+    loadQuoteRegistry:async () => registry,
+    calculateBankCost:(face,bank) => ({costWon:bank.verified ? face-bank.resaleWon+bank.feeWon : null, reason:'합성 자료'})
+  })));
+  t.after(() => { ui.reset(); window.close(); });
+  const get = key => document.getElementById(key.startsWith('quote-') ? key : 'quote-transfer-' + key);
+  function input(key, value) {
+    const control = get(key);
+    if (control.type === 'checkbox') control.checked = value;
+    else control.value = value;
+    control.dispatchEvent(new window.Event('input',{bubbles:true}));
+  }
+  return {ui,window,get,input};
+}
+
+test('draft uses registration evidence only, keeps both customer dates independent and never applies an EV deduction', async t => {
+  const {ui,get,input,window} = setup(t);
+  const car = Object.freeze({
+    plate:'private-plate', inventoryAcquisitionTax:{acquiredOn:'2027-01-01',standardWon:45000000},
+    registrationFormat:'old', registrationDates:{modelYear:2025},
+    registrationEvidence:Object.freeze({make:'가상사',name:'가상차',category:'passenger',use:'private',seatingCapacity:5,displacementCc:0})
+  });
+  await ui.start({car,identity:{registrationFormat:'draft'},saleWon:20000000});
+  assert.equal(get('format').value,'draft');
+  assert.equal(get('modelYear').value,'2025');
+  assert.equal(get('cc').value,'0');
+  assert.equal(get('seats').value,'5');
+  for (const key of ['acquiredOn','transferDate','standardWon','region','quote-acquisition','quote-bond-face','quote-bond']) {
+    assert.equal(get(key).value,'');
+  }
+  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(ui.snapshot().evStatus,'확인 필요');
+  input('acquiredOn','2027-03-03');
+  input('standardWon','15,000,000');
+  input('standardConfirmed',true);
+  assert.equal(ui.snapshot().taxWon,1400000);
+  input('transferDate','2027-03-04');
+  input('technology','BEV');
+  assert.equal(get('quote-ev-status').textContent,'전기차 감면 가능');
+  assert.equal(ui.snapshot().taxWon,1400000);
+  input('vatWon','2,000,000');
+  assert.equal(ui.snapshot().taxWon,1400000);
+  input('vatConfirmed',true);
+  assert.equal(ui.snapshot().taxWon,1260000);
+  ui.setSale(22000000);
+  assert.equal(get('vatConfirmed').checked,false);
+  assert.equal(ui.snapshot().taxWon,1540000);
+  input('legalException',true);
+  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(get('standardConfirmed').checked,false);
+  assert.equal(ui.snapshot().basis.transferDate,'2027-03-04');
+  assert(!JSON.stringify(ui.snapshot()).includes('private-plate'));
+  assert.equal(ui.snapshot().versions.eco,'eco-v1');
+  let saves = 0;
+  window.snoteDownloadQuoteBasis = () => saves++;
+  get('save-basis').click();
+  assert.equal(saves,1);
+});
+
+test('editable amounts retain zero and can be restored independently, bank terms must match the new face amount', async t => {
+  const {ui,get,input} = setup(t);
+  await ui.start({saleWon:20000000});
+  input('region','가상도');
+  assert.equal(ui.snapshot().faceWon,500000);
+  assert.equal(ui.snapshot().bondWon,null);
+  input('resaleWon','487000');
+  input('feeWon','0');
+  input('bankVerified',true);
+  assert.equal(ui.snapshot().bondWon,13000);
+  input('quote-bond-face','600000');
+  assert.equal(get('bankVerified').checked,false);
+  assert.equal(ui.snapshot().bondWon,null);
+  input('bankVerified',true);
+  assert.equal(ui.snapshot().bondWon,113000);
+  input('quote-bond','0');
+  input('quote-acquisition','0');
+  input('saleWon','12345678');
+  assert.equal(ui.snapshot().bondWon,0);
+  assert.equal(ui.snapshot().taxWon,0);
+  assert.equal(get('quote-acquisition').value,'0');
+  assert.equal(get('quote-acquisition').nextElementSibling.hidden,true);
+  get('quote-acquisition').closest('tr').querySelector('button').click();
+  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(get('quote-acquisition').nextElementSibling.hidden,false);
+  assert.equal(ui.snapshot().bondWon,0);
+  get('quote-bond-face').closest('tr').querySelector('button').click();
+  assert.equal(ui.snapshot().faceWon,500000);
+  assert.equal(ui.snapshot().bondWon,0);
+  input('quote-bond','');
+  assert.equal(ui.snapshot().bondWon,null);
+  input('quote-bond','-1000');
+  assert.equal(ui.snapshot().bondWon,null);
+  ui.reset();
+  assert.equal(ui.snapshot(),null);
+  assert.equal(get('details').childElementCount,0);
+  await ui.start({saleWon:5000000});
+  assert.deepEqual(ui.snapshot().manual,{});
+  assert.equal(get('quote-acquisition').parentElement.querySelectorAll('.snote-quote-unknown').length,1);
+});
+
+test('late results cannot repopulate a closed quote or supersede a newer one', async t => {
+  let resolve, calls = 0;
+  const pending = new Promise(done => { resolve = done; });
+  const {ui,input} = setup(t,{tax:async () => ({
+    lookupQuoteStandard:() => ++calls === 1 ? pending : Promise.resolve({taxWon:2500}),
+    calculateQuoteTransfer:(_,lookup) => ({taxWon:lookup?.taxWon ?? null, reason:'합성 자료'})
+  })});
+  const first = ui.start({saleWon:100000});
+  await new Promise(done => setImmediate(done));
+  await ui.start({saleWon:150000});
+  assert.equal(ui.snapshot().taxWon,2500);
+  resolve({taxWon:3000});
+  assert.equal(await first,null);
+  assert.equal(ui.snapshot().taxWon,2500);
+  input('format','수정');
+  assert.equal(ui.snapshot().taxWon,null);
+  input('quote-acquisition','0');
+  await new Promise(done => setTimeout(done,350));
+  assert.equal(ui.snapshot().taxWon,0);
+  assert.equal(ui.snapshot().estimated.taxWon,2500);
+});
+
+test('unavailable engines leave amounts unknown while preserving manual edits', async t => {
+  const unavailable = async () => { throw Error('synthetic offline state'); };
+  const {ui,input} = setup(t,{tax:unavailable,rules:unavailable});
+  await ui.start({saleWon:10000});
+  assert.deepEqual(ui.snapshot().estimated,{taxWon:null,faceWon:null,bondWon:null});
+  input('quote-acquisition','1,000');
+  input('quote-bond','0');
+  assert.equal(ui.snapshot().taxWon,1000);
+  assert.equal(ui.snapshot().bondWon,0);
+});
+
+test('official valuation arriving after a bank confirmation invalidates proceeds for another face value', async t => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const {ui,get,input} = setup(t, {
+    tax:async () => ({
+      lookupQuoteStandard:() => pending,
+      calculateQuoteTransfer:(_,lookup) => ({baseWon:lookup?.baseWon ?? 12000000,reason:'합성 자료'})
+    }),
+    calculateBond:input => ({faceWon:input.baseWon / 20, costWon:input.bank.verified ? 12000 : null, reason:'합성 자료'})
+  });
+  const ready = ui.start({saleWon:12000000});
+  await new Promise(resolve => setImmediate(resolve));
+  input('bankVerified',true);
+  assert.equal(ui.snapshot().faceWon,600000);
+  assert.equal(ui.snapshot().bondWon,12000);
+  finish({baseWon:16000000});
+  await ready;
+  assert.equal(ui.snapshot().faceWon,800000);
+  assert.equal(get('bankVerified').checked,false);
+  assert.equal(ui.snapshot().bondWon,null);
+});
+
+test('registry periods use acquisition for the tax indicator and registration for the bond',async t=>{
+  let bondStatus;
+  const {ui,input}=setup(t,{
+    matchEco:r=>({status:r.transferDate<'2027-05-01'?'가능':'불가능',reason:'합성 기준'}),
+    calculateBond:r=>{bondStatus=r.ecoStatus;return {reason:'합성'};}
+  });
+  await ui.start({saleWon:30000000});
+  input('acquiredOn','2027-04-30');input('transferDate','2027-05-01');input('technology','BEV');
+  assert.equal(ui.snapshot().evStatus,'가능');
+  assert.equal(bondStatus,'불가능');
+  input('technology','HEV');
+  assert.equal(ui.snapshot().evStatus,'불가능');
+  input('technology','FCEV');
+  assert.equal(ui.snapshot().evStatus,'확인 필요');
+});

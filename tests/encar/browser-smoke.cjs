@@ -109,6 +109,7 @@ async function fixture(width=1440,savedCars=null,{primaryColor=null,weather=null
    return route.fulfill({headers,contentType:'application/json',body:JSON.stringify(data)});
   }
   if(url.origin!==ORIGIN){f.external.push(url.href);return route.abort();}
+  if(url.pathname==='/api/news.json'&&request.method()==='GET')return route.fulfill({json:{updatedAt:null,items:[]}});
   if(encarLogoUnavailable&&url.pathname===ENCAR_WORDMARK_PATH)return route.abort();
   if(lookupUnavailable&&url.pathname==='/assets/snote-encar-link.js')return route.fulfill({contentType:'application/javascript',body:'/* Synthetic unavailable lookup controller. */'});
   if(url.pathname==='/api/automotive-columns')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,code:'NEWS_NOT_CONFIGURED',error:'Synthetic news is not configured.'})});
@@ -140,7 +141,7 @@ async function fixture(width=1440,savedCars=null,{primaryColor=null,weather=null
   }
   const relative=url.pathname.slice(1),file=path.resolve(ROOT,relative);
   if((url.pathname.startsWith('/assets/')||/^\/snote-app-(?:core|cloud)\.js$/.test(url.pathname)||url.pathname==='/monthly.html')&&file.startsWith(ROOT+path.sep)&&fs.existsSync(file)){
-   const types={'.js':'application/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
+   const types={'.js':'application/javascript','.mjs':'application/javascript','.csv':'text/csv','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
    return route.fulfill({contentType:types[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});
   }
   f.unexpected.push(url.pathname);return route.abort();

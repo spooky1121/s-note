@@ -133,6 +133,24 @@ test('no inferred brand, year or use and no substitutions of O/0, I/1 or punctua
   assert.equal(evidence('최초제작연도 2023').manufactureYear, '2023');
 });
 
+test('three-digit model names require a dedicated model label', () => {
+  assert.equal(evidence('차명 718 형식 및 모델연도 003 2025').model,'718');
+  assert.equal(evidence('자동차명 911').model,'911');
+  for (const line of ['718','차명 003','차명 2025','차명 7181234','형식 718']) assert.equal(evidence(line).model,null);
+  assert.equal(evidence('제조사 718').manufacturer,null);
+});
+
+test('box ⑤ screens the identifier independently of a printed date', () => {
+  for (const code of ['DL31AE-A27-G5','TAM52CW-B-4-G7A','003','1003']) {
+    const row=evidence('형식 및 제작연월 '+code+' 2024.12');
+    assert.equal(row.registrationFormat,code);
+    assert.equal(row.manufactureYearMonth,'2024-12');
+  }
+  for (const code of ['1234567890','010-0000-0000','123456-1234567','KNAABCD01AA123456']) {
+    assert.equal(evidence('형식 및 제작연월 '+code+' 2024.12').registrationFormat,null);
+  }
+});
+
 test('unresolved duplicate or invalid cells never promote a value to evidence', () => {
   const row = evidence(certificate + '\n차명 Model Y RWD\n형식 4\n형식 3\n제작연도 2022\n연료 경유\n최초등록일 2026-03-20');
   for (const key of ['registrationFormat','model','manufactureYear','manufactureYearMonth','fuelType','firstRegistrationDate']) assert.equal(row[key], null, key);

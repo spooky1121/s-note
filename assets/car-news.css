@@ -1,0 +1,110 @@
+/* Local to the dashboard. Narrow work columns use the same stacked layout as phones. */
+@media screen {
+  #snote-car-news {min-width:0;max-width:100%;container:snote-car-news / inline-size}
+  #snote-car-news:empty {display:none}
+  #snote-car-news .snote-car-news-card {
+    min-width:0;padding:14px;border:1px solid var(--ui-line,#e7ecf1);border-radius:var(--ui-r-l,14px);
+    background:var(--ui-surface,#fff);box-shadow:var(--ui-shadow,none);color:var(--ui-ink-2,#3f5369);
+    font:inherit;font-size:12px;line-height:1.55;overflow-wrap:anywhere;
+  }
+  #snote-car-news :is(.snote-car-news-head,.snote-car-news-footer,.snote-car-news-actions,.snote-car-news-message) {
+    display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0;
+  }
+  #snote-car-news .snote-car-news-head {margin:0 0 6px}
+  #snote-car-news .snote-car-news-heading {margin:0 auto 0 0;font-size:14px;font-weight:600;line-height:1.5;letter-spacing:-.25px;color:var(--ui-ink,#2c3a4d)}
+  #snote-car-news :is(.snote-car-news-updated,.snote-car-news-meta,.snote-car-news-count,.snote-car-news-law) {
+    font-size:11px;color:var(--ui-ink-3,#607085);font-variant-numeric:tabular-nums;
+  }
+  #snote-car-news .snote-car-news-item + .snote-car-news-item,
+  #snote-car-news .snote-car-news-edit-row + .snote-car-news-edit-row {border-top:1px solid var(--ui-line,#edf1f5)}
+  #snote-car-news .snote-car-news-headline {
+    display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto) 10px;align-items:center;
+    gap:6px 10px;min-height:35px;padding:6px 4px 6px 0;list-style:none;cursor:pointer;
+  }
+  #snote-car-news .snote-car-news-headline::-webkit-details-marker {display:none}
+  #snote-car-news .snote-car-news-headline::after {
+    content:"";width:6px;height:6px;border:solid #8493a3;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+  }
+  #snote-car-news details[open] .snote-car-news-headline::after {transform:rotate(225deg)}
+  #snote-car-news :is(.snote-car-news-category,.snote-car-news-link,.snote-car-news-headline:hover .snote-car-news-title) {
+    color:var(--ui-blue-text,#006bb5);font-weight:600;
+  }
+  #snote-car-news [data-category="리콜"] {color:var(--ui-red,#b34751)}
+  #snote-car-news [data-category="시세"] {color:var(--ui-green,#17736e)}
+  #snote-car-news .snote-car-news-title {font-size:13px;font-weight:500}
+  #snote-car-news details:not([open]) :is(.snote-car-news-title,.snote-car-news-source) {
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  #snote-car-news .snote-car-news-meta {display:flex;align-items:center;gap:10px;min-width:0}
+  #snote-car-news .snote-car-news-source {max-width:12em;min-width:0}
+  #snote-car-news .snote-car-news-date {white-space:nowrap}
+  #snote-car-news .snote-car-news-body {margin:0 0 8px;padding:10px 12px;border-radius:8px;background:#f6f9fc}
+  #snote-car-news .snote-car-news-summary {margin:0;white-space:pre-line;line-height:1.7}
+  #snote-car-news .snote-car-news-footer {justify-content:space-between;margin-top:6px}
+  #snote-car-news .snote-car-news-link {display:inline-flex;align-items:center;min-height:28px;text-underline-offset:3px}
+  #snote-car-news .snote-car-news-message {margin:0;padding:10px 0;color:var(--ui-ink-3,#607085)}
+  #snote-car-news .snote-car-news-message:empty {display:none}
+  #snote-car-news .snote-car-news-button {
+    min-height:30px;min-width:0;padding:5px 10px;border:1px solid #dce6ef;border-radius:8px;
+    background:#fff;color:var(--ui-blue-text,#006bb5);font:inherit;font-weight:550;line-height:1.45;box-shadow:none;cursor:pointer;
+  }
+  #snote-car-news .snote-car-news-button:hover:not(:disabled) {background:#f0f7fd}
+  #snote-car-news [data-car-news-action="save"]:enabled {background:var(--ui-blue,#006bb5);color:#fff;border-color:transparent}
+  #snote-car-news [data-car-news-action="save"]:enabled:hover {background:var(--ui-blue-strong,#005e9f)}
+  #snote-car-news :is([data-car-news-action="remove"],[data-car-news-action="confirm-remove"]) {color:var(--ui-red,#b34751)}
+  #snote-car-news :disabled {opacity:.65;cursor:default}
+  #snote-car-news :is(summary,button,a,input,select,textarea):focus-visible {outline:3px solid #9cbbf2;outline-offset:2px}
+  #snote-car-news .snote-car-news-edit-row {display:flex;gap:8px;align-items:center;min-width:0;padding:6px 0}
+  #snote-car-news .snote-car-news-edit-title {flex:1;min-width:0}
+  #snote-car-news .snote-car-news-actions {justify-content:flex-end;padding-top:6px}
+  #snote-car-news .snote-car-news-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 0}
+  #snote-car-news .snote-car-news-form > :is(.snote-car-news-message,.snote-car-news-actions),
+  #snote-car-news .snote-car-news-field:has(:is([name="title"],[name="url"],textarea)) {grid-column:1/-1}
+  #snote-car-news .snote-car-news-field {display:grid;gap:4px;min-width:0;grid-template-columns:minmax(0,1fr);font:inherit}
+  #snote-car-news .snote-car-news-form :is(input,select,textarea) {
+    box-sizing:border-box;width:100%;min-width:0;min-height:36px;padding:7px 9px;border-radius:8px;
+    border:1px solid #dce6ef;background-color:#fff;color:inherit;font:inherit;font-size:13px;
+  }
+  #snote-car-news .snote-car-news-form select {padding-right:28px}
+  #snote-car-news .snote-car-news-form textarea {resize:vertical;min-height:84px}
+}
+@container snote-car-news (min-width:900px) {
+  #snote-car-news .snote-car-news-list[data-many] {
+    display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 -12px;
+  }
+  #snote-car-news .snote-car-news-list[data-many] .snote-car-news-item {
+    min-width:0;padding:0 12px;border-top:0;
+  }
+  #snote-car-news .snote-car-news-list[data-many] .snote-car-news-item + .snote-car-news-item {
+    border-left:1px solid var(--ui-line,#edf1f5);
+  }
+  #snote-car-news [data-many] .snote-car-news-headline {
+    grid-template-columns:minmax(0,1fr) 10px;grid-template-rows:auto minmax(3.1em,auto) auto;gap:4px 8px;
+    padding:4px 0 0;font-size:13px;
+  }
+  #snote-car-news [data-many] .snote-car-news-headline::after {grid-column:2;grid-row:1}
+  #snote-car-news [data-many] .snote-car-news-category {font-size:12px}
+  #snote-car-news [data-many] .snote-car-news-title {grid-column:1/-1;align-self:start}
+  #snote-car-news [data-many] details:not([open]) .snote-car-news-title {
+    white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  }
+  #snote-car-news [data-many] .snote-car-news-meta {grid-column:1/-1;justify-content:space-between}
+  #snote-car-news [data-many] .snote-car-news-body {margin:8px 0 0;padding:8px}
+  #snote-car-news [data-many] .snote-car-news-summary {max-height:17em;overflow:auto}
+}
+@container snote-car-news (max-width:640px) {
+  #snote-car-news .snote-car-news-card {padding:12px 14px;border-radius:16px}
+  #snote-car-news .snote-car-news-updated {order:1;flex-basis:100%}
+  #snote-car-news .snote-car-news-headline {grid-template-columns:auto minmax(0,1fr) 10px;align-items:baseline;gap:3px 7px;padding-block:9px}
+  #snote-car-news .snote-car-news-headline::after {grid-column:3;grid-row:1;align-self:center}
+  #snote-car-news .snote-car-news-meta {grid-column:2;grid-row:2}
+  #snote-car-news details:not([open]) .snote-car-news-title {white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+  #snote-car-news .snote-car-news-button,#snote-car-news .snote-car-news-link {min-height:40px}
+}
+@container snote-car-news (max-width:420px) {
+  #snote-car-news .snote-car-news-form {grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:760px) {
+  #snote-car-news .snote-car-news-form :is(input,select,textarea) {font-size:16px;min-height:44px}
+}
+@media print {#snote-car-news {display:none!important}}

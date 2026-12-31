@@ -1,3 +1,5 @@
+> 이 문서는 v2.409 이전 방식의 기록입니다. 신규 고객 견적에는 [고객 견적용 친환경차·공채 기준](quote-rules.md)이 적용되며 전기차 감면액을 자동 차감하지 않습니다.
+
 # Quote EV acquisition-tax estimate (2026-12-31)
 
 - Customer sales quote only. Inventory purchase-tax and taxable-base data are unchanged.

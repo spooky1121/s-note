@@ -1,5 +1,5 @@
-// Local, grayscale-only suggestions for the registration crop preview.
-// Geometry cannot verify the contents of a box. Confirm the preview before OCR.
+// Local grayscale table detection. The legacy preview works in source pixels.
+// The purchase flow composes vehicle rows in deskewed page coordinates.
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -21,8 +21,8 @@
     }
     return lines;
   }
-  function inclination(ink,w,h) {
-    const end = Math.ceil(h*0.47), offset = Math.ceil(w*0.024);
+  function inclination(ink,w,h,wide=false) {
+    const end = Math.ceil(h*0.47), offset = Math.ceil(w*(wide?0.14:0.024));
     const step = Math.max(3,Math.floor(w/96)), columns = [];
     for (let x=0; x<w; x+=step) {
       const ys = [];
@@ -44,9 +44,9 @@
         best = score; slope = drift; rows = lines.map(line=>line.y);
       }
     }
-    return {slope,rows};
+    return {slope,rows,score:best};
   }
-  function find(ink,w,h,specsOnly) {
+  function find(ink,w,h,specsOnly,automatic=false) {
     const {slope,rows} = inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -89,6 +89,18 @@
       const end = bottom+Math.min(shifts[left],shifts[right])-pad;
       return {x:left+pad,y,width:right-left-2*pad,height:end-y};
     }
+    // Only erase dividers already validated by the row pattern. Vision may
+    // otherwise read a rule next to "5명" as a leading digit 1.
+    function rules(box,left,right,lines,parts) {
+      const half=Math.max(1.5,w*.0022);
+      box.rules=[];
+      for(const [i,row] of parts.entries()){
+        for(const ratio of row){
+          const x=left+ratio*(right-left);
+          box.rules.push([x-box.x-half,lines[i]-box.y,2*half,lines[i+1]-lines[i]]);
+        }
+      }
+    }
     function specifications(left,right,end,pitch) {
       // Only a distinct left half-table with a single management-number
       // row followed by paired columns for dimensions, seats and fuel.
@@ -111,7 +123,9 @@
           for (let x=mid-3; x<=mid+3; x++) if (at(x,y)) { border++; break; }
         }
         if (border < (group[6]-group[0])*0.93) continue;
-        options.push(crop(left,mid-3,group[specsOnly?0:4],group[6]));
+        const box=crop(left,mid-3,group[specsOnly||automatic?0:4],group[6]);
+        if(automatic)rules(box,left,mid,group,parts);
+        options.push(box);
       }
       return options.length===1 ? options : [];
     }
@@ -123,30 +137,49 @@
       if (width < w*0.55 || left > w*0.29 || right < w*0.71) continue;
       const pitch = (lines[3]-lines[0])/3;
       if (pitch < width*0.022 || pitch > width*0.066 || Math.abs(shifts[right]-shifts[left]) > pitch*0.43) continue;
+      // Some forms insert a merged 사용본거지 row between the VIN and
+      // owner. Exclude all personal rows and still require both guards.
+      const merged=v=>v.length>0&&v.length<=2&&near(v,.16,.07)&&v.every(x=>x<=.25);
+      const extra=automatic&&merged(dividers(left,right,lines[3],lines[4]));
+      if(extra){
+        if(i+6>=rows.length)continue;
+        lines.push(rows[i+6]);
+      }
+      const ownerIndex=extra?4:3;
+      const owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
+      const address=dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+      if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
+      if (!merged(address)) continue;
       if (!lines.slice(1).every((y,k)=>{
         const [a,b] = span(y);
+        // A merged left heading can interrupt just the internal owner rule.
+        const inset=automatic&&k===ownerIndex&&owner.length===4&&address.length===2&&
+          owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
         return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*1.33
-          && Math.abs(a-left)<width*0.025 && Math.abs(b-right)<width*0.025;
+          && (inset||Math.abs(a-left)<width*0.025) && Math.abs(b-right)<width*0.025;
       })) continue;
-      const [first,second,third,owner,address] = lines.slice(1).map((y,k)=>dividers(left,right,lines[k],y));
-      // Registration/type/use, model/format, VIN/engine, then a paired
-      // owner row followed by the merged address row. Require both guards.
+      const [first,second,third] = lines.slice(1,4).map((y,k)=>dividers(left,right,lines[k],y));
       if (first.length!==5 || !near(first,0.80,0.06) || !near(first,0.89,0.05)) continue;
       if (second.length<3 || second.length>4 || third.length!==3) continue;
       if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
       if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
-      if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
-      if (!address.length || address.length>2 || !near(address,0.16,0.07) || address.some(x=>x>0.25)) continue;
       // For audits exclude the registration number and VIN (left of the
       // actual middle rules) and keep the labelled specification table.
       const split=row=>Math.ceil(left+width*row[1]);
-      const header=specsOnly?[
-        crop(split(first),right,lines[0],lines[1]),
+      const header=specsOnly||automatic?[
+        crop(specsOnly?split(first):left,right,lines[0],lines[1]),
         crop(left,right,lines[1],lines[2]),
-        crop(split(third),right,lines[2],lines[3])
+        crop(specsOnly?split(third):left,right,lines[2],lines[3])
       ]:[crop(left,right,lines[0],lines[3])];
       if(header.some(box=>box.height<8||box.width<16))continue;
-      matches.push([...header,...specifications(left,right,lines[5],pitch)]);
+      if(automatic){
+        [first,second,third].forEach((row,i)=>rules(header[i],left,right,lines.slice(i,i+2),[row]));
+        // Only the right-hand first-registration date line just above the
+        // first rule. Do not include the document number on the left.
+        const date=crop(split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
+        if(date.y>=0&&date.height>=8)header[0].date=date;
+      }
+      matches.push([...header,...specifications(left,right,lines.at(-1),pitch)]);
     }
     return matches.length===1 ? matches[0] : [];
   }
@@ -178,5 +211,159 @@
       return sideways ? {x:h-y-rect.height,y:x,width:rect.height,height:rect.width} : {...rect,x,y};
     });
   }
-  return Object.freeze({detect});
+  // Local mean on a small window keeps thin, faint rulings through a shadow.
+  // This mask is used for geometry only, never sent to the OCR service.
+  function adaptive(gray,w,h){
+    const stride=w+1, sums=new Uint32Array(stride*(h+1)), ink=new Uint8Array(gray.length);
+    for(let y=0;y<h;y++){
+      let line=0;
+      for(let x=0;x<w;x++){
+        line+=gray[y*w+x];
+        sums[(y+1)*stride+x+1]=line+sums[y*stride+x+1];
+      }
+    }
+    const r=Math.max(4,Math.round(w/145));
+    for(let y=0;y<h;y++){
+      const t=Math.max(0,y-r), b=Math.min(h,y+r+1);
+      for(let x=0;x<w;x++){
+        const l=Math.max(0,x-r), right=Math.min(w,x+r+1);
+        const sum=sums[b*stride+right]-sums[t*stride+right]-sums[b*stride+l]+sums[t*stride+l];
+        ink[y*w+x]=(gray[y*w+x]+11)*(b-t)*(right-l)<sum?1:0;
+      }
+    }
+    return ink;
+  }
+  function deskew(ink,w,h,angle){
+    const out=new Uint8Array(ink.length), c=Math.cos(angle), s=Math.sin(angle);
+    for(let y=0;y<h;y++){
+      const dy=y+0.5-h/2;
+      for(let x=0;x<w;x++){
+        const dx=x+0.5-w/2;
+        const i=Math.floor(dx*c-dy*s+w/2), j=Math.floor(dx*s+dy*c+h/2);
+        if(i>=0&&i<w&&j>=0&&j<h)out[y*w+x]=ink[j*w+i];
+      }
+    }
+    return out;
+  }
+  function plan(image,{specsOnly=false}={}){
+    const {width,height,data}=image||{};
+    const w=Math.min(width,height), h=Math.max(width,height);
+    if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
+        ||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||data.length!==w*h)return null;
+    const sideways=width>height;
+    const gray=sideways?new Uint8Array(data.length):data;
+    if(sideways)for(let y=0;y<h;y++)for(let x=0;x<w;x++)gray[y*w+x]=data[x*width+h-1-y];
+    const ink=adaptive(gray,w,h);
+    let dark=0;
+    for(const v of ink)dark+=v;
+    if(dark<w*6||dark>ink.length*.35)return null;
+    const matches=[];
+    for(const reverse of [false,true]){
+      if(reverse)ink.reverse();
+      const {slope,score}=inclination(ink,w,h,true);
+      if(!score)continue;
+      const tilt=Math.atan(slope/w);
+      const boxes=find(slope?deskew(ink,w,h,tilt):ink,w,h,specsOnly,true);
+      if(boxes.length)matches.push({width:w,height:h,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
+    }
+    return matches.length===1?matches[0]:null;
+  }
+  // Search on a coarse copy only. A rectangle is a proposal, never authority
+  // to send an image. The full registration table guards in plan() still apply.
+  function paperFrames(image,table=false){
+    const {width,height,data}=image||{};
+    if(!Number.isInteger(width)||!Number.isInteger(height)||Math.min(width,height)<64||
+       Math.max(width,height)>1600||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||
+       data.length!==width*height)return [];
+    const step=Math.max(3,Math.ceil(Math.max(width,height)/400));
+    const w=Math.floor(width/step),h=Math.floor(height/step);
+    const pixels=new Uint8Array(w*h),hist=new Uint32Array(256);
+    let sum=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      // Bright samples bridge the printed rules inside a sheet. On a white
+      // desk the second pass uses the dark rules as the connected component.
+      let light=table?255:0;
+      for(let j=0;j<step;j++){
+        const offset=(y*step+j)*width+x*step;
+        for(let i=0;i<step;i++)light=table?Math.min(light,data[offset+i]):Math.max(light,data[offset+i]);
+      }
+      pixels[y*w+x]=light;hist[light]++;sum+=light;
+    }
+    // Otsu class separation, using the midpoint of the two brightness
+    // means to avoid treating minor JPEG noise as the paper edge.
+    const n=pixels.length;
+    let count=0,total=0,best=0,threshold=0;
+    for(let i=0;i<255;i++){
+      count+=hist[i];total+=hist[i]*i;
+      if(count<n*.02||n-count<n*.02)continue;
+      const lo=total/count,hi=(sum-total)/(n-count);
+      const score=count*(n-count)*(hi-lo)**2;
+      if(hi-lo>=10&&score>best){best=score;threshold=(lo+hi)/2;}
+    }
+    if(table){
+      if(sum/n<205)return [];
+      threshold=Math.min(205,sum/n-38);
+    }else if(!best)return [];
+    const seen=new Uint8Array(n),queue=new Int32Array(n);
+    const frames=[];
+    for(let k=0;k<n;k++){
+      if(seen[k])continue;
+      const bright=pixels[k]>=threshold;
+      let size=0;
+      function visit(i){
+        if(!seen[i]&&(pixels[i]>=threshold)===bright){
+          seen[i]=1;queue[size++]=i;
+        }
+      }
+      visit(k);
+      for(let head=0;head<size;head++){
+        const i=queue[head],x=i%w;
+        if(x)visit(i-1);
+        if(x<w-1)visit(i+1);
+        if(i>=w)visit(i-w);
+        if(i<n-w)visit(i+w);
+      }
+      if(table){
+        if(bright||size<100)continue;
+      }else if(size<Math.max(800,n*.02)||size>n*.94)continue;
+      const left=new Int16Array(h).fill(w),right=new Int16Array(h).fill(-1);
+      for(let i=0;i<size;i++){
+        const x=queue[i]%w,y=(queue[i]/w)|0;
+        left[y]=Math.min(left[y],x);right[y]=Math.max(right[y],x);
+      }
+      // The extreme projections of each row occur at its two endpoints.
+      // Fit a rotated rectangle without retaining the full contour.
+      let rect=null;
+      for(let deg=-45;deg<45;deg++){
+        const tilt=deg*Math.PI/180,c=Math.cos(tilt),s=Math.sin(tilt);
+        let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+        for(let y=0;y<h;y++){
+          if(right[y]<0)continue;
+          const l=left[y],r=right[y];
+          x0=Math.min(x0,l*c+y*s);x1=Math.max(x1,r*c+y*s);
+          y0=Math.min(y0,y*c-l*s,y*c-r*s);y1=Math.max(y1,y*c-l*s,y*c-r*s);
+        }
+        const a=x1-x0+1,b=y1-y0+1;
+        if(!rect||a*b<rect.area)rect={area:a*b,tilt,width:a*step,height:b*step,
+          cx:((x0+x1)*c-(y0+y1)*s+1)*step/2,cy:((x0+x1)*s+(y0+y1)*c+1)*step/2};
+      }
+      const ratio=Math.min(rect.width,rect.height)/Math.max(rect.width,rect.height);
+      if(table){
+        // The first five registration rows form one wide band. Leave
+        // enough space above it for the date and below for the specs.
+        const span=Math.max(rect.width,rect.height);
+        if(ratio<.10||ratio>.38||span<step*40||size<rect.area*.10)continue;
+        const tilt=rect.tilt+(rect.height>rect.width?Math.PI/2:0);
+        for(const offset of [.42*span,-.42*span]){
+          frames.push({width:span*1.18,height:span*1.46,tilt,
+            cx:rect.cx-Math.sin(tilt)*offset,cy:rect.cy+Math.cos(tilt)*offset});
+        }
+        continue;
+      }
+      if(size<rect.area*.72||rect.area>n*.96||ratio<.49||ratio>.9)continue;
+      frames.push(rect);
+    }
+    return frames;
+  }
+  return Object.freeze({detect,plan,paperFrames});
 });

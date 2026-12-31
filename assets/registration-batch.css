@@ -1,0 +1,13 @@
+#audit-batch{align-self:flex-start;margin:8px 16px;padding:10px 14px;border:1px solid #9ebfd2;border-radius:9px;background:#f0f7fb;color:#124b73;font-weight:600}
+#audit-batch[hidden],#snote-batch-check [hidden]{display:none!important}
+#snote-batch-check{width:min(680px,96vw);padding:0;border:0;border-radius:14px;color:#162d44;font:14px/1.55 sans-serif}
+#snote-batch-check[open]{display:flex;flex-direction:column;box-sizing:border-box;max-height:calc(100dvh - 16px)!important;overflow:hidden!important}
+#snote-batch-check>header{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid #cee1ec}
+#snote-batch-check>section{overflow:auto;min-height:0;padding:14px;overscroll-behavior:contain;overflow-wrap:anywhere}
+#snote-batch-check img{display:block;width:100%;margin:6px 0}
+#snote-batch-check article:not(:empty){border-top:1px solid #ccd9ee;padding:10px 0}
+#snote-batch-check button{background:#1253b2;color:white;border:0;padding:10px 12px;border-radius:8px;margin:4px}
+#snote-batch-check button:disabled{opacity:.45}
+#snote-batch-check output{white-space:pre-line;display:block}
+#snote-batch-check label,#snote-batch-check small{display:block;margin:10px 0}
+#snote-batch-check input[type=checkbox]{width:18px;height:18px;vertical-align:middle}

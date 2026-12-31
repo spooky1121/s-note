@@ -205,7 +205,9 @@ test('the page wiring keeps the table, pager, filter bar and cache keys on the o
  assert.match(core,/\|\|route==='finance'&&!isAccountant\(\);/,'the dealer filter bar is hidden on an admin’s own finance page');
  assert.match(core,/if\(next!=='finance'\)window\.snoteCloseFinanceDetail\?\.\(\);/,'navigate works even where only navigate is loaded');
  assert.equal((core.match(/window\.snoteCloseFinanceDetail\?\.\(\)/g)||[]).length>=2,true,'logout resets close the detail');
- assert.match(index,/snote-app-core\.js\?v=2\.401/);assert.match(index,/assets\/dealer-finance-detail\.css\?v=2\.373/);
+ const coreKeys=[...index.matchAll(/(?:href|src)="snote-app-core\.js\?v=(\d+\.\d+)"/g)].map(m=>m[1]);
+ assert.deepEqual(coreKeys,['2.410','2.410'],'the preload and runtime script must both point to the refreshed core');
+ assert.match(index,/assets\/dealer-finance-detail\.css\?v=2\.373/);
   // The edited core is refreshed; unchanged finance styles keep their cache key.
   const release = index.match(/data-snote-release="(\d+\.\d+)"/)?.[1];
   const [major, minor] = release.split('.').map(Number);

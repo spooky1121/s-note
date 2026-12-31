@@ -17,6 +17,29 @@
     if(Number.isSafeInteger(x) && x>=0)return String(x);
     return typeof x==='string' && x.length<=200 ? x.normalize('NFC').trim().replace(/\s+/gu,' ') : '';
   }
+  // A stored registration value is a comparison reference only. Never
+  // supply it to the recognizer or use a catalogue grade as the full name.
+  function reference(car){
+    const saved=car?.registrationEvidence||{};
+    const valuation=car?.inventoryAcquisitionTax?.valuation;
+    const facts=valuation?.identity||{};
+    return {
+      buyWon:car?.moneyUnit==='KRW'&&Number.isSafeInteger(car.buy)?car.buy:null,
+      format:car?.registrationFormat||saved.format||'',
+      manufactureYearMonth:car?.manufactureYearMonth||saved.manufactureYearMonth||'',
+      make:car?.make||saved.make||'',name:saved.name||car?.group||car?.model||'',purchaseAt:car?.purchaseAt||'',
+      modelYear:car?.registrationDates?.modelYear||saved.modelYear||facts.modelYear,
+      firstRegistrationDate:car?.registrationDates?.firstRegistrationDate||saved.firstRegistrationDate||facts.firstRegistrationDate,
+      engineType:saved.engineType||facts.engineType,seatingCapacity:saved.seatingCapacity??facts.seatingCapacity,
+      maxPayloadKg:saved.maxPayloadKg??facts.maxPayloadKg,displacementCc:saved.displacementCc??facts.displacementCc,
+      grossWeightKg:saved.grossWeightKg??facts.grossWeightKg,specManagementNumber:saved.specManagementNumber||facts.specManagementNumber,
+      fuelType:saved.fuel||valuation?.query?.fuel,origin:({domestic:'국산',imported:'외산'})[saved.origin||valuation?.query?.origin]
+    };
+  }
+  function visionValue(key,raw){
+    const value=zc77Sanitize(key,raw);
+    return zc77Valid(key,value)?value:'';
+  }
   function expected(row) {
     const facts={...row,manufacturer:row.make,model:row.name,registrationFormat:row.format};
     return keys.map(key=>clean(facts[key]));
@@ -26,7 +49,11 @@
     const actual=keys.map((key,i)=>{
       // Keep correct fields when only a smaller crop is retried.
       if(item.results?.[i]==='일치'||item.results?.[i]==='대조값 없음')return previous[i];
-      const value=Object.hasOwn(evidence,key)?evidence[key]:data.fields?.[key];
+      if(evidence.conflicts?.includes(key))return '';
+      // Vision's labelled evidence always has these keys, even when null.
+      // Only the three validated fields from the same scan may fill a gap.
+      const fallback=['model','registrationFormat','manufactureYearMonth'].includes(key)?data.fields?.[key]:null;
+      const value=evidence[key]??fallback;
       return clean(value) || previous[i] || '';
     });
     const results=actual.map((v,i)=>!v?'누락':!item.expected[i]?'대조값 없음':
@@ -63,5 +90,5 @@
     return prefix+(amount.yearSource==='modelYear'?'모델연도 ':'제작연도 ')+amount.basisYear+'년 · '+(amount.age?'경과 '+amount.age+'년':'1년 미만')+' · 잔가율 '+amount.rateText+' · 시가표준액 '+won(amount.standardWon)+' (DB 계산 대조 완료)'+
       (amount.warning?' · 잠정 · '+amount.warning:'');
   }
-  return Object.freeze({keys,labels,clean,expected,compare,retryable,assess});
+  return Object.freeze({keys,labels,clean,reference,visionValue,expected,compare,retryable,assess});
 });

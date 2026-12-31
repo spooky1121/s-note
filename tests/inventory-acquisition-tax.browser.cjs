@@ -144,9 +144,10 @@ async function suite(width) {
       const c=cars.find(c=>c.id===id), costs=normalizeCosts(c);
       const {landed,margin}=totals(c.buy,c.sell,costs);
       const month=monthMarginStats('2026-12',[{...c,status:'판매완료',soldPrice:c.sell,soldAt:'2026-12-31'}]);
-      quoteVehiclePrice=33000000;updateQuoteTotals();
-      return {landed,margin,monthly:month.margin,quote:document.getElementById('quote-acquisition').textContent.replace(/[^0-9]/g,'')};
-    },id),{landed:36165790,margin:3834210,monthly:3834210,quote:'2310000'});
+      // Purchase edits cannot start a new customer quote or populate its amounts.
+      updateQuoteTotals();
+      return {landed,margin,monthly:month.margin,quote:document.getElementById('quote-acquisition').value};
+    },id),{landed:36165790,margin:3834210,monthly:3834210,quote:''});
     }
     await el('detail-buy').fill('33000000');
     await el('design-vehicle-tab-basic').click();

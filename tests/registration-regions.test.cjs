@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const {detect} = require('../assets/registration-regions.js');
+const {detect,plan,paperFrames} = require('../assets/registration-regions.js');
 
 // All samples are hand-drawn synthetic lines and anonymous rectangular marks.
 const main = [[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]];
@@ -137,4 +137,101 @@ test('audit proposals exclude both identifiers, include specifications and stay 
     }
   }
   assert.deepEqual(detect(synthetic({missing:3}),{specsOnly:true}),[]);
+});
+
+test('automatic strips preserve the full labelled rows and the separate first-registration date',()=>{
+  let image=synthetic({specs:true});
+  for(let angle=0;angle<4;angle++){
+    const before=image.data.slice(), result=plan(image), audit=plan(image,{specsOnly:true});
+    assert.ok(result&&audit);
+    assert.equal(result.boxes.length,4);
+    assert.equal(audit.boxes.length,4);
+    assert.ok(Math.cos(result.angle+angle*Math.PI/2)>.999);
+    const [registration,model,vin,spec]=result.boxes;
+    assert.ok(registration.date.x>480&&registration.date.y+registration.date.height<172);
+    assert.ok(registration.x<90&&model.x<90&&vin.x<90);
+    assert.ok(vin.y+vin.height<268&&spec.x+spec.width<480&&spec.y<465&&spec.y+spec.height>634);
+    assert.ok(audit.boxes[0].x>480&&audit.boxes[2].x>480);
+    assert.ok(spec.rules.length>=16);
+    assert.deepEqual(image.data,before);
+    image=rotate(image);
+  }
+});
+
+test('local threshold recovers a dark scan and never includes an unverified table',()=>{
+  const image=synthetic({specs:true});
+  for(let i=0;i<image.data.length;i++)image.data[i]=Math.round(image.data[i]*(.27+.23*(i%image.width)/image.width));
+  assert.deepEqual(detect(image),[]);
+  const found=plan(image);
+  assert.equal(found.boxes.length,4);
+  safe(image,found.boxes);
+  assert.equal(plan(synthetic()).boxes.length,3);
+  const ambiguous=synthetic(), reversed=ambiguous.data.slice().reverse();
+  for(let i=0;i<reversed.length;i++)ambiguous.data[i]=Math.min(ambiguous.data[i],reversed[i]);
+  for(const bad of [null,{},ambiguous,synthetic({missing:3}),synthetic({missing:5}),
+    synthetic({rows:Array(7).fill(main[0])}),{...image,data:new Uint8Array(image.data.length)}])
+    assert.equal(plan(bad),null);
+});
+
+test('a separate usage-address line and merged owner heading never enter the outgoing rows',()=>{
+  const rows=[...main.slice(0,3),[.16],...main.slice(3)];
+  for(const inset of [false,true]){
+    let image=synthetic({rows,specs:true});
+    if(inset)image.data.fill(245,332*image.width+81,332*image.width+128);
+    for(let turn=0;turn<4;turn++){
+      for(const specsOnly of [false,true]){
+        const result=plan(image,{specsOnly});
+        assert.ok(result);
+        assert.equal(result.boxes.length,4);
+        assert.ok(Math.cos(result.angle+turn*Math.PI/2)>.999);
+        const [first,model,engine,spec]=result.boxes;
+        assert.ok(first.date.y+first.date.height<=172);
+        assert.ok(engine.y+engine.height<268&&spec.y>364);
+        assert.equal(first.x>480,specsOnly);
+        assert.equal(engine.x>480,specsOnly);
+        assert.ok(model.x<90);
+        if(!turn)safe(image,result.boxes);
+      }
+      image=rotate(image);
+    }
+  }
+  for(const missing of [3,4,5,6]){
+    assert.equal(plan(synthetic({rows,missing,specs:true})),null);
+  }
+  // No acceptance based on a guessed position of the address or the owner.
+  for(const incomplete of [rows.slice(0,5),[...rows.slice(0,4),[.16],[.16]],
+    [...rows.slice(0,5),[.16,.50,.66]]]){
+    assert.equal(plan(synthetic({rows:incomplete,specs:true})),null);
+  }
+});
+
+test('paper proposals locate the off-centre sheet and preserve source pixels',()=>{
+  const sheet=synthetic({specs:true,scale:.5});
+  const width=1550,height=1080;
+  for(const shade of [43,220,245]){
+    const data=new Uint8Array(width*height).fill(shade);
+    for(let i=0;i<sheet.height;i++){
+      data.set(sheet.data.subarray(i*sheet.width,(i+1)*sheet.width),(i+240)*width+920);
+    }
+    const before=data.slice();
+    const scene={data,width,height},frames=paperFrames(scene);
+    if(shade===245){
+      assert.equal(frames.length,0);
+      const bands=paperFrames(scene,true);
+      // The paper edges are invisible. Require the printable area from
+      // the date through the last specification row to fit in the proposal.
+      assert.ok(bands.some(b=>b.cx-b.width/2<960&&b.cx+b.width/2>1360&&
+        b.cy-b.height/2<310&&b.cy+b.height/2>562));
+    }else{
+      assert.equal(frames.length,1);
+      const [r]=frames;
+      assert.ok(Math.abs(r.cx-1160)<5&&Math.abs(r.cy-576)<5);
+      assert.ok(Math.abs(r.width-480)<8&&Math.abs(r.height-672)<8);
+    }
+    assert.deepEqual(data,before);
+  }
+  for(const bad of [null,{}, {...sheet,data:new Uint8Array(8)}, {...sheet,data:new Uint8Array(sheet.data.length)}]){
+    assert.deepEqual(paperFrames(bad),[]);
+    assert.deepEqual(paperFrames(bad,true),[]);
+  }
 });

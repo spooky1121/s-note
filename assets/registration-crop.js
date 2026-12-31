@@ -1,10 +1,138 @@
-// Source stays on the device. The user reviews the exact composite which will
-// go to the existing registration OCR endpoint. Never default to a full scan.
+// Only cropped vehicle cells go to OCR. A purchase scan and an admin audit
+// have separate permissions: audit crops exclude both identifiers and must
+// still be reviewed. Never fall back to sending a full scan.
 (() => {
   'use strict';
-  const reviewed=new WeakSet(),proposed=new WeakSet();
+  const reviewed=new WeakSet(),layouts=new WeakMap();
+  let proposed=new WeakSet(),approvedAudit=new WeakSet();
   let cancel=()=>{},epoch=0;
-  async function choose(file,{specsOnly=false,analyze=false,suggest=false}={}){
+  // Estimate paper brightness in small tiles. Keep anti-aliased character
+  // edges and colour, including when one side of a photo is in shadow.
+  function balance(ctx,w,h){
+    const frame=ctx.getImageData(0,0,w,h), pixels=frame.data;
+    const step=Math.round(w/48), hist=new Uint32Array(256);
+    for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
+      const bottom=Math.min(h,y+step),right=Math.min(w,x+step);
+      hist.fill(0);
+      for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
+        const p=(j*w+i)*4;
+        hist[(pixels[p]+2*pixels[p+1]+pixels[p+2])>>2]++;
+      }
+      let paper=0,remaining=(bottom-y)*(right-x)*.70;
+      while(paper<255&&(remaining-=hist[paper])>0)paper++;
+      const gain=255/Math.max(100,paper);
+      for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
+        const p=(j*w+i)*4;
+        for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-155)*1.23+155;
+      }
+    }
+    ctx.putImageData(frame,0,0);
+  }
+  function locate(bitmap,canvas,ctx,specsOnly){
+    function read({width,height,cx,cy,tilt}){
+      const scale=Math.min(1,1600/Math.max(width,height));
+      canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(-tilt);
+      ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
+      ctx.restore();
+      const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,data=new Uint8Array(rgba.length/4);
+      for(let i=0;i<data.length;i++)data[i]=(rgba[i*4]+rgba[i*4+1]*2+rgba[i*4+2])>>2;
+      return {image:{width:canvas.width,height:canvas.height,data},scale,cx,cy,tilt};
+    }
+    function check({image,scale,cx,cy,tilt}){
+      const plan=SnoteRegistrationRegions.plan(image,{specsOnly});
+      return plan&&{...plan,scale,cx,cy,angle:plan.angle-tilt};
+    }
+    const {width,height}=bitmap;
+    const scene=read({width,height,cx:width/2,cy:height/2,tilt:0});
+    let frames=SnoteRegistrationRegions.paperFrames(scene.image);
+    const visiblePaper=frames.length>0;
+    if(!visiblePaper){
+      const original=check(scene);
+      if(original)return original;
+      frames=SnoteRegistrationRegions.paperFrames(scene.image,true);
+    }
+    if(frames.length>4)return null;
+    let found=null;
+    for(let i=0;i<frames.length;i++){
+      const frame=frames[i];
+      // Re-read the sheet from the source. Enlargement of a downsampled
+      // photograph loses the fine lines that separate the owner cells.
+      const s=scene.scale;
+      if(Math.min(frame.width,frame.height)/s<360)continue;
+      const match=check(read({width:frame.width/s,height:frame.height/s,tilt:frame.tilt,
+        cx:width/2+(frame.cx-scene.image.width/2)/s,cy:height/2+(frame.cy-scene.image.height/2)/s}));
+      if(!match)continue;
+      if(found)return null;
+      found=match;
+      // Each band on a light surface has two possible reading directions.
+      if(!visiblePaper&&i%2===0)i++;
+    }
+    // Already tightly framed scans still use the original local detector.
+    return found||(visiblePaper&&frames.length===1?check(scene):null);
+  }
+  async function compose(file,specsOnly,active){
+    const bitmap=await createImageBitmap(file), canvas=document.createElement('canvas');
+    try{
+      if(!active())return null;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      const plan=locate(bitmap,canvas,ctx,specsOnly);
+      if(!plan||!active())return null;
+
+      // Keep each labelled row intact. Stack with white gutters so Vision
+      // cannot read a neighbouring cell from another strip on the same line.
+      const {boxes,width,height,angle,scale,cx,cy}=plan;
+      // Never send partial tables, ambiguous boundaries or arbitrary
+      // manual selections through the stored-document audit bridge.
+      if(specsOnly){
+        const [first,second,third,spec]=boxes;
+        if(boxes.length!==4||!first.date||first.date.x!==first.x||
+          first.date.y+first.date.height>first.y||first.y+first.height>second.y||
+          second.y+second.height>third.y||third.y+third.height>=spec.y||
+          first.x<second.x+second.width*.42||third.x<second.x+second.width*.42||
+          spec.x+spec.width>second.x+second.width*.52||
+          [first.date,...boxes].some(r=>!(r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
+            r.x+r.width<=width&&r.y+r.height<=height)))return null;
+      }
+      const strips=boxes[0].date?[boxes[0].date,...boxes]:boxes;
+      const gap=Math.max(8,Math.round(width*.014));
+      const w=Math.max(...strips.map(r=>r.width))+gap*2;
+      const h=strips.reduce((n,r)=>n+r.height+gap,gap);
+      const factor=Math.min(3000/w,3600/h,Math.max(1800/w,1.25/scale));
+      canvas.width=Math.ceil(w*factor);canvas.height=Math.ceil(h*factor);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.scale(factor,factor);
+      let top=gap;
+      const layout=[];
+      for(const r of strips){
+        if(specsOnly)layout.push({...r,top});
+        ctx.save();
+        ctx.beginPath();ctx.rect(gap,top,r.width,r.height);ctx.clip();
+        ctx.translate(gap-r.x+width/2,top-r.y+height/2);
+        ctx.rotate(angle);
+        ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
+        ctx.restore();
+        if(r.rules){
+          ctx.save();
+          ctx.translate(gap,top);
+          ctx.beginPath();ctx.rect(0,0,r.width,r.height);ctx.clip();
+          for(const rule of r.rules)ctx.fillRect(...rule);
+          ctx.restore();
+        }
+        top+=r.height+gap;
+      }
+      balance(ctx,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
+      if(!active()||!blob?.size||blob.size>6*1024*1024)return null;
+      if(specsOnly){
+        proposed.add(blob);
+        layouts.set(blob,{strips:layout,factor,gap});
+      }
+      return {blob,hasSpecs:boxes.length===4};
+    }finally{bitmap.close();canvas.width=canvas.height=0;}
+  }
+  async function choose(file,{specsOnly=false}={}){
     cancel();
     const ticket=++epoch;
     const bitmap=await createImageBitmap(file);
@@ -22,8 +150,7 @@
     const src=document.createElement('canvas'),ctx=canvas.getContext('2d'),pctx=preview.getContext('2d');
     const note=dialog.querySelector('[aria-live]');
     let rects=[],origin,rotation=0,busy=false,automatic=false;
-    if(analyze)button('confirm').textContent='영역 확인 후 1회 분석';
-    else if(specsOnly)button('confirm').textContent='선택 영역 사용';
+    if(specsOnly)button('confirm').textContent='선택 영역 사용';
     const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
     function draw(rect){
       ctx.drawImage(src,0,0);ctx.fillStyle='rgba(18,31,54,.48)';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -92,13 +219,6 @@
     document.body.append(dialog);
     try{
       prepare();
-      if(suggest){
-        if(!specsOnly||!automatic||rects.length<3)return null;
-        const blob=await new Promise(resolve=>preview.toBlob(resolve,'image/jpeg',.95));
-        if(ticket!==epoch||!blob?.size)return null;
-        proposed.add(blob);
-        return blob;
-      }
       dialog.showModal();
       return await new Promise(resolve=>{
         cancel=()=>resolve(null);
@@ -120,10 +240,19 @@
     }
   }
   window.SnoteRegistrationCrop=Object.freeze({choose,
-    propose:file=>choose(file,{specsOnly:true,suggest:true}),
+    // Geometry only. Local recognition never grants OCR transmission permission.
+    layout:blob=>proposed.has(blob)?layouts.get(blob):undefined,
+    purchase:(file,active)=>compose(file,false,active),
+    async propose(file){
+      const ticket=epoch;
+      return (await compose(file,true,()=>epoch===ticket))?.blob||null;
+    },
     confirmPreview(blob){
       if(!proposed.has(blob))return false;
-      proposed.delete(blob);reviewed.add(blob);return true;
-    },approved:blob=>reviewed.has(blob),cancel(){epoch++;cancel();cancel=()=>{};}});
+      proposed.delete(blob);approvedAudit.add(blob);return true;
+    },
+    consume:blob=>approvedAudit.delete(blob),
+    approved:blob=>reviewed.has(blob)||approvedAudit.has(blob),
+    cancel(){epoch++;proposed=new WeakSet();approvedAudit=new WeakSet();cancel();cancel=()=>{};}});
   window.addEventListener('snote:auth-reset',()=>window.SnoteRegistrationCrop.cancel());
 })();

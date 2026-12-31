@@ -1750,12 +1750,23 @@ function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor
 // Neither object paths nor document identifiers leave this closure.
 (()=>{
  let base=null,records=[];
- function valid(scope=snoteMediaScope()){return S.ready&&!S.loading&&scope?.role==='admin'&&snoteMediaCurrent(scope);}
+ function valid(scope=snoteMediaScope()){return location.origin==='https://s-note.kr'&&S.ready&&!S.loading&&scope?.role==='admin'&&snoteMediaCurrent(scope);}
  function check(scope){if(!scope||scope!==base||!valid(scope))throw snoteMediaScopeError();}
  window.addEventListener('snote:auth-reset',()=>{records=[];base=null;window.SnoteRegistrationAudit?.reset();});
  window.SnoteRegistrationAuditBridge=Object.freeze({
   valid:()=>valid(),
+  finish(){records=[];},
   release(){base=null;records=[];},
+  // Consent screen needs a count only. No object keys or originals here.
+  async count(){
+   const scope=base=snoteMediaScope();records=[];check(scope);
+   const result=await scope.client.from('zc_media').select('id',{head:true,count:'exact'})
+    .eq('company_id',scope.companyId).eq('group_name','registration');
+   check(scope);
+   if(result.error||!Number.isSafeInteger(result.count)||result.count<0)throw snoteMediaScopeError();
+   return result.count;
+  },
+  current:()=>!!base&&valid(base),
   async list(){
    const scope=base=snoteMediaScope();records=[];check(scope);
    const response=await scope.client.from('zc_media').select('owner_id,car_id,file_path,mime_type',{count:'exact'})
@@ -1766,31 +1777,30 @@ function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor
    return records.map((row,index)=>{
     const matches=cars.filter(c=>c.ownerId===ownerAlias(row.owner_id)&&String(c.id)===String(row.car_id));
     const car=matches.length===1?matches[0]:null;
-    const valuation=car?.inventoryAcquisitionTax?.valuation;
-    const facts=valuation?.identity;
-    return {index,buyWon:car?.moneyUnit==='KRW'&&Number.isSafeInteger(car.buy)?car.buy:null,format:car?.registrationFormat||'',manufactureYearMonth:car?.manufactureYearMonth||'',
-     make:car?.make||'',name:car?.group||car?.model||'',purchaseAt:car?.purchaseAt||'',
-     modelYear:car?.registrationDates?.modelYear||facts?.modelYear,firstRegistrationDate:car?.registrationDates?.firstRegistrationDate||facts?.firstRegistrationDate,
-     engineType:facts?.engineType,seatingCapacity:facts?.seatingCapacity,maxPayloadKg:facts?.maxPayloadKg,
-     displacementCc:facts?.displacementCc,grossWeightKg:facts?.grossWeightKg,specManagementNumber:facts?.specManagementNumber,
-     fuelType:valuation?.query?.fuel,origin:({domestic:'국산',imported:'외산'})[valuation?.query?.origin]};
+    return {index,...window.SnoteRegistrationComparison.reference(car)};
    });
   },
-  async image(index){
+  async image(index,{consent=false}={}){
    const scope=base;check(scope);
+   if(consent!==true)throw Error('등록증을 읽으려면 먼저 동의하세요.');
    const row=Number.isInteger(index)&&records[index];
    if(!row||!['image/jpeg','image/webp','image/png'].includes(row.mime_type))throw Error('이미지를 확인해 주세요.');
    const response=await scope.client.storage.from(BUCKET).download(row.file_path);check(scope);
    if(response.error||!(response.data instanceof Blob))throw Error('등록증에 접근할 수 없습니다.');
    return response.data;
   },
-  async recognize(blob){
+  async recognize(blob,signal){
    const scope=base;check(scope);
-   if(!window.SnoteRegistrationCrop?.approved(blob))throw Error('전송 영역을 먼저 확인해 주세요.');
-   const fields=await snote334RecognizeVisionFields(blob,()=>base===scope&&valid(scope),AbortSignal.timeout(60000),undefined,true);
+   if(signal?.aborted||!window.SnoteRegistrationCrop?.consume(blob))throw Error('개인정보 제외를 먼저 확인해 주세요.');
+   const timeout=AbortSignal.timeout(60000);
+   const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
+   const fields=await snote334RecognizeVisionFields(blob,()=>base===scope&&valid(scope)&&!requestSignal.aborted,requestSignal,undefined,true);
    check(scope);
-   const {taxEvidence,model,registrationFormat,manufactureYearMonth}=fields;
-   return {fields:{model,registrationFormat,manufactureYearMonth},taxEvidence,payloadZeroCandidate:fields.payloadZeroCandidate===true};
+   const fallback={};
+   for(const key of ['model','registrationFormat','manufactureYearMonth']){
+    fallback[key]=window.SnoteRegistrationComparison.visionValue(key,fields[key]);
+   }
+   return {fields:fallback,taxEvidence:fields.taxEvidence,payloadZeroCandidate:fields.payloadZeroCandidate===true};
   }
  });
 })();

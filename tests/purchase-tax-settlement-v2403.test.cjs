@@ -93,20 +93,29 @@ test('purchase-month totals, saved worksheet and income statement keep historica
 });
 
 test('the customer transfer estimate uses the sale quote, independently of purchase tax or its mode', async () => {
-  const engine = await import('../assets/quote-ev-tax.mjs');
-  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/quote-ev-catalog.json'), 'utf8'));
+  const {calculateQuoteTransfer} = await import('../assets/quote-transfer.mjs');
   const fields = {};
-  const $ = id => fields[id] ||= {value:'', textContent:'', previousElementSibling:{textContent:''}};
+  const $ = id => fields[id] ||= {value:'', textContent:''};
   const cars = fixture().map(globalThis.SnoteMoney.car), before = structuredClone(cars);
-  const quote = vm.createContext({$, cars, engine, catalog});
+  let snapshot;
+  const quote = vm.createContext({$, cars, SnoteQuoteTransferUI:{snapshot:() => snapshot}});
   vm.runInContext(section('let quoteCarId=null;', 'let snote95DocumentLogoReady'), quote);
   for (const car of cars) {
     quote.car = car;
-    vm.runInContext('quoteCarId=car.id; quoteVehiclePrice=car.sell; snoteQuoteEvReset(); updateQuoteTotals();', quote);
-    assert.equal($('quote-acquisition').textContent, '2,800,000');
-    vm.runInContext(`quoteEvContext={engine,catalog,quoteOn:'2027-01-01',
-      identity:{make:'테슬라',group:'Model Y',grade:'Long Range'}};updateQuoteTotals();`, quote);
-    assert.equal($('quote-acquisition').textContent, '1,400,000');
+    vm.runInContext('quoteCarId=car.id;', quote);
+    for (const [standardWon, expectedTax] of [[37_000_000, 2_800_000], [44_000_000, 3_080_000]]) {
+      const tax = calculateQuoteTransfer({
+        saleWon:car.sell, acquiredOn:'2027-01-02', category:'passenger', use:'private',
+        standardConfirmed:true, standardWon
+      });
+      assert.equal(tax.taxWon, expectedTax);
+      snapshot = {saleWon:car.sell, taxWon:tax.taxWon, bondWon:80_000, faceWon:900_000,
+        evStatus:'가능', versions:tax.versions};
+      quote.updateQuoteTotals();
+      assert.equal($('quote-bank-car').textContent, '40,000,000');
+      assert.equal($('quote-bank-transfer').textContent, (expectedTax + 80_000).toLocaleString('ko-KR'));
+      assert.equal($('quote-grand-total').textContent, (car.sell + expectedTax + 80_000).toLocaleString('ko-KR'));
+    }
   }
   assert.deepEqual(cars, before);
 });

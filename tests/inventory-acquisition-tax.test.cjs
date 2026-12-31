@@ -155,3 +155,25 @@ test('stored vehicle costs round-trip in integer KRW including a manual amount a
     assert.deepEqual(car(wire), original);
   }
 });
+
+test('2027 reported paid tax is independent of the estimate, including two different payments for 34,790,000', () => {
+  const calculate = (priceWon, values={}) => estimate({priceWon,acquiredOn:'2027-01-01',...values}).amountWon;
+  for (const [price, paid, expected, difference] of [
+    [32_790_000,344_290,344_290,0], [38_790_000,407_290,407_290,0],
+    [35_790_000,375_790,375_790,0], [34_790_000,365_290,365_290,0],
+    [34_790_000,336_870,365_290,28_420]
+  ]) {
+    const costs = Object.freeze({acquisitionTax:paid});
+    const actual = calculate(price);
+    assert.equal(actual,expected);
+    assert.equal(actual-costs.acquisitionTax,difference);
+    assert.equal(costs.acquisitionTax,paid);
+  }
+  for(const [price,amount] of [[33_000_000,346_500],[28_500_000,0],[28_600_000,300_300],
+    [32_082_857,336_860],[32_082_858,336_870],[32_083_809,336_870],[32_083_810,336_880]])
+    assert.equal(calculate(price),amount);
+  const invoice={basis:'supply',vatConfirmed:true,basisWon:30_000_000,vatWon:3_000_000};
+  assert.equal(calculate(33_000_000,invoice),315_000);
+  assert.equal(calculate(34_790_000,{...invoice,basisWon:31_627_273,vatWon:3_162_727}),332_080);
+  assert.equal(calculate(33_000_000,{...invoice,standardWon:31_000_000}),325_500);
+});
