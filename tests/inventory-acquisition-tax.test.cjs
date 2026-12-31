@@ -64,7 +64,8 @@ test('full purchase price is the default and the verified supply price is never 
   assert.equal(full.amountWon, 346_500);
   assert.equal(estimate(supply).amountWon, 315_000);
   for (const vatConfirmed of [undefined, false, 1, 'true']) {
-    assert.throws(() => estimate({...supply, vatConfirmed}), /부가세/);
+    assert.deepEqual(estimate({...supply, vatConfirmed}), full);
+    assert.equal(estimate({basis:'supply', vatConfirmed, standardWon:34_790_000}).amountWon,365_290);
   }
   assert.throws(() => estimate({...supply, basisWon: 33_000_001}), /공급가액/);
   assert.equal(estimate({basis: 'custom', basisWon: 28_500_000}).amountWon, 0);
@@ -80,6 +81,15 @@ test('VAT requires the actual documented amounts, and never reduces a statutory 
 });
 
 test('standard value, no reported price and verified statutory exceptions', () => {
+  for (const [priceWon, baseWon, amountWon] of [
+    [27_000_000, 30_000_000, 315_000],
+    [35_790_000, 35_790_000, 375_790]
+  ]) {
+    const actual = estimate({priceWon, standardWon:30_000_000, acquiredOn:'2027-01-01'});
+    assert.equal(actual.baseWon, baseWon);
+    assert.equal(actual.standardApplied, priceWon < 30_000_000);
+    assert.equal(actual.amountWon, amountWon);
+  }
   const standardWon = 34_790_000;
   assert.equal(estimate({standardWon}).amountWon,365_290);
   assert.equal(estimate({standardWon, basis:'custom',basisWon:1_000_000}).baseWon,standardWon);
@@ -128,7 +138,7 @@ test('invalid amounts, dates and missing registration details cannot silently tr
       assert.throws(() => estimate({basis, basisWon: value, vatConfirmed: true}));
     }
   }
-  for (const acquiredOn of [undefined, '2025-02-29', '2026-13-01', '2026-2-03', '2026-03-01T00:00:00Z']) {
+  for (const acquiredOn of [undefined, '', '2025-02-29', '2026-13-01', '2026-2-03', '2026-03-01T00:00:00Z']) {
     assert.throws(() => estimate({acquiredOn}), /날짜/);
   }
   for (const invalid of [

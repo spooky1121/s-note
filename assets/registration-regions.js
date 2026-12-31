@@ -1,0 +1,173 @@
+// Local, grayscale-only suggestions for the registration crop preview.
+// Geometry cannot verify the contents of a box. Confirm the preview before OCR.
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.SnoteRegistrationRegions = api;
+})(typeof window === 'object' ? window : globalThis, function () {
+  'use strict';
+
+  // Project thin horizontal strokes at several slight inclinations. Thick
+  // shadows and isolated text will not make a sequence of narrow peaks.
+  function peaks(hist, threshold, maxThickness) {
+    const lines = [];
+    for (let y=0; y<hist.length; y++) {
+      if (hist[y] < threshold) continue;
+      const first = y;
+      let strength = hist[y];
+      while (hist[y+1] >= threshold) strength = Math.max(strength,hist[++y]);
+      if (y-first < maxThickness) lines.push({y:Math.round((first+y)/2),strength});
+    }
+    return lines;
+  }
+  function inclination(ink,w,h) {
+    const end = Math.ceil(h*0.47), offset = Math.ceil(w*0.024);
+    const step = Math.max(3,Math.floor(w/96)), columns = [];
+    for (let x=0; x<w; x+=step) {
+      const ys = [];
+      for (let y=0; y<end; y++) if (ink[y*w+x]) ys.push(y);
+      columns.push({x,ys});
+    }
+    let best = 0, slope = 0, rows = [];
+    const hist = new Uint16Array(end);
+    for (let drift=-offset; drift<=offset; drift++) {
+      hist.fill(0);
+      for (const {x,ys} of columns) {
+        const shift = Math.round(drift*(x/w-0.5));
+        for (const y of ys) if (y >= shift && y-shift < end) hist[y-shift]++;
+      }
+      const lines = peaks(hist,columns.length*0.48,w*0.009);
+      if (lines.length < 6) continue;
+      const score = lines.reduce((sum,v)=>sum+v.strength*v.strength,0);
+      if (score > best || (score === best && Math.abs(drift) < Math.abs(slope))) {
+        best = score; slope = drift; rows = lines.map(line=>line.y);
+      }
+    }
+    return {slope,rows};
+  }
+  function find(ink,w,h) {
+    const {slope,rows} = inclination(ink,w,h);
+    if (rows.length < 6) return [];
+    const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
+    const at = (x,y)=>ink[(y+shifts[x])*w+x];
+    // Longest nearly continuous run, ignoring page borders and short marks.
+    function span(y) {
+      let a = 0, b = 0, start = 0, last = -w;
+      for (let x=0; x<w; x++) {
+        if (!at(x,y) && !at(x,y-1) && !at(x,y+1)) continue;
+        if (x-last > w*0.018) start = x;
+        if (x-start > b-a) { a=start; b=x; }
+        last = x;
+      }
+      return [a,b];
+    }
+    // Check vertical rules through the interior of each row, suppressing
+    // glyphs, thick bands and short vertical strokes. Return relative x.
+    function dividers(left,right,top,bottom) {
+      const width = right-left, inset = Math.max(2,Math.round((bottom-top)*0.09));
+      const a = top+inset, b = bottom-inset, out = [];
+      let start = -1;
+      for (let x=left; x<=right; x++) {
+        let count = 0;
+        if (x > left+0.03*width && x < right-0.03*width) {
+          for (let y=a; y<b; y++) if (at(x,y)||at(x-1,y)||at(x+1,y)) count++;
+        }
+        if (count >= (b-a)*0.9) { if (start < 0) start = x; }
+        else if (start >= 0) {
+          if (x-start > width*0.04) return [];
+          out.push(((x+start-1)/2-left)/width); start = -1;
+        }
+      }
+      return out;
+    }
+    function crop(left,right,top,bottom) {
+      // Intersect the row interiors at both ends. Never extend a sloping
+      // lower edge into the next row to recover clipped text.
+      const pad = Math.max(2,Math.ceil(w*0.003));
+      const y = top+Math.max(shifts[left],shifts[right])+pad;
+      const end = bottom+Math.min(shifts[left],shifts[right])-pad;
+      return {x:left+pad,y,width:right-left-2*pad,height:end-y};
+    }
+    function specifications(left,right,end,pitch) {
+      // Only a distinct left half-table with a single management-number
+      // row followed by paired columns for dimensions, seats and fuel.
+      const width = right-left, mid = Math.round((left+right)/2);
+      const hist = new Uint16Array(Math.floor(Math.min(h*0.78,end+width*0.53)));
+      for (let y=Math.ceil(end+width*0.07); y<hist.length; y++) {
+        for (let x=left; x<mid; x+=3) if (at(x,y)) hist[y]++;
+      }
+      const lines = peaks(hist,(mid-left)/3*0.84,w*0.009).map(v=>v.y);
+      const options = [];
+      for (let i=0; i+6<lines.length; i++) {
+        const group = lines.slice(i,i+7);
+        if (group[0]-end > width*0.24) break;
+        if (!group.slice(1).every((y,k)=>y-group[k] >= 0.72*pitch && y-group[k] <= pitch*(k===5?1.9:1.35))) continue;
+        const parts = group.slice(1).map((y,k)=>dividers(left,mid,group[k],y));
+        if (parts[0].length!==1 || !near(parts[0],0.30,0.10)) continue;
+        if (!parts.slice(1).every(v=>v.length===3 && near(v,0.28,0.09) && near(v,0.50,0.05) && near(v,0.75,0.08))) continue;
+        let border = 0;
+        for (let y=group[0]; y<group[6]; y++) {
+          for (let x=mid-3; x<=mid+3; x++) if (at(x,y)) { border++; break; }
+        }
+        if (border < (group[6]-group[0])*0.93) continue;
+        options.push(crop(left,mid-3,group[4],group[6]));
+      }
+      return options.length===1 ? options : [];
+    }
+    const matches = [];
+    for (let i=0; i+5<rows.length; i++) {
+      const lines = rows.slice(i,i+6);
+      if (lines[0] < h*0.035 || lines[0] > h*0.25) continue;
+      const [left,right] = span(lines[0]), width = right-left;
+      if (width < w*0.55 || left > w*0.29 || right < w*0.71) continue;
+      const pitch = (lines[3]-lines[0])/3;
+      if (pitch < width*0.022 || pitch > width*0.066 || Math.abs(shifts[right]-shifts[left]) > pitch*0.43) continue;
+      if (!lines.slice(1).every((y,k)=>{
+        const [a,b] = span(y);
+        return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*1.33
+          && Math.abs(a-left)<width*0.025 && Math.abs(b-right)<width*0.025;
+      })) continue;
+      const [first,second,third,owner,address] = lines.slice(1).map((y,k)=>dividers(left,right,lines[k],y));
+      // Registration/type/use, model/format, VIN/engine, then a paired
+      // owner row followed by the merged address row. Require both guards.
+      if (first.length!==5 || !near(first,0.80,0.06) || !near(first,0.89,0.05)) continue;
+      if (second.length<3 || second.length>4 || third.length!==3) continue;
+      if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
+      if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
+      if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
+      if (!address.length || address.length>2 || !near(address,0.16,0.07) || address.some(x=>x>0.25)) continue;
+      matches.push([crop(left,right,lines[0],lines[3]),...specifications(left,right,lines[5],pitch)]);
+    }
+    return matches.length===1 ? matches[0] : [];
+  }
+  function near(points,expected,tolerance) {
+    return points.some(x=>Math.abs(x-expected)<=tolerance);
+  }
+  function detect(image) {
+    const {width,height,data} = image || {};
+    if (!Number.isInteger(width) || !Number.isInteger(height) || !(data instanceof Uint8Array || data instanceof Uint8ClampedArray)
+        || width*height!==data.length) return [];
+    const w = Math.min(width,height), h = Math.max(width,height);
+    if (w < 360 || h > 1600 || w/h < 0.48 || w/h > 0.94) return [];
+    const histogram = new Uint32Array(256);
+    for (let i=0; i<data.length; i+=3) histogram[data[i]]++;
+    let paper = 255, count = 0;
+    while (paper > 0 && (count+=histogram[paper]) < data.length/15) paper--;
+    if (paper<145) return [];
+    const ink = new Uint8Array(data.length);
+    const sideways = width > height;
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const index = sideways ? x*width+(h-1-y) : y*w+x;
+      ink[y*w+x] = data[index] < paper-52 ? 1 : 0;
+    }
+    const normal = find(ink,w,h), reversed = find(ink.reverse(),w,h);
+    if (!!normal.length === !!reversed.length) return [];
+    return (normal.length?normal:reversed).map(rect=>{
+      const x = normal.length ? rect.x : w-rect.x-rect.width;
+      const y = normal.length ? rect.y : h-rect.y-rect.height;
+      return sideways ? {x:h-y-rect.height,y:x,width:rect.height,height:rect.width} : {...rect,x,y};
+    });
+  }
+  return Object.freeze({detect});
+});

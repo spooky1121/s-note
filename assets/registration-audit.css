@@ -1,0 +1,38 @@
+#snote-registration-audit-open {align-self:flex-start; margin:10px 16px 0}
+#snote-registration-audit-open[hidden],#snote-registration-audit [hidden] {display:none!important}
+#snote-registration-audit {
+  width:min(720px,96vw); padding:16px; border:0; border-radius:15px;
+  color:#233d55; background:white; font-size:13px; line-height:1.55;
+}
+#snote-registration-audit::backdrop {background:#13284266}
+#snote-registration-audit header,#snote-registration-audit footer {display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:space-between}
+#snote-registration-audit header {margin-bottom:12px}
+#snote-registration-audit h2 {font-size:16px; margin:0}
+#snote-registration-audit .snote-popup-native-body {max-height:calc(100dvh - 150px); overflow:auto}
+#snote-registration-audit p {margin:5px 0; color:#53667b; word-break:keep-all; overflow-wrap:anywhere}
+#snote-registration-audit img {width:100%; max-height:26dvh; object-fit:contain}
+#snote-registration-audit table {width:100%; table-layout:fixed; border-collapse:collapse; margin:12px 0}
+#snote-registration-audit :is(th,td) {padding:6px 4px; text-align:left; overflow-wrap:anywhere; border-bottom:1px solid #dde6ef}
+#snote-registration-audit th {background:#f3f7fc}
+#snote-registration-audit th:first-child {width:18%}
+#snote-registration-audit th:nth-child(2) {width:36%}
+#snote-registration-audit th:last-child {width:14%}
+#snote-registration-audit input {width:100%; padding:6px; border-radius:6px; border:1px solid #cfdbea; box-sizing:border-box; font:inherit}
+#snote-registration-audit input:disabled {background:#f5f8fc; color:inherit; opacity:1}
+#snote-registration-audit [data-result="불일치"] {color:#bf2537; font-weight:700}
+#snote-registration-audit [data-result="누락"] {color:#925700}
+#snote-registration-audit footer {justify-content:flex-end; margin-top:12px}
+#snote-registration-audit button,#snote-registration-audit-open {
+  border:1px solid #cad8eb; border-radius:8px; color:#234eab; background:#fff;
+  padding:8px 12px; font-size:13px; font-weight:600; cursor:pointer;
+}
+#snote-registration-audit button:is([data-action="run"],[data-action="next"]) {background:#255ed7; color:#fff}
+@media(max-width:560px) {
+  #snote-registration-audit.snote-popup-native {max-width:calc(100vw - 16px)!important; padding:12px; font-size:12px}
+  #snote-registration-audit :is(th,td) {padding:6px 2px}
+  #snote-registration-audit input {font-size:16px}
+}
+#snote-registration-audit .audit-basis {display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px}
+#snote-registration-audit .audit-basis input {width:auto; min-width:0; vertical-align:middle}
+#snote-registration-audit .audit-value:not(:empty) {background:#f1f6ff; padding:10px; border-radius:8px; color:#194577}
+#snote-registration-audit [data-result="대조값 없음"] {color:#705400}

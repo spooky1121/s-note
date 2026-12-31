@@ -1,0 +1,121 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const {detect} = require('../assets/registration-regions.js');
+
+// All samples are hand-drawn synthetic lines and anonymous rectangular marks.
+const main = [[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]];
+function synthetic({skew=0,rows=main,missing=-1,specs=false,scale=1}={}) {
+  const width = 960*scale, height = 1344*scale, data = new Uint8Array(width*height).fill(245);
+  const privatePixels = new Uint8Array(data.length);
+  function mark(x,y,privateArea=false) {
+    x = Math.round(x*scale); y = Math.round(y*scale)+Math.round(skew*(x/width-.5));
+    if (x<0||x>=width||y<0||y>=height) return;
+    const k = y*width+x;
+    data[k] = 70;
+    if (privateArea) privatePixels[k] = 1;
+  }
+  function draw(left,top,span,parts,skip=-1,personal=false) {
+    for (let i=0;i<=parts.length;i++) {
+      const y = top+32*i;
+      if (i!==skip) for (let x=left;x<=left+span;x++) mark(x,y);
+      if (i===parts.length) break;
+      for (const r of [0,...parts[i],1]) for (let j=0;j<32;j++) mark(left+span*r,y+j);
+      for (let x=left+6;x<left+span-8;x+=17) for (let j=10;j<22;j++) {
+        for (let d=0;d<5;d++) mark(x+d,y+j,personal && i>=3);
+      }
+    }
+  }
+  draw(80,172,800,rows,missing,true);
+  if (specs) draw(80,452,400,[[.30],...Array(5).fill([.27,.50,.76])]);
+  return {width,height,data,privatePixels};
+}
+function rotate({width:w,height:h,data,privatePixels}) {
+  const turn = input => Uint8Array.from({length:input.length},(_,i)=>input[(h-1-i%h)*w+Math.floor(i/h)]);
+  return {width:h,height:w,data:turn(data),privatePixels:turn(privatePixels)};
+}
+function safe(image,boxes) {
+  for (const box of boxes) {
+    const {x,y,width,height} = box;
+    assert.ok(x>=0 && y>=0 && width>0 && height>0 && x+width<=image.width && y+height<=image.height);
+    for (let j=y;j<y+height;j++) for (let i=x;i<x+width;i++) {
+      if (image.privatePixels[j*image.width+i]) assert.fail('crop includes a synthetic owner mark');
+    }
+  }
+}
+
+test('recognizes all four right-angle orientations and returns only the first three rows in original pixels', () => {
+  let image = synthetic();
+  for (let i=0;i<4;i++) {
+    const before = image.data.slice(), boxes = detect(image);
+    assert.equal(boxes.length,1);
+    assert.deepEqual(image.data,before);
+    safe(image,boxes);
+    const {width,height} = boxes[0];
+    assert.ok((i%2?height:width)>775 && (i%2?width:height)>=88);
+    if (i===0) assert.ok(boxes[0].y>=172 && boxes[0].y+height<=268);
+    image = rotate(image);
+  }
+});
+
+test('small skew, thinner scans and different lighting keep the bottom edge inside the last vehicle row', () => {
+  for (const skew of [0,7,-11]) {
+    const image = synthetic({skew});
+    for (let k=0;k<image.data.length;k++) image.data[k]-=Math.round(28*(k%image.width)/image.width);
+    const boxes = detect(image);
+    assert.equal(boxes.length,1);
+    safe(image,boxes);
+    assert.ok(boxes[0].y+boxes[0].height<=268-Math.floor(Math.abs(skew)*0.4));
+  }
+  const small = synthetic({scale:.5});
+  assert.equal(detect(small).length,1);
+  safe(small,detect(small));
+});
+
+test('only the final two left-side specification rows are proposed, never the adjacent inspection column', () => {
+  let image = synthetic({specs:true});
+  for (let i=0;i<4;i++) {
+    const boxes = detect(image);
+    assert.equal(boxes.length,2);
+    safe(image,boxes);
+    if (i===0) {
+      const {x,y,width,height} = boxes[1];
+      assert.ok(x>=80 && x+width<480 && y>=580 && y+height<=644);
+    }
+    image = rotate(image);
+  }
+});
+
+test('returns no region on ambiguous or incomplete outlines, severe tilt, a uniform grid or blank paper', () => {
+  for (const options of [{skew:32},{missing:2},{missing:3},{missing:5},
+    {rows:main.slice(0,3)},{rows:Array(7).fill([.16,.50,.66,.8,.89])},
+    {rows:[main[0],main[1],main[3],main[4],main[4]]}]) {
+    assert.deepEqual(detect(synthetic(options)),[],JSON.stringify(options));
+  }
+  const image = synthetic();
+  image.data.fill(255);
+  assert.deepEqual(detect(image),[]);
+  image.data.fill(20);
+  assert.deepEqual(detect(image),[]);
+});
+
+test('ambiguous orientations fail closed and an incomplete specification table gets no second crop', () => {
+  const ambiguous = synthetic(), rotated = ambiguous.data.slice().reverse();
+  for (let i=0; i<rotated.length; i++) ambiguous.data[i]=Math.min(ambiguous.data[i],rotated[i]);
+  assert.deepEqual(detect(ambiguous),[]);
+  const image = synthetic({specs:true});
+  for (let y=453; y<644; y++) image.data[y*image.width+480]=245;
+  assert.deepEqual(detect(image),detect(synthetic()));
+});
+
+test('invalid or excessively large inputs fail closed and the browser API accepts grayscale only', () => {
+  const image = synthetic();
+  for (const value of [null,{}, {...image,width:500}, {...image,data:new Uint8Array(image.data.length*4)},
+    {...image,data:new Float32Array(image.data.length)},{width:1200,height:1700,data:new Uint8Array(1200*1700)}])
+    assert.deepEqual(detect(value),[]);
+  const context = {window:{},Uint8Array,Uint8ClampedArray};
+  vm.runInNewContext(readFileSync(require.resolve('../assets/registration-regions.js'),'utf8'),context);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.window.SnoteRegistrationRegions.detect(image))),detect(image));
+});

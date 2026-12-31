@@ -1,0 +1,1191 @@
+{
+  "schema": 1,
+  "source": {
+    "year": 2027,
+    "notice": "행정안전부고시 제2026-87호",
+    "effectiveFrom": "2027-01-01",
+    "effectiveTo": "2027-12-31",
+    "sha256": "84b90a8484cb69bf7a7505a91884432e545c4133ff2e421583c5e33a543413e3",
+    "url": "https://www.mois.go.kr/frt/bbs/type001/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000016&nttId=132204"
+  },
+  "workbook": "1. 차량/2027 차량.xlsx",
+  "sourceUnit": "천원",
+  "multiplierToWon": 1000,
+  "counts": {
+    "vehicles": 107586,
+    "modifications": 540
+  },
+  "categories": {
+    "passenger": 35978,
+    "van": 13948,
+    "special": 4282,
+    "truck": 48372,
+    "motorcycle": 5006
+  },
+  "files": {
+    "modifications.jsonl.gz": "09c666f4b74a63cbece0713495f0f1285e5e1ce09c1d56785859bf793d1de994",
+    "vehicles.jsonl.gz": "fd03dcf824ef0249a44e20627eb11709091d8335cbde2f7e7d5c0d0070b19da7"
+  },
+  "sheets": [
+    {
+      "sheet": "국산 1-1.승용(형식)",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "passenger",
+      "eco": false,
+      "preamble": [
+        [
+          "1-1.형식분류"
+        ],
+        [
+          "가.국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 14208
+    },
+    {
+      "sheet": "외산 1-1.승용(형식)",
+      "kind": "format",
+      "origin": "imported",
+      "category": "passenger",
+      "eco": false,
+      "preamble": [
+        [
+          "1-1. 형식분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 3887
+    },
+    {
+      "sheet": "국산 1-2.승용(기종)",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "passenger",
+      "eco": false,
+      "preamble": [
+        [
+          "1-2. 기종분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 11023
+    },
+    {
+      "sheet": "외산 1-2.승용(기종)",
+      "kind": "model",
+      "origin": "imported",
+      "category": "passenger",
+      "eco": false,
+      "preamble": [
+        [
+          "1-2. 기종분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 3547
+    },
+    {
+      "sheet": "국산 1-3.승용(친환경)_형식",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "passenger",
+      "eco": true,
+      "preamble": [
+        [
+          "1-3.친환경분류"
+        ],
+        [
+          "가.국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 2442
+    },
+    {
+      "sheet": "외산 1-3.승용(친환경)_형식",
+      "kind": "format",
+      "origin": "imported",
+      "category": "passenger",
+      "eco": true,
+      "preamble": [
+        [
+          "1-3. 친환경분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 581
+    },
+    {
+      "sheet": "국산 1-3.승용(친환경)_기종",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "passenger",
+      "eco": true,
+      "preamble": [
+        [
+          "1-3. 친환경분류"
+        ],
+        [
+          " 가. 국산"
+        ],
+        [
+          "<기종별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 198
+    },
+    {
+      "sheet": "외산 1-3.승용(친환경)_기종",
+      "kind": "model",
+      "origin": "imported",
+      "category": "passenger",
+      "eco": true,
+      "preamble": [
+        [
+          "1-3. 친환경분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "<기종별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 92
+    },
+    {
+      "sheet": "국산 2-1.승합(형식)",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "van",
+      "eco": false,
+      "preamble": [
+        [
+          "2-1. 형식분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 8264
+    },
+    {
+      "sheet": "외산 2-1.승합(형식)",
+      "kind": "format",
+      "origin": "imported",
+      "category": "van",
+      "eco": false,
+      "preamble": [
+        [
+          "2-1.형식분류"
+        ],
+        [
+          "나.외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 1812
+    },
+    {
+      "sheet": "국산 2-2.승합(기종)",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "van",
+      "eco": false,
+      "preamble": [
+        [
+          "2-2. 기종분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 3344
+    },
+    {
+      "sheet": "외산 2-2.승합(기종)",
+      "kind": "model",
+      "origin": "imported",
+      "category": "van",
+      "eco": false,
+      "preamble": [
+        [
+          "2-2. 기종분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 119
+    },
+    {
+      "sheet": "국산 2-3.승합(친환경)_형식",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "van",
+      "eco": true,
+      "preamble": [
+        [
+          "2-3. 친환경분류"
+        ],
+        [
+          " 가. 국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 340
+    },
+    {
+      "sheet": "외산 2-3.승합(친환경)_형식만있음",
+      "kind": "format",
+      "origin": "imported",
+      "category": "van",
+      "eco": true,
+      "preamble": [
+        [
+          "2-3. 친환경분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 66
+    },
+    {
+      "sheet": "국산 2-3.승합(친환경)_기종",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "van",
+      "eco": true,
+      "preamble": [
+        [
+          "2-3. 친환경분류"
+        ],
+        [
+          " 가. 국산"
+        ],
+        [
+          "<기종별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 4
+    },
+    {
+      "sheet": "국산 3-1.화물(형식)",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "truck",
+      "eco": false,
+      "preamble": [
+        [
+          "3-1. 형식분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 37839
+    },
+    {
+      "sheet": "외산 3-1.화물(형식)",
+      "kind": "format",
+      "origin": "imported",
+      "category": "truck",
+      "eco": false,
+      "preamble": [
+        [
+          "3-1. 형식분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 5529
+    },
+    {
+      "sheet": "국산 3-2.화물(기종)",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "truck",
+      "eco": false,
+      "preamble": [
+        [
+          "3-2. 기종분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 8976
+    },
+    {
+      "sheet": "외산 3-2.화물(기종)",
+      "kind": "model",
+      "origin": "imported",
+      "category": "truck",
+      "eco": false,
+      "preamble": [
+        [
+          "3-2. 기종분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 72
+    },
+    {
+      "sheet": "국산 3-3.화물(친환경)_형식",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "truck",
+      "eco": true,
+      "preamble": [
+        [
+          "3-3. 친환경분류"
+        ],
+        [
+          " 가. 국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 201
+    },
+    {
+      "sheet": "외산 3-3.화물(친환경)_형식",
+      "kind": "format",
+      "origin": "imported",
+      "category": "truck",
+      "eco": true,
+      "preamble": [
+        [
+          "3-3. 친환경분류"
+        ],
+        [
+          " 가. 외산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 22
+    },
+    {
+      "sheet": "국산 3-3.화물(친환경)_기종",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "truck",
+      "eco": true,
+      "preamble": [
+        [
+          "2-3. 친환경분류"
+        ],
+        [
+          " 가. 국산"
+        ],
+        [
+          "<기종별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 14
+    },
+    {
+      "sheet": "국산 4-1.이륜(형식)",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "motorcycle",
+      "eco": false,
+      "preamble": [
+        [
+          "4-1. 형식분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 464
+    },
+    {
+      "sheet": "외산 4-1.이륜(형식)",
+      "kind": "format",
+      "origin": "imported",
+      "category": "motorcycle",
+      "eco": false,
+      "preamble": [
+        [
+          "4-1. 형식분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "제작사",
+        "차명",
+        "형식",
+        "기준가격"
+      ],
+      "rows": 2297
+    },
+    {
+      "sheet": "국산 4-2.이륜(기종)",
+      "kind": "model",
+      "origin": "domestic",
+      "category": "motorcycle",
+      "eco": false,
+      "preamble": [
+        [
+          "4-2. 기종분류"
+        ],
+        [
+          " 가. 국 산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 284
+    },
+    {
+      "sheet": "외산 4-2.이륜(기종)",
+      "kind": "model",
+      "origin": "imported",
+      "category": "motorcycle",
+      "eco": false,
+      "preamble": [
+        [
+          "4-2. 기종분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "기종명",
+        "기준가격"
+      ],
+      "rows": 1891
+    },
+    {
+      "sheet": "국산 4-3.이륜(친환경)_형식만있음",
+      "kind": "format",
+      "origin": "domestic",
+      "category": "motorcycle",
+      "eco": true,
+      "preamble": [
+        [
+          "4-3. 친환경분류"
+        ],
+        [
+          " 가. 국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 56
+    },
+    {
+      "sheet": "외산 4-3.이륜(친환경)_형식만있음",
+      "kind": "format",
+      "origin": "imported",
+      "category": "motorcycle",
+      "eco": true,
+      "preamble": [
+        [
+          "4-3. 친환경분류"
+        ],
+        [
+          " 나. 외국산"
+        ],
+        [
+          "<형식별>"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 5,
+      "headers": [
+        "연번",
+        "제작사",
+        "차명",
+        "형식",
+        "연료원",
+        "기준가격"
+      ],
+      "rows": 14
+    },
+    {
+      "sheet": "5-1.원동기변경_동일형식변경",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-1. 원동기변경"
+        ],
+        [
+          "(1) 동일형식 변경(노후 및 파손 등 사유로 원동기 전체교환)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "변경구분",
+        "차종",
+        "변경전엔진상태",
+        "변경후엔진상태",
+        "기준가격"
+      ],
+      "rows": 36
+    },
+    {
+      "sheet": "5-1.원동기변경_상이형식변경",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-1. 원동기변경"
+        ],
+        [
+          "(2) 상이형식 변경(연료절감 등 목적)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "변경구분",
+        "차종",
+        "변경전엔진상태",
+        "변경후엔진상태",
+        "기준가격"
+      ],
+      "rows": 36
+    },
+    {
+      "sheet": "5-1.원동기변경_국산품으로변경",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-1. 원동기변경"
+        ],
+        [
+          "(3) 국산품으로 변경(두산인프라코어>대우종합기계>구한국기계)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "변경전엔진상태",
+        "규격",
+        "기종",
+        "기준가격"
+      ],
+      "rows": 20
+    },
+    {
+      "sheet": "5-2.차체변경_탑설치",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(1) 탑설치"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "톤수",
+        "종류",
+        "기준가격"
+      ],
+      "rows": 33
+    },
+    {
+      "sheet": "5-2.차체변경_탱크로리 설치",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(2) 탱크로리 설치"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "용량별",
+        "종류",
+        "기준가격"
+      ],
+      "rows": 52
+    },
+    {
+      "sheet": "5-2.차체변경_유압식크레인설치(광림)_1",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(3) 유압식크레인 설치(광림)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "종 ",
+        "기 종",
+        "최대인양능력(ton․m)",
+        "기준가격"
+      ],
+      "rows": 24
+    },
+    {
+      "sheet": "5-2.차체변경_유압식크레인설치(광림)_2",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(3) 유압식크레인 설치(광림)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "종 류",
+        "기 종",
+        "형 식",
+        "기준가격"
+      ],
+      "rows": 70
+    },
+    {
+      "sheet": "5-2.차체변경_유압식크레인설치(수산중공업)_1",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(3) 유압식크레인 설치(수산중공업)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "구분",
+        "크기",
+        "기종명",
+        "최대하중능력(ton/m)",
+        "기준가격"
+      ],
+      "rows": 27
+    },
+    {
+      "sheet": "5-2.차체변경_유압식크레인설치(수산중공업)_2",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(3) 유압식크레인 설치(수산중공업)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "기 종",
+        "기준가격"
+      ],
+      "rows": 44
+    },
+    {
+      "sheet": "5-2.차체변경_유압식크레인설치(구 동양기전)",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(3) 유압식크레인 설치(DY)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "구분",
+        "크기",
+        "기종명",
+        "최대인양능력(ton․m)",
+        "기준가격"
+      ],
+      "rows": 2
+    },
+    {
+      "sheet": "5-2.차체변경_픽업덮개 설치",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(4) 픽업덮개 설치"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "차종",
+        "분류",
+        "제작사",
+        "제품명",
+        "기준가격"
+      ],
+      "rows": 71
+    },
+    {
+      "sheet": "5-2.차체변경_파워 게이트(리프트 게이트)",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(5) 파워게이트(리프트 게이트)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "규격",
+        "구분",
+        "비고",
+        "기준가격"
+      ],
+      "rows": 10
+    },
+    {
+      "sheet": "5-2.차체변경_윙바디 설치",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(6) 윙바디 설치"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "규격",
+        "구분",
+        "기준가격"
+      ],
+      "rows": 13
+    },
+    {
+      "sheet": "5-2.차체변경_분리형캠퍼",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(7) 분리형캠퍼"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "구분",
+        "기준가격"
+      ],
+      "rows": 69
+    },
+    {
+      "sheet": "5-3.차체변경_캠핑카",
+      "kind": "modification",
+      "preamble": [
+        [
+          "5-2. 차체변경"
+        ],
+        [
+          "(8) 캠핑카 (승용, 승합차 변경)"
+        ],
+        [
+          "(단위 : 천원)"
+        ]
+      ],
+      "headerRow": 4,
+      "headers": [
+        "연번",
+        "제작사",
+        "구분1 (차종)",
+        "구분2 (제품명)",
+        "기준가격"
+      ],
+      "rows": 33
+    }
+  ]
+}

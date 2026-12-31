@@ -1746,6 +1746,54 @@ function snoteResetLoginMedia(){
 }
 function snoteMediaScope(){return {client:S.client,user:S.user,actor:currentUser,role:currentUser?.role,companyId:S.company?.id,epoch:snote220CatalogEpoch};}
 function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor&&base.actor.username===ownerAlias(base.user.id)&&!!base.companyId&&S.client===base.client&&S.user===base.user&&currentUser===base.actor&&currentUser.role===base.role&&['dealer','admin','accountant'].includes(base.role)&&S.members.some(member=>member.user_id===base.user.id&&member.company_id===base.companyId&&member.active===true&&member.role===base.role)&&S.company?.id===base.companyId&&snote220CatalogEpoch===base.epoch;}
+// Review only. Use the active company administrator's RLS-filtered session.
+// Neither object paths nor document identifiers leave this closure.
+(()=>{
+ let base=null,records=[];
+ function valid(scope=snoteMediaScope()){return S.ready&&!S.loading&&scope?.role==='admin'&&snoteMediaCurrent(scope);}
+ function check(scope){if(!scope||scope!==base||!valid(scope))throw snoteMediaScopeError();}
+ window.addEventListener('snote:auth-reset',()=>{records=[];base=null;window.SnoteRegistrationAudit?.reset();});
+ window.SnoteRegistrationAuditBridge=Object.freeze({
+  valid:()=>valid(),
+  release(){base=null;records=[];},
+  async list(){
+   const scope=base=snoteMediaScope();records=[];check(scope);
+   const response=await scope.client.from('zc_media').select('owner_id,car_id,file_path,mime_type',{count:'exact'})
+    .eq('company_id',scope.companyId).eq('group_name','registration').order('id',{ascending:true});
+   check(scope);
+   if(response.error||!Array.isArray(response.data)||response.count!==response.data.length)throw Error('등록증 목록 전체를 확인할 수 없습니다.');
+   records=response.data;
+   return records.map((row,index)=>{
+    const matches=cars.filter(c=>c.ownerId===ownerAlias(row.owner_id)&&String(c.id)===String(row.car_id));
+    const car=matches.length===1?matches[0]:null;
+    const valuation=car?.inventoryAcquisitionTax?.valuation;
+    const facts=valuation?.identity;
+    return {index,format:car?.registrationFormat||'',manufactureYearMonth:car?.manufactureYearMonth||'',
+     make:car?.make||'',name:car?.group||car?.model||'',purchaseAt:car?.purchaseAt||'',
+     modelYear:car?.registrationDates?.modelYear||facts?.modelYear,firstRegistrationDate:car?.registrationDates?.firstRegistrationDate||facts?.firstRegistrationDate,
+     engineType:facts?.engineType,seatingCapacity:facts?.seatingCapacity,maxPayloadKg:facts?.maxPayloadKg,
+     displacementCc:facts?.displacementCc,grossWeightKg:facts?.grossWeightKg,specManagementNumber:facts?.specManagementNumber,
+     fuelType:valuation?.query?.fuel,origin:({domestic:'국산',imported:'외산'})[valuation?.query?.origin]};
+   });
+  },
+  async image(index){
+   const scope=base;check(scope);
+   const row=Number.isInteger(index)&&records[index];
+   if(!row||!['image/jpeg','image/webp','image/png'].includes(row.mime_type))throw Error('이미지를 확인해 주세요.');
+   const response=await scope.client.storage.from(BUCKET).download(row.file_path);check(scope);
+   if(response.error||!(response.data instanceof Blob))throw Error('등록증에 접근할 수 없습니다.');
+   return response.data;
+  },
+  async recognize(blob){
+   const scope=base;check(scope);
+   if(!window.SnoteRegistrationCrop?.approved(blob))throw Error('전송 영역을 먼저 확인해 주세요.');
+   const fields=await snote334RecognizeVisionFields(blob,()=>base===scope&&valid(scope),AbortSignal.timeout(60000),undefined,true);
+   check(scope);
+   const {taxEvidence,model,registrationFormat,manufactureYearMonth}=fields;
+   return {fields:{model,registrationFormat,manufactureYearMonth},taxEvidence,payloadZeroCandidate:fields.payloadZeroCandidate===true};
+  }
+ });
+})();
 function snoteMediaScopeError(){const error=new Error('로그인 또는 상사가 변경되었습니다.');error.code='CONTEXT_CHANGED';return error;}
 async function snote315BoundedRead(query){
  const controller=new AbortController();let timer;
@@ -2270,6 +2318,10 @@ async function snote220ConfirmVehicle(context,carId,entry=null){
 }
 window.snoteVehicleTaxonomyBridge={context:snote220CatalogContext,hasSession:()=>!!S.user||S.ready||S.busy,
  read:context=>snote220CatalogRpc(context,'snote_vehicle_taxonomy_list'),
+ prices:(context,q)=>{
+  if(!context?.canWrite||!snote220CatalogContext()?.canWrite)throw snote220CatalogError('FORBIDDEN','매입 권한을 확인해 주세요.');
+  return snote220CatalogRpc(context,'snote_vehicle_price_lookup',{q});
+ },
  manifest:context=>snote220CatalogRpc(context,'snote_vehicle_catalog_manifest'),
  modelImages:(context,models)=>snote220CatalogRpc(context,'snote_vehicle_model_images',{p_models:models}),
  upsert:(context,entry)=>{snote220CheckCatalog(context);if(!context.canWrite)throw snote220CatalogError('FORBIDDEN','차종을 추가할 권한이 없습니다.');return snote220CatalogRpc(context,'snote_vehicle_taxonomy_upsert',{p_entry:entry,p_expected_company_id:context.company_id});},

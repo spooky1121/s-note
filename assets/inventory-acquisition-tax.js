@@ -40,8 +40,7 @@
   function actualPrice({priceWon, basis = 'price', basisWon, vatConfirmed, vatWon}) {
     if (basis === 'price') return priceWon;
     if (!['supply','custom'].includes(basis)) throw Error('과세표준 기준을 확인해 주세요.');
-    if (basis === 'supply' && vatConfirmed !== true)
-      throw Error('부가세 포함 여부와 실제 공급가액을 확인해 주세요.');
+    if (basis === 'supply' && vatConfirmed !== true) return priceWon;
     if (!validWon(basisWon) || basisWon === 0)
       throw Error(basis === 'supply' ? '확인한 공급가액을 입력해 주세요.' : '과세표준을 1원 이상 입력해 주세요.');
     if (basis === 'supply' && basisWon > priceWon) throw Error('공급가액은 매입가를 넘을 수 없습니다.');

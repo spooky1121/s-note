@@ -1,7 +1,8 @@
 import { readBoundedBytes, sameOriginRequest, RequestSecurityError, securityResponse } from '../_shared/api-security.js';
+import { payloadGlyphs } from '../_shared/registration-zero.mjs';
 import { parseEncarPrice } from '../_shared/encar-price-ocr.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
-import { extractRegistrationDetails, fillEmptyRegistrationFields } from '../_shared/registration-extract.mjs';
+import { extractRegistrationReport, fillEmptyRegistrationFields } from '../_shared/registration-extract.mjs';
 
 /**
  * S-NOTE / Cloudflare Pages Function
@@ -977,19 +978,24 @@ export async function onRequestPost(context) {
     const fields = parseDocument(annotation);
     // v2.365: additional registration fields. Existing six fields are untouched; owner data,
     // raw text and the annotation are never returned or logged.
-    let extra = null;
-    try { extra = extractRegistrationDetails(annotation, fields); } catch { extra = null; }
+    let extra, taxEvidence;
+    try {
+      ({ extra, taxEvidence } = extractRegistrationReport(annotation, fields, request.headers.get('X-Snote-Tax-Evidence') === '1'));
+    } catch { extra = null; }
     // Only empty registrationFormat / year are filled, from values confirmed in their own cells.
     // Existing values are never changed; a fill is recorded in extra.meta.source.
     if (extra) {
       try { fillEmptyRegistrationFields(fields, extra); } catch { /* keep fields as parsed */ }
     }
 
+    const zeroCheck=taxEvidence && payloadGlyphs(annotation,taxEvidence);
     telemetry.stage('complete');
     return respond(200, {
       ok: true,
       fields,
+      ...(zeroCheck ? {zeroCheck} : {}),
       ...(extra ? { extra } : {}),
+      ...(taxEvidence ? { taxEvidence } : {}),
       engine: 'google-vision'
     });
 

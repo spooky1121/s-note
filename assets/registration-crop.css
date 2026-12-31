@@ -1,0 +1,15 @@
+#registration-crop{margin:auto;padding:18px;width:min(910px,95vw);max-width:95vw;max-height:94dvh;box-sizing:border-box;overflow:auto;color:#253654;border:0;border-radius:16px;font-size:13px;line-height:1.55}
+#registration-crop::backdrop{background:#152339a8}
+#registration-crop p{margin:6px 0 10px;word-break:keep-all}
+#registration-crop h2{margin:0;font-size:17px}
+#registration-crop canvas{display:block;max-width:100%;height:auto;max-height:56dvh;margin:0 auto;outline:1px solid #dae1ec}
+#registration-crop canvas[hidden]{display:none}
+#registration-crop .crop-panes>canvas{touch-action:none;cursor:crosshair}
+#registration-crop .crop-panes{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:14px;margin:10px 0}
+#registration-crop .crop-panes>*{min-width:0}
+#registration-crop :is(.crop-tools,footer){display:flex;gap:7px;flex-wrap:wrap}
+#registration-crop footer{position:sticky;bottom:-18px;background:white;justify-content:end;padding:10px 0}
+#registration-crop button{font:inherit;color:#224fac;border:1px solid #ccd9ef;background:white;border-radius:8px;padding:7px 10px;cursor:pointer}
+#registration-crop button[data-crop=confirm]{background:#2656dd;color:white}
+#registration-crop button:disabled{opacity:.5}
+@media(max-width:600px){#registration-crop .crop-panes{grid-template-columns:minmax(0,1fr)}#registration-crop canvas{max-height:44dvh}#registration-crop{padding:12px;font-size:12px}}
