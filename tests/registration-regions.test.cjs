@@ -173,6 +173,38 @@ test('local threshold recovers a dark scan and never includes an unverified tabl
     assert.equal(plan(bad),null);
 });
 
+test('a separate usage-address line and merged owner heading never enter the outgoing rows',()=>{
+  const rows=[...main.slice(0,3),[.16],...main.slice(3)];
+  for(const inset of [false,true]){
+    let image=synthetic({rows,specs:true});
+    if(inset)image.data.fill(245,332*image.width+81,332*image.width+128);
+    for(let turn=0;turn<4;turn++){
+      for(const specsOnly of [false,true]){
+        const result=plan(image,{specsOnly});
+        assert.ok(result);
+        assert.equal(result.boxes.length,4);
+        assert.ok(Math.cos(result.angle+turn*Math.PI/2)>.999);
+        const [first,model,engine,spec]=result.boxes;
+        assert.ok(first.date.y+first.date.height<=172);
+        assert.ok(engine.y+engine.height<268&&spec.y>364);
+        assert.equal(first.x>480,specsOnly);
+        assert.equal(engine.x>480,specsOnly);
+        assert.ok(model.x<90);
+        if(!turn)safe(image,result.boxes);
+      }
+      image=rotate(image);
+    }
+  }
+  for(const missing of [3,4,5,6]){
+    assert.equal(plan(synthetic({rows,missing,specs:true})),null);
+  }
+  // No acceptance based on a guessed position of the address or the owner.
+  for(const incomplete of [rows.slice(0,5),[...rows.slice(0,4),[.16],[.16]],
+    [...rows.slice(0,5),[.16,.50,.66]]]){
+    assert.equal(plan(synthetic({rows:incomplete,specs:true})),null);
+  }
+});
+
 test('paper proposals locate the off-centre sheet and preserve source pixels',()=>{
   const sheet=synthetic({specs:true,scale:.5});
   const width=1550,height=1080;

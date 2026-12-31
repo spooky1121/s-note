@@ -5,9 +5,11 @@
 #purchase-doc strong,#purchase-doc-facts summary{font-size:14px;font-weight:750}
 #purchase-doc p,#purchase-doc-facts p{font-size:12px;margin:5px 0 0;line-height:1.5;overflow-wrap:anywhere;color:#516982}
 #purchase-doc button{font:inherit;font-size:13px;font-weight:700;color:#154d91;background:white;border-radius:9px;border:1px solid #b6cceb;min-height:40px;padding:8px 13px;cursor:pointer}
-#purchase-doc button[data-doc=run]{background:#1859bf;color:white;border-color:#1859bf}
+#purchase-doc button[data-doc=pick]{background:#1859bf;color:white;border-color:#1859bf}
 #purchase-doc button:disabled{opacity:.5;cursor:default}
-#purchase-doc img{height:60px;width:48px;object-fit:contain;background:#fff;border-radius:4px}
+#purchase-doc .doc-copy label{display:flex;gap:7px;align-items:center;margin-top:6px;font-size:13px;line-height:1.45;color:#204d88;cursor:pointer}
+#purchase-doc .doc-copy input[type=checkbox]{flex:none;margin:0;padding:0;width:17px;height:17px;min-height:0;accent-color:#1859bf}
+#purchase-doc [role=status]:empty{display:none}
 #purchase-doc-facts{background:white;margin:14px 0 0}
 #purchase-doc-facts summary{cursor:pointer;color:#204d88}
 #purchase-doc-facts #purchase-doc-tax-review{border:0;background:none;margin:0;padding:0}

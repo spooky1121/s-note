@@ -10,10 +10,13 @@ const {extractRegistrationReport}=require('../functions/_shared/registration-ext
 const text=['차종 중형 승용','용도 자가용','차명 Model Y Long Range','형식 및 모델연도 003 2025',
   '제작연월 2024.11','원동기형식 3D3','연료의 종류 전기','최초등록일 2025-01-02'].join('\n');
 const {attach,checkCrops}=require('./registration-synthetic.cjs');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const purchase=fs.readFileSync(require.resolve('../assets/purchase-document.js'),'utf8');
 async function run(db,width){
  const f=await W.setup(width),p=f.page,el=id=>p.locator('#'+id);
  p.setDefaultTimeout(9000);
- let calls=0,body;
+ const samples=fs.mkdtempSync(path.join(os.tmpdir(),'snote-synthetic-'));
+ let calls=0,body,reply;
  try{
   const verifyUpload=await require('./purchase-document-storage.cjs')(f);
   await p.exposeFunction('priceDb',read(db));
@@ -24,33 +27,97 @@ async function run(db,width){
   await p.route('**/api/ocr',async route=>{
     assert.equal(route.request().method(),'POST');body=route.request().postDataBuffer();
     calls++;assert.equal(route.request().headers()['x-snote-tax-evidence'],'1');
-    const fields={model:'Model Y Long Range',registrationFormat:'003',year:'2025',manufactureYearMonth:'2024-11'};
+    if(reply)return route.fulfill({json:{ok:true,engine:'google-vision',fields:reply}});
+    const fields={model:'Model Y Long Range',registrationFormat:'003',year:'2025',manufactureYearMonth:'2024-11',plate:'872가0348',vin:'KMHTEST12RA123456'};
     const {taxEvidence}=extractRegistrationReport({text},fields,true);
     await route.fulfill({json:{ok:true,engine:'google-vision',fields,taxEvidence}});
   });
   assert(await el('purchase-doc').isVisible());
-  const analyze=p.locator('#purchase-doc [data-doc=run]');
+  const pick=p.locator('#purchase-doc [data-doc=pick]'),consent=p.locator('#purchase-doc [type=checkbox]');
+  const state=expected=>p.waitForFunction(v=>document.querySelector('#purchase-doc [role=status]').dataset.state===v,expected);
+  assert(await consent.isDisabled(),'Do not start OCR from a preview host');
+  assert(await pick.isDisabled());
+  // This .example fixture uses a simulated location only in the purchase
+  // component. All network requests remain intercepted by Playwright.
+  await p.evaluate(source=>{
+    SnotePurchaseDocument.stop();
+    document.getElementById('purchase-doc').remove();
+    document.getElementById('purchase-doc-facts').remove();
+    new Function('location',source)({origin:'https://s-note.kr'});
+    SnotePurchaseDocument.start(document.querySelector('#purchase-registration-step-1'),true);
+  },purchase);
+  assert.equal(await p.locator('#purchase-doc img,#purchase-doc [data-doc=run]').count(),0);
+  assert(await pick.isDisabled());
+  const queued=()=>p.evaluate(()=>!!zcAutoRegPendingFile);
+  const select=async(kind,scene)=>{
+    if(kind!=='invalid')await attach(p,kind,scene,true);
+    const buffer=kind==='invalid'?Buffer.alloc(0):Buffer.from(await p.evaluate(async()=>Array.from(new Uint8Array(await syntheticDocument.arrayBuffer()))));
+    assert(await pick.isDisabled());
+    await consent.check();
+    const [chooser]=await Promise.all([p.waitForEvent('filechooser'),pick.click()]);
+    // Use Chromium's native file selection event, not an injected DOM change.
+    const sample=path.join(samples,kind+'-'+(scene||'page')+'.png');
+    fs.writeFileSync(sample,buffer);
+    await chooser.setFiles(sample);
+    assert.equal(await consent.isChecked(),false);
+    assert(await pick.isDisabled());
+    return buffer.length;
+  };
   for(const scene of width===1440?['portrait','pair','empty']:['landscape','white']){
     await attach(p,scene==='empty'?'blank':'upright',scene);
     await checkCrops(p,scene);
   }
   assert.equal(calls,0);
-  await attach(p,'blank');
-  await analyze.click();
-  await p.waitForFunction(()=>document.querySelector('#purchase-doc p').dataset.state==='error');
+  assert.equal(await queued(),false,'unapproved file ignored');
+  await select('blank');
+  await state('error');
+  assert.equal(await queued(),false);
+  if(width===1440){
+    await select('upright','pair');
+    await state('error');
+    assert.equal(await queued(),false);
+  }
   assert.equal(await el('registration-crop').isVisible(),false);
-  await attach(p,'upright');
-  await analyze.evaluate(b=>{b.click();document.querySelector('#purchase-doc [data-doc=remove]').click();});
-  assert(await analyze.isDisabled());
-  const originalSize=await attach(p,width===390?'sideways':'upright');
-  assert(await analyze.isEnabled());
-  if(width===390)await el('new-registration-format').fill('1003');
+  await p.evaluate(()=>document.querySelector('#purchase-doc [type=file]').addEventListener('change',()=>{
+    document.querySelector('#purchase-doc [data-doc=remove]').click();
+  },{once:true}));
+  await select('upright');
+  assert.equal(await queued(),false);
   assert.equal(calls,0);
-  await analyze.evaluate(b=>{b.click();b.click();});
-  await p.waitForFunction(()=>document.querySelector('#purchase-doc p').dataset.state==='done');
+  if(width===1440){
+    for(const fields of [{},{vin:'not-a-vin',model:'Model Y Long Range',registrationFormat:'003'},{model:'Model Y Long Range'}]){
+      reply=fields;
+      await select('upright');await state('error');
+      assert.equal(await queued(),false);
+    }
+    assert.equal(await el('purchase-doc-model').inputValue(),'Model Y Long Range','Keep useful partial fields');
+    reply=null;
+    await el('new-plate').fill('873가0348');
+    await select('upright');await state('error');
+    assert.equal(await queued(),false,'A mismatched plate cannot attach a different document');
+    assert.equal(await el('new-plate').inputValue(),'873가0348');
+    await el('new-plate').fill('');
+    reply={model:'Model Y Long Range',registrationFormat:'003'};
+    await select('upright');await state('done');
+    assert.equal(await queued(),true,'A model and format can identify an otherwise ID-free result');
+    await select('invalid');await state('error');
+    assert.equal(await queued(),false,'Rejected replacement clears the previous attachment');
+    assert.equal(calls,5);
+    reply=null;
+  }else await el('new-registration-format').fill('1003');
+  const priorCalls=calls;
+  const originalSize=await select(width===390?'sideways':'usage-row');
+  await state('done');
+  assert.equal(await queued(),true);
   assert.equal(await el('registration-crop').isVisible(),false);
-  assert(await analyze.isDisabled());
-  assert.equal(calls,1);
+  assert(await pick.isDisabled());
+  assert.equal(calls,priorCalls+1);
+  for(const [key,value] of [['plate','872가0349'],['vin','']]){
+    const field=el('new-'+key),before=await field.inputValue();
+    await field.fill(value);
+    assert.equal(await p.evaluate(()=>SnotePurchaseDocument.validate()?.field.id),'new-'+key);
+    await field.fill(before);
+  }
   assert(body.length>0&&body.length<=6*1024*1024);
   await checkCrops(p,'OCR upload',body.toString('base64'));
   if(width===390){
@@ -81,12 +148,12 @@ async function run(db,width){
   await verifyUpload(row.id);
   assert.equal(await p.evaluate(()=>registrationUploads[0].bytes),originalSize,'Attach the original, not the OCR composite');
   assert.equal(row.registrationFormat,'003');assert.equal(row.registrationEvidence.name,'Model Y Long Range');
-  assert.equal(row.costs.acquisitionTax,357000);assert.equal(calls,1);
+  assert.equal(row.costs.acquisitionTax,357000);assert.equal(calls,priorCalls+1);
   assert.equal(row.inventoryAcquisitionTax.valuation.method,'tesla-003-2027');
   console.log('PASS inline',width);
  }catch(e){
-   console.log(await p.evaluate(()=>['#purchase-doc p','#purchase-registration-message','#pv-match','#new-tax-result','#new-grade','#purchase-doc-tax-count'].map(q=>document.querySelector(q)?.textContent?.slice(0,120))),f.errors.slice(0,2));throw e;
- }finally{await finish(f);}
+   console.log(await p.evaluate(()=>['#purchase-doc [role=status]','#purchase-registration-message','#pv-match','#new-tax-result','#new-grade','#purchase-doc-tax-count'].map(q=>document.querySelector(q)?.textContent?.slice(0,120))),f.errors.slice(0,2));throw e;
+ }finally{fs.rmSync(samples,{recursive:true,force:true});await finish(f);}
 }
 (async()=>{
  const db=await database();await db.exec("set role authenticated;set fixture.session='active';set fixture.actor='dealer'");

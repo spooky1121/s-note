@@ -18,13 +18,15 @@ async function attach(p,kind,scene,canvasOnly=false){
          if(i<rows.length)for(const r of [0,...rows[i],1])g.fillRect(80+Math.round(span*r),top+i*32,rule,32);
        }
      }
-     table(172,800,[[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]]);
+     const additional=kind==='usage-row';
+     table(172,800,[[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],...(additional?[[.16]]:[]),[.06,.16,.5,.66],[.06,.16]]);
      table(452,400,[[.30],...Array(5).fill([.27,.50,.76])]);
      g.font='14px sans-serif';
      for(const [x,y,s] of [[615,193,'중형 승용'],[800,193,'자가용'],[216,225,'Model Y Long Range'],
        [615,225,'003'],[772,225,'2025'],[615,257,'3D3'],[87,472,'제원관리번호'],[87,633,'연료'],[200,633,'전기']])g.fillText(s,x,y);
      // Red sentinels in the owner, address and adjacent inspection cells.
      g.fillStyle='red';for(const [x,y] of [[220,275],[220,307],[486,455]])g.fillRect(x,y,110,16);
+     if(additional)g.fillRect(220,339,110,16);
      // Audit examines the same layout but excludes both vehicle identifiers.
      g.fillStyle='blue';for(const y of [178,242])g.fillRect(215,y,90,16);
      if(rotate){

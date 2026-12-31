@@ -3,7 +3,7 @@
 // still be reviewed. Never fall back to sending a full scan.
 (() => {
   'use strict';
-  const reviewed=new WeakSet();
+  const reviewed=new WeakSet(),layouts=new WeakMap();
   let proposed=new WeakSet(),approvedAudit=new WeakSet();
   let cancel=()=>{},epoch=0;
   // Estimate paper brightness in small tiles. Keep anti-aliased character
@@ -104,7 +104,9 @@
       ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.scale(factor,factor);
       let top=gap;
+      const layout=[];
       for(const r of strips){
+        if(specsOnly)layout.push({...r,top});
         ctx.save();
         ctx.beginPath();ctx.rect(gap,top,r.width,r.height);ctx.clip();
         ctx.translate(gap-r.x+width/2,top-r.y+height/2);
@@ -123,7 +125,10 @@
       balance(ctx,canvas.width,canvas.height);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
       if(!active()||!blob?.size||blob.size>6*1024*1024)return null;
-      if(specsOnly)proposed.add(blob);
+      if(specsOnly){
+        proposed.add(blob);
+        layouts.set(blob,{strips:layout,factor,gap});
+      }
       return {blob,hasSpecs:boxes.length===4};
     }finally{bitmap.close();canvas.width=canvas.height=0;}
   }
@@ -235,6 +240,8 @@
     }
   }
   window.SnoteRegistrationCrop=Object.freeze({choose,
+    // Geometry only. Local recognition never grants OCR transmission permission.
+    layout:blob=>proposed.has(blob)?layouts.get(blob):undefined,
     purchase:(file,active)=>compose(file,false,active),
     async propose(file){
       const ticket=epoch;

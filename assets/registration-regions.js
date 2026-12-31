@@ -137,20 +137,32 @@
       if (width < w*0.55 || left > w*0.29 || right < w*0.71) continue;
       const pitch = (lines[3]-lines[0])/3;
       if (pitch < width*0.022 || pitch > width*0.066 || Math.abs(shifts[right]-shifts[left]) > pitch*0.43) continue;
+      // Some forms insert a merged 사용본거지 row between the VIN and
+      // owner. Exclude all personal rows and still require both guards.
+      const merged=v=>v.length>0&&v.length<=2&&near(v,.16,.07)&&v.every(x=>x<=.25);
+      const extra=automatic&&merged(dividers(left,right,lines[3],lines[4]));
+      if(extra){
+        if(i+6>=rows.length)continue;
+        lines.push(rows[i+6]);
+      }
+      const ownerIndex=extra?4:3;
+      const owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
+      const address=dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+      if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
+      if (!merged(address)) continue;
       if (!lines.slice(1).every((y,k)=>{
         const [a,b] = span(y);
+        // A merged left heading can interrupt just the internal owner rule.
+        const inset=automatic&&k===ownerIndex&&owner.length===4&&address.length===2&&
+          owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
         return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*1.33
-          && Math.abs(a-left)<width*0.025 && Math.abs(b-right)<width*0.025;
+          && (inset||Math.abs(a-left)<width*0.025) && Math.abs(b-right)<width*0.025;
       })) continue;
-      const [first,second,third,owner,address] = lines.slice(1).map((y,k)=>dividers(left,right,lines[k],y));
-      // Registration/type/use, model/format, VIN/engine, then a paired
-      // owner row followed by the merged address row. Require both guards.
+      const [first,second,third] = lines.slice(1,4).map((y,k)=>dividers(left,right,lines[k],y));
       if (first.length!==5 || !near(first,0.80,0.06) || !near(first,0.89,0.05)) continue;
       if (second.length<3 || second.length>4 || third.length!==3) continue;
       if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
       if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
-      if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
-      if (!address.length || address.length>2 || !near(address,0.16,0.07) || address.some(x=>x>0.25)) continue;
       // For audits exclude the registration number and VIN (left of the
       // actual middle rules) and keep the labelled specification table.
       const split=row=>Math.ceil(left+width*row[1]);
@@ -167,7 +179,7 @@
         const date=crop(split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
         if(date.y>=0&&date.height>=8)header[0].date=date;
       }
-      matches.push([...header,...specifications(left,right,lines[5],pitch)]);
+      matches.push([...header,...specifications(left,right,lines.at(-1),pitch)]);
     }
     return matches.length===1 ? matches[0] : [];
   }

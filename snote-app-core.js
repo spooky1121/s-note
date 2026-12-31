@@ -3574,6 +3574,7 @@ function openAdd(options={}){
 function closeAdd({animate=false}={}){
  const root=$('overlay'),pending=snotePurchaseCloseTask||window.SnotePurchaseRegistration?.pendingClose?.()||window.snoteDrawerMotion?.pending(root);if(animate&&pending)return pending;
  window.SnotePurchaseDocument?.stop();
+ zcAutoRegPendingFile=null;
  const actor=currentUser,session=++snote220RegistrationSession;
  const valid=()=>currentUser===actor&&session===snote220RegistrationSession&&root.classList.contains('open');
  const finish=()=>{root.classList.remove('open');zcAutoRegPendingFile=null;return true;};
