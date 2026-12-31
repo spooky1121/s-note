@@ -1,9 +1,9 @@
-// Unsaved purchase only. Reuse the existing reviewed-crop Vision endpoint,
+// Unsaved purchase only. Reuse the existing Vision endpoint,
 // tax evidence controls and the single attachment queue on successful save.
 (()=>{
  'use strict';
  const by=id=>document.getElementById(id);
- let ui,job,url='',active=false,loaded=false,last='',actor,session;
+ let ui,job,url='',active=false,loaded=false,last='',actor,session,scan;
  const automatic=new Map(),catalogFields=['make','group','generation','grade'];
  const status=(message,state='')=>{ui.status.textContent=message;ui.status.dataset.state=state;};
  function current(){
@@ -11,7 +11,8 @@
      &&['admin','dealer'].includes(actor?.role)&&SnotePurchaseRegistration.mode()==='purchase'&&!SnotePurchaseRegistration.isPending()&&!SnotePurchaseRegistration.isSaving();
  }
  function cancel(){
-   if(job){job.controller.abort();if(job.choosing)SnoteRegistrationCrop.cancel();job=null;}
+   if(job){job.controller.abort();job=null;}
+   scan=null;
    if(ui)ui.run.disabled=!zcAutoRegPendingFile;
  }
  function stop(){
@@ -25,7 +26,8 @@
    if(file)ui.preview.src=url;else ui.preview.removeAttribute('src');
    ui.preview.hidden=ui.remove.hidden=!file;ui.run.disabled=!file;
    ui.pick.textContent=file?'사진 변경':'이미지 등록';
-   status(file?'사진을 등록했습니다. 분석할 영역을 확인해 주세요.':'등록증을 첨부하고 분석하면 차량 정보를 채웁니다.');
+   ui.run.textContent='등록증 분석';
+   status(file?'분석 시 차량번호·차대번호를 포함한 차량 정보와 제원 영역만 자동 선택해 Google Vision에 한 번 전송합니다.':'등록증을 첨부하고 분석하면 차량 정보를 채웁니다.');
  }
  function mount(panel){
    const box=document.createElement('section'),facts=document.createElement('details');
@@ -105,19 +107,23 @@
  }
  async function analyze(){
    const file=zcAutoRegPendingFile;
-   if(!current()||job||!file)return;
-   const controller=new AbortController(),task=job={controller,choosing:true};
+   if(!current()||job||!file||scan?.done)return;
+   const controller=new AbortController(),task=job={controller};
    const valid=()=>job===task&&current()&&zcAutoRegPendingFile===file;
    ui.run.disabled=true;status('분석할 영역을 찾고 있습니다.');
    let timer;
    try{
-     const crop=await SnoteRegistrationCrop.choose(file,{analyze:true});
-     task.choosing=false;
-     if(!valid())return;
-     if(!crop)return status('분석을 취소했습니다. 선택한 사진은 유지됩니다.');
-     timer=setTimeout(()=>controller.abort(),60000);
-     const fields=await snote334RecognizeVisionFields(crop,valid,controller.signal,(_,copy)=>{if(valid())status(copy);},true);
-     if(!valid()||!fields)return;
+     if(!scan){
+       const crop=await SnoteRegistrationCrop.purchase(file,valid);
+       if(!valid())return;
+       if(!crop)return status('차량 정보 표를 구분하지 못해 전송하지 않았습니다. 등록증 전체가 선명하게 보이도록 다시 찍거나 직접 입력하세요.','error');
+       timer=setTimeout(()=>controller.abort(),60000);
+       const fields=await snote334RecognizeVisionFields(crop.blob,valid,controller.signal,(_,copy)=>{if(valid())status(copy);},true);
+       if(!valid())return;
+       if(!fields)throw Error('등록증 분석 중단');
+       scan={fields,hasSpecs:crop.hasSpecs,done:false};
+     }
+     const {fields}=scan;
      const e=fields.taxEvidence||{},conflicts=new Set(e.conflicts||[]);
      const clean=(k,v)=>{const value=zc77Sanitize(k,v);return zc77Valid(k,value)?value:'';};
      const raw={...e,model:clean('model',e.model||fields.model),registrationFormat:clean('registrationFormat',e.registrationFormat||fields.registrationFormat),
@@ -128,6 +134,7 @@
      const sameId=(k,v)=>!v||!by('new-'+k).value||by('new-'+k).value.replace(/\s/g,'').toUpperCase()===v;
      const plate=clean('plate',fields.plate),vin=clean('vin',fields.vin);
      if(!sameId('plate',plate)||!sameId('vin',vin))return status('기존 차량번호 또는 차대번호가 다릅니다. 사진과 입력값을 확인하세요.','error');
+     scan.done=true;
      write(by('new-plate'),plate);write(by('new-vin'),vin);write(ui.model,data.model);
      write(by('new-registration-format'),data.registrationFormat);
      write(by('new-manufacture-year-month'),data.manufactureYearMonth);
@@ -136,10 +143,17 @@
      ui.review.populate(data,fields.payloadZeroCandidate,derived);loaded=true;ui.facts.open=true;
      if(!conflicts.size)classify(ui.model.value,ui.review.read().make);
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
+     if(!scan.hasSpecs)ui.status.textContent+=' 제원표를 구분하지 못했습니다. 누락된 제원을 직접 확인하세요.';
      updateAddSummary();
    }catch(error){
      if(valid())status(error.name==='AbortError'?'분석 시간이 초과됐습니다. 다시 시도하세요.':'이미지를 분석하지 못했습니다. 사진과 로그인 상태를 확인하세요.','error');
-   }finally{clearTimeout(timer);if(job===task){job=null;ui.run.disabled=false;}}
+   }finally{
+     clearTimeout(timer);
+     if(job===task){
+       job=null;ui.run.disabled=!!scan?.done;
+       ui.run.textContent=scan?.done?'분석 완료':scan?'결과 다시 적용':'등록증 분석';
+     }
+   }
  }
  function facts(){return current()&&loaded?ui.review.read():null;}
  function validate(){

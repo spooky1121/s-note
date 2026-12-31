@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const {detect} = require('../assets/registration-regions.js');
+const {detect,plan} = require('../assets/registration-regions.js');
 
 // All samples are hand-drawn synthetic lines and anonymous rectangular marks.
 const main = [[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]];
@@ -137,4 +137,38 @@ test('audit proposals exclude both identifiers, include specifications and stay 
     }
   }
   assert.deepEqual(detect(synthetic({missing:3}),{specsOnly:true}),[]);
+});
+
+test('automatic strips preserve the full labelled rows and the separate first-registration date',()=>{
+  let image=synthetic({specs:true});
+  for(let angle=0;angle<4;angle++){
+    const before=image.data.slice(), result=plan(image), audit=plan(image,{specsOnly:true});
+    assert.ok(result&&audit);
+    assert.equal(result.boxes.length,4);
+    assert.equal(audit.boxes.length,4);
+    assert.ok(Math.cos(result.angle+angle*Math.PI/2)>.999);
+    const [registration,model,vin,spec]=result.boxes;
+    assert.ok(registration.date.x>480&&registration.date.y+registration.date.height<172);
+    assert.ok(registration.x<90&&model.x<90&&vin.x<90);
+    assert.ok(vin.y+vin.height<268&&spec.x+spec.width<480&&spec.y<465&&spec.y+spec.height>634);
+    assert.ok(audit.boxes[0].x>480&&audit.boxes[2].x>480);
+    assert.ok(spec.rules.length>=16);
+    assert.deepEqual(image.data,before);
+    image=rotate(image);
+  }
+});
+
+test('local threshold recovers a dark scan and never includes an unverified table',()=>{
+  const image=synthetic({specs:true});
+  for(let i=0;i<image.data.length;i++)image.data[i]=Math.round(image.data[i]*(.27+.23*(i%image.width)/image.width));
+  assert.deepEqual(detect(image),[]);
+  const found=plan(image);
+  assert.equal(found.boxes.length,4);
+  safe(image,found.boxes);
+  assert.equal(plan(synthetic()).boxes.length,3);
+  const ambiguous=synthetic(), reversed=ambiguous.data.slice().reverse();
+  for(let i=0;i<reversed.length;i++)ambiguous.data[i]=Math.min(ambiguous.data[i],reversed[i]);
+  for(const bad of [null,{},ambiguous,synthetic({missing:3}),synthetic({missing:5}),
+    synthetic({rows:Array(7).fill(main[0])}),{...image,data:new Uint8Array(image.data.length)}])
+    assert.equal(plan(bad),null);
 });

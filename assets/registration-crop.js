@@ -1,10 +1,82 @@
-// Source stays on the device. The user reviews the exact composite which will
-// go to the existing registration OCR endpoint. Never default to a full scan.
+// Only cropped vehicle cells go to OCR. A purchase scan and an admin audit
+// have separate permissions: audit crops exclude both identifiers and must
+// still be reviewed. Never fall back to sending a full scan.
 (() => {
   'use strict';
   const reviewed=new WeakSet(),proposed=new WeakSet();
   let cancel=()=>{},epoch=0;
-  async function choose(file,{specsOnly=false,analyze=false,suggest=false}={}){
+  // Estimate paper brightness in small tiles. Keep anti-aliased character
+  // edges and colour, including when one side of a photo is in shadow.
+  function balance(ctx,w,h){
+    const frame=ctx.getImageData(0,0,w,h), pixels=frame.data;
+    const step=Math.round(w/48), hist=new Uint32Array(256);
+    for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
+      const bottom=Math.min(h,y+step),right=Math.min(w,x+step);
+      hist.fill(0);
+      for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
+        const p=(j*w+i)*4;
+        hist[(pixels[p]+2*pixels[p+1]+pixels[p+2])>>2]++;
+      }
+      let paper=0,remaining=(bottom-y)*(right-x)*.70;
+      while(paper<255&&(remaining-=hist[paper])>0)paper++;
+      const gain=255/Math.max(100,paper);
+      for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
+        const p=(j*w+i)*4;
+        for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-155)*1.23+155;
+      }
+    }
+    ctx.putImageData(frame,0,0);
+  }
+  async function compose(file,specsOnly,active){
+    const bitmap=await createImageBitmap(file), canvas=document.createElement('canvas');
+    try{
+      if(!active())return null;
+      const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+      canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data, data=new Uint8Array(rgba.length/4);
+      for(let i=0;i<data.length;i++)data[i]=(rgba[i*4]+rgba[i*4+1]*2+rgba[i*4+2])>>2;
+      const plan=SnoteRegistrationRegions.plan({width:canvas.width,height:canvas.height,data},{specsOnly});
+      if(!plan||!active())return null;
+
+      // Keep each labelled row intact. Stack with white gutters so Vision
+      // cannot read a neighbouring cell from another strip on the same line.
+      const {boxes,width,height,angle}=plan;
+      const strips=boxes[0].date?[boxes[0].date,...boxes]:boxes;
+      const gap=Math.max(8,Math.round(width*.014));
+      const w=Math.max(...strips.map(r=>r.width))+gap*2;
+      const h=strips.reduce((n,r)=>n+r.height+gap,gap);
+      const factor=Math.min(3000/w,3600/h,Math.max(1800/w,1.25/scale));
+      canvas.width=Math.ceil(w*factor);canvas.height=Math.ceil(h*factor);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.scale(factor,factor);
+      let top=gap;
+      for(const r of strips){
+        ctx.save();
+        ctx.beginPath();ctx.rect(gap,top,r.width,r.height);ctx.clip();
+        ctx.translate(gap-r.x+width/2,top-r.y+height/2);
+        ctx.rotate(angle);
+        ctx.drawImage(bitmap,-bitmap.width*scale/2,-bitmap.height*scale/2,bitmap.width*scale,bitmap.height*scale);
+        ctx.restore();
+        if(r.rules){
+          ctx.save();
+          ctx.translate(gap,top);
+          ctx.beginPath();ctx.rect(0,0,r.width,r.height);ctx.clip();
+          for(const rule of r.rules)ctx.fillRect(...rule);
+          ctx.restore();
+        }
+        top+=r.height+gap;
+      }
+      balance(ctx,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
+      if(!active()||!blob?.size||blob.size>6*1024*1024)return null;
+      if(specsOnly)proposed.add(blob);
+      return {blob,hasSpecs:boxes.length===4};
+    }finally{bitmap.close();canvas.width=canvas.height=0;}
+  }
+  async function choose(file,{specsOnly=false}={}){
     cancel();
     const ticket=++epoch;
     const bitmap=await createImageBitmap(file);
@@ -22,8 +94,7 @@
     const src=document.createElement('canvas'),ctx=canvas.getContext('2d'),pctx=preview.getContext('2d');
     const note=dialog.querySelector('[aria-live]');
     let rects=[],origin,rotation=0,busy=false,automatic=false;
-    if(analyze)button('confirm').textContent='영역 확인 후 1회 분석';
-    else if(specsOnly)button('confirm').textContent='선택 영역 사용';
+    if(specsOnly)button('confirm').textContent='선택 영역 사용';
     const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
     function draw(rect){
       ctx.drawImage(src,0,0);ctx.fillStyle='rgba(18,31,54,.48)';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -92,13 +163,6 @@
     document.body.append(dialog);
     try{
       prepare();
-      if(suggest){
-        if(!specsOnly||!automatic||rects.length<3)return null;
-        const blob=await new Promise(resolve=>preview.toBlob(resolve,'image/jpeg',.95));
-        if(ticket!==epoch||!blob?.size)return null;
-        proposed.add(blob);
-        return blob;
-      }
       dialog.showModal();
       return await new Promise(resolve=>{
         cancel=()=>resolve(null);
@@ -120,7 +184,11 @@
     }
   }
   window.SnoteRegistrationCrop=Object.freeze({choose,
-    propose:file=>choose(file,{specsOnly:true,suggest:true}),
+    purchase:(file,active)=>compose(file,false,active),
+    async propose(file){
+      const ticket=epoch;
+      return (await compose(file,true,()=>epoch===ticket))?.blob||null;
+    },
     confirmPreview(blob){
       if(!proposed.has(blob))return false;
       proposed.delete(blob);reviewed.add(blob);return true;

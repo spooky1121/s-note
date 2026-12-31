@@ -538,12 +538,17 @@ function taxEvidence(rows, text, extra, leaks) {
         if (/^[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}$/u.test(compact)) put('specManagementNumber', compact);
         continue;
       }
-      if (!value || TAX_PRIVATE.test(compact) || compact.replace(/\D/g, '').length >= 10 || leaks(value)) continue;
+      if (!value || TAX_PRIVATE.test(compact) || (!combined && compact.replace(/\D/g, '').length >= 10) || leaks(value)) continue;
       if (/^(?:(?:최초)?제작[연년일]|모델|연식)/u.test(key)) {
         const made = key.includes('제작');
         const date = /(?:^|[\s/|,])((?:19|20)\d{2})(?:\s*[년./-]\s*(\d{1,2})(?:\s*[월./-]\s*(\d{1,2}))?)?\s*(?:년형|년식|년|월|일|\.)?$/u.exec(value);
         if (!date || (!combined && date.index)) continue;
-        if (combined) value = value.slice(0, date.index).replace(/[\s/|,]+$/, '');
+        if (combined) {
+          // In box ⑤ the printed month/year is not part of the code. Apply
+          // the identifier guard to the code as well as checking the full cell.
+          value = value.slice(0, date.index).replace(/[\s/|,]+$/, '');
+          if (value.replace(/\D/g, '').length >= 10 || TAX_PRIVATE.test(norm(value).replace(/\s/g,'')) || leaks(value)) continue;
+        }
         const [, y, m, d] = date;
         if (made && !/년[형식]$/u.test(date[0]) && (!m || validDate(y,m,d || 1))) {
           put('manufactureYear', y);
@@ -554,7 +559,10 @@ function taxEvidence(rows, text, extra, leaks) {
       if (key === '형식' || combined) {
         if (/^[A-Za-z0-9Ａ-Ｚａ-ｚ０-９ .,/+*()~_&:#%-]{1,100}$/u.test(value) && /[A-Za-z0-9]/.test(norm(value))) put('registrationFormat', value);
       } else if (['차명','자동차명','제작사명','제작사','제조사명','제조사','제작자명'].includes(key)) {
-        if (/^[가-힣A-Za-z0-9 .,/+*()㈜·&-]{1,70}$/u.test(value) && /[가-힣A-Za-z]/u.test(value)) put(key.endsWith('차명') ? 'model' : 'manufacturer', value);
+        // A labelled model may be entirely numeric (e.g. 718 or 911).
+        // Catalogue matching still requires a unique manufacturer.
+        const numericModel = key.endsWith('차명') && /^[1-9]\d{2}$/u.test(value);
+        if (numericModel || (/^[가-힣A-Za-z0-9 .,/+*()㈜·&-]{1,70}$/u.test(value) && /[가-힣A-Za-z]/u.test(value))) put(key.endsWith('차명') ? 'model' : 'manufacturer', value);
       } else if (['국산외산구분','국산외산','원산지','국산여부','제작국구분'].includes(key)) {
         if (compact === '국산' || compact === '외산') put('origin', compact);
       } else if (key === '차종') {

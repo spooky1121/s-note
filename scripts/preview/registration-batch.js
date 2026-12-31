@@ -19,7 +19,7 @@ addEventListener('DOMContentLoaded',()=>{
  #snote-batch-check button:disabled{opacity:.45}#snote-batch-check button[hidden]{display:none!important}
  #snote-batch-check output{white-space:pre-line;display:block}
  </style><header><strong>등록증 전체 검사</strong><button data-close>중지 및 닫기</button></header>
- <section><p>현재 상사의 등록증을 이 기기에서 한 장씩 확인합니다. 자동 선택한 부분만 표시합니다. 화면에 개인정보가 남아 있으면 제외하거나 영역을 다시 지정하세요.</p>
+ <section><p>현재 상사의 등록증을 이 기기에서 한 장씩 확인합니다. 자동 선택한 부분만 표시합니다. 개인정보가 남아 있으면 해당 사진의 체크를 해제하세요. 표를 구분하지 못한 사진은 자동으로 제외합니다.</p>
  <output></output><div></div><footer hidden>
  <p>Google Vision에 선택한 영역을 건당 한 번 보냅니다. 2027년 취득, 용도 변경 없음과 상품용 감면 요건을 가정합니다. 세액이나 차량 정보는 저장하지 않습니다.</p>
  <label><input type="checkbox" data-share> Codex에 검사 건수와 항목별 판정 통계만 공유 (사진·문자·금액 제외)</label><br>
@@ -30,7 +30,6 @@ addEventListener('DOMContentLoaded',()=>{
  const active=s=>s&&s===job&&d.open&&s.actor===currentUser&&B.valid();
  function close(){
    if(!job)return;
-   if(job.choosing)P.cancel();
    for(const r of job.pending)if(r.url)URL.revokeObjectURL(r.url);
    job=null;B.release();list.replaceChildren();note.textContent='';footer.hidden=true;find('[data-share]').checked=false;d.close();
  }
@@ -44,28 +43,16 @@ addEventListener('DOMContentLoaded',()=>{
  function count(s){
    if(!active(s))return;
    const n=s.pending.filter(r=>r.use.checked&&r.blob).length;
-   run.disabled=!n||!!s.choosing;run.textContent='영역 확인 후 '+n+'장 분석';
+   run.disabled=!n;run.textContent='영역 확인 후 '+n+'장 분석';
  }
  function render(s,r,blob){
    if(r.url)URL.revokeObjectURL(r.url);
    r.blob=blob;r.url=blob?URL.createObjectURL(blob):null;
    r.box.replaceChildren();
-   const label=document.createElement('label'),adjust=document.createElement('button');
+   const label=document.createElement('label');
    r.use=document.createElement('input');r.use.type='checkbox';r.use.checked=!!blob;r.use.disabled=!blob;r.use.onchange=()=>count(s);
    label.append(r.use,' '+(r.row.index+1)+'번 '+(blob?'분석 대상':'자동 선택 불가 · 제외'));
-   adjust.textContent='영역 직접 지정';
-   adjust.onclick=async()=>{
-     if(!active(s)||s.choosing||spent)return;
-     s.choosing=true;count(s);
-     try{
-       const file=await B.image(r.row.index);
-       if(!active(s))return;
-       const part=await P.choose(file,{specsOnly:true});
-       if(active(s)&&part)render(s,r,part);
-     }catch{if(active(s))adjust.textContent='다시 열기';}
-     finally{s.choosing=false;count(s);}
-   };
-   r.box.append(label,adjust);
+   r.box.append(label);
    if(blob){const img=document.createElement('img');img.src=r.url;img.alt='전송 영역';img.loading='lazy';r.box.append(img);}
  }
  start.onclick=async()=>{
@@ -73,8 +60,7 @@ addEventListener('DOMContentLoaded',()=>{
    const s=job={actor:currentUser,pending:[]};
    d.showModal();note.textContent='목록 확인 중';
    try{
-     const all=await B.list();if(!active(s))return;
-     const rows=all.filter(row=>!SnoteRegistrationCatalog.excludedTruck(row));
+     const rows=await B.list();if(!active(s))return;
      if(!rows.length){note.textContent='등록증이 없습니다.';return;}
      list.inert=true;
      for(const row of rows){
@@ -87,11 +73,11 @@ addEventListener('DOMContentLoaded',()=>{
        s.pending.push(r);list.append(r.box);render(s,r,blob);
      }
      list.inert=false;footer.hidden=false;count(s);
-     note.textContent='포터2·봉고3 제외 '+(all.length-rows.length)+'건 · '+rows.length+'건 중 '+s.pending.filter(r=>!!r.blob).length+'건 자동 선택 · 전송 전';
+     note.textContent=rows.length+'건 중 '+s.pending.filter(r=>!!r.blob).length+'건 자동 선택 · 전송 전';
    }catch{if(active(s))note.textContent='목록을 가져오지 못했습니다. 관리자 권한을 확인하세요.';}
  };
  run.onclick=async()=>{
-   const s=job;if(!active(s)||s.choosing||spent)return;
+   const s=job;if(!active(s)||spent)return;
    const selected=s.pending.filter(r=>r.blob&&r.use.checked);
    if(!selected.length)return;
    spent=true;footer.hidden=true;list.inert=true;note.scrollIntoView();
@@ -112,6 +98,7 @@ addEventListener('DOMContentLoaded',()=>{
        totals.processed++;
        if(enriched.derived.manufacturer)totals.derivedMake++;
        if(enriched.derived.origin)totals.derivedOrigin++;
+       // Keep the raw OCR score independent from catalogue enrichment.
        raw.results.forEach((v,i)=>totals.fields[i][['일치','불일치','누락','대조값 없음'].indexOf(v)]++);
        const item={...comp,conflicts:e.conflicts,manufactureYear:e.manufactureYear,acquiredOn:'2027-01-01',unchanged:true};
        let v,match,text;
@@ -136,6 +123,11 @@ addEventListener('DOMContentLoaded',()=>{
      if(sharing)try{await fetch('/batch-summary',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(totals)});}catch{}
      if(totals.failed>=3&&!totals.processed)break;
    }
-   if(active(s)){note.textContent+='\n검사 종료 · 차량 변경 없음';note.scrollIntoView();}
+   if(active(s)){
+     note.textContent+='\n검사 종료 · 전체 '+totals.total+'건 중 미검사 '+(totals.total-totals.processed-totals.failed)+'건 · 차량 변경 없음';
+     note.textContent+='\n원문 판정 (분류표 보완 전) · 일치 / 불일치 / 누락 / 대조값 없음';
+     totals.fields.forEach((counts,i)=>{note.textContent+='\n'+C.labels[C.keys[i]]+' · '+counts.join(' / ');});
+     note.scrollIntoView();
+   }
  };
 });

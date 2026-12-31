@@ -1,5 +1,5 @@
-// Local, grayscale-only suggestions for the registration crop preview.
-// Geometry cannot verify the contents of a box. Confirm the preview before OCR.
+// Local grayscale table detection. The legacy preview works in source pixels.
+// The purchase flow composes vehicle rows in deskewed page coordinates.
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -21,8 +21,8 @@
     }
     return lines;
   }
-  function inclination(ink,w,h) {
-    const end = Math.ceil(h*0.47), offset = Math.ceil(w*0.024);
+  function inclination(ink,w,h,wide=false) {
+    const end = Math.ceil(h*0.47), offset = Math.ceil(w*(wide?0.14:0.024));
     const step = Math.max(3,Math.floor(w/96)), columns = [];
     for (let x=0; x<w; x+=step) {
       const ys = [];
@@ -44,9 +44,9 @@
         best = score; slope = drift; rows = lines.map(line=>line.y);
       }
     }
-    return {slope,rows};
+    return {slope,rows,score:best};
   }
-  function find(ink,w,h,specsOnly) {
+  function find(ink,w,h,specsOnly,automatic=false) {
     const {slope,rows} = inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -89,6 +89,18 @@
       const end = bottom+Math.min(shifts[left],shifts[right])-pad;
       return {x:left+pad,y,width:right-left-2*pad,height:end-y};
     }
+    // Only erase dividers already validated by the row pattern. Vision may
+    // otherwise read a rule next to "5명" as a leading digit 1.
+    function rules(box,left,right,lines,parts) {
+      const half=Math.max(1.5,w*.0022);
+      box.rules=[];
+      for(const [i,row] of parts.entries()){
+        for(const ratio of row){
+          const x=left+ratio*(right-left);
+          box.rules.push([x-box.x-half,lines[i]-box.y,2*half,lines[i+1]-lines[i]]);
+        }
+      }
+    }
     function specifications(left,right,end,pitch) {
       // Only a distinct left half-table with a single management-number
       // row followed by paired columns for dimensions, seats and fuel.
@@ -111,7 +123,9 @@
           for (let x=mid-3; x<=mid+3; x++) if (at(x,y)) { border++; break; }
         }
         if (border < (group[6]-group[0])*0.93) continue;
-        options.push(crop(left,mid-3,group[specsOnly?0:4],group[6]));
+        const box=crop(left,mid-3,group[specsOnly||automatic?0:4],group[6]);
+        if(automatic)rules(box,left,mid,group,parts);
+        options.push(box);
       }
       return options.length===1 ? options : [];
     }
@@ -140,12 +154,19 @@
       // For audits exclude the registration number and VIN (left of the
       // actual middle rules) and keep the labelled specification table.
       const split=row=>Math.ceil(left+width*row[1]);
-      const header=specsOnly?[
-        crop(split(first),right,lines[0],lines[1]),
+      const header=specsOnly||automatic?[
+        crop(specsOnly?split(first):left,right,lines[0],lines[1]),
         crop(left,right,lines[1],lines[2]),
-        crop(split(third),right,lines[2],lines[3])
+        crop(specsOnly?split(third):left,right,lines[2],lines[3])
       ]:[crop(left,right,lines[0],lines[3])];
       if(header.some(box=>box.height<8||box.width<16))continue;
+      if(automatic){
+        [first,second,third].forEach((row,i)=>rules(header[i],left,right,lines.slice(i,i+2),[row]));
+        // Only the right-hand first-registration date line just above the
+        // first rule. Do not include the document number on the left.
+        const date=crop(split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
+        if(date.y>=0&&date.height>=8)header[0].date=date;
+      }
       matches.push([...header,...specifications(left,right,lines[5],pitch)]);
     }
     return matches.length===1 ? matches[0] : [];
@@ -178,5 +199,62 @@
       return sideways ? {x:h-y-rect.height,y:x,width:rect.height,height:rect.width} : {...rect,x,y};
     });
   }
-  return Object.freeze({detect});
+  // Local mean on a small window keeps thin, faint rulings through a shadow.
+  // This mask is used for geometry only, never sent to the OCR service.
+  function adaptive(gray,w,h){
+    const stride=w+1, sums=new Uint32Array(stride*(h+1)), ink=new Uint8Array(gray.length);
+    for(let y=0;y<h;y++){
+      let line=0;
+      for(let x=0;x<w;x++){
+        line+=gray[y*w+x];
+        sums[(y+1)*stride+x+1]=line+sums[y*stride+x+1];
+      }
+    }
+    const r=Math.max(4,Math.round(w/145));
+    for(let y=0;y<h;y++){
+      const t=Math.max(0,y-r), b=Math.min(h,y+r+1);
+      for(let x=0;x<w;x++){
+        const l=Math.max(0,x-r), right=Math.min(w,x+r+1);
+        const sum=sums[b*stride+right]-sums[t*stride+right]-sums[b*stride+l]+sums[t*stride+l];
+        ink[y*w+x]=(gray[y*w+x]+11)*(b-t)*(right-l)<sum?1:0;
+      }
+    }
+    return ink;
+  }
+  function deskew(ink,w,h,angle){
+    const out=new Uint8Array(ink.length), c=Math.cos(angle), s=Math.sin(angle);
+    for(let y=0;y<h;y++){
+      const dy=y+0.5-h/2;
+      for(let x=0;x<w;x++){
+        const dx=x+0.5-w/2;
+        const i=Math.floor(dx*c-dy*s+w/2), j=Math.floor(dx*s+dy*c+h/2);
+        if(i>=0&&i<w&&j>=0&&j<h)out[y*w+x]=ink[j*w+i];
+      }
+    }
+    return out;
+  }
+  function plan(image,{specsOnly=false}={}){
+    const {width,height,data}=image||{};
+    const w=Math.min(width,height), h=Math.max(width,height);
+    if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
+        ||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||data.length!==w*h)return null;
+    const sideways=width>height;
+    const gray=sideways?new Uint8Array(data.length):data;
+    if(sideways)for(let y=0;y<h;y++)for(let x=0;x<w;x++)gray[y*w+x]=data[x*width+h-1-y];
+    const ink=adaptive(gray,w,h);
+    let dark=0;
+    for(const v of ink)dark+=v;
+    if(dark<w*6||dark>ink.length*.35)return null;
+    const matches=[];
+    for(const reverse of [false,true]){
+      if(reverse)ink.reverse();
+      const {slope,score}=inclination(ink,w,h,true);
+      if(!score)continue;
+      const tilt=Math.atan(slope/w);
+      const boxes=find(slope?deskew(ink,w,h,tilt):ink,w,h,specsOnly,true);
+      if(boxes.length)matches.push({width:w,height:h,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
+    }
+    return matches.length===1?matches[0]:null;
+  }
+  return Object.freeze({detect,plan});
 });

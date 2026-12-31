@@ -9,42 +9,107 @@ const {database,read}=require('./vehicle-prices-2027.sql.cjs');
 const {extractRegistrationReport}=require('../functions/_shared/registration-extract.mjs');
 const text=['차종 중형 승용','용도 자가용','차명 Model Y Long Range','형식 및 모델연도 003 2025',
   '제작연월 2024.11','원동기형식 3D3','연료의 종류 전기','최초등록일 2025-01-02'].join('\n');
+async function attach(p,kind){
+ return p.evaluate(async kind=>{
+   const c=document.createElement('canvas'),rotate=kind==='sideways';
+   c.width=rotate?1344:960;c.height=rotate?960:1344;
+   const g=c.getContext('2d');
+   g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
+   if(rotate){g.translate(672,480);g.rotate(Math.PI/2+.082);g.translate(-480,-672);}
+   if(kind!=='blank'){
+     function table(top,span,rows){
+       g.fillStyle='black';
+       for(let i=0;i<=rows.length;i++){
+         g.fillRect(80,top+i*32,span+1,1);
+         if(i<rows.length)for(const r of [0,...rows[i],1])g.fillRect(80+Math.round(span*r),top+i*32,1,32);
+       }
+     }
+     table(172,800,[[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]]);
+     table(452,400,[[.30],...Array(5).fill([.27,.50,.76])]);
+     g.font='14px sans-serif';
+     for(const [x,y,s] of [[615,193,'중형 승용'],[800,193,'자가용'],[216,225,'Model Y Long Range'],
+       [615,225,'003'],[772,225,'2025'],[615,257,'3D3'],[87,472,'제원관리번호'],[87,633,'연료'],[200,633,'전기']])g.fillText(s,x,y);
+     // Red sentinels in the owner, address and adjacent inspection cells.
+     g.fillStyle='red';for(const [x,y] of [[220,275],[220,307],[486,455]])g.fillRect(x,y,110,16);
+     // Audit examines the same layout but excludes both vehicle identifiers.
+     g.fillStyle='blue';for(const y of [178,242])g.fillRect(215,y,90,16);
+     if(rotate){
+       const shade=g.createLinearGradient(0,0,960,0);
+       shade.addColorStop(0,'rgba(0,0,0,.48)');shade.addColorStop(1,'rgba(0,0,0,0)');
+       g.fillStyle=shade;g.fillRect(0,0,960,1344);
+     }
+   }
+   const dt=new DataTransfer(),blob=await new Promise(r=>c.toBlob(r));
+   dt.items.add(new File([blob],'synthetic.png',{type:'image/png'}));
+   const file=document.querySelector('#purchase-doc input');file.files=dt.files;file.dispatchEvent(new Event('change'));
+   window.syntheticDocument=blob;
+   return blob.size;
+ },kind);
+}
 async function run(db,width){
  const f=await W.setup(width),p=f.page,el=id=>p.locator('#'+id);
  p.setDefaultTimeout(9000);
- let calls=0;
+ let calls=0,body;
  try{
   const verifyUpload=await require('./purchase-document-storage.cjs')(f);
-    await p.exposeFunction('priceDb',read(db));
+  await p.exposeFunction('priceDb',read(db));
   await p.evaluate(()=>{
     const client=__encarFixtureState.client,prior=client.rpc;
     client.rpc=async(name,args)=>name==='snote_vehicle_price_lookup'?{data:await priceDb(args.q),error:null}:prior(name,args);
   });
   await p.route('**/api/ocr',async route=>{
+    assert.equal(route.request().method(),'POST');body=route.request().postDataBuffer();
     calls++;assert.equal(route.request().headers()['x-snote-tax-evidence'],'1');
     const fields={model:'Model Y Long Range',registrationFormat:'003',year:'2025',manufactureYearMonth:'2024-11'};
     const {taxEvidence}=extractRegistrationReport({text},fields,true);
     await route.fulfill({json:{ok:true,engine:'google-vision',fields,taxEvidence}});
   });
   assert(await el('purchase-doc').isVisible());
-  await p.evaluate(async text=>{
-    const c=document.createElement('canvas');c.width=1000;c.height=1200;
-    const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.fillStyle='black';g.font='26px sans-serif';
-    text.split('\n').forEach((s,i)=>g.fillText(s,72,i*45+70));
-    const dt=new DataTransfer();
-    dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'synthetic.png',{type:'image/png'}));
-    const file=document.querySelector('#purchase-doc input');file.files=dt.files;file.dispatchEvent(new Event('change'));
-  },text);
+  const analyze=p.locator('#purchase-doc [data-doc=run]');
+  await attach(p,'blank');
+  await analyze.click();
+  await p.waitForFunction(()=>document.querySelector('#purchase-doc p').dataset.state==='error');
+  assert.equal(await el('registration-crop').isVisible(),false);
+  await attach(p,'upright');
+  await analyze.evaluate(b=>{b.click();document.querySelector('#purchase-doc [data-doc=remove]').click();});
+  assert(await analyze.isDisabled());
+  const originalSize=await attach(p,width===390?'sideways':'upright');
+  assert(await analyze.isEnabled());
+  if(width===390)await el('new-registration-format').fill('1003');
   assert.equal(calls,0);
-  await p.locator('#purchase-doc [data-doc=run]').click();
-  await el('registration-crop').waitFor();
-  const canvas=p.locator('#registration-crop canvas').first();await canvas.scrollIntoViewIfNeeded();
-  const box=await canvas.boundingBox();await p.mouse.move(box.x+2,box.y+2);await p.mouse.down();
-  await p.mouse.move(box.x+box.width-3,box.y+box.height*.4);await p.mouse.up();
-  assert.equal(calls,0);
-  await p.locator('#registration-crop [data-crop=confirm]').click();
-  await p.waitForFunction(()=>!document.querySelector('#purchase-doc [data-doc=run]').disabled);
+  await analyze.evaluate(b=>{b.click();b.click();});
+  await p.waitForFunction(()=>document.querySelector('#purchase-doc p').dataset.state==='done');
+  assert.equal(await el('registration-crop').isVisible(),false);
+  assert(await analyze.isDisabled());
   assert.equal(calls,1);
+  assert(body.length>0&&body.length<=6*1024*1024);
+  const pixels=await p.evaluate(async data=>{
+    async function sample(blob){
+      const image=await createImageBitmap(blob);
+      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+      const g=c.getContext('2d');g.drawImage(image,0,0);image.close();
+      const rgba=g.getImageData(0,0,c.width,c.height).data;
+      let ink=0,red=0,blue=0;
+      for(let i=0;i<rgba.length;i+=4){
+        if(rgba[i]<130)ink++;
+        if(rgba[i]>rgba[i+1]+90&&rgba[i]>rgba[i+2]+90)red++;
+        if(rgba[i+2]>rgba[i]+90&&rgba[i+2]>rgba[i+1]+90)blue++;
+      }
+      return {ink,red,blue};
+    }
+    const crop=await SnoteRegistrationCrop.propose(window.syntheticDocument);
+    const approved=SnoteRegistrationCrop.approved(crop);
+    return {purchase:await sample(new Blob([Uint8Array.from(atob(data),v=>v.charCodeAt(0))])),
+      audit:await sample(crop),approved};
+  },body.toString('base64'));
+  for(const part of [pixels.purchase,pixels.audit]){
+    assert(part.ink>300);assert.equal(part.red,0,'No owner/address/inspection marks sent to OCR');
+  }
+  assert(pixels.purchase.blue>300);assert.equal(pixels.audit.blue,0);assert.equal(pixels.approved,false);
+  if(width===390){
+    assert.equal(await el('new-registration-format').inputValue(),'1003','Keep direct edits');
+    await el('new-registration-format').fill('003');
+  }
   assert.equal(await el('new-registration-format').inputValue(),'003');
   assert.equal(await el('new-make').inputValue(),'테슬라');
   assert.equal(await el('new-group').inputValue(),'모델 Y');
@@ -66,7 +131,8 @@ async function run(db,width){
   await el('purchase-registration-previous').click();await el('purchase-registration-next').click();
   await el('purchase-registration-next').click();await W.currentStep(p,3);
   const {row}=await W.completeAndWait(p);
-    await verifyUpload(row.id);
+  await verifyUpload(row.id);
+  assert.equal(await p.evaluate(()=>registrationUploads[0].bytes),originalSize,'Attach the original, not the OCR composite');
   assert.equal(row.registrationFormat,'003');assert.equal(row.registrationEvidence.name,'Model Y Long Range');
   assert.equal(row.costs.acquisitionTax,357000);assert.equal(calls,1);
   assert.equal(row.inventoryAcquisitionTax.valuation.method,'tesla-003-2027');
