@@ -63,8 +63,7 @@
   if(!live())return false;
   if(state!=='registered'){toast(state==='missing'?'차량 등록 딜러의 입금계좌가 등록되어 있지 않습니다.':'차량 등록 딜러의 입금계좌를 확인하지 못했습니다. 다시 시도해 주세요.');return false;}
   if(!String(work.sourceCompany.name||'').trim()){toast('차량 등록 딜러의 상사 정보를 확인하지 못했습니다.');return false;}
-  const evData=await snoteQuoteEvData();if(!live())return false;
-  const c=workCar;snoteQuoteEvSetContext(c,c,evData);quoteCarId=c.id;delete document.getElementById('quote-overlay').dataset.snoteHistoryDirty;
+  const c=workCar;quoteCarId=c.id;delete document.getElementById('quote-overlay').dataset.snoteHistoryDirty;
   const set=(id,value)=>{const e=document.getElementById(id);if(e)e.value=String(value??'');};
   set('quote-car-name',c.model||'');set('quote-plate',c.plate||'');set('quote-grade',c.grade||'');set('quote-year',c.year||'');set('quote-km',formatKm(c.km||0)+'㎞');set('quote-extra',c.extra||'');set('quote-color',c.color||'');
   quoteVehiclePrice=Math.round(c.status==='판매완료'?salePrice(c):Number(c.sell)||0);
@@ -73,7 +72,7 @@
   const mobile=String(who.phone||'').replace(/\D/g,'');document.getElementById('quote-dealer-phone').textContent=/^01[016789]\d{7,8}$/.test(mobile)?mobile.replace(/^(01\d)(\d{3,4})(\d{4})$/,'$1-$2-$3'):'';
   let insurance=0;try{insurance=readDetailMoney(document.getElementById('detail-performanceInspection')?.value||'0');}catch{}
   for(const[id,value]of [['quote-stamp',''],['quote-insurance',quoteComma(Number.isFinite(insurance)&&insurance>=0?insurance:0)],['quote-platefee',''],['quote-sellingfee','440,000'],['quote-fee','']])set(id,value);
-  window.SnoteQuoteCostEditor?.reset?.();updateQuoteTotals();snote95UpdateDocumentCompany();
+  window.SnoteQuoteCostEditor?.reset?.();snoteStartQuoteTransfer(c,c);snote95UpdateDocumentCompany();
   if(!await window.SnotePaymentAccounts?.loadDocument(live)||!live()){snoteResetQuoteSession();if(live())toast('차량 등록 딜러의 입금계좌를 확인하지 못했습니다. 다시 시도해 주세요.');return false;}
   document.getElementById('vehicle-overlay').classList.remove('open');document.getElementById('vehicle-overlay').setAttribute('aria-hidden','true');
   document.getElementById('quote-overlay').classList.add('open');document.getElementById('quote-overlay').setAttribute('aria-hidden','false');requestAnimationFrame(resizeQuotePreview);return true;

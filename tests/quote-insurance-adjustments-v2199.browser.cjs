@@ -7,7 +7,10 @@ const WIDTHS=(process.env.QUOTE_INSURANCE_WIDTHS||'1440,390').split(',').map(Num
 const hash=()=>crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,'index.html'))).digest('hex');
 const value=(p,id)=>p.locator('#'+id).inputValue();
 async function input(p,id,text){if(id.startsWith('detail-')&&!await p.locator('#'+id).isVisible())await p.locator('#design-vehicle-tab-money').click();await p.locator('#'+id).fill(text);await p.locator('#'+id).dispatchEvent('input');}
-async function closeQuote(p){if(await p.locator('#quote-overlay.open').count())await p.evaluate(()=>closeQuotePreview());}
+async function closeQuote(p){if(await p.locator('#quote-overlay.open').count()){
+ await p.evaluate(()=>closeQuotePreview());await p.locator('#vehicle-overlay.open').waitFor();
+ await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+}}
 async function seed(p,{unit='KRW',cost=123456,price=12000000}={}){
  await closeQuote(p);await p.evaluate(async({unit,cost,price})=>{
   await closeVehicle({discard:true});const base=cars[0],second=cars[1],raw={...base,moneyUnit:'KRW',sell:price,costs:{...base.costs}};
@@ -20,7 +23,7 @@ async function seed(p,{unit='KRW',cost=123456,price=12000000}={}){
 }
 async function quote(p){await p.evaluate(()=>openQuotePreview());await p.locator('#quote-overlay.open').waitFor();await p.waitForFunction(()=>document.querySelector('#quote-overlay [data-snote-payment-row="transfer"]')?.hidden===false);}
 async function snapshot(p){return p.evaluate(()=>JSON.stringify({cars,stored:__encarFixtureCars,writes:__encarFixtureWrites}));}
-async function totals(p){return p.evaluate(()=>Object.fromEntries(['quote-car-price','quote-acquisition','quote-bond','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer'].map(id=>[id,document.getElementById(id).textContent])));}
+async function totals(p){return p.evaluate(()=>Object.fromEntries(['quote-car-price','quote-acquisition','quote-bond','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer'].map(id=>[id,document.getElementById(id).value??document.getElementById(id).textContent])));}
 async function run(width){
  const f=await fixture(width,null,{lookupUnavailable:true,paymentAccountsRegistered:true}),p=f.page;
  try{
@@ -35,11 +38,14 @@ async function run(width){
    results.push({width,case:'insurance auto-fill and unchanged source',unit:item.unit,cost:item.cost,expected:item.expected,passed:true});
   }
   await seed(p);const savedBefore=await snapshot(p);await input(p,'detail-performanceInspection','246810');await quote(p);assert.equal(await value(p,'quote-insurance'),'246,810','Unsaved visible detail cost takes precedence');assert.equal(await snapshot(p),savedBefore);
-  await closeQuote(p);await input(p,'detail-performanceInspection','');await quote(p);assert.equal(await value(p,'quote-insurance'),'0','A cleared detail value does not fall back to the saved nonzero cost');
+  await closeQuote(p);
+  await input(p,'detail-performanceInspection','');
+  assert.equal(await value(p,'detail-performanceInspection'),'');
+  await quote(p);assert.equal(await value(p,'quote-insurance'),'0','A cleared detail value does not fall back to the saved nonzero cost');
   await closeQuote(p);await input(p,'detail-performanceInspection','0');await quote(p);assert.equal(await value(p,'quote-insurance'),'0');
   results.push({width,case:'unsaved detail, empty and explicit zero take precedence',passed:true});
-  await seed(p);const untouched=await snapshot(p);await quote(p);await input(p,'quote-insurance','200000');await input(p,'quote-stamp','10000');await input(p,'quote-platefee','-30000');assert.equal(await value(p,'quote-insurance'),'200,000','Recalculating another fee preserves manual quote insurance');assert.equal(await value(p,'quote-platefee'),'-30,000');
-  const amount=12000000,transfer=amount*.07+(amount+700000)/1.1*.12*.10+200000+10000-30000+440000,round=n=>Math.round(n).toLocaleString('ko-KR'),actual=await totals(p);
+  await seed(p);const untouched=await snapshot(p);await quote(p);await input(p,'quote-acquisition','840000');await input(p,'quote-bond','120000');await input(p,'quote-insurance','200000');await input(p,'quote-stamp','10000');await input(p,'quote-platefee','-30000');assert.equal(await value(p,'quote-insurance'),'200,000','Recalculating another fee preserves manual quote insurance');assert.equal(await value(p,'quote-platefee'),'-30,000');
+  const amount=12000000,transfer=840000+120000+200000+10000-30000+440000,round=n=>Math.round(n).toLocaleString('ko-KR'),actual=await totals(p);
   assert.equal(actual['quote-transfer-subtotal'],round(transfer));assert.equal(actual['quote-grand-total'],round(amount+transfer));assert.equal(actual['quote-bank-transfer'],round(transfer));assert.equal(actual['quote-bank-car'],round(amount));
   await p.evaluate(()=>{for(let i=0;i<5;i++)updateQuoteTotals();});assert.deepEqual(await totals(p),actual);assert.equal(await snapshot(p),untouched,'Quote-specific edits never change saved car costs');
   await input(p,'quote-platefee','-0');await p.locator('#quote-platefee').press('End');await p.locator('#quote-platefee').pressSequentially('5');assert.equal(await value(p,'quote-platefee'),'-5','Typing through negative zero retains the negative sign');

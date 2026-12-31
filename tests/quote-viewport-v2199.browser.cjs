@@ -16,8 +16,12 @@ function contained(m){
  for(const[name,r]of[['paper',m.paper],['rail',m.rail],...m.buttons.map((r,i)=>['button '+i,r])])assert(r.x>=-.6&&r.right<=m.viewport.width+.6&&r.y>=m.viewport.top-.6&&r.bottom<=m.viewport.top+m.viewport.height+.6,name+' must fit the visual viewport '+JSON.stringify(m));
  assert(m.bank.bottom<=m.footer.y+1,'Bank details must stay above the footer '+JSON.stringify(m));
  assert(m.rootScroll<=1,'No quotation overlay scrolling '+JSON.stringify(m));assert(m.cardScroll<=1,'No quotation card scrolling '+JSON.stringify(m));assert.equal(m.horizontal,0);assert.deepEqual(m.overlaps,[],'The close/print rail cannot obscure document text');
- assert.equal(m.buttons.length,2);assert(Math.abs(m.buttons[0].width-30)<.01);assert(Math.abs(m.buttons[0].height-30)<.01);assert(Math.abs(m.buttons[1].width-36)<.01);assert(Math.abs(m.buttons[1].height-36)<.01);assert(m.buttons.every(b=>b.clickable));
- assert(Math.abs(m.rail.y-m.paper.y-2)<1);assert(Math.abs(m.paper.right-m.rail.right-2)<1);assert(Math.abs(m.buttons[0].x+m.buttons[0].width/2-m.buttons[1].x-m.buttons[1].width/2)<1);assert(Math.abs(m.buttons[1].y-m.buttons[0].bottom-8)<1,JSON.stringify(m));assert(m.scale>0&&m.scale<=1);
+ // Current toolbar has separate print, image download and close buttons.
+ assert.deepEqual(m.buttons.map(b=>[Math.round(b.width),Math.round(b.height)]),[[36,36],[36,36],[30,30]]);
+ assert(m.buttons.every(b=>b.clickable));
+ assert(Math.abs(m.rail.y-m.paper.y-2)<1);assert(Math.abs(m.paper.right-m.rail.right-2)<1);
+ assert(Math.abs(m.buttons[1].x-m.buttons[0].right-4)<1);assert(Math.abs(m.buttons[2].x-m.buttons[1].right-8)<1);
+ assert(m.scale>0&&m.scale<=1);
 }
 async function keyboard(p,height,offsetTop){
  await p.evaluate(({height,offsetTop})=>{const v=window.visualViewport;Object.defineProperty(v,'height',{configurable:true,get:()=>height});Object.defineProperty(v,'offsetTop',{configurable:true,get:()=>offsetTop});v.dispatchEvent(new Event('resize'));v.dispatchEvent(new Event('scroll'));},{height,offsetTop});await frames(p);contained(await metrics(p));

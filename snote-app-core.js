@@ -3683,30 +3683,46 @@ function saveCover(){if(isAccountant())return;try{if(isSnoteAdmin()){const c=car
 async function refreshMedia(){if(isAccountant()){mediaObjectUrls.forEach(u=>URL.revokeObjectURL(u));mediaObjectUrls=[];mediaByCar={};modelPhotoUrls.forEach(u=>URL.revokeObjectURL(u));modelPhotoUrls=[];modelPhotos=[];renderCars();return;}if(!fileDB)return;if(!currentUser){mediaByCar={};return}const records=await new Promise((resolve,reject)=>{const tx=fileDB.transaction('media','readonly');const r=tx.objectStore('media').getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});mediaObjectUrls.forEach(url=>URL.revokeObjectURL(url));mediaObjectUrls=[];mediaByCar={};for(const record of records.filter(r=>currentUser&&(isAccountant()||r.ownerId===currentUser.username))){record.url=URL.createObjectURL(record.blob);mediaObjectUrls.push(record.url);(mediaByCar[record.carId]||(mediaByCar[record.carId]=[])).push(record)}renderCars();if(activeCarId)renderVehicle()}
 function updateDB(records,removeIds=[]){return new Promise((resolve,reject)=>{if(!fileDB){reject(new Error('현재 브라우저에서 이미지 저장 기능을 사용할 수 없습니다.'));return}const tx=fileDB.transaction('media','readwrite'),store=tx.objectStore('media');for(const id of removeIds)store.delete(id);for(const record of records)store.put(record);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('저장 중 오류'));tx.onabort=()=>reject(tx.error||new Error('저장이 취소되었습니다.'))})}
 
-/* v1.8: original S-NOTE premium A4 quotation; preserve v1.7 amount-calculation semantics. */
+// A customer quotation is a new, isolated draft. No purchase-cost or saved
+// quotation field is the target of this calculation.
 let quoteCarId=null;
-let quoteEvContext=null,quoteEvDataTask=null;
-function snoteQuoteEvData(){
- if(!quoteEvDataTask)quoteEvDataTask=import('./assets/quote-ev-tax.mjs?v=2026-160').then(async engine=>({engine,catalog:await engine.loadQuoteEvCatalog()})).catch(()=>{quoteEvDataTask=null;return null;});
- let timer;return Promise.race([quoteEvDataTask,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1500);})]).finally(()=>clearTimeout(timer));
+let quoteVehiclePrice=0;
+function snoteStartQuoteTransfer(car,identity){
+ const ui=globalThis.SnoteQuoteTransferUI;
+ const id=quoteCarId,actor=currentUser;
+ if(!ui){updateQuoteTotals();return;}
+ void ui.start({car,identity,saleWon:quoteVehiclePrice,onChange(){
+  if(actor!==currentUser||quoteCarId!==id)return;
+  updateQuoteTotals();
+  globalThis.SnoteDocumentViewport?.refresh?.();
+ }}).catch(()=>{if(actor===currentUser&&quoteCarId===id)updateQuoteTotals();});
 }
-function snoteQuoteEvSetContext(car,identity,data){
- quoteEvContext=data?{...data,identity:{...identity,vehicleType:car?.vehicleType},quoteOn:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}:null;
+function snoteQuoteBasis(){
+ const q=globalThis.SnoteQuoteTransferUI?.snapshot();
+ if(!q)return null;
+ const {taxWon,bondWon,faceWon,saleWon,manual,estimated,evStatus,versions,tax,bond,cost,eco,basis}=q;
+ // The record is separate from the vehicle. Exclude names, contact details,
+ // registration identifiers, bank account data and free-form notes.
+ return {
+  versions,
+  sources:{price:q.priceRow,eco:eco.source??null,appliesFrom:eco.effectiveFrom??null,excludedFrom:eco.excludedFrom??null,bond:bond.source??null},
+  valuation:q.valuation,
+  calculated:{...estimated,vatWon:tax.vatWon,standardWon:tax.standardWon,baseWon:tax.baseWon,
+   ratePercent:tax.ratePercent,bondBaseWon:bond.baseWon,bondRatePercent:bond.ratePercent,
+   resaleWon:cost.resaleWon,discountPercent:cost.discountPercent,feeWon:cost.feeWon,evStatus},
+  final:{saleWon,taxWon,faceWon,bondWon,manual},
+  basis:{acquiredOn:basis.acquiredOn,transferDate:basis.transferDate,region:basis.region,category:basis.category,
+   use:basis.use,standardSource:tax.standardSource,baseSource:tax.baseSource,bankDate:basis.bankDate,
+   taxReason:tax.reason,ecoReason:eco.reason,bondReason:bond.reason,costReason:cost.reason}
+ };
 }
-function snoteQuoteEvReset(){quoteEvContext=null;const guide=$('quote-acquisition')?.previousElementSibling;if(guide)guide.textContent='7% 기준 예상액 · 차량별 상이';}
-function snoteQuoteEvAcquisition(amount){
- const ids=['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee'];
- const manual=ids.some(id=>['전기차감면','전기차감면액','전기차감면금액'].includes(String($(id+'-label')?.value||'').replace(/\s+/gu,'')));
- let result;try{if(quoteEvContext)result=quoteEvContext.engine.quoteEvTax({baseWon:amount,quoteOn:quoteEvContext.quoteOn,identity:quoteEvContext.identity,catalog:quoteEvContext.catalog,manualDeduction:manual});}catch{}
- const guide=$('quote-acquisition')?.previousElementSibling;
- if(result?.status==='estimate'){
-  if(guide)guide.textContent=(result.provisional?'잠정 감면 ':'전기차 감면 예상 ')+'-'+quoteComma(result.discountWon)+'원 · 등록일 확인';
-  return result.netWon;
- }
- if(guide)guide.textContent='7% 기준 예상액 · 차량별 상이';
- return amount*0.07;
+function snoteDownloadQuoteBasis(){
+ if(!quoteCarId||!$('quote-overlay').classList.contains('open'))return;
+ const record=snoteQuoteBasis();if(!record)return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(record,(_key,value)=>value??null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='견적_계산근거.json';
+ try{a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }
-let quoteVehiclePrice=0; // KRW; sell and soldPrice in app stored as 원
 function quoteComma(n){return (Math.round(Number(n)||0)||0).toLocaleString('ko-KR')}
 function quoteReadInput(id){return Number(String($(id).value||'').replace(/[^0-9.-]/g,''))||0}
 function quoteFormatFields(){for(const id of ['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee']){
@@ -3715,18 +3731,22 @@ function quoteFormatFields(){for(const id of ['quote-stamp','quote-insurance','q
  if(!digits){el.value=typedNegative?'-':'';continue;}
  const amount=Number(digits),negative=typedNegative||deduction&&amount!==0;el.value=(negative?'-':'')+amount.toLocaleString('ko-KR');
 }}
-function updateQuoteTotals(){quoteFormatFields();const amount=quoteVehiclePrice;
- // 원본 엑셀: G9=B8*0.07, G10=(B8+700000)/1.1*12%*10%, G16=SUM(G9:G15)
- const acquisition=snoteQuoteEvAcquisition(amount);const bond=(amount+700000)/1.1*0.12*0.10;
+function updateQuoteTotals(){
+ quoteFormatFields();
+ const q=globalThis.SnoteQuoteTransferUI?.snapshot();
+ const amount=q?q.saleWon:quoteVehiclePrice;
  const fees=['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee'].reduce((total,id)=>total+quoteReadInput(id),0);
- const transfer=acquisition+bond+fees;
- $('quote-car-price').textContent=quoteComma(amount);
- $('quote-acquisition').textContent=quoteComma(acquisition);
- $('quote-bond').textContent=quoteComma(bond);
- $('quote-transfer-subtotal').textContent=quoteComma(transfer);
- $('quote-grand-total').textContent=quoteComma(amount+transfer);
- $('quote-bank-car').textContent=quoteComma(amount);
- $('quote-bank-transfer').textContent=quoteComma(transfer);
+ // Only the immediate sale cost is payable. The bond face value is displayed
+ // for reference. An unresolved line must not masquerade as a zero payment.
+ const transfer=Number.isSafeInteger(q?.taxWon)&&Number.isSafeInteger(q?.bondWon)?q.taxWon+q.bondWon+fees:null;
+ const known=Number.isSafeInteger,display=value=>known(value)?quoteComma(value):'확인 필요';
+ $('quote-car-price').textContent=display(amount);
+ $('quote-transfer-subtotal').textContent=display(transfer);
+ $('quote-grand-total').textContent=display(known(amount)&&known(transfer)?amount+transfer:null);
+ $('quote-bank-car').textContent=display(amount);
+ $('quote-bank-transfer').textContent=display(transfer);
+ const ref=$('quote-transfer-reference');
+ if(ref)ref.textContent=q?.versions?.taxReferenceDate?'세율 기준 '+q.versions.taxReferenceDate+(q.basis?.transferDate?' · 이전 '+q.basis.transferDate:''):'';
 }
 let snote95DocumentLogoReady=Promise.resolve(false),snote95DocumentLogoRequest=0;
 const snote248PrintLogoSelector='.snote-document-brand img,.snote-document-logo img,img.zc-footer-emblem';
@@ -3859,18 +3879,18 @@ async function openQuotePreview(){
  }
  if(state!=='registered'){toast('입금계좌를 확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.');return false;}
  try{await window.snoteEnsureDocumentCompany?.();}catch(_){if(current())toast('상사 정보를 불러오지 못했습니다. 다시 시도해 주세요.');return false;}if(!current())return false;
- const evData=await snoteQuoteEvData();if(!current())return false;
  delete $('quote-overlay').dataset.snoteHistoryDirty;
  snote95UpdateDocumentCompany();
  if(!currentUser||!activeCarId)return;
  const c=cars.find(x=>x.id===activeCarId&&canManageCar(x));if(!c)return;
  quoteCarId=c.id;
  // 상세 입력 폼을 우선 사용: 저장 버튼을 누르기 전에도 지금 보이는 값을 견적서에 반영.
- let carName=c.model||'',grade=c.grade||'',evIdentity=c;
+ let carName=c.model||'',grade=c.grade||'',quoteIdentity=c;
  try{
-  const identity=getDetailModel();evIdentity=identity;carName=[identity.make,identity.group,identity.generation].filter(Boolean).join(' ')||identity.model;grade=catalogTrim(identity);
+  const identity=getDetailModel();quoteIdentity=identity;carName=[identity.make,identity.group,identity.generation].filter(Boolean).join(' ')||identity.model;grade=catalogTrim(identity);
  }catch(e){carName=c.model}
- snoteQuoteEvSetContext(c,evIdentity,evData);
+ quoteIdentity={...quoteIdentity,registrationFormat:$('detail-registration-format').value.trim(),
+  manufactureYearMonth:$('detail-manufacture-year-month').value,year:$('detail-year').value.slice(0,4)};
  $('quote-car-name').value=carName;
  $('quote-plate').value=c.plate||'';
  $('quote-grade').value=grade;
@@ -3889,7 +3909,7 @@ async function openQuotePreview(){
  $('quote-dealer-phone').textContent=/^01[016789]\d{7,8}$/.test(quoteDealerMobile)?quoteDealerMobile.replace(/^(01\d)(\d{3,4})(\d{4})$/,'$1-$2-$3'):'';
  $('quote-stamp').value='';$('quote-insurance').value=quoteComma(Number.isFinite(insurance)&&insurance>=0?insurance:0);$('quote-platefee').value='';$('quote-sellingfee').value='440,000';$('quote-fee').value='';
  window.SnoteQuoteCostEditor?.reset?.();
- updateQuoteTotals();
+ snoteStartQuoteTransfer(c,quoteIdentity);
  $('vehicle-overlay').classList.remove('open');$('vehicle-overlay').setAttribute('aria-hidden','true');
  $('quote-overlay').classList.add('open');$('quote-overlay').setAttribute('aria-hidden','false');
  const paymentActor=currentUser,paymentCar=quoteCarId;void window.SnotePaymentAccounts?.loadDocument(()=>currentUser===paymentActor&&quoteCarId===paymentCar&&$('quote-overlay').classList.contains('open'));
@@ -3897,7 +3917,7 @@ async function openQuotePreview(){
  return true;
 }
 function closeQuotePreview(){
- snoteQuoteEvReset();
+ globalThis.SnoteQuoteTransferUI?.reset();
  window.SnotePaymentAccounts?.clearDocument();
  window.SnoteQuoteCostEditor?.reset?.();
  $('quote-overlay').classList.remove('open');$('quote-overlay').setAttribute('aria-hidden','true');
@@ -3907,11 +3927,11 @@ function closeQuotePreview(){
 function snoteResetQuoteSession(){
  const host=$('quote-overlay'),paper=$('quote-paper');
  if(host){host.classList.remove('open');host.setAttribute('aria-hidden','true');delete host.dataset.snoteHistoryDirty;}
- quoteCarId=null;quoteVehiclePrice=0;snoteQuoteEvReset();
+ quoteCarId=null;quoteVehiclePrice=0;globalThis.SnoteQuoteTransferUI?.reset();
  window.SnoteQuoteCostEditor?.reset?.();
  for(const input of paper?.querySelectorAll('input,textarea')||[]){if(!input.closest('.snote-quote-cost-field'))input.value='';}
- for(const id of ['quote-car-price','quote-acquisition','quote-bond','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer']){const field=$(id);if(field)field.textContent='0';}
- for(const id of ['quote-dealer','quote-dealer-phone']){const field=$(id);if(field)field.textContent='';}
+ for(const id of ['quote-car-price','quote-transfer-subtotal','quote-grand-total','quote-bank-car','quote-bank-transfer']){const field=$(id);if(field)field.textContent='0';}
+ for(const id of ['quote-dealer','quote-dealer-phone','quote-transfer-reference']){const field=$(id);if(field)field.textContent='';}
  window.SnotePaymentAccounts?.clearDocument();
 }
 function resizeQuotePreview(){const paper=$('quote-paper');if(!$('quote-overlay').classList.contains('open')||!paper)return;const width=paper.closest('.snote-popup-card')?.clientWidth||window.innerWidth-68;paper.style.setProperty('--quote-scale',Math.max(.1,Math.min(1,width/794)));}

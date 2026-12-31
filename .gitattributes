@@ -8,3 +8,6 @@ research/vehicle-taxonomy/exports/*.sqlite -text -diff
 research/vehicle-taxonomy/artifacts/*.gz -text -diff
 research/vehicle-taxonomy/artifacts/*.xlsx -text -diff
 research/vehicle-taxonomy/artifacts/**/*.part -text -diff
+# The quote reference manifest verifies original ZIP bytes in the browser.
+assets/quote-rules/*.csv -text whitespace=cr-at-eol
+assets/quote-rules/*.json -text whitespace=cr-at-eol

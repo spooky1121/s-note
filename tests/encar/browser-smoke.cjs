@@ -141,7 +141,7 @@ async function fixture(width=1440,savedCars=null,{primaryColor=null,weather=null
   }
   const relative=url.pathname.slice(1),file=path.resolve(ROOT,relative);
   if((url.pathname.startsWith('/assets/')||/^\/snote-app-(?:core|cloud)\.js$/.test(url.pathname)||url.pathname==='/monthly.html')&&file.startsWith(ROOT+path.sep)&&fs.existsSync(file)){
-   const types={'.js':'application/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
+   const types={'.js':'application/javascript','.mjs':'application/javascript','.csv':'text/csv','.css':'text/css','.html':'text/html','.png':'image/png','.svg':'image/svg+xml','.json':'application/json'};
    return route.fulfill({contentType:types[path.extname(file)]||'application/octet-stream',body:fs.readFileSync(file)});
   }
   f.unexpected.push(url.pathname);return route.abort();
