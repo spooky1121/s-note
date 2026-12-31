@@ -130,6 +130,8 @@
       basis, basisWon:basis === 'price' ? null : readDetailMoney(get('base').value),
       vatConfirmed:basis === 'supply' && get('vat').checked, electric:get('electric').checked, lightRelief:light && get('light').checked};
     const result = get('result'), hint = get('hint');
+    const oldMiss=mode==='auto'&&valuation?.oldMiss&&basis==='price'&&!exception&&!noDeclaration;
+    const likely=mode==='auto'&&valuation?.selection?.matched==='likely'&&valuation.standardSource==='db'&&!exception;
     let quote;
     s.error = null;
     try {
@@ -138,9 +140,12 @@
         throw Error('확인한 시가표준액을 입력하거나 DB 금액을 다시 적용하세요.');
       if (!price.value.trim() && !standardOnly && basis === 'price') throw Error('매입가를 입력해 주세요.');
       if(mode==='auto' && category==='motorcycle')throw Error('이륜차의 세율과 고지세액을 확인해 직접 입력하세요.');
-      if(mode==='auto')quote = tax.calculate(input);
+      if(mode==='auto'){
+        const estimate=tax.calculate(input);
+        if(!oldMiss)quote=estimate;
+      }
       result.classList.remove('is-error');
-      setText(result,quote ? `적용 과세표준 ${won(quote.baseWon)}${quote.standardApplied?' (시가표준액)':''} × ${quote.rate}% · ${reliefLabel[quote.relief]}` : '자동계산 다시 적용 전까지 입력한 금액을 유지합니다.');
+      setText(result,oldMiss ? '2000년 이하 · 형식 미조회로 0원 임시 표시 · 법정 면제 아님' : quote ? `적용 과세표준 ${won(quote.baseWon)}${quote.standardApplied?' (시가표준액)':''} × ${quote.rate}% · ${reliefLabel[quote.relief]}` : '자동계산 다시 적용 전까지 입력한 금액을 유지합니다.');
     } catch (error) {
       result.classList.add('is-error');
       setText(result,'확인 필요 · '+error.message);
@@ -153,13 +158,16 @@
         s.error = error;
       }
     }
-    if (mode === 'auto') field.value = field.dataset.lastValidMoney = quote ? quote.amountWon.toLocaleString('ko-KR') : '';
-    const label = mode === 'auto' ? (quote ? '자동계산' : '확인 필요') : mode === 'confirmed' ? '고지액 확정' : '직접입력';
+    const zero=oldMiss&&!s.error;
+    if (mode === 'auto') field.value = field.dataset.lastValidMoney = zero ? '0' : quote ? quote.amountWon.toLocaleString('ko-KR') : '';
+    const label = mode === 'auto' ? (zero ? '미조회 · 잠정' : quote ? (likely?'자동계산 · 유력':'자동계산') : '확인 필요') : mode === 'confirmed' ? '고지액 확정' : '직접입력';
     setText(badge, label);
     badge.classList.toggle('is-auto', mode === 'auto' && !!quote);
     get('confirm').disabled = !field.value.trim();
     const notes = [tax.date(acquiredOn) ? acquiredOn + ' 기준' : '매입 날짜 확인 필요'];
-    if (!input.standardWon && !exception && !noDeclaration) notes.push('잠정·과표 확인 필요 · 시가표준액에 따라 납부액이 늘 수 있습니다.');
+    if (likely) notes.push('유력 후보로 계산했습니다. 등록증과 고시표를 확인하세요.');
+    if (zero) notes.push('실제 고지세액 확인 후 정정하세요.');
+    else if (!input.standardWon && !exception && !noDeclaration) notes.push('잠정·과표 확인 필요 · 시가표준액에 따라 납부액이 늘 수 있습니다.');
     if (!input.stock && mode==='auto') notes.push('상품용 감면 미적용');
     if (exception) notes.push('법정 예외 적용');
     if (basis === 'supply' && !input.vatConfirmed && !standardOnly) notes.push('부가세 미확인으로 차대금 전액 적용');
@@ -170,7 +178,7 @@
     setText(hint,notes.join(' · '));
     // Version 2 records how the estimate was obtained. Never reactivate a
     // version 1 calculator in a legacy client when opening this vehicle.
-    const provisional=!!quote && !exception && (!input.standardWon ||
+    const provisional=!!zero||!!quote && !exception && (likely||!input.standardWon ||
       (valuation?.standardSource==='db' && !!valuation.calculation?.warning));
     setText(s.summary, '예상 매입취득세 · '+(field.value ? field.value+'원 ('+label+')' : '확인 필요 · 미입력')+
       (provisional?' · 잠정·과표 확인 필요':''));

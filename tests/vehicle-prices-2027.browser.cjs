@@ -12,9 +12,9 @@ const text=['제작사 TESLA','원산지 외산','차종 중형 승용','용도 
   '형식 및 모델연도 3 2025','제작연월 2024.11','원동기형식 3D3','연료의 종류 전기','최초등록일 2025-01-02'].join('\n');
 async function run(db,width) {
   const f=await W.setup(width),p=f.page, el=id=>p.locator('#'+id);
-  let calls=0,queries=0;
+  let calls=0,queries=0,failLookup=false;
   try {
-    await p.exposeFunction('fixtureDb',async q=>{queries++;return read(db)(q);});
+    await p.exposeFunction('fixtureDb',async q=>{queries++;if(failLookup)throw Error('fixture lookup failure');return read(db)(q);});
     await p.evaluate(()=>{
       const client=__encarFixtureState.client, prior=client.rpc;
       client.rpc=async(name,args)=>name==='snote_vehicle_price_lookup'?{data:await fixtureDb(args.q),error:null}:prior(name,args);
@@ -82,6 +82,48 @@ async function run(db,width) {
     await el('pv-match').scrollIntoViewIfNeeded();
     assert.equal(await p.evaluate(()=>document.querySelector('#new-tax').scrollWidth<=document.querySelector('#new-tax').clientWidth+1),true);
     await p.screenshot({path:output+'/lookup-'+width+'.png'});
+    // Keep the real purchase form open, with a fixture DB and no writes.
+    const change=async patch=>{
+      await p.evaluate(values=>{
+        for(const [k,v] of Object.entries(values))document.getElementById('pv-'+k).value=v;
+        updateAddSummary();
+      },patch);
+      await p.waitForFunction(()=>!document.getElementById('pv-match').textContent.includes('조회 중'));
+    };
+    const before=await p.evaluate(()=>Object.fromEntries(['name','make','format','fuel','year','model-year'].map(k=>[k,document.getElementById('pv-'+k).value])));
+    const originalMonth=await el('new-manufacture-year-month').inputValue();
+    const month=v=>p.evaluate(value=>{document.getElementById('new-manufacture-year-month').value=value;updateAddSummary();},v);
+    await month('');
+    await change({make:'BMW',name:'Z4 sDrive20i MSP',format:'HF71',fuel:'휘발유',year:'2024','model-year':'2025'});
+    assert.match(await el('pv-match').textContent(),/유력.*M Sport Package/);
+    assert.equal((await p.evaluate(()=>SnotePurchaseTax.read())).valuation.selection.priceWon,61000000);
+    await change({make:'미니',name:'클럽맨',format:'XJ31',fuel:'휘발유',year:'2018','model-year':'2019'});
+    assert.match(await el('pv-match').textContent(),/유력.*905행/);
+    assert.match(await el('new-tax-badge').textContent(),/유력/);
+    const mini=await p.evaluate(()=>SnotePurchaseTax.read());
+    assert.equal(mini.valuation.selection.matched,'likely');
+    assert.equal(mini.valuation.calculation.basisYear,2018);
+    assert.equal(mini.provisional,true);
+    await el('new-acquisitionTax').fill('0');
+    await change({'model-year':'2016',year:'2016'});
+    assert.equal(await el('new-acquisitionTax').inputValue(),'0');
+    assert.equal(await el('new-tax-badge').textContent(),'직접입력');
+    await el('new-tax-restore').click();
+    assert.match(await el('pv-match').textContent(),/904행/);
+    await change({'model-year':''});
+    assert.equal(await el('pv-candidates').inputValue(),'');
+    await change({make:'벤츠',name:'구형 시험차',format:'NO-SUCH-FORMAT',year:'2000','model-year':'2000'});
+    assert.equal(await el('new-tax-badge').textContent(),'미조회 · 잠정');
+    assert.equal(await el('new-acquisitionTax').inputValue(),'0');
+    failLookup=true;
+    await change({format:'TEST-NETWORK-ERROR'});
+    assert.match(await el('pv-match').textContent(),/조회 실패/);
+    assert.doesNotMatch(await el('new-tax-badge').textContent(),/미조회/);
+    failLookup=false;
+    await change({year:'2021'});
+    assert.doesNotMatch(await el('new-tax-badge').textContent(),/미조회/);
+    await month(originalMonth);
+    await change(before);
     await el('pv-name').fill('Model Y');
     await p.waitForFunction(()=>document.getElementById('pv-match').textContent.includes('확인 필요'));
     assert.equal(await el('new-tax-standard').inputValue(),'');

@@ -10,7 +10,7 @@ const vm = require('node:vm');
 const lookup = require('../assets/vehicle-price-lookup.js');
 const base = join(__dirname, '../data/vehicle-prices-2027');
 const manifest = JSON.parse(readFileSync(join(base, 'manifest.json'), 'utf8'));
-const samples = [], mods = [], counts = {}, classes = {};
+const bmw = [], samples = [], mods = [], counts = {}, classes = {};
 const tesla = {year:2027, category:'passenger', origin:'imported', make:'TESLA',
   format:'3', name:'Model Y Long Range', fuel:'전기'};
 
@@ -40,8 +40,9 @@ before(async () => {
       for (const field of ['make','format','name','model','fuel']) {
         assert.equal(row[field + 'Key'], row[field].normalize('NFKC').toUpperCase().replace(/\s+/gu,''));
       }
+      if(row.make==='BMW'&&row.kind==='format'&&row.format)bmw.push(row);
       if (row.make === 'TESLA' && row.format === '3' || row.format === '4K31' ||
-          ['SV1AA-G7DF-G7A','017757','HRE8BZ-G5A'].includes(row.format) ||
+          ['SV1AA-G7DF-G7A','017757','HRE8BZ-G5A','HF71','5X51','5V51','51BG','7M91','41DU','XJ31','9YA','SV1AA-G7DO-G7A','AXAH54L','TQ5JBN','BK-G20GA-0801','TFE4CBG-S','253953','KA4L7HBG-E-9DO-G5A'].includes(row.format) ||
           row.serial === 1 || row.name === 'RYKER' || row.name === 'CA100RS' ||
           row.kind === 'format' && (!row.formatKey || !row.rawCategory && !row.eco)) samples.push(row);
     }
@@ -139,4 +140,83 @@ test('same official evidence at two prices, incomplete responses, invalid and mo
   await assert.rejects(lookup.search(tesla,async()=>({candidates:[row],total:0})),/조회/);
   await assert.rejects(lookup.search(tesla,async()=>({...reply([row]),source:{year:2027,sha256:'other'}})),/출처/);
   await assert.rejects(lookup.search(tesla,async()=>{ throw Error('offline'); }),/offline/);
+});
+
+test('purchase-only decisions narrow verified rows by edition, trim and MINI model year',async()=>{
+  const check=async (make,name,format,detail={},patch={})=>{
+    const input={...tesla,make,name,format,fuel:'휘발유',...patch};
+    const result=await lookup.search(input,async q=>reply(samples.filter(r=>r.category===q.category&&(!q.origin||r.origin===q.origin)&&r.formatKey===q.formatKey)));
+    return lookup.purchaseDecision(input,result,detail);
+  };
+  const domestic={origin:'domestic'};
+  for(const [args,expected] of [
+    [['포르쉐','카이엔','9YA',{generation:'카이엔 (PO536)',grade:'3.0'}],'Cayenne'],
+    [['BMW','Z4','HF71',{generation:'Z4 (G29)',grade:'sDrive20i M 스포츠'}],'Z4 sDrive20i M Sport Package'],
+    [['현대','스타렉스','TQ5JBN',{generation:'그랜드 스타렉스'},{...domestic,category:'truck',fuel:'디젤'}],'그랜드스타렉스'],
+    [['현대','제네시스','BK-G20GA-0801',{generation:'제네시스 쿠페'},domestic],'제네시스쿠페'],
+    [['기아','EV3','SV1AA - G7DO - G7A',{},{...domestic,fuel:'전기'}],'EV3'],
+    [['기아','K5','TFE4CBG-S',{generation:'K5 하이브리드'},{...domestic,fuel:'하이브리드'}],'K5하이브리드'],
+    [['기아','카니발','KA4L7HBG - E - 9DO - G5A',{grade:'HEV 7인승 하이리무진'},{...domestic,fuel:'하이브리드'}],'카니발하이리무진'],
+    [['BMW','iX3','41DU',{grade:'M 스포츠'},{fuel:'전기'}],'iX3 M Sport'],
+    [['벤츠','GLC-클래스','253953',{grade:'GLC300e 4MATIC'},{fuel:'하이브리드'}],'GLC300 e 4MATIC']
+  ]){
+    const choice=await check(...args);
+    assert.equal(choice.row?.name,expected,expected);assert.ok(choice.reason);
+  }
+  for(const alias of ['M 스포츠','M Sport','M Sport Package','m sport package','MSP','msp','M-Sport','M스포츠 패키지']){
+    for(const [name,format,grade,expected] of [
+      ['Z4','HF71','sDrive20i','Z4 sDrive20i M Sport Package'],
+      ['3시리즈','5X51','320i','320i M Sport Package'],
+      ['3시리즈','5V51','320d','320d M Sport Package'],
+      ['X3','51BG','xDrive20i','X3 xDrive20i M Sport Package'],
+      ['iX3','41DU','','iX3 M Sport']
+    ]){
+      const choice=await check('BMW',name,format,{grade:grade+' '+alias},{fuel:name==='iX3'?'전기':''});
+      assert.equal(choice.row?.name,expected,name+' '+alias);
+      assert.match(choice.reason,/M 스포츠/);
+    }
+    assert.equal((await check('BMW','BMW 118d '+alias,'7M91')).row?.priceWon,33740000);
+    assert.equal((await check('BMW','Z4','HF71',{grade:'sDrive20i',subgrade:alias})).row?.priceWon,61000000);
+  }
+  for(const grade of ['320i Sport','320i M Sport Pro','320i M 스포츠 퍼스트 에디션','320d MSP','320i MSPlus']){
+    assert.equal((await check('BMW','3시리즈','5X51',{grade})).row,null);
+  }
+  assert.equal((await check('BMW','5시리즈','5X51',{grade:'320i MSP'})).row,null);
+  assert.equal((await check('벤츠','3시리즈','5X51',{grade:'320i MSP'})).row,null);
+  const inferred=await check('미니','클럽맨','XJ31',{modelYear:'2019'},{origin:''});
+  assert.equal(inferred.inferredOrigin,'imported');assert.equal(inferred.row.priceWon,32540000);
+  for(const [modelYear,price] of [['2016',29630000],['2017',32540000],['2018',32540000],['2019',32540000],['2020',undefined],['',undefined]]){
+    const d=await check('미니','클럽맨','XJ31',{generation:'쿠퍼 클럽맨',modelYear,manufactureYear:'2019'});
+    assert.equal(d.row?.priceWon,price);
+  }
+  for(const args of [
+    ['미니','클럽맨','XJ31',{generation:'쿠퍼 S 클럽맨',modelYear:'2019'}],
+    ['BMW','Z4','HF71',{grade:'sDrive20i 스포츠'}],['포르쉐','카이엔','9YA',{grade:'3.0 쿠페'}],
+    ['포르쉐','카이엔','9YA',{}],['TOYOTA','RAV4 Hybrid AWD','AXAH54L',{},{fuel:'하이브리드'}],
+    ['TESLA','Model Y Long Range','003',{},{fuel:'전기'}],['TESLA','Model Y Long Range','1003',{},{fuel:'전기'}],
+    ['기아','레이 EV','TAM52CW - B - 4 - G7A',{},{...domestic,fuel:'전기'}]
+  ])assert.equal((await check(...args)).row,null);
+});
+test('old purchase zero is reserved for a completed miss with explicit years up through 2000',()=>{
+  const input={...tesla,make:'벤츠',name:'E-클래스',format:'UNLISTED'},none=reply([]);
+  const old=(years,res=none,patch={})=>!!lookup.purchaseDecision({...input,...patch},res,years).oldMiss;
+  assert.ok(old({modelYear:'2000'}));assert.ok(old({manufactureYear:'1998'}));
+  for(const years of [{},{modelYear:'2001'},{modelYear:'1999',manufactureYear:'2021'},{modelYear:'00'}])assert.ok(!old(years));
+  assert.ok(!old({modelYear:'1990'},{...none,total:5}));
+  assert.ok(!old({modelYear:'1990'},none,{format:''}));
+});
+
+test('BMW workbook rows retain their exact price and edition for each M Sport synonym',()=>{
+  const target=bmw.filter(r=>/ M Sport(?: Package)?$/i.test(r.name));
+  assert.equal(target.length,54);
+  for(const row of target){
+    const family=bmw.filter(r=>r.formatKey===row.formatKey&&r.category===row.category&&r.origin===row.origin);
+    for(const alias of ['M 스포츠','M Sport Package','MSP']){
+      const input={year:2027,category:row.category,origin:row.origin,make:row.make,format:row.format,
+        name:row.name.replace(/M Sport(?: Package)?$/i,alias),fuel:row.fuel};
+      assert.equal(lookup.purchaseDecision(input,reply(family)).row,row,input.name);
+    }
+    const other={...row,name:row.name.replace(/M Sport(?: Package)?$/i,'MSP'),priceWon:row.priceWon+1000};
+    assert.equal(lookup.purchaseDecision({...row,year:2027},reply([...family,other])).row,null);
+  }
 });

@@ -34,7 +34,7 @@
       <small>행정안전부 고시 제2026-87호 · 훈령 제477호</small>`;
     s.panel.querySelector('details').before(section);
     const el=id=>by('pv-'+id), standard=get('standard'), choices=el('candidates');
-    let key='',timer,seq=0,waiting=false,rows=[],match=null,selected=null,autoStandard=false,override=false,year=null,evidence={};
+    let key='',timer,seq=0,waiting=false,decision={},rows=[],match=null,selected=null,autoStandard=false,override=false,year=null,evidence={};
     const originals=new Map();
     const live=()=>!signal.aborted && section.isConnected && s.actor===currentUser && by('overlay').classList.contains('open');
     signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
@@ -64,11 +64,11 @@
       autoStandard=false;standard.readOnly=false;el('override').hidden=true;
     }
     function resetLookup(){
-      clearTimeout(timer);seq++;waiting=false;clearAuto();rows=[];selected=match=null;
+      clearTimeout(timer);seq++;waiting=false;clearAuto();decision={};rows=[];selected=match=null;
       choices.replaceChildren();choices.parentElement.hidden=true;el('retry').hidden=true;
       show('value','');show('match','');
     }
-    function query(input){
+    function query(input,detail){
       resetLookup();
       if(!input.category || (!input.format && input.name.length<2 && input.model.length<2)){
         show('match','차량 형식/과표 확인 필요 · 차종과 형식 또는 차명을 입력하세요.');return;
@@ -80,12 +80,14 @@
         try{
           const result=await lookup.verifiedSearch(input,window.snoteVehicleTaxonomyBridge,values.rules);
           if(!live()||ticket!==seq)return;
-          rows=result.candidates;match=result.match;selected=match;
+          decision=lookup.purchaseDecision(input,result,detail);
+          rows=result.candidates;match=result.match;selected=decision.row;
           choices.add(new Option('선택 안 함 · '+result.total+'건',''));
           for (const [i,row] of rows.entries()) choices.add(new Option([row.make,row.name||row.model,row.format,row.fuel,won(row.priceWon),'행 '+row.row].filter(Boolean).join(' · '),String(i)));
           choices.parentElement.hidden=!rows.length;
           choices.value=selected?String(rows.indexOf(selected)):'';
-          if(!selected)show('match','차량 형식/과표 확인 필요 · '+(rows.length?(result.total>rows.length?'상위 '+rows.length+'건입니다. 검색 조건을 확인하세요.':'등록증과 일치하는 후보를 직접 선택하세요.'):'일치하는 차량이 없습니다.'));
+          if(decision.oldMiss)show('match','2000년 이하 · 형식 미조회 · 실제 세액을 확인하세요.');
+          else if(!selected)show('match','차량 형식/과표 확인 필요 · '+(rows.length?(result.total>rows.length?'상위 '+rows.length+'건입니다. 검색 조건을 확인하세요.':'등록증과 일치하는 후보를 직접 선택하세요.'):'일치하는 차량이 없습니다.'));
         }catch{
           if(!live()||ticket!==seq)return;
           el('retry').hidden=false;show('match','차량 형식/과표 확인 필요 · 기준가격 조회 실패');
@@ -96,6 +98,7 @@
     }
     choices.addEventListener('change',()=>{
       selected=choices.value===''?null:rows[Number(choices.value)];
+      decision={};
       clearAuto();show('match',selected?'':'차량 형식/과표 확인 필요');show('value','');
       updateAddSummary();
     },{signal});
@@ -139,12 +142,14 @@
       if(!Object.hasOwn(evidence,'modelYear'))fromForm('model-year',by('new-year').value);
       const input={year:2027,category};
       for(const k of ['origin','make','name','format','fuel','model'])input[k]=el(k).value.trim();
-      const next=JSON.stringify(input);
-      if(next!==key){key=next;query(input);}
       const state=el('history').value,manufactureYear=el('year').value.trim();
       el('prior').parentElement.hidden=state!=='dealer';
       const modelYear=el('model-year').value.trim();
       const dates={acquiredOn,manufactureYear,manufactureYearMonth,modelYear};
+      const detail={...dates,generation:snote98Choice('generation'),grade:snote98Choice('grade'),
+        subgrade:typeof snote282GradeRecord==='function'?snote282GradeRecord('new')?.subgrade||'':''};
+      const next=JSON.stringify([input,detail]);
+      if(next!==key){key=next;query(input,detail);}
       let age;
       try{age=values.yearBasis(dates).age;}catch{/* Show the validation error once a price is selected. */}
       const annualUses=history(age,state==='changed');
@@ -160,16 +165,22 @@
         identity.displacementCc!=null&&'배기량 '+identity.displacementCc+'cc',identity.grossWeightKg!=null&&'총중량 '+identity.grossWeightKg+'kg',
         identity.specManagementNumber&&'제원관리번호 '+identity.specManagementNumber].filter(Boolean).join(' · '));
       const info={identity,history:state,query:input};
-      if(!selected){clearAuto();info.standardSource=standard.value?'manual':null;return info;}
+      if(!selected){
+        clearAuto();info.standardSource=standard.value?'manual':null;
+        if(decision.oldMiss&&!override&&!standard.value)info.oldMiss=true;
+        return info;
+      }
       const row=selected;
       info.source=lookup.source;
       info.selection={sheet:row.sheet,row:row.row,make:row.make,name:row.name,format:row.format,model:row.model,
-        origin:row.origin,category:row.category,fuel:row.fuel,priceWon:row.priceWon,matched:row===match?'exact':'manual'};
-      const matchLabel=row===match?(row.eco?'6개 항목 일치':'5개 항목 일치 (일반표에 연료원 없음)'):'직접 선택';
-      show('match',[matchLabel,row.make,row.name||row.model,row.format&&'형식 '+row.format,row.fuel,row.sheet+' '+row.row+'행'].filter(Boolean).join(' · '));
+        origin:row.origin,category:row.category,fuel:row.fuel,priceWon:row.priceWon,matched:decision.reason?'likely':row===match?'exact':'manual'};
+      if(decision.reason)info.selection.reason=decision.reason;
+      if(decision.inferredOrigin)info.selection.originSource='official';
+      const matchLabel=decision.reason?'유력 · '+decision.reason:row===match?(row.eco?'6개 항목 일치':'5개 항목 일치 (일반표에 연료원 없음)'):'직접 선택';
+      show('match',[matchLabel,decision.inferredOrigin&&(row.origin==='domestic'?'고시표 국산':'고시표 외산'),row.make,row.name||row.model,row.format&&'형식 '+row.format,row.fuel,row.sheet+' '+row.row+'행'].filter(Boolean).join(' · '));
       let text='공식 기준가격 '+won(row.priceWon);
       try{
-        if(!input.origin)throw Error('국산·외산 구분을 확인해 주세요.');
+        if(!input.origin&&!decision.inferredOrigin)throw Error('국산·외산 구분을 확인해 주세요.');
         if(identity.firstRegistrationDate && (identity.firstRegistrationDate>acquiredOn ||
             identity.firstRegistrationDate.slice(0,4)<(manufactureYear||build)))
           throw Error('최초등록일과 제작연도를 확인해 주세요.');

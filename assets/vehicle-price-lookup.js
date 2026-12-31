@@ -135,5 +135,103 @@
     const match=resolve(official,request(official),result.candidates);
     return {...result,match};
   }
-  return Object.freeze({source, search, verifiedSearch});
+  // Compare the complete model and trim. Sport, M Sport Pro and special
+  // editions remain distinct. The registration and workbook strings stay raw.
+  function bmwSportLabel(value) {
+    const compact=key(value).replace(/^BMW/,'');
+    const suffix=/M-?(?:스포츠(?:패키지)?|SPORT(?:PACKAGE)?|SP)$/u;
+    return suffix.test(compact)?compact.replace(suffix,'MSPORT'):null;
+  }
+  function bmwSportRows(rows,name,grade,trim){
+    const title=name.replace(/^BMW/,'');
+    const spec=grade+trim;
+    const full=bmwSportLabel(title),option=bmwSportLabel(spec);
+    if(!full&&!option)return null;
+    if(full&&spec&&!option)return [];
+    const keys=new Set();
+    if(full){
+      if(!spec||option==='MSPORT'||full===option||full.endsWith(option))keys.add(full);
+    }else if(option){
+      // For example, Z4 + sDrive20i MSP or 3시리즈 + 320i M 스포츠.
+      keys.add(title+option);
+      if(/^[1-8](?:시리즈|SERIES)$/.test(title)&&option.startsWith(title[0]))keys.add(option);
+      if(option.startsWith(title))keys.add(option);
+      if(option!=='MSPORT'&&title.endsWith(option.slice(0,-'MSPORT'.length)))keys.add(title+'MSPORT');
+    }
+    return rows.filter(row=>keys.has(bmwSportLabel(row.name)));
+  }
+  // Use only complete, verified format results. A probable selection never
+  // changes the underlying OCR data or the exact-match contract of search().
+  function purchaseDecision(input,result,detail={}) {
+    const {candidates,match,total}=result;
+    const original={row:match||null};
+    if(!input.name||!input.make||!input.format||!request(input)||
+       total!==candidates.length||input.model&&key(input.model)!==key(input.name))return original;
+    // Only infer an origin for a probable row when the complete lookup
+    // returned one origin across all candidates. Never infer it from a brand.
+    if(!input.origin){
+      const origins=new Set(candidates.map(r=>r.origin));
+      if(origins.size!==1)return original;
+      const origin=candidates[0].origin;
+      if(!['domestic','imported'].includes(origin))return original;
+      const inferred=purchaseDecision({...input,origin},result,detail);
+      return inferred.reason?{...inferred,inferredOrigin:origin}:original;
+    }
+    const norm=v=>key(String(v||''));
+    const make=norm(input.make),name=norm(input.name),format=norm(input.format);
+    const generation=norm(detail.generation),grade=norm(detail.grade),trim=norm(detail.subgrade);
+    const years=[detail.modelYear,detail.manufactureYear,detail.manufactureYearMonth?.slice(0,4)].filter(Boolean);
+    const modelYear=String(detail.modelYear||'');
+    const same=candidates.filter(r=>r.kind==='format'&&r.category===categories.get(input.category)&&
+      r.origin===input.origin&&r.formatKey===format);
+    if(!same.length&&!match){
+      const old=years.length>0&&(!detail.manufactureYearMonth||!detail.manufactureYear||
+        String(detail.manufactureYear)===detail.manufactureYearMonth.slice(0,4))&&years.every(y=>/^(19\d\d|2000)$/.test(String(y)));
+      return old&&total===0?{row:null,oldMiss:true}:original;
+    }
+    const desired=aliases.get(make)||make;
+    const mini=['미니','MINI','BMW'].includes(make)&&input.origin==='imported'&&
+      ['클럽맨','쿠퍼클럽맨','미니쿠퍼클럽맨','CLUBMAN','COOPERCLUBMAN','MINICOOPERCLUBMAN'].includes(name);
+    // Only interpret the year-list notation for MINI Cooper Clubman.
+    // Never derive model year from manufacture date or first registration.
+    if(mini){
+      if(!/^20\d{2}$/.test(modelYear)||Number(modelYear)>input.year||
+         (generation&&!['쿠퍼클럽맨','MINICOOPERCLUBMAN','COOPERCLUBMAN'].includes(generation)))return original;
+      const options=same.filter(row=>{
+        if(row.makeKey!=='BMW')return false;
+        const suffix=/^MINI\s+Cooper\s+Clubman\s*\((\d{2}(?:\s+\d{2})*)\)$/i.exec(row.name.trim());
+        return suffix&&suffix[1].split(/\s+/).includes(modelYear.slice(-2));
+      });
+      return decide(options,'클럽맨 모델연도 '+modelYear+'년');
+    }
+    const brand=globalThis.SnoteRegistrationCatalog?.classify(input.name);
+    const makes=new Set([make,desired]);
+    if(brand?.labels.includes(make))for(const label of brand.labels)makes.add(label);
+    const family=same.filter(r=>makes.has(r.makeKey));
+    function decide(options,reason){
+      if(options.length!==1)return {row:null};
+      const row=options[0];
+      if(row.eco ? !row.fuelKey||row.fuelKey!==norm(input.fuel) :
+         !row.rawCategory||input.fuel&&!['휘발유','가솔린','경유','디젤','LPG','엘피지'].includes(norm(input.fuel)))return {row:null};
+      return row===match?original:{row,reason};
+    }
+    if(make==='BMW'){
+      const options=bmwSportRows(family,name,grade,trim);
+      if(options)return decide(options,'BMW M 스포츠 등급 표기 대조');
+    }
+    // Do not let a generic name override a more specific selected trim.
+    let label='';
+    if(['포르쉐','PORSCHE'].includes(make)&&['카이엔','CAYENNE'].includes(name)&&grade){
+      if(grade!=='3.0'||trim||generation&&!/^(카이엔|CAYENNE)(\(PO536\))?$/.test(generation))return {row:null};
+      label='CAYENNE';
+    }else if(make==='현대'&&name==='스타렉스'&&generation==='그랜드스타렉스')label='그랜드스타렉스';
+    else if(make==='현대'&&name==='제네시스'&&generation==='제네시스쿠페')label='제네시스쿠페';
+    else if(make==='기아'&&name==='K5'&&generation==='K5하이브리드')label='K5하이브리드';
+    else if(make==='기아'&&name==='카니발'&&grade.includes('하이리무진'))label='카니발하이리무진';
+    else if(desired==='MERCEDES-BENZ'&&['GLC-클래스','GLC클래스','GLC-CLASS'].includes(name)&&grade==='GLC300E4MATIC')label='GLC300E4MATIC';
+    if(label)return decide(family.filter(r=>r.nameKey===label),'분류표 차명·등급 대조');
+    if(match)return original;
+    return decide(family.filter(r=>r.nameKey===name),'제조사·차명·형식 표기 대조');
+  }
+  return Object.freeze({source, search, verifiedSearch, purchaseDecision});
 });
