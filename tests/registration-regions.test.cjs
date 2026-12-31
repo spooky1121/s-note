@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const vm = require('node:vm');
-const {detect,plan} = require('../assets/registration-regions.js');
+const {detect,plan,paperFrames} = require('../assets/registration-regions.js');
 
 // All samples are hand-drawn synthetic lines and anonymous rectangular marks.
 const main = [[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]];
@@ -171,4 +171,35 @@ test('local threshold recovers a dark scan and never includes an unverified tabl
   for(const bad of [null,{},ambiguous,synthetic({missing:3}),synthetic({missing:5}),
     synthetic({rows:Array(7).fill(main[0])}),{...image,data:new Uint8Array(image.data.length)}])
     assert.equal(plan(bad),null);
+});
+
+test('paper proposals locate the off-centre sheet and preserve source pixels',()=>{
+  const sheet=synthetic({specs:true,scale:.5});
+  const width=1550,height=1080;
+  for(const shade of [43,220,245]){
+    const data=new Uint8Array(width*height).fill(shade);
+    for(let i=0;i<sheet.height;i++){
+      data.set(sheet.data.subarray(i*sheet.width,(i+1)*sheet.width),(i+240)*width+920);
+    }
+    const before=data.slice();
+    const scene={data,width,height},frames=paperFrames(scene);
+    if(shade===245){
+      assert.equal(frames.length,0);
+      const bands=paperFrames(scene,true);
+      // The paper edges are invisible. Require the printable area from
+      // the date through the last specification row to fit in the proposal.
+      assert.ok(bands.some(b=>b.cx-b.width/2<960&&b.cx+b.width/2>1360&&
+        b.cy-b.height/2<310&&b.cy+b.height/2>562));
+    }else{
+      assert.equal(frames.length,1);
+      const [r]=frames;
+      assert.ok(Math.abs(r.cx-1160)<5&&Math.abs(r.cy-576)<5);
+      assert.ok(Math.abs(r.width-480)<8&&Math.abs(r.height-672)<8);
+    }
+    assert.deepEqual(data,before);
+  }
+  for(const bad of [null,{}, {...sheet,data:new Uint8Array(8)}, {...sheet,data:new Uint8Array(sheet.data.length)}]){
+    assert.deepEqual(paperFrames(bad),[]);
+    assert.deepEqual(paperFrames(bad,true),[]);
+  }
 });

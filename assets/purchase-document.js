@@ -116,7 +116,7 @@
      if(!scan){
        const crop=await SnoteRegistrationCrop.purchase(file,valid);
        if(!valid())return;
-       if(!crop)return status('차량 정보 표를 구분하지 못해 전송하지 않았습니다. 등록증 전체가 선명하게 보이도록 다시 찍거나 직접 입력하세요.','error');
+       if(!crop)return status('등록증을 구분하지 못해 전송하지 않았습니다. 등록증 한 장만 화면에 크게 보이도록 다시 찍거나 직접 입력하세요.','error');
        timer=setTimeout(()=>controller.abort(),60000);
        const fields=await snote334RecognizeVisionFields(crop.blob,valid,controller.signal,(_,copy)=>{if(valid())status(copy);},true);
        if(!valid())return;

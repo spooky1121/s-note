@@ -9,8 +9,8 @@ const {database,read}=require('./vehicle-prices-2027.sql.cjs');
 const {extractRegistrationReport}=require('../functions/_shared/registration-extract.mjs');
 const text=['차종 중형 승용','용도 자가용','차명 Model Y Long Range','형식 및 모델연도 003 2025',
   '제작연월 2024.11','원동기형식 3D3','연료의 종류 전기','최초등록일 2025-01-02'].join('\n');
-async function attach(p,kind){
- return p.evaluate(async kind=>{
+async function attach(p,kind,scene){
+ return p.evaluate(async ({kind,scene})=>{
    const c=document.createElement('canvas'),rotate=kind==='sideways';
    c.width=rotate?1344:960;c.height=rotate?960:1344;
    const g=c.getContext('2d');
@@ -18,10 +18,12 @@ async function attach(p,kind){
    if(rotate){g.translate(672,480);g.rotate(Math.PI/2+.082);g.translate(-480,-672);}
    if(kind!=='blank'){
      function table(top,span,rows){
+       // Keep the rules about a pixel wide after shrinking a page onto the desk.
+       const rule=scene?2:1;
        g.fillStyle='black';
        for(let i=0;i<=rows.length;i++){
-         g.fillRect(80,top+i*32,span+1,1);
-         if(i<rows.length)for(const r of [0,...rows[i],1])g.fillRect(80+Math.round(span*r),top+i*32,1,32);
+         g.fillRect(80,top+i*32,span+rule,rule);
+         if(i<rows.length)for(const r of [0,...rows[i],1])g.fillRect(80+Math.round(span*r),top+i*32,rule,32);
        }
      }
      table(172,800,[[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],[.06,.16,.5,.66],[.06,.16]]);
@@ -39,12 +41,60 @@ async function attach(p,kind){
        g.fillStyle=shade;g.fillRect(0,0,960,1344);
      }
    }
+   if(scene){
+     const desk=document.createElement('canvas');desk.width=1800;desk.height=1300;
+     const surface=desk.getContext('2d');
+     surface.fillStyle=scene==='white'?'white':'#463a34';surface.fillRect(0,0,desk.width,desk.height);
+     // A larger blank sheet competes with the off-centre registration.
+     if(scene==='pair')surface.drawImage(c,100,160,600,840);
+     else if(scene!=='empty'){
+       surface.fillStyle='white';surface.fillRect(80,100,680,952);
+     }
+     surface.translate(1280,760);
+     surface.rotate((scene==='landscape'?93:scene==='white'?-17:3)*Math.PI/180);
+     surface.drawImage(c,-300,-420,600,840);
+     const blob=await new Promise(r=>desk.toBlob(r));
+     window.syntheticDocument=new File([blob],'desk.png',{type:'image/png'});
+     return;
+   }
    const dt=new DataTransfer(),blob=await new Promise(r=>c.toBlob(r));
    dt.items.add(new File([blob],'synthetic.png',{type:'image/png'}));
    const file=document.querySelector('#purchase-doc input');file.files=dt.files;file.dispatchEvent(new Event('change'));
    window.syntheticDocument=blob;
    return blob.size;
- },kind);
+ },{kind,scene});
+}
+async function checkCrops(p,scene,data){
+  const pixels=await p.evaluate(async data=>{
+    async function sample(blob){
+      const image=await createImageBitmap(blob);
+      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+      const g=c.getContext('2d');g.drawImage(image,0,0);image.close();
+      const rgba=g.getImageData(0,0,c.width,c.height).data;
+      let ink=0,red=0,blue=0;
+      for(let i=0;i<rgba.length;i+=4){
+        if(rgba[i]<130)ink++;
+        if(rgba[i]>rgba[i+1]+90&&rgba[i]>rgba[i+2]+90)red++;
+        if(rgba[i+2]>rgba[i]+90&&rgba[i+2]>rgba[i+1]+90)blue++;
+      }
+      return {ink,red,blue};
+    }
+    const file=window.syntheticDocument;
+    const purchase=data?new Blob([Uint8Array.from(atob(data),v=>v.charCodeAt(0))])
+      :(await SnoteRegistrationCrop.purchase(file,()=>true))?.blob;
+    const crop=await SnoteRegistrationCrop.propose(file);
+    const approved=SnoteRegistrationCrop.approved(crop);
+    return {purchase:purchase?await sample(purchase):null,audit:crop?await sample(crop):null,approved};
+  },data);
+  if(scene==='pair'||scene==='empty'){
+    assert.equal(pixels.purchase,null,scene+' purchase');assert.equal(pixels.audit,null,scene+' audit');
+    return;
+  }
+  assert(pixels.purchase&&pixels.audit,'Expected both crops for '+scene);
+  for(const part of [pixels.purchase,pixels.audit]){
+    assert(part.ink>300);assert.equal(part.red,0,'No owner/address/inspection marks sent to OCR');
+  }
+  assert(pixels.purchase.blue>300);assert.equal(pixels.audit.blue,0);assert.equal(pixels.approved,false);
 }
 async function run(db,width){
  const f=await W.setup(width),p=f.page,el=id=>p.locator('#'+id);
@@ -66,6 +116,11 @@ async function run(db,width){
   });
   assert(await el('purchase-doc').isVisible());
   const analyze=p.locator('#purchase-doc [data-doc=run]');
+  for(const scene of width===1440?['portrait','pair','empty']:['landscape','white']){
+    await attach(p,scene==='empty'?'blank':'upright',scene);
+    await checkCrops(p,scene);
+  }
+  assert.equal(calls,0);
   await attach(p,'blank');
   await analyze.click();
   await p.waitForFunction(()=>document.querySelector('#purchase-doc p').dataset.state==='error');
@@ -83,29 +138,7 @@ async function run(db,width){
   assert(await analyze.isDisabled());
   assert.equal(calls,1);
   assert(body.length>0&&body.length<=6*1024*1024);
-  const pixels=await p.evaluate(async data=>{
-    async function sample(blob){
-      const image=await createImageBitmap(blob);
-      const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
-      const g=c.getContext('2d');g.drawImage(image,0,0);image.close();
-      const rgba=g.getImageData(0,0,c.width,c.height).data;
-      let ink=0,red=0,blue=0;
-      for(let i=0;i<rgba.length;i+=4){
-        if(rgba[i]<130)ink++;
-        if(rgba[i]>rgba[i+1]+90&&rgba[i]>rgba[i+2]+90)red++;
-        if(rgba[i+2]>rgba[i]+90&&rgba[i+2]>rgba[i+1]+90)blue++;
-      }
-      return {ink,red,blue};
-    }
-    const crop=await SnoteRegistrationCrop.propose(window.syntheticDocument);
-    const approved=SnoteRegistrationCrop.approved(crop);
-    return {purchase:await sample(new Blob([Uint8Array.from(atob(data),v=>v.charCodeAt(0))])),
-      audit:await sample(crop),approved};
-  },body.toString('base64'));
-  for(const part of [pixels.purchase,pixels.audit]){
-    assert(part.ink>300);assert.equal(part.red,0,'No owner/address/inspection marks sent to OCR');
-  }
-  assert(pixels.purchase.blue>300);assert.equal(pixels.audit.blue,0);assert.equal(pixels.approved,false);
+  await checkCrops(p,'OCR upload',body.toString('base64'));
   if(width===390){
     assert.equal(await el('new-registration-format').inputValue(),'1003','Keep direct edits');
     await el('new-registration-format').fill('003');

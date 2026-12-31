@@ -27,23 +27,61 @@
     }
     ctx.putImageData(frame,0,0);
   }
+  function locate(bitmap,canvas,ctx,specsOnly){
+    function read({width,height,cx,cy,tilt}){
+      const scale=Math.min(1,1600/Math.max(width,height));
+      canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(-tilt);
+      ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
+      ctx.restore();
+      const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,data=new Uint8Array(rgba.length/4);
+      for(let i=0;i<data.length;i++)data[i]=(rgba[i*4]+rgba[i*4+1]*2+rgba[i*4+2])>>2;
+      return {image:{width:canvas.width,height:canvas.height,data},scale,cx,cy,tilt};
+    }
+    function check({image,scale,cx,cy,tilt}){
+      const plan=SnoteRegistrationRegions.plan(image,{specsOnly});
+      return plan&&{...plan,scale,cx,cy,angle:plan.angle-tilt};
+    }
+    const {width,height}=bitmap;
+    const scene=read({width,height,cx:width/2,cy:height/2,tilt:0});
+    let frames=SnoteRegistrationRegions.paperFrames(scene.image);
+    const visiblePaper=frames.length>0;
+    if(!visiblePaper){
+      const original=check(scene);
+      if(original)return original;
+      frames=SnoteRegistrationRegions.paperFrames(scene.image,true);
+    }
+    if(frames.length>4)return null;
+    let found=null;
+    for(let i=0;i<frames.length;i++){
+      const frame=frames[i];
+      // Re-read the sheet from the source. Enlargement of a downsampled
+      // photograph loses the fine lines that separate the owner cells.
+      const s=scene.scale;
+      if(Math.min(frame.width,frame.height)/s<360)continue;
+      const match=check(read({width:frame.width/s,height:frame.height/s,tilt:frame.tilt,
+        cx:width/2+(frame.cx-scene.image.width/2)/s,cy:height/2+(frame.cy-scene.image.height/2)/s}));
+      if(!match)continue;
+      if(found)return null;
+      found=match;
+      // Each band on a light surface has two possible reading directions.
+      if(!visiblePaper&&i%2===0)i++;
+    }
+    // Already tightly framed scans still use the original local detector.
+    return found||(visiblePaper&&frames.length===1?check(scene):null);
+  }
   async function compose(file,specsOnly,active){
     const bitmap=await createImageBitmap(file), canvas=document.createElement('canvas');
     try{
       if(!active())return null;
-      const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
-      canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data, data=new Uint8Array(rgba.length/4);
-      for(let i=0;i<data.length;i++)data[i]=(rgba[i*4]+rgba[i*4+1]*2+rgba[i*4+2])>>2;
-      const plan=SnoteRegistrationRegions.plan({width:canvas.width,height:canvas.height,data},{specsOnly});
+      const plan=locate(bitmap,canvas,ctx,specsOnly);
       if(!plan||!active())return null;
 
       // Keep each labelled row intact. Stack with white gutters so Vision
       // cannot read a neighbouring cell from another strip on the same line.
-      const {boxes,width,height,angle}=plan;
+      const {boxes,width,height,angle,scale,cx,cy}=plan;
       const strips=boxes[0].date?[boxes[0].date,...boxes]:boxes;
       const gap=Math.max(8,Math.round(width*.014));
       const w=Math.max(...strips.map(r=>r.width))+gap*2;
@@ -58,7 +96,7 @@
         ctx.beginPath();ctx.rect(gap,top,r.width,r.height);ctx.clip();
         ctx.translate(gap-r.x+width/2,top-r.y+height/2);
         ctx.rotate(angle);
-        ctx.drawImage(bitmap,-bitmap.width*scale/2,-bitmap.height*scale/2,bitmap.width*scale,bitmap.height*scale);
+        ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
         ctx.restore();
         if(r.rules){
           ctx.save();

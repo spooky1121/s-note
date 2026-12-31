@@ -256,5 +256,102 @@
     }
     return matches.length===1?matches[0]:null;
   }
-  return Object.freeze({detect,plan});
+  // Search on a coarse copy only. A rectangle is a proposal, never authority
+  // to send an image. The full registration table guards in plan() still apply.
+  function paperFrames(image,table=false){
+    const {width,height,data}=image||{};
+    if(!Number.isInteger(width)||!Number.isInteger(height)||Math.min(width,height)<64||
+       Math.max(width,height)>1600||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||
+       data.length!==width*height)return [];
+    const step=Math.max(3,Math.ceil(Math.max(width,height)/400));
+    const w=Math.floor(width/step),h=Math.floor(height/step);
+    const pixels=new Uint8Array(w*h),hist=new Uint32Array(256);
+    let sum=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      // Bright samples bridge the printed rules inside a sheet. On a white
+      // desk the second pass uses the dark rules as the connected component.
+      let light=table?255:0;
+      for(let j=0;j<step;j++){
+        const offset=(y*step+j)*width+x*step;
+        for(let i=0;i<step;i++)light=table?Math.min(light,data[offset+i]):Math.max(light,data[offset+i]);
+      }
+      pixels[y*w+x]=light;hist[light]++;sum+=light;
+    }
+    // Otsu class separation, using the midpoint of the two brightness
+    // means to avoid treating minor JPEG noise as the paper edge.
+    const n=pixels.length;
+    let count=0,total=0,best=0,threshold=0;
+    for(let i=0;i<255;i++){
+      count+=hist[i];total+=hist[i]*i;
+      if(count<n*.02||n-count<n*.02)continue;
+      const lo=total/count,hi=(sum-total)/(n-count);
+      const score=count*(n-count)*(hi-lo)**2;
+      if(hi-lo>=10&&score>best){best=score;threshold=(lo+hi)/2;}
+    }
+    if(table){
+      if(sum/n<205)return [];
+      threshold=Math.min(205,sum/n-38);
+    }else if(!best)return [];
+    const seen=new Uint8Array(n),queue=new Int32Array(n);
+    const frames=[];
+    for(let k=0;k<n;k++){
+      if(seen[k])continue;
+      const bright=pixels[k]>=threshold;
+      let size=0;
+      function visit(i){
+        if(!seen[i]&&(pixels[i]>=threshold)===bright){
+          seen[i]=1;queue[size++]=i;
+        }
+      }
+      visit(k);
+      for(let head=0;head<size;head++){
+        const i=queue[head],x=i%w;
+        if(x)visit(i-1);
+        if(x<w-1)visit(i+1);
+        if(i>=w)visit(i-w);
+        if(i<n-w)visit(i+w);
+      }
+      if(table){
+        if(bright||size<100)continue;
+      }else if(size<Math.max(800,n*.02)||size>n*.94)continue;
+      const left=new Int16Array(h).fill(w),right=new Int16Array(h).fill(-1);
+      for(let i=0;i<size;i++){
+        const x=queue[i]%w,y=(queue[i]/w)|0;
+        left[y]=Math.min(left[y],x);right[y]=Math.max(right[y],x);
+      }
+      // The extreme projections of each row occur at its two endpoints.
+      // Fit a rotated rectangle without retaining the full contour.
+      let rect=null;
+      for(let deg=-45;deg<45;deg++){
+        const tilt=deg*Math.PI/180,c=Math.cos(tilt),s=Math.sin(tilt);
+        let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+        for(let y=0;y<h;y++){
+          if(right[y]<0)continue;
+          const l=left[y],r=right[y];
+          x0=Math.min(x0,l*c+y*s);x1=Math.max(x1,r*c+y*s);
+          y0=Math.min(y0,y*c-l*s,y*c-r*s);y1=Math.max(y1,y*c-l*s,y*c-r*s);
+        }
+        const a=x1-x0+1,b=y1-y0+1;
+        if(!rect||a*b<rect.area)rect={area:a*b,tilt,width:a*step,height:b*step,
+          cx:((x0+x1)*c-(y0+y1)*s+1)*step/2,cy:((x0+x1)*s+(y0+y1)*c+1)*step/2};
+      }
+      const ratio=Math.min(rect.width,rect.height)/Math.max(rect.width,rect.height);
+      if(table){
+        // The first five registration rows form one wide band. Leave
+        // enough space above it for the date and below for the specs.
+        const span=Math.max(rect.width,rect.height);
+        if(ratio<.10||ratio>.38||span<step*40||size<rect.area*.10)continue;
+        const tilt=rect.tilt+(rect.height>rect.width?Math.PI/2:0);
+        for(const offset of [.42*span,-.42*span]){
+          frames.push({width:span*1.18,height:span*1.46,tilt,
+            cx:rect.cx-Math.sin(tilt)*offset,cy:rect.cy+Math.cos(tilt)*offset});
+        }
+        continue;
+      }
+      if(size<rect.area*.72||rect.area>n*.96||ratio<.49||ratio>.9)continue;
+      frames.push(rect);
+    }
+    return frames;
+  }
+  return Object.freeze({detect,plan,paperFrames});
 });
