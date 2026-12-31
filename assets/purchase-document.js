@@ -125,7 +125,7 @@
      }
      const {fields}=scan;
      const e=fields.taxEvidence||{},conflicts=new Set(e.conflicts||[]);
-     const clean=(k,v)=>{const value=zc77Sanitize(k,v);return zc77Valid(k,value)?value:'';};
+     const clean=SnoteRegistrationComparison.visionValue;
      const raw={...e,model:clean('model',e.model||fields.model),registrationFormat:clean('registrationFormat',e.registrationFormat||fields.registrationFormat),
        manufactureYearMonth:clean('manufactureYearMonth',e.manufactureYearMonth||fields.manufactureYearMonth)};
      for(const k of conflicts)delete raw[k];

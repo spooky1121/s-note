@@ -3,7 +3,8 @@
 // still be reviewed. Never fall back to sending a full scan.
 (() => {
   'use strict';
-  const reviewed=new WeakSet(),proposed=new WeakSet();
+  const reviewed=new WeakSet();
+  let proposed=new WeakSet(),approvedAudit=new WeakSet();
   let cancel=()=>{},epoch=0;
   // Estimate paper brightness in small tiles. Keep anti-aliased character
   // edges and colour, including when one side of a photo is in shadow.
@@ -82,6 +83,18 @@
       // Keep each labelled row intact. Stack with white gutters so Vision
       // cannot read a neighbouring cell from another strip on the same line.
       const {boxes,width,height,angle,scale,cx,cy}=plan;
+      // Never send partial tables, ambiguous boundaries or arbitrary
+      // manual selections through the stored-document audit bridge.
+      if(specsOnly){
+        const [first,second,third,spec]=boxes;
+        if(boxes.length!==4||!first.date||first.date.x!==first.x||
+          first.date.y+first.date.height>first.y||first.y+first.height>second.y||
+          second.y+second.height>third.y||third.y+third.height>=spec.y||
+          first.x<second.x+second.width*.42||third.x<second.x+second.width*.42||
+          spec.x+spec.width>second.x+second.width*.52||
+          [first.date,...boxes].some(r=>!(r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
+            r.x+r.width<=width&&r.y+r.height<=height)))return null;
+      }
       const strips=boxes[0].date?[boxes[0].date,...boxes]:boxes;
       const gap=Math.max(8,Math.round(width*.014));
       const w=Math.max(...strips.map(r=>r.width))+gap*2;
@@ -229,7 +242,10 @@
     },
     confirmPreview(blob){
       if(!proposed.has(blob))return false;
-      proposed.delete(blob);reviewed.add(blob);return true;
-    },approved:blob=>reviewed.has(blob),cancel(){epoch++;cancel();cancel=()=>{};}});
+      proposed.delete(blob);approvedAudit.add(blob);return true;
+    },
+    consume:blob=>approvedAudit.delete(blob),
+    approved:blob=>reviewed.has(blob)||approvedAudit.has(blob),
+    cancel(){epoch++;proposed=new WeakSet();approvedAudit=new WeakSet();cancel();cancel=()=>{};}});
   window.addEventListener('snote:auth-reset',()=>window.SnoteRegistrationCrop.cancel());
 })();

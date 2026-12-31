@@ -4517,6 +4517,7 @@ function updateVehicleVINAction(){
  if(analysis)analysis.hidden=!allowed||!busy;
 }
 async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=()=>{},taxReview=false){
+ if(/(^|\.)preview\.chatgpt\.site$/i.test(location.hostname.replace(/\.$/,'')))throw Error('미리보기에서는 등록증을 전송할 수 없습니다.');
  const cloud=window.zc86Cloud;
  if(!cloud?.ready||typeof cloud.getAccessToken!=='function')throw Error('로그인을 확인한 뒤 다시 시도해 주세요.');
  if(location.protocol!=='https:'&&location.hostname!=='localhost')throw Error('보안 연결에서 등록증 분석을 사용해 주세요.');
