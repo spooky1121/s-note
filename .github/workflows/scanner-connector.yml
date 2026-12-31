@@ -70,7 +70,17 @@ jobs:
         if: success()
         run: |
           $exe = (Resolve-Path dist/windows/SnoteScanner.exe).Path
-          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru
+          $stdout = Join-Path $env:RUNNER_TEMP 'snote-scanner-selftest.stdout.txt'
+          $stderr = Join-Path $env:RUNNER_TEMP 'snote-scanner-selftest.stderr.txt'
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (Test-Path $stdout) { Get-Content $stdout | Write-Output }
+          if (Test-Path $stderr) { Get-Content $stderr | Write-Output }
+          if ($test.ExitCode -ne 0) {
+            $detail = if (Test-Path $stderr) { [string](Get-Content $stderr -Raw) } else { 'No native self-test diagnostics' }
+            if ($detail.Length -gt 4000) { $detail = $detail.Substring($detail.Length - 4000) }
+            $detail = $detail.Replace('%', '%25').Replace([string][char]13, '%0D').Replace([string][char]10, '%0A')
+            Write-Output "::error title=Generated native image self-test::$detail"
+          }
           if ($test.ExitCode -ne 0) { throw "Windows native codec test failed: $($test.ExitCode)" }
       - name: Package the tested connector and installation guide
         run: |
