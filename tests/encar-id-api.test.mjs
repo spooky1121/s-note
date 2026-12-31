@@ -63,7 +63,16 @@ function fixture(t,config={}){
 }
 async function run(handler,req=request(),env=ENV){const response=await handler({request:req,env});assert.match(response.headers.get('Cache-Control'),/no-store.*private/);assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff');assert.equal(response.headers.get('Cross-Origin-Resource-Policy'),'same-origin');assert.match(response.headers.get('Content-Type'),/^application\/json/);return{response,status:response.status,body:await response.json()};}
 function noTraffic(state){assert.deepEqual(state.calls,[]);assert.deepEqual(state.providers,[]);assert.deepEqual(state.probes,[]);assert.deepEqual(state.events,[]);assert.deepEqual(state.searches,[]);assert.deepEqual(state.extracts,[]);}
-async function until(check){for(let n=0;n<1000;n++){if(check())return;await new Promise(resolve=>setImmediate(resolve));}assert.fail('Synthetic request did not reach its expected barrier');}
+// Provider-key work can finish after thousands of event-loop turns on CI.
+// Wait on real elapsed time without ticking the mocked request deadline.
+const realDelay=globalThis.setTimeout;
+async function until(check){
+ const deadline=performance.now()+2000;
+ while(!check()){
+  if(performance.now()>=deadline)assert.fail('Synthetic request did not reach its expected barrier');
+  await new Promise(resolve=>realDelay(resolve,2));
+ }
+}
 test('rejected advertisement IDs validate before authentication with strict type, uniqueness and count bounds',async t=>{
  const s=fixture(t),handler=createEncarIdHandler({lookup:s.lookup,probe:s.probe});
  for(const excludeIds of[null,{},false,'43123456',123,[null],[43123456],[''],[' 43123456'],['43123456 '],['01234567'],['12345'],['1234567890123'],['https://private.invalid'],['43123456','43123456'],Array.from({length:MAX_EXCLUDED_IDS+1},(_,i)=>String(999999999999-i))]){
