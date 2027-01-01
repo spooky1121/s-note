@@ -1,5 +1,5 @@
 // Customer transfer estimates in whole won, before any relief.
-import {EV_QUOTE_LIST,activeQuoteBev,conflictingEvFuel,evQuoteCapWon,evQuoteDateConflict,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
+import {EV_QUOTE_LIST,activeQuoteBev,conflictingBevEvidence,ordinaryQuoteBev,evQuoteCapWon,evQuoteDateConflict,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
 import policy from './quote-rules/tax.mjs';
 const {noncommercial_passenger:passenger, noncommercial_light:light,
   noncommercial_van_truck_special:other, commercial} = policy.ratesBp;
@@ -151,7 +151,8 @@ export function quoteRelief(input, eco, grossWon, manualEV = false, ecoVersion) 
   const capWon = evQuoteCapWon(acquiredOn);
   const eligible = capWon > 0 && evQuoteListCovers(acquiredOn,ecoVersion) &&
     technology === 'BEV' && category === 'passenger' && use === 'private' &&
-    activeQuoteBev(eco,acquiredOn) && !input.legalException && !conflictingEvFuel(input.fuel);
+    activeQuoteBev(eco,acquiredOn) && !input.legalException &&
+    ordinaryQuoteBev(input.make,input.name) && !conflictingBevEvidence(input,acquiredOn);
   if (eligible) {
     const source = acquiredOn < '2027-01-01' ? '지방세특례제한법 제66조제4항 (2026)' :
       '지방세특례제한법 제66조제4항 (법률 제22178호)';

@@ -116,7 +116,9 @@ test('use the acquisition day and only the most favorable eligible relief', () =
   assert.equal(estimate(electric).amountWon, 346_500);
   assert.equal(estimate({...electric, priceWon: 28_500_000}).amountWon, 0);
   assert.equal(estimate({...electric, stock: false}).amountWon, 910_000);
-  assert.equal(estimate({...electric, stock: false, acquiredOn: '2027-01-01'}).amountWon, 2_310_000);
+  assert.equal(estimate({...electric, stock: false, acquiredOn: '2027-01-01'}).amountWon, 1_410_000);
+  assert.equal(estimate({...electric, stock: false, acquiredOn: '2027-01-02'}).amountWon, 2_310_000);
+  assert.equal(estimate({...electric, stock: false, acquiredOn: '2027-01-01',priceWon:12000000}).amountWon, 0);
   assert.equal(estimate({...electric, acquiredOn: '2027-01-01'}).amountWon, 346_500);
   const light = {category: 'lightPassenger', stock: false, lightRelief: true, priceWon: 40_000_000};
   assert.equal(estimate(light).amountWon, 850_000);
@@ -176,4 +178,18 @@ test('2027 reported paid tax is independent of the estimate, including two diffe
   assert.equal(calculate(33_000_000,invoice),315_000);
   assert.equal(calculate(34_790_000,{...invoice,basisWon:31_627_273,vatWon:3_162_727}),332_080);
   assert.equal(calculate(33_000_000,{...invoice,standardWon:31_000_000}),325_500);
+});
+
+test('the EV limits agree with retail law, separately from stock eligibility and verification', async()=>{
+  const {EV_QUOTE_LIST,evQuoteCapWon}=await import('../assets/quote-ev-tax.mjs');
+  assert.equal(tax.rules.electricVerifiedThrough,EV_QUOTE_LIST.verifiedThrough);
+  for (const d of ['2026-12-31','2027-01-01','2027-12-31','2028-01-01','2029-12-31','2030-01-01','2027-02-29']){
+    assert.equal(tax.electricCapWon(d),evQuoteCapWon(d),d);
+  }
+  const d='2027-01-01';
+  for(const priceWon of [28571428,28571429,33000000,47000000]){
+    const calc=(stock,electric)=>estimate({priceWon,stock,electric,acquiredOn:d}).amountWon;
+    assert.equal(calc(true,true),Math.min(calc(true,false),calc(false,true)));
+    assert.equal(calc(false,'likely'),calc(false,false));
+  }
 });

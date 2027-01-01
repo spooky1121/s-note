@@ -192,7 +192,11 @@
     const ordinary = input.technology === 'ordinary';
     // Being in the environmental registry alone does not establish eligibility
     // for a battery-electric vehicle benefit. Bond eligibility has its own date.
-    const lookupEco = date => s.registry?.matchEco({...input,model:input.name,transferDate:date}) || hold;
+    // Do not let a non-empty malformed displacement turn into a blank
+    // (the normal value for a BEV) when parsing numeric controls.
+    const invalidCc = input.cc == null && s.controls.cc.value.trim() !== '';
+    const lookupEco = date => invalidCc ? hold :
+      s.registry?.matchEco({...input,model:input.name,transferDate:date}) || hold;
     const transferEco = ordinary ? {status:'일반'} : lookupEco(input.transferDate);
     const electric = ['BEV','BEV_BUS'].includes(input.technology);
     let eco;
@@ -200,6 +204,8 @@
       eco = {status:'불가능',reason:'순수 전기차 대상이 아닙니다.'};
     } else if (!electric) {
       eco = {status:unknown,reason:input.technology ? '수소차 감면 기준을 별도로 확인하세요.' : '동력 구분을 확인하세요.'};
+    } else if (input.manufactureYear == null && s.controls.manufactureYear.value.trim() !== '') {
+      eco = {status:unknown,reason:'제작연도를 확인하세요.'};
     } else if (!input.acquiredOn) {
       eco = {status:unknown,reason:'고객 취득일을 확인하세요.'};
     } else {

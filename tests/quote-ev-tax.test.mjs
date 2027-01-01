@@ -74,6 +74,27 @@ for(const patch of [{capacity:235},{tires:''},{rangeKm:527},{make:''},{cc:100},{
  {technology:'HEV'},{category:'truck'},{use:'business'},{legalException:true}]){
  assert.equal(relief(patch).discountWon,0,JSON.stringify(patch));
 }
+// Conflicting fuel or displacement must not be lost behind an exact
+// catalogue hit, including when the caller supplies a cached result.
+for(const fuel of ['가솔린+전기','디젤','엘피지','LＰＧ','CNG','전기+휘발유','HEV','수소전기','미상',{}]){
+ assert.equal(relief({fuel}).discountWon,0);
+ assert.equal(quoteEvTax({...input,identity:{...input.identity,fuel}}).discountWon,0);
+}
+for(const fuel of ['전기','전 기','전기차','전기자동차','전기 (배터리)','ＥＶ','BEV','electric','',null]){
+ assert.equal(relief({fuel}).discountWon,900000);
+}
+for(const cc of [1998,'1998cc','0x0','미상',false]){
+ assert.equal(quoteRelief({...car,cc},lookup(car),2800000,false,manifest.eco).discountWon,0);
+}
+for(const patch of [{manufactureYearMonth:'2027-02'},{manufactureYear:2028},
+ {manufactureYearMonth:'2027-01',manufactureYear:2026},{manufactureYearMonth:'2026-13'}]){
+ assert.equal(relief(patch).discountWon,0);
+ assert.equal(quoteEvTax({...input,identity:{...input.identity,...patch}}).discountWon,0);
+}
+assert.equal(relief({manufactureYearMonth:'2027-01',manufactureYear:2027,modelYear:2028}).discountWon,900000);
+for(const name of ['레이 EV (4인승)','봉고III EV','PV5 카고','포터Ⅱ 일렉트릭']){
+ assert.equal(quoteRelief({...car,make:'기아',name},lookup(car),2800000,false,manifest.eco).discountWon,0);
+}
 for(const patch of [{excludedFrom:car.acquiredOn},{effectiveFrom:'2027-01-02'},
  {excludedFrom:'2027-02-29'},{status:'유력'},{status:'확인 필요'},{status:'불가능'},{source:null}]){
  assert.equal(quoteRelief(car,{...lookup(car),...patch},2800000,false,manifest.eco).discountWon,0);

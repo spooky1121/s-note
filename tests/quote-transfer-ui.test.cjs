@@ -196,6 +196,7 @@ test('only a confirmed registry row in the verified period reduces tax, with no 
   })});
   await ui.start({saleWon:30000000});
   input('category','passenger'); input('use','private'); input('technology','BEV');
+  input('make','테슬라'); input('name','Model 3 Long Range');
   input('acquiredOn','2026-12-31');
   for (const status of ['유력','확인 필요','불가능']) {
     input('tires',status);

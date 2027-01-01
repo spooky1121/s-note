@@ -93,6 +93,24 @@ async function suite(width) {
     await amount(315000);
     await el('new-tax-electric').check();
     await amount(315000);
+    // Same 30M documented supply price, with and without the stock benefit.
+    const changeDay=async day=>el('new-purchase-date').evaluate((e,v)=>{
+      e.value=v;
+      e.dispatchEvent(new Event('input',{bubbles:true}));
+      e.dispatchEvent(new Event('change',{bubbles:true}));
+    },day);
+    await el('new-tax-stock').uncheck();
+    await amount(700000);
+    await changeDay('2027-01-01');
+    await amount(1200000);
+    await el('new-tax-stock').check();
+    await amount(315000);
+    await el('new-tax-stock').uncheck();
+    await changeDay('2027-01-02');
+    await amount(2100000);
+    await changeDay('2026-12-30');
+    await el('new-tax-stock').check();
+    await amount(315000);
     await checkWidth(p,'new',width);
     await el('new-buy').fill('34790000');
     assert.equal(await el('new-tax-vat').isChecked(),false);

@@ -106,6 +106,20 @@ async function check(width, confirmedZero) {
     await edit({acquiredOn:'2026-12-31'});
     await checkQuote({status:'확정',discount:1400000});
     await edit({acquiredOn:'2027-01-01',saleWon:40000000});
+    for(const fuel of ['가솔린+전기','디젤','엘피지','LＰＧ','CNG']){
+      await edit({fuel});
+      await checkQuote({sale:40000000});
+    }
+    await edit({fuel:'전기',cc:'1998cc'});
+    await checkQuote({sale:40000000,status:'확인 필요'});
+    assert.equal(await field('cc').getAttribute('aria-invalid'),'true');
+    await edit({cc:1998});
+    await checkQuote({sale:40000000,status:'확인 필요'});
+    await edit({cc:0,manufactureYearMonth:'2027-02'});
+    await checkQuote({sale:40000000});
+    await edit({manufactureYearMonth:'',manufactureYear:'2028'});
+    await checkQuote({sale:40000000});
+    await edit({manufactureYear:''});
     const confirmed = await checkQuote({sale:40000000,status:'확정',discount:900000});
     assert.equal(confirmed.basis.acquiredOn,'2027-01-01');
     assert.equal(confirmed.basis.transferDate,'2027-03-10');

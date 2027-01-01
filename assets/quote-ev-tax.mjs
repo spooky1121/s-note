@@ -30,8 +30,26 @@ export function activeQuoteBev(eco,date){
   validDate(eco.effectiveFrom)&&eco.effectiveFrom<=date&&
   (eco.excludedFrom===null||validDate(eco.excludedFrom)&&date<eco.excludedFrom);
 }
-export const conflictingEvFuel=fuel=>/하이브리드|휘발유|경유|LPG|수소|HYBRID|GASOLINE|DIESEL|HEV|FCEV/i.test(fuel||'');
 const norm=x=>typeof x==='string'?x.normalize('NFKC').trim().replace(/\s+/gu,' ').toUpperCase():'';
+// The certified BEV row is necessary even when the optional fuel field
+// is blank. A supplied fuel must unambiguously describe battery power.
+const batteryFuels = new Set(['전기','전기차','전기자동차','전기(배터리)','순수전기','EV','BEV','ELECTRIC','BATTERYELECTRIC']);
+export function conflictingEvFuel(fuel){
+ if(fuel==null)return false;
+ if(typeof fuel!=='string')return true;
+ const value=norm(fuel).replace(/\s/g,'');
+ return !!value&&!batteryFuels.has(value);
+}
+export function conflictingBevEvidence(vehicle,acquiredOn){
+ const {fuel,cc,manufactureYear:year,manufactureYearMonth:month}=vehicle;
+ if(conflictingEvFuel(fuel))return true;
+ if(cc!=null&&cc!==0&&!(typeof cc==='string'&&/^0*$/.test(cc.trim())))return true;
+ // A model year may lead the actual build. Only compare the build fields.
+ if(year!=null&&year!==''&&(!/^[12]\d{3}$/.test(String(year))||String(year)>acquiredOn.slice(0,4)))return true;
+ if(month!=null&&month!==''&&(!/^[12]\d{3}-(?:0[1-9]|1[0-2])$/.test(month)||
+    month>acquiredOn.slice(0,7)||year!=null&&year!==''&&String(year)!==month.slice(0,4)))return true;
+ return false;
+}
 const makes=new Map([
  ['테슬라','테슬라'],['TESLA','테슬라'],['현대','현대자동차'],['현대자동차','현대자동차'],['HYUNDAI','현대자동차'],['제네시스','현대자동차'],['GENESIS','현대자동차'],['기아','기아'],['KIA','기아'],
  ['BMW','BMW'],['벤츠','메르세데스벤츠'],['메르세데스벤츠','메르세데스벤츠'],['메르세데스-벤츠','메르세데스벤츠'],['MERCEDES-BENZ','메르세데스벤츠'],['아우디','AUDI'],['AUDI','AUDI'],['폭스바겐','폭스바겐'],['VOLKSWAGEN','폭스바겐'],['폴스타','폴스타'],['POLESTAR','폴스타'],['볼보','볼보'],['VOLVO','볼보'],['포르쉐','포르쉐코리아'],['PORSCHE','포르쉐코리아'],['BYD','BYD'],['비야디','BYD'],['쉐보레','한국GM'],['CHEVROLET','한국GM']
@@ -56,6 +74,11 @@ function ordinary(make,model){
   default:return false;
  }
 }
+// Sheet 2 includes light vehicles and trucks. A passenger selection
+// alone must not make them eligible for this 7% quote.
+export function ordinaryQuoteBev(make,model){
+ return ordinary(makes.get(norm(make))||norm(make),norm(model));
+}
 function modelNorm(make,x){
  let s=norm(x);
  if(make==='테슬라')s=s.replace(/^모델\s*([3YSX])(?= |$)/,'MODEL $1').replace(/롱\s*레인지/g,'LONG RANGE').replace(/퍼포먼스/g,'PERFORMANCE').replace(/스탠다드\s*레인지\s*플러스/g,'STANDARD RANGE PLUS').replace(/스탠다드\s*레인지/g,'STANDARD RANGE');
@@ -75,7 +98,7 @@ export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,transfer
  const make=makes.get(norm(identity?.make));
  if(!make)return fail('identity-review');
  if(identity.technology&&identity.technology!=='BEV'||identity.category&&identity.category!=='passenger'||
-    identity.use&&identity.use!=='private'||identity.legalException||conflictingEvFuel(identity.fuel))return fail('scope-review');
+    identity.use&&identity.use!=='private'||identity.legalException||conflictingBevEvidence(identity,acquiredOn))return fail('scope-review');
  if(identity.vehicleType&&!['승용','승용차','비영업용 승용','비영업용 승용차'].includes(identity.vehicleType))return fail('scope-review');
  const grade=modelNorm(make,identity.grade),subgrade=modelNorm(make,identity.subgrade);
  const bases=[identity.model,identity.group,identity.generation].map(x=>modelNorm(make,x)).filter(Boolean);
