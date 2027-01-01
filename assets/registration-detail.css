@@ -1,0 +1,17 @@
+#vehicle-overlay #detail-registration-evidence[hidden],#vehicle-overlay #detail-registration-extract[hidden],#detail-registration-evidence [hidden]{display:none!important}
+#vehicle-overlay #detail-registration-extract[aria-expanded=true]{background:#e7f0ff;border-color:#7ba5ea;color:#1859bf}
+#vehicle-overlay #detail-registration-evidence{display:block;grid-column:1/-1;padding:12px;background:#f5f8fd;border:1px solid #dce6f5;border-radius:12px;min-width:0;overflow-wrap:anywhere}
+#detail-registration-evidence :is(.registration-primary,.tax-review-fields){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}
+#vehicle-overlay #detail-registration-evidence label{display:flex;flex-direction:column;gap:4px;font-size:12px;min-width:0;line-height:1.5}
+#vehicle-overlay #detail-registration-evidence :is(input,select,output){display:block;width:100%;min-width:0;box-sizing:border-box;border:1px solid #d5dfec;border-radius:7px;background:white;padding:6px 8px;color:#243954;font-size:13px;height:36px}
+#vehicle-overlay #detail-registration-evidence output{background:#ecf2fb;height:auto;min-height:36px}
+#detail-registration-evidence h3{margin:10px 0 0;font-size:14px}
+#detail-registration-evidence p{margin:5px 0;font-size:12px;line-height:1.5;color:#52637a}
+#vehicle-overlay #detail-registration-evidence [aria-invalid=true]{border-color:#bd4137}
+#vehicle-overlay #detail-evidence-tax-conflict{flex-direction:row;align-items:center;color:#a23028}
+#vehicle-overlay #detail-evidence-tax-resolved{width:17px;height:17px;flex:none}
+@media(max-width:640px){
+ #detail-registration-evidence :is(.registration-primary,.tax-review-fields){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #detail-registration-evidence :is(.registration-primary label:first-child,.tax-review-wide){grid-column:1/-1}
+ #vehicle-overlay #detail-registration-evidence :is(input,select){font-size:16px}
+}

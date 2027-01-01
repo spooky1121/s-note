@@ -21,6 +21,14 @@ async function run(db,width){
   const verifyUpload=await require('./purchase-document-storage.cjs')(f);
   await p.exposeFunction('priceDb',read(db));
   await p.evaluate(()=>{
+    window.Tesseract={createWorker:async()=>{
+      let vin=false;
+      return {
+        setParameters:async opts=>{vin=!!opts.tessedit_char_whitelist;},
+        recognize:async()=>({data:{text:vin?'KMHTEST12RA123456':'872가0348',confidence:99}}),
+        terminate:async()=>{}
+      };
+    }};
     const client=__encarFixtureState.client,prior=client.rpc;
     client.rpc=async(name,args)=>name==='snote_vehicle_price_lookup'?{data:await priceDb(args.q),error:null}:prior(name,args);
   });
@@ -28,14 +36,17 @@ async function run(db,width){
     assert.equal(route.request().method(),'POST');body=route.request().postDataBuffer();
     calls++;assert.equal(route.request().headers()['x-snote-tax-evidence'],'1');
     if(reply)return route.fulfill({json:{ok:true,engine:'google-vision',fields:reply}});
-    const fields={model:'Model Y Long Range',registrationFormat:'003',year:'2025',manufactureYearMonth:'2024-11',plate:'872가0348',vin:'KMHTEST12RA123456'};
+    // The masked upload cannot supply identifiers. They must come from the local pass.
+    const fields={model:'Model Y Long Range',registrationFormat:'003',year:'2025',manufactureYearMonth:'2024-11'};
     const {taxEvidence}=extractRegistrationReport({text},fields,true);
     await route.fulfill({json:{ok:true,engine:'google-vision',fields,taxEvidence}});
   });
   assert(await el('purchase-doc').isVisible());
   const pick=p.locator('#purchase-doc [data-doc=pick]'),consent=p.locator('#purchase-doc [type=checkbox]');
   const state=expected=>p.waitForFunction(v=>document.querySelector('#purchase-doc [role=status]').dataset.state===v,expected);
-  assert(await consent.isDisabled(),'Do not start OCR from a preview host');
+  assert.equal(await consent.count(),0,'No consent checkbox in single purchase');
+  assert.equal(await el('purchase-doc').locator('strong').textContent(),'자동차 등록증 자동 분석');
+  assert.equal(await el('purchase-doc-notice').count(),0);
   assert(await pick.isDisabled());
   // This .example fixture uses a simulated location only in the purchase
   // component. All network requests remain intercepted by Playwright.
@@ -47,20 +58,21 @@ async function run(db,width){
     SnotePurchaseDocument.start(document.querySelector('#purchase-registration-step-1'),true);
   },purchase);
   assert.equal(await p.locator('#purchase-doc img,#purchase-doc [data-doc=run]').count(),0);
-  assert(await pick.isDisabled());
+  assert(await pick.isEnabled());
+  assert.equal(await pick.textContent(),'이미지 등록');
+  assert.equal(await el('purchase-doc').locator('[role=status]').textContent(),'');
+  if(process.env.SNOTE_PURCHASE_QA_DIR)await el('purchase-doc').screenshot({path:path.join(process.env.SNOTE_PURCHASE_QA_DIR,'upload-'+width+'.png')});
   const queued=()=>p.evaluate(()=>!!zcAutoRegPendingFile);
   const select=async(kind,scene)=>{
     if(kind!=='invalid')await attach(p,kind,scene,true);
     const buffer=kind==='invalid'?Buffer.alloc(0):Buffer.from(await p.evaluate(async()=>Array.from(new Uint8Array(await syntheticDocument.arrayBuffer()))));
-    assert(await pick.isDisabled());
-    await consent.check();
+    assert(await pick.isEnabled());
     const [chooser]=await Promise.all([p.waitForEvent('filechooser'),pick.click()]);
     // Use Chromium's native file selection event, not an injected DOM change.
     const sample=path.join(samples,kind+'-'+(scene||'page')+'.png');
     fs.writeFileSync(sample,buffer);
     await chooser.setFiles(sample);
-    assert.equal(await consent.isChecked(),false);
-    assert(await pick.isDisabled());
+    assert.equal(await consent.count(),0);
     return buffer.length;
   };
   for(const scene of width===1440?['portrait','pair','empty']:['landscape','white']){
@@ -75,6 +87,17 @@ async function run(db,width){
   if(width===1440){
     await select('upright','pair');
     await state('error');
+    assert.equal(await queued(),false);
+    await p.evaluate(()=>{
+      const safe=SnoteRegistrationCrop;
+      window.SnoteRegistrationCrop={...safe,purchase:async file=>{
+        window.SnoteRegistrationCrop=safe;
+        return {blob:file,hasSpecs:true};
+      }};
+    });
+    await select('upright');
+    await state('error');
+    assert.equal(calls,0,'Reject a full-size original with no local mask approval before OCR');
     assert.equal(await queued(),false);
   }
   assert.equal(await el('registration-crop').isVisible(),false);
@@ -96,21 +119,42 @@ async function run(db,width){
     await select('upright');await state('error');
     assert.equal(await queued(),false,'A mismatched plate cannot attach a different document');
     assert.equal(await el('new-plate').inputValue(),'873가0348');
-    await el('new-plate').fill('');
     reply={model:'Model Y Long Range',registrationFormat:'003'};
     await select('upright');await state('done');
-    assert.equal(await queued(),true,'A model and format can identify an otherwise ID-free result');
+    assert.equal(await queued(),false,'Scanning must not queue an original');
+    await p.locator('#purchase-doc [data-doc=attach]').click();
+    await state('error');
+    assert.equal(await queued(),false,'Model and format alone are not a vehicle identity');
+    await el('new-plate').fill('872가0348');
+    await el('new-vin').fill('KMHTEST12RA123457');
+    await p.locator('#purchase-doc [data-doc=attach]').click();await state('error');
+    assert.equal(await queued(),false,'One matching ID cannot override a conflicting VIN');
+    await el('new-vin').fill('KMHTEST12RA123456');
+    await p.locator('#purchase-doc [data-doc=attach]').click();await state('done');
+    assert.equal(await queued(),true,'Explicit attachment requires a verified match');
+    await el('new-plate').fill('873가0348');
+    assert.equal(await p.evaluate(()=>SnotePurchaseDocument.validate()?.field.id),'new-plate');
+    await el('new-plate').fill('');await el('new-vin').fill('');
+    await el('purchase-doc-tax-grossWeightKg').fill('2017');
     await select('invalid');await state('error');
     assert.equal(await queued(),false,'Rejected replacement clears the previous attachment');
+    assert.equal(await el('purchase-doc-tax-grossWeightKg').inputValue(),'2017','Keep manual specifications');
     assert.equal(calls,5);
     reply=null;
   }else await el('new-registration-format').fill('1003');
   const priorCalls=calls;
   const originalSize=await select(width===390?'sideways':'usage-row');
   await state('done');
-  assert.equal(await queued(),true);
+  assert.equal(await el('new-plate').inputValue(),'872가0348');
+  assert.equal(await el('new-vin').inputValue(),'KMHTEST12RA123456');
+  assert.equal(await queued(),false);
+  const attachButton=p.locator('#purchase-doc [data-doc=attach]');
+  await attachButton.click();await state('done');assert.equal(await queued(),true);
+  await attachButton.click();assert.equal(await queued(),false);
+  await attachButton.click();await state('done');assert.equal(await queued(),true);
+  if(width===1440)assert.equal(await el('purchase-doc-tax-grossWeightKg').inputValue(),'2017');
   assert.equal(await el('registration-crop').isVisible(),false);
-  assert(await pick.isDisabled());
+  assert(await pick.isEnabled());
   assert.equal(calls,priorCalls+1);
   for(const [key,value] of [['plate','872가0349'],['vin','']]){
     const field=el('new-'+key),before=await field.inputValue();

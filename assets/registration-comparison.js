@@ -37,8 +37,21 @@
     };
   }
   function visionValue(key,raw){
+    // The unstructured fallback can include a neighbouring VIN split by OCR.
+    if((key==='model'||key==='registrationFormat')&&/(?:^|[^A-Z0-9])(?:[A-Z0-9]\s*){13}(?:\d\s*){3}\d(?![A-Z0-9])/iu.test(clean(raw).normalize('NFKC')))return '';
     const value=zc77Sanitize(key,raw);
     return zc77Valid(key,value)?value:'';
+  }
+  // Both entry points read the same labelled cells first. Older responses
+  // may include the adjoining model year in the unstructured format field.
+  function reviewFields(fields){
+    const data={...fields.taxEvidence};
+    for(const key of ['model','registrationFormat','manufactureYearMonth']){
+      data[key]=visionValue(key,data[key]||fields[key]);
+    }
+    for(const key of data.conflicts||[])delete data[key];
+    if(data.conflicts?.includes('manufactureYear'))delete data.manufactureYearMonth;
+    return data;
   }
   function expected(row) {
     const facts={...row,manufacturer:row.make,model:row.name,registrationFormat:row.format};
@@ -49,7 +62,7 @@
     const actual=keys.map((key,i)=>{
       // Keep correct fields when only a smaller crop is retried.
       if(item.results?.[i]==='일치'||item.results?.[i]==='대조값 없음')return previous[i];
-      if(evidence.conflicts?.includes(key))return '';
+      if(evidence.conflicts?.includes(key)||(key==='manufactureYearMonth'&&evidence.conflicts?.includes('manufactureYear')))return '';
       // Vision's labelled evidence always has these keys, even when null.
       // Only the three validated fields from the same scan may fill a gap.
       const fallback=['model','registrationFormat','manufactureYearMonth'].includes(key)?data.fields?.[key]:null;
@@ -90,5 +103,5 @@
     return prefix+(amount.yearSource==='modelYear'?'모델연도 ':'제작연도 ')+amount.basisYear+'년 · '+(amount.age?'경과 '+amount.age+'년':'1년 미만')+' · 잔가율 '+amount.rateText+' · 시가표준액 '+won(amount.standardWon)+' (DB 계산 대조 완료)'+
       (amount.warning?' · 잠정 · '+amount.warning:'');
   }
-  return Object.freeze({keys,labels,clean,reference,visionValue,expected,compare,retryable,assess});
+  return Object.freeze({keys,labels,clean,reference,visionValue,reviewFields,expected,compare,retryable,assess});
 });

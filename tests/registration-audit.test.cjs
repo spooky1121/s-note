@@ -335,7 +335,24 @@ test('the audit accepts same-scan fallback fields but never overrides conflicts 
   assert.deepEqual([3,4,8,7].map(i=>result.results[i]),['일치','일치','일치','누락']);
   const conflicted=api.compare(item,{fields,taxEvidence:{...taxEvidence,conflicts:['registrationFormat']}});
   assert.equal(conflicted.actual[4],'');
+  const invalidYear=api.compare(item,{fields,taxEvidence:{...taxEvidence,conflicts:['manufactureYear']}});
+  assert.equal(invalidYear.actual[8],'');
   assert.equal(api.compare(item,{fields,taxEvidence:{registrationFormat:'1003'}}).results[4],'불일치');
+});
+
+test('new purchase and vehicle detail never restore a split VIN from legacy fields',t=>{
+  const {w}=fixture(t);
+  w.zc77Sanitize=(_key,value)=>value||'';
+  w.zc77Valid=(_key,value)=>!!value;
+  const review=w.SnoteRegistrationComparison.reviewFields;
+  const model='Mercedes-Benz GLC300 e 4MATIC';
+  assert.equal(review({model}).model,model);
+  for(const key of ['model','registrationFormat']){
+    for(const vin of ['KNAABCD01AA123456','KNAABCD01 AA123456']){
+      assert.equal(review({[key]:'Mercedes-Benz '+vin,taxEvidence:{[key]:null}})[key],'');
+    }
+  }
+  assert.equal(review({registrationFormat:'32025',taxEvidence:{conflicts:['registrationFormat']}}).registrationFormat,undefined);
 });
 
 test('use the stored registration name and measurements without leaking identifiers or modifying evidence',()=>{

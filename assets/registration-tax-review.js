@@ -52,6 +52,9 @@
   const spec = value => /^[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}$/.test(text(value,22)) ? value.trim() : '';
   function engine(raw) {
     const value = text(raw,20);
+    if (/^\d$/.test(value)) return value;
+    const axles = /^([A-Z0-9]{2,4})\(전축\) ([A-Z0-9]{2,4})\(후축\)$/.exec(value);
+    if (axles && axles.slice(1).every(part => /[A-Z]/.test(part) && /\d/.test(part))) return value;
     return /^[A-Z0-9-]{1,10}(?: [A-Z0-9]{1,4})?$/i.test(value)
       && (/[A-Z]/i.test(value) || /^\d{3}(?: \d{3})?$/.test(value)) ? value : '';
   }
@@ -106,11 +109,15 @@
     }
     note();
   }
-  function reset() {
-    touched.clear();
+  function reset({keepEdits=false}={}) {
+    if(!keepEdits)touched.clear();
+    else touched.delete(control('resolved'));
     populate(null);
-    control('manufactureYear').value = '';
-    control('count').textContent = '등록증 차량 정보 16개 항목 · 원본 대조 필요';
+    if(!touched.size){
+      control('manufactureYear').value = '';
+      control('count').textContent = '등록증 차량 정보 16개 항목 · 원본 대조 필요';
+    }
+    return touched.size>0;
   }
   function read() {
     return {

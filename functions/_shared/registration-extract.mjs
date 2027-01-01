@@ -448,35 +448,89 @@ const TAX_LABELS = [
   '원동기의형식', '원동기형식', '엔진형식', '형식',
   '최초제작연도', '제작연월일', '제작년월일', '제작연월', '제작년월', '제작연도', '제작년도', '제작일자',
   '모델연도', '모델년도', '연식', '최초등록일자', '최초등록일', '차종', '용도',
-  '연료의종류', '연료종류', '연료원', '연료', '승차정원', '최대적재량', '적재량',
+  '연료의종류및에너지소비효율', '연료의종류', '연료종류', '연료원', '연료', '승차정원', '최대적재량', '적재량',
   '제원관리번호', '차량총중량', '자동차총중량', '총중량', '배기량또는구동축전지용량', '배기량',
   // Stop at the neighbouring cell. These labels never become result keys.
   '차대번호', '자동차등록번호', '연비', '검사유효기간', '정격출력', '기통수', '길이', '너비', '높이'
 ];
 const TAX_LABEL = new RegExp('(?:^|[\\s:：|])(' + TAX_LABELS.map(label).join('|') + ')(?=$|[\\s:：|])', 'gu');
+// Only split headings whose values have a closed vocabulary or a strict
+// numeric shape. A string embedded in a name or an identifier is not a label.
+const CELL_LABELS = TAX_LABELS.filter(s => /^(최초등록일|제원관리번호|승차정원|연료|배기량)|총중량$|적재량$/u.test(s)).map(label).join('|');
+const JOINED_CELL = new RegExp('(^|[\\s:：|]|\\d(?:명|㎏|kg|㏄|cc))(' + CELL_LABELS + ')(?=[0-9０-９]|[A-Z]\\d|휘발유|경유|하이브리드|전기|수소|엘피지|LPG|LNG|CNG|가솔린|디젤)', 'gu');
+const CELL_END = new RegExp('(?:^|[\\s:：|])(' + CELL_LABELS + '|모\\s*델\\s*[연년]\\s*도)\\s*[:：]?$', 'u');
+const APPROVAL_CAPTION = /제\s*원\s*관\s*리\s*번\s*호\s*[(（]\s*형\s*식\s*승\s*인\s*번\s*호\s*[)）]/gu;
+// OCR can flatten a circled field number, split it into two glyphs (①6)
+// or lose one digit. Limit recovery to the corresponding printed headings
+// on either revision, at a row boundary or after a measured neighbour.
+const BOX_DIGITS = {
+  원동기형식:['7'], 제원관리번호:['11','12','1','2'], 총중량:['15','16','1','5','6'],
+  배기량:['17','18','1','7','8'], 승차정원:['16','19','1','6','9'],
+  최대적재량:['17','20','1','7','2','0'], 연료의종류:['21','22','2','1']
+};
+const BOX_PREFIX = new RegExp('(^\\s*|[|｜]\\s*|\\d\\s*(?:mm|㎜|명|기통)\\s+)([0-9①-⑨]{1,2})(' +
+  Object.keys(BOX_DIGITS).map(label).join('|') + ')', 'gu');
+function printedHeadings(line) {
+  return line
+    // A blurred ㅜ can resemble ㅗ. Require the full height/weight row
+    // with its box number and both measurement units in position.
+    .replace(/^(높\s*이\s*\d{3,4}\s*mm)\s+(?:15|16|⑮|⑯)\s*총종량(?=\s+\d{3,5}\s*kg$)/iu,'$1 총중량')
+    .replace(BOX_PREFIX, (match, start, digits, key) =>
+      BOX_DIGITS[key.replace(/\s/g,'')].includes(norm(digits)) ? start+' '+key : match);
+}
+const CC_LEGEND = /(?<=cc),\(Ah\),\[Ah\]$/iu;
 const TAX_FUEL = new RegExp('^(?:' + FUEL_VALUE.source + '|LNG|가솔린|디젤|휘발유\\+전기|경유\\+전기|LPG\\+전기)$', 'iu');
+function printedFuel(compact) {
+  // The fuel and the efficiency share one cell. Strip only a complete
+  // measured efficiency and its printed unit legend, never arbitrary text.
+  const fuel = compact.replace(/(?:\(연비:?\d{1,3}(?:\.\d{1,2})?km\/(?:L|kWh|kg)\)|\d{1,3}(?:\.\d{1,2})?km\/(?:L|kWh|kg)(?:,\(km\/kWh\),\[km\/kg\])?)$/iu,'');
+  // A clipped closing parenthesis is safe to restore only when both
+  // components and the plus sign are present in the labelled fuel cell.
+  if (/^하이브리드\((?:휘발유|경유|LPG|엘피지)\+전기$/iu.test(fuel)) return fuel + ')';
+  return TAX_FUEL.test(fuel) ? fuel : null;
+}
 const TAX_CONTACT = /연락처|전화|휴대폰|대표자|사업자|이메일/u;
+// Check boundaries before removing spaces, including a VIN split by OCR
+// after a model name. The last four positions are the numeric serial.
+const EMBEDDED_VIN = /(?:^|[^A-Z0-9])(?:[A-Z0-9]\s*){13}(?:\d\s*){3}\d(?![A-Z0-9])/iu;
 const TAX_PRIVATE = /성명|주소|본거지|주민|소유자|법인번호|\d{2,3}[가-힣]\d{4}|(?:^|[^A-Z0-9])[A-Z0-9]{17}(?![A-Z0-9])|(?:로|길)\d+(?:-\d+)?/iu;
-// A slanted two-column grid can leave a small year token outside the
-// row's average baseline. Require the actual label and year to be aligned
-// locally, with no intervening text. Don't change the legacy OCR rows.
-function isolatedModelYear(row, rows) {
-  if (row.words.length !== 1 || !/^(?:19|20)\d{2}$/u.test(row.text)) return null;
-  const [year] = row.words;
-  const nearby = rows.filter(r => r !== row && Math.abs(r.cy-year.cy) <= year.h);
-  if (nearby.length !== 1 || nearby[0].words.some(w => w.sensitive)) return null;
-  const left = nearby[0].words.filter(w => w.x1 < year.x0);
+// Vision sometimes groups a value in a separate row on a slanted table.
+// Require measured horizontal adjacency to one label on the same visual
+// line, never the next line of unpositioned text. No unitless measurements.
+function isolatedTaxCell(row, rows) {
+  if (row.words.length > 12 || row.words.some(w => w.circled)) return null;
+  const value = row.text.replace(/\s/gu,'');
+  const codeYear = row.words.length===2 && /^[A-Z0-9][A-Z0-9-]{0,24} (?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?$/u.test(row.text);
+  if (!codeYear && !/^[A-Z]?\d/u.test(value) && !printedFuel(value)) return null;
+  const [first] = row.words, last = row.words.at(-1);
+  const nearby = rows.filter(r => r !== row && Math.abs(r.cy-first.cy) <= first.h);
+  if (nearby.length !== 1 || nearby[0].words.some(w => w.sensitive) ||
+      TAX_CONTACT.test(nearby[0].text.replace(/\s/g,''))) return null;
+  const left = nearby[0].words.filter(w => w.x1 < first.x0);
   const end = left.at(-1);
-  if (!end || year.x0 - end.x1 > 12*year.h || Math.abs(end.cy-year.cy) > 0.3*year.h ||
-      nearby[0].words.some(w => w.x0 < year.x1 && w.x1 > year.x0)) return null;
-  if (!/(?:^|\s)모\s*델\s*[연년]\s*도$/u.test(joinValue(left))) return null;
-  const right = nearby[0].words.filter(w => w.x0 >= year.x1);
+  if (!end || first.x0 - end.x1 > 12*first.h ||
+      nearby[0].words.some(w => w.x0 < last.x1 && w.x1 > first.x0)) return null;
+  const heading = printedHeadings(joinValue(left)).replace(APPROVAL_CAPTION,'제원관리번호');
+  const combined = codeYear && /(?:^|\s)5?(형\s*식\s*(?:및|과)\s*(?:모\s*델\s*연\s*도|제\s*작\s*연\s*월))$/u.exec(heading);
+  if (combined) {
+    if (nearby[0].words.at(-1)!==end || first.x0-end.x1>4*first.h ||
+        row.words.some(w=>Math.abs(w.cy-end.cy)>.8*Math.min(w.h,end.h))) return null;
+    return combined[1]+' '+row.text;
+  }
+  const key = CELL_END.exec(heading)?.[1].replace(/\s/g,'');
+  if (!key) return null;
+  const year = key.startsWith('모델');
+  if (year && (row.words.length !== 1 || !/^(?:19|20)\d{2}$/u.test(value))) return null;
+  if (row.words.some(w => Math.abs(end.cy-w.cy) > (year ? .3*w.h : .9*Math.min(w.h,end.h)))) return null;
+  if ((key === '승차정원' && !value.endsWith('명')) ||
+      (key.endsWith('량') && !/(?:kg|cc|cm3)$/iu.test(value.replace(CC_LEGEND,'')))) return null;
+  const right = nearby[0].words.filter(w => w.x0 >= last.x1);
   if (right.length && ![...joinValue(right).matchAll(TAX_LABEL)].some(m => m.index === 0)) return null;
-  return '모델연도 ' + year.text;
+  return key + ' ' + row.text;
 }
 
 function taxLine(row, rows) {
-  const isolated = isolatedModelYear(row, rows);
+  const isolated = isolatedTaxCell(row, rows);
   if (isolated) return isolated;
   let line = '';
   for (const [i,w] of row.words.entries()) {
@@ -515,9 +569,25 @@ function taxEvidence(rows, text, extra, leaks) {
   }
   for (const line of lines) {
     if (line.length > 1200 || PERSONAL_LABEL.test(line) || TAX_CONTACT.test(line.replace(/\s/g, ''))) continue;
-    const source = line.normalize('NFC').replace(/[①-⑳⓪-⓿㉑-㉟㊱-㊿]|[（(]\d{1,2}[）)](?=\s*[가-힣])/gu, ' ')
+    const source = printedHeadings(line.normalize('NFC')).replace(/[①-⑳⓪-⓿㉑-㉟㊱-㊿]|[（(]\d{1,2}[）)](?=\s*[가-힣])/gu, ' ')
       .replace(/국\s*산\s*[·ㆍ/]\s*외\s*산/gu, '국산외산')
-      .replace(/형\s*식\s*(?:및|과|[·ㆍ/&])\s*(?=제\s*작|모\s*델|연\s*식)/gu, '형식 ');
+      // OCR may flatten ⑤ into the first character of the combined
+      // heading. A separate 5 (as in 아이오닉 5) remains part of the name.
+      .replace(/(^|\s)5(?=형\s*식\s*(?:및|과)\s*(?:모\s*델\s*[연년]\s*도|제\s*작\s*[연년]\s*월|연\s*식))/gu,'$1')
+      // Loss of the final consonant in 식 is only unambiguous in a
+      // complete combined heading followed by a code and a printed date.
+      .replace(/(^|\s)형\s*스(?=\s*및\s*(?:제작연월|모델연도)\s+[A-Z0-9-]{1,24}\s+(?:19|20)\d{2}(?:-\d{2})?(?:\s|$))/gu,'$1형식')
+      // Split a code stuck to the combined caption only when the printed
+      // date is still separate. Never guess a boundary in a numeric code.
+      .replace(/(^|\s)(형\s*식\s*및\s*(?:모\s*델\s*[연년]\s*도|제\s*작\s*[연년]\s*월))(?=(?:[A-Z0-9][A-Z0-9-]{0,24}|\d{3}\s+\d{3})\s+(?:19|20)\d{2}(?:-(?:0[1-9]|1[0-2]))?(?:\s|$))/gu,'$1$2 ')
+      .replace(/형\s*식\s*(?:및|과|[·ㆍ/&])\s*(?=제\s*작|모\s*델|연\s*식)/gu, '형식 ')
+      .replace(APPROVAL_CAPTION, '제원관리번호 ')
+      // A whole cell can arrive as a single token, with a stray vertical
+      // rule on the left. Keep full-value and left-boundary checks.
+      .replace(/(^|[\s:：|])\[?용\s*도(?=\s*(?:자가용|비?영업용|비?사업용|관용)(?:$|[\s:：|]))/gu, '$1용도 ')
+      .replace(/(^|[\s:：|])\[?차\s*종(?=(?:경형|소형|중형|대형)?(?:승용|승합|화물|특수|이륜))/gu, '$1차종 ')
+      .replace(/[(（]\s*연\s*비\s*[:：]/gu, '(연비:')
+      .replace(JOINED_CELL, '$1 $2 ');
     const labels = [...source.matchAll(TAX_LABEL)];
     for (let i = 0; i < labels.length; i++) {
       const match = labels[i], key = match[1].replace(/\s/g, '');
@@ -538,16 +608,27 @@ function taxEvidence(rows, text, extra, leaks) {
         if (/^[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}$/u.test(compact)) put('specManagementNumber', compact);
         continue;
       }
-      if (!value || TAX_PRIVATE.test(compact) || (!combined && compact.replace(/\D/g, '').length >= 10) || leaks(value)) continue;
+      // Removing word boundaries can make "Benz" + a class + "4MATIC"
+      // look like a 17-character VIN. Exclude only the literal brand from
+      // this check for a fully delimited class and drivetrain description.
+      const privacyText = key.endsWith('차명') && /^Mercedes-Benz\s+[A-Z]{1,3}\s*\d{2,3}\s*[de]?\s+4MATIC$/i.test(value)
+        ? compact.slice('Mercedes-Benz'.length) : compact;
+      if (!value || TAX_PRIVATE.test(privacyText) || (!combined && compact.replace(/\D/g, '').length >= 10) || leaks(value)) continue;
+      if (!combined && EMBEDDED_VIN.test(norm(value))) continue;
       if (/^(?:(?:최초)?제작[연년일]|모델|연식)/u.test(key)) {
         const made = key.includes('제작');
         const date = /(?:^|[\s/|,])((?:19|20)\d{2})(?:\s*[년./-]\s*(\d{1,2})(?:\s*[월./-]\s*(\d{1,2}))?)?\s*(?:년형|년식|년|월|일|\.)?$/u.exec(value);
-        if (!date || (!combined && date.index)) continue;
+        if (!date || (!combined && date.index)) {
+          // An inseparable numeric code and year must not be filled back
+          // from the unstructured OCR result in either registration form.
+          if (combined && !made && /^\d{1,5}(?:19|20)\d{2}$/.test(value)) conflicts.add('registrationFormat');
+          continue;
+        }
         if (combined) {
           // In box ⑤ the printed month/year is not part of the code. Apply
           // the identifier guard to the code as well as checking the full cell.
           value = value.slice(0, date.index).replace(/[\s/|,]+$/, '');
-          if (value.replace(/\D/g, '').length >= 10 || TAX_PRIVATE.test(norm(value).replace(/\s/g,'')) || leaks(value)) continue;
+          if (value.replace(/\D/g, '').length >= 10 || TAX_PRIVATE.test(norm(value).replace(/\s/g,'')) || EMBEDDED_VIN.test(norm(value)) || leaks(value)) continue;
         }
         const [, y, m, d] = date;
         if (made && !/년[형식]$/u.test(date[0]) && (!m || validDate(y,m,d || 1))) {
@@ -566,23 +647,58 @@ function taxEvidence(rows, text, extra, leaks) {
       } else if (['국산외산구분','국산외산','원산지','국산여부','제작국구분'].includes(key)) {
         if (compact === '국산' || compact === '외산') put('origin', compact);
       } else if (key === '차종') {
-        const type = /^(경형|소형|중형|대형)?(승용|승합|화물|특수|이륜)(?:자동차|차)?$/u.exec(compact);
+        // A detached trailing rule at the right edge may read as "[".
+        const typeValue = /\s+\[$/u.test(value) ? compact.slice(0,-1) : compact;
+        const type = /^(경형|소형|중형|대형)?(승용|승합|화물|특수|이륜)(?:자동차|차)?$/u.exec(typeValue);
         if (type) put('vehicleType', type.slice(1).filter(Boolean).join(' '));
       } else if (key === '용도' && /^(?:자가용|영업용|비영업용|사업용|비사업용|관용)$/u.test(compact)) put('usage', compact);
-      else if (key.startsWith('연료') && TAX_FUEL.test(compact)) put('fuelType', compact);
-      else if (/^(?:원동기|엔진)/u.test(key) && /^(?:[A-Z0-9-]{1,10}(?: [A-Z0-9]{1,4})?|\d{3} \d{3})$/iu.test(value) && (/[A-Z]/i.test(value) || /^\d{3}(?: \d{3})?$/.test(value))) put('engineType', value);
-      else if (key === '승차정원' && /^\d{1,2}명?$/u.test(compact)) put('seatingCapacity', int(compact.replace('명',''),1,60));
+      else if (key.startsWith('연료')) put('fuelType', printedFuel(compact));
+      else if (/^(?:원동기|엔진)/u.test(key)) {
+        const axles = /^([A-Z0-9]{2,4})\(전축\)([A-Z0-9]{2,4})\(후축\)$/iu.exec(compact);
+        if (axles && axles.slice(1).every(code => /[a-z]/i.test(code) && /\d/.test(code))) {
+          put('engineType', axles[1]+'(전축) '+axles[2]+'(후축)');
+        } else if (/^[A-Z0-9-]{1,10}(?: [A-Z0-9]{1,4})?$/iu.test(value) &&
+                   (/[A-Z]/i.test(value) || /^(?:\d|\d{3}(?: \d{3})?)$/.test(value))) put('engineType', value);
+      } else if (key === '승차정원' && /^\d{1,2}명?$/u.test(compact)) put('seatingCapacity', int(compact.replace('명',''),1,60));
       else if (key.endsWith('적재량') || key.endsWith('총중량')) {
         const mass = /^(\d{1,5}|\d{1,2},\d{3})(?:kg)?$/iu.exec(compact);
         const gross = key.endsWith('총중량');
         if (mass) put(gross ? 'grossWeightKg' : 'maxPayloadKg', int(mass[1],gross ? 300 : 0,60000));
       } else if (key.startsWith('배기량')) {
-        const cc = /^(\d{1,5}|\d{1,2},\d{3})(cc|cm3)?$/iu.exec(compact);
+        // B-form unit legends after an explicit cc value are not a second
+        // capacity. A value in Ah or with no unit on the shared cell is held.
+        const cc = /^(\d{1,5}|\d{1,2},\d{3})(cc|cm3)?$/iu.exec(compact.replace(CC_LEGEND,''));
         if (cc && (key === '배기량' || cc[2])) put('displacementCc', int(cc[1],50,20000));
       } else if (key.startsWith('최초등록일')) {
         const first = /^((?:19|20)\d{2})[년./-](\d{1,2})[월./-](\d{1,2})[일.]?$/u.exec(compact);
         if (first) put('firstRegistrationDate', validDate(...first.slice(1)));
       }
+    }
+  }
+  // A vowel in the Korean rendering can be confused at small print
+  // sizes. Require both the full English name and the LX platform code.
+  if (/^[팔펠]리세이드\s*\(PALISADE\)$/iu.test(result.model || '') &&
+      /^LX\d[A-Z0-9-]+$/u.test(result.registrationFormat || '') && !conflicts.size &&
+      (!result.manufacturer || /^(?:현대(?:자동차)?|Hyundai)$/iu.test(result.manufacturer))) {
+    result.model = '팰'+result.model.slice(1);
+  }
+  // Some Mercedes-Benz certificates omit the space between the two
+  // three-digit engine blocks. Do not accept arbitrary six-digit text.
+  // Require a separate, confidently read label and value on the same row,
+  // a distinct vehicle type code and a suffix outside the YYMMDD range.
+  if (/^(?:Mercedes[- ]?Benz|메르세데스[- ]?벤츠|벤츠)(?:\s|$)/iu.test(result.model || '') &&
+      /^\d{3} ?\d{3}$/.test(result.registrationFormat || '') && !conflicts.has('registrationFormat')) {
+    for (const row of rows) {
+      const cell = row.words.at(-1).text==='|' ? row.words.slice(0,-1) : row.words;
+      const token = cell.at(-1);
+      if (cell.length<2 || !/^[1-9]\d{2}[89]\d{2}$/.test(token.text) || token.text===result.registrationFormat.replace(' ','') ||
+          cell.some(w=>w.sensitive || !(w.confidence>=.9))) continue;
+      const caption = cell.slice(0,-1);
+      if (!/^⑦?원동기(?:의)?형식$/u.test(caption.map(w=>w.original).join('').replace(/\s/g,''))) continue;
+      const end = caption.at(-1);
+      // Deskew can put touching edges less than one pixel out of order.
+      if (end.x1-token.x0>=1 || token.x0-end.x1>8*token.h || Math.abs(end.cy-token.cy)>.5*token.h) continue;
+      put('engineType',token.text.slice(0,3)+' '+token.text.slice(3));
     }
   }
   // Earlier layouts place the printed fuel immediately above its label.
@@ -592,7 +708,10 @@ function taxEvidence(rows, text, extra, leaks) {
   if ([result.fuelType, extra.fuelType].some(v => /^(?:전기|수소)/u.test(v)) ||
       (seen.has('fuelType') && !result.fuelType)) result.displacementCc = null;
   if (result.firstRegistrationDate !== extra.firstRegistrationDate || extra.meta.source.firstRegistrationDate === 'inspection') result.firstRegistrationDate = null;
-  if (conflicts.size) result.conflicts = [...conflicts];
+  if (conflicts.size) {
+    for (const key of conflicts) result[key] = null;
+    result.conflicts = [...conflicts];
+  }
   if (!result.manufactureYear || !result.manufactureYearMonth?.startsWith(result.manufactureYear + '-')) result.manufactureYearMonth = null;
   return result;
 }

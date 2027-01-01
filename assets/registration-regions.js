@@ -22,7 +22,7 @@
     return lines;
   }
   function inclination(ink,w,h,wide=false) {
-    const end = Math.ceil(h*0.47), offset = Math.ceil(w*(wide?0.14:0.024));
+    const end = Math.ceil(h*(w>h?.74:.49)), offset = Math.ceil(w*(wide?0.14:0.024));
     const step = Math.max(3,Math.floor(w/96)), columns = [];
     for (let x=0; x<w; x+=step) {
       const ys = [];
@@ -46,11 +46,85 @@
     }
     return {slope,rows,score:best};
   }
-  function find(ink,w,h,specsOnly,automatic=false) {
-    const {slope,rows} = inclination(ink,w,h);
+  // Trace long rules across short overlapping strips. A tilted or folded
+  // page can have a different slope on every row. Only curve fits that
+  // extend across both sides of the table are used as coordinate maps.
+  function trace(ink,w,h,left,right,top,bottom){
+    const mid=Math.round((left+right)/2),half=Math.round((right-left)/2);
+    const step=Math.max(9,Math.round(w/65)),n=Math.floor((half-step)/step);
+    if(n<5)return [];
+    function section(x){
+      const points=[];
+      let start=0,best=0,pos=0;
+      for(let y=Math.max(1,top);y<Math.min(h-1,bottom);y++){
+        let score=0;
+        for(let i=y*w+x-step;i<y*w+x+step;i+=2)score+=ink[i]?3:ink[i-w]||ink[i+w]?2:0;
+        if(score>=step*1.81){
+          if(!start)start=y;
+          if(score>best){pos=y;best=score;}
+          else if(score===best)pos=(pos+y)/2;
+        }else if(start){
+          if(y-start<=Math.max(6,w*.009))points.push(pos);
+          best=start=0;
+        }
+      }
+      return points;
+    }
+    const samples=Array.from({length:2*n+1},(_,i)=>section(mid+step*(i-n)));
+    const lines=[];
+    for(const center of samples[n]){
+      const pts=[[0,center]];
+      for(const direction of [-1,1]){
+        let last=0,previous=center,delta=0;
+        for(let k=1;k<=n;k++){
+          const distance=k-last;
+          const estimate=previous+delta*distance;
+          let error=last?1.75+step*.055*distance:1.6+step*.15*distance,next;
+          for(const p of samples[n+k*direction]){
+            if(Math.abs(p-estimate)<error){error=Math.abs(p-estimate);next=p;}
+          }
+          if(next==null){if(distance>3)break;continue;}
+          delta=.35*delta+.65*(next-previous)/distance;
+          previous=next;last=k;
+          pts.push([k*direction/n,next]);
+        }
+      }
+      if(pts.length<n*1.34||!pts.some(([x])=>x<-.55)||!pts.some(([x])=>x>.55))continue;
+      // Least squares in normalized coordinates keeps the fit independent
+      // of page resolution. Reject text fragments and jumps to another row.
+      let a=0,b=0,c=0,d=0,p=0,q=0,r=0;
+      for(const [x,y] of pts){
+        a+=x;b+=x*x;c+=x*x*x;d+=x*x*x*x;p+=y;q+=x*y;r+=x*x*y;
+      }
+      const size=pts.length,B=b-a*a/size,C=c-a*b/size,D=d-b*b/size;
+      const den=B*D-C*C;
+      if(den<1e-5)continue;
+      const m=((q-a*p/size)*D-(r-b*p/size)*C)/den;
+      const k=((r-b*p/size)*B-(q-a*p/size)*C)/den;
+      const base=(p-m*a-k*b)/size;
+      if(Math.abs(m)>step*n*.18||Math.abs(k)>step*n*.12||
+         pts.some(([x,y])=>Math.abs(base+x*(m+x*k)-y)>2))continue;
+      lines.push({y:Math.round(base),mid,drift:m/(step*n),bend:k/(step*n)**2});
+    }
+    return lines;
+  }
+  function offset(rule,x){
+    const dx=x-rule.mid;
+    return dx*(rule.drift+dx*rule.bend);
+  }
+  function mappedY(map,x,y){
+    if(!map)return y;
+    let i=0;
+    while(i+1<map.length&&y>map[i+1].y)i++;
+    const a=map[i],b=map[i+1];
+    const start=offset(a,x);
+    return y+(!b||y<=a.y?start:start+(offset(b,x)-start)*(y-a.y)/(b.y-a.y));
+  }
+  function find(ink,w,h,specsOnly,automatic=false,map=null) {
+    const {slope,rows} = map?{slope:0,rows:map.map(r=>r.y)}:inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
-    const at = (x,y)=>ink[(y+shifts[x])*w+x];
+    const at = (x,y)=>ink[(map?Math.round(mappedY(map,x,y)):y+shifts[x])*w+x];
     // Longest nearly continuous run, ignoring page borders and short marks.
     function span(y) {
       let a = 0, b = 0, start = 0, last = -w;
@@ -70,7 +144,7 @@
       let start = -1;
       for (let x=left; x<=right; x++) {
         let count = 0;
-        if (x > left+0.03*width && x < right-0.03*width) {
+        if (x > left+(automatic?.019:.03)*width && x < right-0.03*width) {
           for (let y=a; y<b; y++) if (at(x,y)||at(x-1,y)||at(x+1,y)) count++;
         }
         if (count >= (b-a)*0.9) { if (start < 0) start = x; }
@@ -87,7 +161,7 @@
       const pad = Math.max(2,Math.ceil(w*0.003));
       const y = top+Math.max(shifts[left],shifts[right])+pad;
       const end = bottom+Math.min(shifts[left],shifts[right])-pad;
-      return {x:left+pad,y,width:right-left-2*pad,height:end-y};
+      return {x:left+pad,y,width:right-left-2*pad,height:end-y,...(map?{map}:{})};
     }
     // Only erase dividers already validated by the row pattern. Vision may
     // otherwise read a rule next to "5명" as a leading digit 1.
@@ -101,7 +175,116 @@
         }
       }
     }
-    function specifications(left,right,end,pitch) {
+    function specifications(left,right,end,pitch,corrected=false) {
+      if(automatic){
+        // Printed editions move the boundary between 제원 and 검사. Find
+        // horizontal candidates in the common interior first, then require
+        // both actual outside borders on every row. Never infer an edge
+        // from the header midpoint or from the next inspection column.
+        const width=right-left, last=end+width*.40;
+        const hist=new Uint16Array(corrected?0:Math.floor(Math.min(h*.90,last+pitch*12)));
+        const stroke=(x,y)=>at(x,y)||at(x,y-1)||at(x,y+1)||corrected&&(at(x,y-2)||at(x,y+2));
+        const start=Math.round(left+width*.03), stop=Math.round(left+width*.38);
+        for(let y=Math.max(0,end-3);y<hist.length;y++){
+          for(let x=start;x<stop;x+=2)if(stroke(x,y))hist[y]++;
+        }
+        const lines=corrected?map.map(r=>r.y):peaks(hist,Math.ceil((stop-start)/2)*.70,Math.max(4,w*.009)).map(p=>p.y);
+        const rows=[];
+        // A rule may be faint or interrupted, but each row must have
+        // both borders and exactly the expected internal dividers.
+        function edges(i){
+          if(rows[i])return rows[i];
+          const a=lines[i],b=lines[i+1],inset=Math.max(2,Math.ceil((b-a)*.10));
+          const out=rows[i]=[];
+          let first=-1;
+          for(let x=Math.max(1,Math.floor(left-width*.08));x<=Math.ceil(left+width*.61);x++){
+            let n=0;
+            for(let y=a+inset;y<b-inset;y++)if(at(x,y)||at(x-1,y)||at(x+1,y))n++;
+            if(n>=(b-a-2*inset)*.84){if(first<0)first=x;continue;}
+            if(first<0)continue;
+            if(x-first>width*.022)break;
+            out.push(Math.round((first+x-1)/2));
+            first=-1;
+            if(out.length===10)break;
+          }
+          return out;
+        }
+        const options=[];
+        // Management number, then five pairs on older forms. The newer
+        // form uses three pairs followed by four wide fields. Stop at
+        // the fuel/economy line even when battery rows follow.
+        for(const pattern of [[1,3,3,3,3,3],[1,3,3,3,1,1,1,1]]){
+         const count=pattern.length;
+         for(let i=0;i+count<lines.length&&lines[i]<=last;i++){
+          const group=lines.slice(i,i+count+1);
+          if(group[0]<end||!group.slice(1).every((y,k)=>y-group[k]>=Math.max(8,pitch*.45)&&
+            y-group[k]<=pitch*(k===count-1||k===6?2.4:1.9)))continue;
+          if(count===8){
+            // Consecutive single-split rows can have identical columns.
+            // A missing line must not pull a battery row into the crop.
+            // Rated output occupies one ordinary paired-row height. The
+            // printed version has a tall cylinder row and short fuel row.
+            const unit=(group[4]-group[1])/3, power=group[6]-group[5];
+            if(power<unit*.65||power>unit*1.45||
+              (group[7]-group[6]>unit*2.2&&group[8]-group[7]>unit*1.45))continue;
+          }
+          // Ignore margins and isolated strokes that are not repeated
+          // column boundaries in adjacent rows.
+          const rightEdge=edges(i).find(x=>x>=left+width*.40&&x<=left+width*.60&&
+            pattern.every((_,j)=>near(edges(i+j),x,width*.019)));
+          const leftEdge=edges(i).filter(x=>x>=left-width*.075&&x<=left+width*.02&&
+            pattern.every((_,j)=>near(edges(i+j),x,width*.019))).at(-1);
+          if(!rightEdge||leftEdge==null)continue;
+          const bands=pattern.map((n,k)=>{
+            const row=edges(i+k);
+            const nearby=edges(i+(k===count-1?k-1:k+1));
+            const border=x=>Math.abs(x-rightEdge)<width*.019;
+            const end=row.find(x=>border(x)&&near(nearby,x,width*.009));
+            if(!end)return [];
+            const inside=row.filter(x=>x<end&&(k===0||near(nearby,x,width*.009)));
+            // A multi-column row next to a wide one also needs the other
+            // paired neighbour to confirm its two internal dividers.
+            const shared=n===3&&pattern[k+1]!==3?
+              row.filter(x=>x<end&&near(edges(i+k-1),x,width*.009)):inside;
+            const start=shared.find(x=>Math.abs(x-leftEdge)<width*.019);
+            if(start==null)return [];
+            return [start,...shared.filter(x=>x>start+(end-start)*.14),end];
+          });
+          // Some print runs have no line between 제원관리번호 and its
+          // value. Only that first internal rule may be absent.
+          if(bands.some((row,k)=>(!(k===0&&row.length===2)&&row.length!==pattern[k]+2)||row[0]<left-width*.075||row[0]>left+width*.02||
+            row.at(-1)<left+width*.40||row.at(-1)>left+width*.60))continue;
+          const starts=bands.map(row=>row[0]),ends=bands.map(row=>row.at(-1));
+          // Perspective may shift the table between rows. Use their safe
+          // intersection, never the widest projected outline.
+          const x0=Math.max(...starts),x1=Math.min(...ends),drift=Math.max(2,width*.018);
+          if(x0-Math.min(...starts)>drift||Math.max(...ends)-x1>drift)continue;
+          const parts=bands.map(row=>row.slice(1,-1).map(x=>(x-x0)/(x1-x0)));
+          if(!parts.every(([a,b,c],k)=>pattern[k]===1?(!k&&a==null||a>=.18&&a<=.41):
+            a>=.17&&a<=.37&&b>=.43&&b<=.57&&c>=.65&&c<=.84&&b-a>.10&&c-b>.10))continue;
+          // A short line on one side cannot stand in for a complete row.
+          if(!group.every(y=>{
+            const covered=[0,0,0,0],corner=Math.max(5,Math.round((x1-x0)*.04));
+            let leading=0,trailing=0;
+            for(let x=x0;x<x1;x++)if(stroke(x,y)){
+              covered[Math.floor(4*(x-x0)/(x1-x0))]++;
+              if(x<x0+corner)leading++;
+              if(x>=x1-corner)trailing++;
+            }
+            return Math.min(leading,trailing)>=corner*.55&&covered.every(n=>n>=(x1-x0)*.15);
+          }))continue;
+          const box=crop(x0,x1-2,group[0],group[count]);
+          rules(box,x0,x1,group,parts);
+          box.dividersY=group.slice(1,count).map(y=>y-box.y);
+          // Preserve the label at the left edge of a trapezoidal table.
+          // Never extend a row beyond its two measured outer rules.
+          box.rowStarts=starts.map(x=>x+Math.max(2,Math.ceil(w*.003)));
+          if(count===8)box.layout='modern';
+          options.push(box);
+         }
+        }
+        return options.length===1?options:[];
+      }
       // Only a distinct left half-table with a single management-number
       // row followed by paired columns for dimensions, seats and fuel.
       const width = right-left, mid = Math.round((left+right)/2);
@@ -123,8 +306,7 @@
           for (let x=mid-3; x<=mid+3; x++) if (at(x,y)) { border++; break; }
         }
         if (border < (group[6]-group[0])*0.93) continue;
-        const box=crop(left,mid-3,group[specsOnly||automatic?0:4],group[6]);
-        if(automatic)rules(box,left,mid,group,parts);
+        const box=crop(left,mid-3,group[specsOnly?0:4],group[6]);
         options.push(box);
       }
       return options.length===1 ? options : [];
@@ -132,7 +314,7 @@
     const matches = [];
     for (let i=0; i+5<rows.length; i++) {
       const lines = rows.slice(i,i+6);
-      if (lines[0] < h*0.035 || lines[0] > h*0.25) continue;
+      if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h?.36:.25)) continue;
       const [left,right] = span(lines[0]), width = right-left;
       if (width < w*0.55 || left > w*0.29 || right < w*0.71) continue;
       const pitch = (lines[3]-lines[0])/3;
@@ -141,24 +323,28 @@
       // owner. Exclude all personal rows and still require both guards.
       const merged=v=>v.length>0&&v.length<=2&&near(v,.16,.07)&&v.every(x=>x<=.25);
       const extra=automatic&&merged(dividers(left,right,lines[3],lines[4]));
-      if(extra){
-        if(i+6>=rows.length)continue;
-        lines.push(rows[i+6]);
-      }
+      // In the revised form the owner is the final row. A missing
+      // address line on an older form must not pass as the revised form.
+      const revised=extra&&!(rows[i+6]-lines[5]<=pitch*1.33);
+      if(extra&&!revised)lines.push(rows[i+6]);
       const ownerIndex=extra?4:3;
       const owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
-      const address=dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+      const address=revised?[]:dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
       if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
-      if (!merged(address)) continue;
+      if (revised ? owner.length!==4||owner[0]>.10 : !merged(address)) continue;
       if (!lines.slice(1).every((y,k)=>{
         const [a,b] = span(y);
         // A merged left heading can interrupt just the internal owner rule.
         const inset=automatic&&k===ownerIndex&&owner.length===4&&address.length===2&&
           owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
-        return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*1.33
+        return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*(revised&&k===ownerIndex?2.25:1.33)
           && (inset||Math.abs(a-left)<width*0.025) && Math.abs(b-right)<width*0.025;
       })) continue;
-      const [first,second,third] = lines.slice(1,4).map((y,k)=>dividers(left,right,lines[k],y));
+      const [first,modelRow,third] = lines.slice(1,4).map((y,k)=>dividers(left,right,lines[k],y));
+      // In compact digital scans a tall glyph can span most of row ④.
+      // Its only valid splits before ⑤ continue through rows ① and ⑥.
+      const second=automatic&&modelRow.length>4?modelRow.filter(x=>x>.77||
+        near(first,x,.014)&&near(third,x,.014)):modelRow;
       if (first.length!==5 || !near(first,0.80,0.06) || !near(first,0.89,0.05)) continue;
       if (second.length<3 || second.length>4 || third.length!==3) continue;
       if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
@@ -174,12 +360,31 @@
       if(header.some(box=>box.height<8||box.width<16))continue;
       if(automatic){
         [first,second,third].forEach((row,i)=>rules(header[i],left,right,lines.slice(i,i+2),[row]));
+        header[0].usageX=Math.round(left+first[3]*width);
+        if(specsOnly){
+          for(const [i,row] of [[0,first],[2,third]]){
+            const start=Math.ceil(left+width*row[0]);
+            header[i].numberCell=crop(start,split(row),lines[i],lines[i+1]);
+          }
+        }
         // Only the right-hand first-registration date line just above the
         // first rule. Do not include the document number on the left.
-        const date=crop(split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
+        const digital=revised&&first[1]<.47&&pitch<width*.033;
+        const date=crop(digital?Math.round(left+width*.38):split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
         if(date.y>=0&&date.height>=8)header[0].date=date;
       }
-      matches.push([...header,...specifications(left,right,lines.at(-1),pitch)]);
+      const headMap=map;
+      map=null;
+      let specs=specifications(left,right,lines.at(-1),pitch);
+      if(automatic&&!specs.length&&h>w){
+        const y=lines.at(-1);
+        map=trace(ink,w,h,Math.round(left+width*.035),Math.round(left+width*.395),
+          Math.max(1,Math.round(y-pitch)),Math.min(h-1,Math.round(y+width*.78)));
+        if(map.length>=7)specs=specifications(left,right,y,pitch,true);
+      }
+      map=headMap;
+      if(revised&&specs[0]?.layout!=='modern')continue;
+      matches.push([...header,...specs]);
     }
     return matches.length===1 ? matches[0] : [];
   }
@@ -213,7 +418,7 @@
   }
   // Local mean on a small window keeps thin, faint rulings through a shadow.
   // This mask is used for geometry only, never sent to the OCR service.
-  function adaptive(gray,w,h){
+  function adaptive(gray,w,h,contrast,r=Math.max(4,Math.round(w/145))){
     const stride=w+1, sums=new Uint32Array(stride*(h+1)), ink=new Uint8Array(gray.length);
     for(let y=0;y<h;y++){
       let line=0;
@@ -222,13 +427,12 @@
         sums[(y+1)*stride+x+1]=line+sums[y*stride+x+1];
       }
     }
-    const r=Math.max(4,Math.round(w/145));
     for(let y=0;y<h;y++){
       const t=Math.max(0,y-r), b=Math.min(h,y+r+1);
       for(let x=0;x<w;x++){
         const l=Math.max(0,x-r), right=Math.min(w,x+r+1);
         const sum=sums[b*stride+right]-sums[t*stride+right]-sums[b*stride+l]+sums[t*stride+l];
-        ink[y*w+x]=(gray[y*w+x]+11)*(b-t)*(right-l)<sum?1:0;
+        ink[y*w+x]=(gray[y*w+x]+contrast)*(b-t)*(right-l)<sum?1:0;
       }
     }
     return ink;
@@ -250,23 +454,51 @@
     const w=Math.min(width,height), h=Math.max(width,height);
     if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
         ||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||data.length!==w*h)return null;
-    const sideways=width>height;
-    const gray=sideways?new Uint8Array(data.length):data;
-    if(sideways)for(let y=0;y<h;y++)for(let x=0;x<w;x++)gray[y*w+x]=data[x*width+h-1-y];
-    const ink=adaptive(gray,w,h);
-    let dark=0;
-    for(const v of ink)dark+=v;
-    if(dark<w*6||dark>ink.length*.35)return null;
-    const matches=[];
-    for(const reverse of [false,true]){
-      if(reverse)ink.reverse();
-      const {slope,score}=inclination(ink,w,h,true);
-      if(!score)continue;
-      const tilt=Math.atan(slope/w);
-      const boxes=find(slope?deskew(ink,w,h,tilt):ink,w,h,specsOnly,true);
-      if(boxes.length)matches.push({width:w,height:h,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
+    // A folded certificate can fill a landscape frame. Try both
+    // aspect ratios locally, regardless of EXIF orientation.
+    let partial=null;
+    for(const sideways of [width>height,width<=height]){
+      const W=sideways?height:width, H=sideways?width:height;
+      const gray=sideways?new Uint8Array(data.length):data;
+      if(sideways)for(let y=0;y<H;y++)for(let x=0;x<W;x++)gray[y*W+x]=data[x*width+H-1-y];
+      // When a thin rule is blurred, a nearby dark value can lower the
+      // local paper estimate enough to break the rule. A final, narrower
+      // window recovers faint strokes. All row and privacy guards still apply.
+      for(const [contrast,radius] of [[11],[6],[21],[4,Math.max(3,Math.round(W/280))],[5,3]]){
+        const ink=adaptive(gray,W,H,contrast,radius);
+        let dark=0;
+        for(const v of ink)dark+=v;
+        if(dark<W*6||dark>ink.length*.35)continue;
+        const matches=[];
+        for(const reverse of [false,true]){
+          if(reverse)ink.reverse();
+          const {slope,score}=inclination(ink,W,H,true);
+          let tilt=score?Math.atan(slope/W):0;
+          let inkPage=tilt?deskew(ink,W,H,tilt):ink;
+          let boxes=score?find(inkPage,W,H,specsOnly,true):[];
+          if(!boxes.length){
+            const rules=()=>trace(inkPage,W,H,Math.round(W*.08),Math.round(W*.92),
+              Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)));
+            let map=rules();
+            if(!score&&map.length>=6){
+              const sorted=map.map(r=>r.drift).sort((a,b)=>a-b);
+              tilt=Math.atan(sorted[Math.floor(sorted.length/2)]);
+              if(tilt){inkPage=deskew(ink,W,H,tilt);map=rules();}
+            }
+            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map);
+          }
+          if(boxes.length)matches.push({width:W,height:H,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
+        }
+        if(matches.length>1)return null;
+        const match=matches[0];
+        if(!match)continue;
+        if(partial&&Math.cos(partial.angle-match.angle)<.995)return null;
+        if(match.boxes.length===4)return match;
+        partial??=match;
+      }
+      if(partial)return partial;
     }
-    return matches.length===1?matches[0]:null;
+    return null;
   }
   // Search on a coarse copy only. A rectangle is a proposal, never authority
   // to send an image. The full registration table guards in plan() still apply.
@@ -365,5 +597,5 @@
     }
     return frames;
   }
-  return Object.freeze({detect,plan,paperFrames});
+  return Object.freeze({detect,plan,paperFrames,mappedY});
 });
