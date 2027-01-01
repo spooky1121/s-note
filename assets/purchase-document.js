@@ -197,7 +197,9 @@
      if(Object.keys(ids).some(k=>conflicts.has(k)||fields[k]&&(!ids[k]||identifier(k,fields[k])!==ids[k])))
        return status('차량번호 또는 차대번호가 불명확해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
      const raw=SnoteRegistrationComparison.reviewFields(fields);
-     if(fields.taxEvidence&&crop.identifiers&&(!ids.plate||!ids.vin)){
+     // Identifier cells are masked in the upload. The local read is
+     // independent of whether the optional tax report was returned.
+     if(crop.identifiers&&(!ids.plate||!ids.vin)&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
        const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted);
        if(!valid())return;
@@ -221,7 +223,7 @@
      if(!hasVehicleFields)status('일부 항목만 인식해 사진은 첨부하지 않았습니다. 입력값을 확인하세요.','error');
      else if(!conflicts.size)classify(ui.model.value,ui.review.read().make);
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
-     if(!crop.hasSpecs)ui.status.textContent+=' 제원표를 구분하지 못했습니다. 누락된 제원을 직접 확인하세요.';
+     if(!crop.hasSpecs)ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
      updateAddSummary();
      if(hasVehicleFields&&!conflicts.size&&valid()){recognized=ids;original=file;verify=crop.verify;}
    }catch(error){

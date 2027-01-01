@@ -3419,7 +3419,7 @@ zc77RunAutoRegistrationOCR=async function(file){
   if(!crop?.size||!(scan?SnoteRegistrationCrop.masked(crop):SnoteRegistrationCrop.approved(crop))){zc77Busy=false;zc77Progress(0,'',false);zc77UpdateNext();$('zc-auto-reg-status').textContent='선택 영역을 전송하지 않았습니다. 차량 정보를 직접 입력해 주세요.';return;}
   timeout=setTimeout(()=>ctrl.abort(),60000);
   const fields=await snote334RecognizeVisionFields(crop,active,ctrl.signal,(percent,copy)=>zc77Progress(percent,copy),true);if(!active()||!fields)return;let found=0;
-  if(fields.taxEvidence&&scan?.identifiers){
+  if(scan?.identifiers&&(!fields.plate||!fields.vin)&&(fields.taxEvidence||fields.model||fields.registrationFormat||fields.manufactureYearMonth)){
    const local=await scan.identifiers(()=>active()&&!ctrl.signal.aborted);
    if(!active())return;
    for(const key of ['plate','vin'])if(!fields[key]&&local[key])fields[key]=local[key];
@@ -3432,7 +3432,7 @@ zc77RunAutoRegistrationOCR=async function(file){
   if(evidence?.registrationFormat)fields.registrationFormat=evidence.registrationFormat;
   if(evidence?.model)fields.model=evidence.model;
   if(evidence?.manufactureYearMonth)fields.manufactureYearMonth=evidence.manufactureYearMonth;
-  else if(evidence?.modelYear||evidence?.conflicts?.length)fields.manufactureYearMonth='';
+  else if(evidence?.conflicts?.some(k=>k==='manufactureYear'||k==='manufactureYearMonth'))fields.manufactureYearMonth='';
   if(evidence?.conflicts?.includes('registrationFormat'))fields.registrationFormat='';
   if(evidence?.conflicts?.includes('model'))fields.model='';
   zc77Progress(90,'Google OCR 결과 검증');
@@ -4673,7 +4673,7 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
    if(!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))throw Error('등록증을 구분하지 못해 전송하지 않았습니다. 등록증 한 장만 크게 촬영해 주세요.');
    fields=await snote334RecognizeVisionFields(scan.blob,job.current,controller.signal,undefined,true);
    if(!job.current())return false;
-   if(fields?.taxEvidence&&scan.verify){
+   if(fields&&scan.verify&&(fields.taxEvidence||!fields.plate||!fields.vin)){
     const local={};
     try{identityCheck=await scan.verify({plate:view.car.plate,vin:view.car.vin},job.current,local);}
     catch{identityCheck='unknown';}

@@ -82,6 +82,7 @@
     }
     const mismatch = data.manufactureYear && printedYear() && data.manufactureYear !== printedYear();
     control('note').textContent = [
+      data.modelYear && !data.manufactureYearMonth && '모델연도만으로는 제작월을 알 수 없어 제작연월은 자동으로 채우지 않습니다.',
       mismatch ? '제작연월과 제작연도가 다릅니다. 등록증을 다시 확인하세요.' : '제작연도가 없으면 모델연도를 적용합니다. 최초등록일은 경과연수에 쓰지 않습니다.',
       invalid && '표시된 항목은 형식이나 범위를 확인해 주세요. 올바른 값만 반영됩니다.'
     ].filter(Boolean).join(' ');
