@@ -269,3 +269,23 @@ test('separate Vision unit boxes can obscure a digit in a widely spaced first da
   assert.equal(date([['11',190,214,.79],['월',215,230,.70],...overlap.slice(2)]),'2024-11-12');
   assert.equal(date([['11',190,214],['월',207,225],...overlap.slice(2)]),'2024-11-12');
 });
+
+test('a year in a manufacture-month cell requires an independent domestic VIN and never supplies a month',async()=>{
+  const {default:catalog}=await import('../assets/registration-catalog.js');
+  const header=(confidence=.99,x=570)=>[0,['④차명',0,55],['테스트',80,160],['⑤형식 및 제작연월',180,380],['QA1-AB',400,500],['2025',x,620,confidence]];
+  const displaced=(...args)=>{
+    const row=header(...args),year=row.pop();
+    return evidence(row,[14,year]);
+  };
+  assert.equal(evidence(header()).manufactureYear,'2025');
+  const fields=displaced();
+  assert.equal(fields.printedYearCandidate,'2025');
+  assert.ok(!fields.modelYear&&!fields.manufactureYearMonth);
+  assert.equal(catalog.printedModelYear(fields,'KMHTEST12SA123456'),'2025');
+  for(const vin of ['KMHTEST12RA123456','WDDTEST12SA123456','KMHTEST12SA12345',''])
+    assert.equal(catalog.printedModelYear(fields,vin),'');
+  for(const patch of [{modelYear:'2024'},{manufactureYearMonth:'2025-04'},{conflicts:['model']}])
+    assert.equal(catalog.printedModelYear({...fields,...patch},'KMHTEST12SA123456'),'');
+  assert.ok(!displaced(.78).printedYearCandidate);
+  assert.ok(!displaced(.99,503).printedYearCandidate);
+});

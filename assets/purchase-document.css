@@ -26,3 +26,6 @@
  #purchase-doc .doc-tools{width:100%}
  #purchase-doc .doc-tools button{flex:1 1 auto;padding:8px;min-height:43px}
 }
+
+#purchase-doc-facts .doc-confirm:not([hidden]){display:flex;gap:9px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:8px;background:#eef5ff;color:#17457a;font-size:13px;line-height:1.5;cursor:pointer}
+#purchase-doc-facts .doc-confirm input{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:#1859bf}

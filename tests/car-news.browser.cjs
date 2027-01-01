@@ -266,6 +266,115 @@ async function check(browser,width,role) {
   } finally {gate.resolve();await f.finish();}
 }
 
+// In both browser time zones the local calendar date stays unchanged when
+// midnight arrives in Seoul. All replies and preview bytes are local fixtures.
+async function checkKstRollover(browser, sleeping) {
+  const state=newsBackend('dealer');
+  const context=await browser.newContext({
+    viewport:{width:sleeping?390:1280,height:950}, timezoneId:sleeping?'America/Los_Angeles':'UTC',
+    offline:true, serviceWorkers:'block'
+  });
+  const midnight=Date.parse('2027-01-01T15:00:00.000Z');
+  const column=n=>({title:'가상 자동차 칼럼 '+n, url:'https://auto.example.org/column/'+n,
+    navId:'001.001234567'+n, publishedAt:new Date(midnight+(n===1?-60000:0)).toISOString()});
+  const seen=[],previews=[],errors=[];
+  let f;
+  try {
+    await context.clock.install({time:new Date(midnight-90000)});
+    f=await boot(browser,state,'car-news-kst-'+(sleeping?'hidden':'visible'),{context});
+    const p=f.page,panel=p.locator(news);
+    await p.route(constants.ORIGIN+'/api/news.json',r=>{
+      const request=r.request();
+      if(request.method()!=='GET'||!state.valid(request.headers().authorization?.replace(/^Bearer /,'')))
+        errors.push('expected authenticated news read');
+      seen.push(request.method());
+      return r.fulfill({json:{items:[],updatedAt:null,columns:sleeping?[]:[column(seen.length)]}});
+    });
+    await p.route(constants.ORIGIN+'/api/news-photo?*',r=>{
+      const req=r.request(),url=new URL(req.url());
+      if(req.headers().authorization||req.headers().referer)errors.push('private preview headers');
+      previews.push(url.pathname+url.search);
+      const name=url.searchParams.get('featured')||(
+        url.searchParams.get('naver')===column(1).navId?'market':'charging');
+      if(!/^(market|charging|winter|autonomous|inspection)$/.test(name))return r.abort();
+      return r.fulfill({contentType:'image/webp',path:require.resolve('../assets/news/'+name+'.webp')});
+    });
+    await f.login();
+    await dashboardReady(f);
+    const feed=sleeping?'featured':'naver';
+    const links=panel.locator('[data-news-source="'+feed+'"] a');
+    const snapshot=async()=>{
+      await panel.locator('[data-news-source="'+feed+'"]').waitFor();
+      const image=links.first().locator('img');
+      await image.evaluate(img=>{img.scrollIntoView({block:'center'});});
+      assert.ok(await image.evaluate(async img=>{
+        await img.decode();
+        return img.naturalWidth>0&&img.currentSrc===img.src;
+      }));
+      return links.evaluateAll(nodes=>nodes.map(a=>({
+        link:a.href, title:a.querySelector('.snote-car-news-title').textContent,
+        date:a.querySelector('time').dateTime, image:a.querySelector('img').getAttribute('src')
+      })));
+    };
+    await p.locator(news+'[data-car-news-state="'+(sleeping?'empty':'ready')+'"]').waitFor();
+    const before=await snapshot();
+    assert.equal(before.length,sleeping?5:1);
+    await context.clock.pauseAt(new Date(midnight-5000));
+    const localDay=await p.evaluate(()=>new Date().getDate());
+    if(sleeping)await p.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await context.clock.runFor(4999);
+    assert.deepEqual(seen,['GET']);
+    // A suspended tab can resume with its timers still pending.
+    if(sleeping)await context.clock.setSystemTime(new Date(midnight+10000));
+    else await context.clock.runFor(1);
+    assert.equal(await p.evaluate(()=>new Date().getDate()),localDay);
+    if(sleeping){
+      assert.deepEqual(seen,['GET']);
+      assert.deepEqual(await snapshot(),before);
+      await p.evaluate(()=>{
+        delete document.hidden;
+        delete document.visibilityState;
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    }
+    // The dashboard key itself contains the Korean date. Its one-second
+    // identity check can replace the whole panel before the news read.
+    await context.clock.runFor(1200);
+    const firstLink=sleeping?before[1].link:column(2).url;
+    await p.locator(news+'[aria-busy="false"] .snote-car-news-column:first-child a[href="'+firstLink+'"]')
+      .waitFor({state:'attached',timeout:8000});
+    const after=await snapshot();
+    assert.deepEqual(seen,['GET','GET']);
+    assert.notEqual(after[0].image,before[0].image);
+    assert.ok(previews.includes(before[0].image)&&previews.includes(after[0].image));
+    if(sleeping){
+      assert.deepEqual(after,[...before.slice(1),before[0]],'a story keeps its photo, title, link and original publication date');
+    }else{
+      for(const [n,rows] of [[1,before],[2,after]]){
+        const value=column(n);
+        assert.deepEqual(rows,[{link:value.url,title:value.title,date:'2027-01-0'+n,
+          image:'/api/news-photo?naver='+value.navId}]);
+      }
+    }
+    assert.deepEqual(errors,[]);
+    console.log('passed Korean midnight news and decoded photo rollover',sleeping?'on resume':'while visible');
+  } catch(error) {
+    console.error({sleeping,seen,previews,errors,clock:await f?.page.evaluate(()=>({
+      now:new Date().toISOString(),visible:document.visibilityState,
+      state:document.getElementById('snote-car-news')?.dataset.carNewsState,
+      current:!!window.snoteCarNewsBridge?.context()
+    }))});
+    throw error;
+  } finally {
+    try{if(f)await f.finish();}finally{await context.close();}
+  }
+}
+
 // Two distinct authenticated Chromium sessions use the deployed UI and API
 // handler. Hold both Storage writes until both have read the same revision.
 async function concurrentEditors(browser) {
@@ -346,6 +455,8 @@ async function concurrentEditors(browser) {
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--host-resolver-rules=MAP * ~NOTFOUND']});
   try{
+    await checkKstRollover(browser,false);
+    await checkKstRollover(browser,true);
     await concurrentEditors(browser);
     for(const [width,role] of [[1280,'accountant'],[1440,'admin'],[390,'dealer'],[360,'admin']])await check(browser,width,role);
   }

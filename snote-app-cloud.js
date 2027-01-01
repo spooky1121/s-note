@@ -2332,6 +2332,16 @@ window.snoteVehicleTaxonomyBridge={context:snote220CatalogContext,hasSession:()=
   if(!context?.canWrite||!snote220CatalogContext()?.canWrite)throw snote220CatalogError('FORBIDDEN','매입 권한을 확인해 주세요.');
   return snote220CatalogRpc(context,'snote_vehicle_price_lookup',{q});
  },
+ regionStats:context=>{
+  snote220CheckCatalog(context);
+  if(!context.canWrite||!snote220CatalogContext()?.canWrite)throw snote220CatalogError('FORBIDDEN','매입 권한을 확인해 주세요.');
+  return snote220CatalogRpc(context,'snote_registration_region_stats',{p_expected_company_id:context.company_id});
+ },
+ observeRegions:(context,{p_document_key,p_layout,p_car_id,p_regions})=>{
+  snote220CheckCatalog(context);
+  if(!context.canWrite||!snote220CatalogContext()?.canWrite)throw snote220CatalogError('FORBIDDEN','매입 권한을 확인해 주세요.');
+  return snote220CatalogRpc(context,'snote_registration_region_observe',{p_document_key,p_layout,p_car_id,p_regions,p_expected_company_id:context.company_id});
+ },
  format:async(context,args)=>{
   snote220CheckCatalog(context);
   if(!context.canWrite||!snote220CatalogContext()?.canWrite)throw snote220CatalogError('FORBIDDEN','매입 권한을 확인해 주세요.');

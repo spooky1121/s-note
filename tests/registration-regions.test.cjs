@@ -317,3 +317,92 @@ test('a receding outer border is distinct from an extra internal divider',()=>{
   safe(good,found.boxes);
   assert.equal(plan(sheet(364,false),options),null);
 });
+
+test('purchase-only faint centre rule still requires both privacy guards and complete modern borders',()=>{
+  function sample({missing=-1,gap=0,broken=false}={}){
+    const rows=[...main.slice(0,3),[.16],main[3]];
+    const image=synthetic({rows,missing}),{data,width}=image;
+    const ink=(x,y,v=70)=>{data[y*width+x]=v;};
+    for(let k=0;k<8;k++){
+      const paired=k>=1&&k<=3;
+      for(let j=1;j<24;j++){
+        const y=450+k*24+j;
+        if(paired){
+          // Pale printed rule beside two brighter paper bands.
+          data.fill(228,y*width+81,y*width+480);
+          if(k!==gap){ink(276,y,245);ink(280,y,227);ink(284,y,245);}
+          ink(380,y);
+        }
+        ink(80,y);ink(180,y);
+        if(!broken||k!==5)ink(480,y);
+      }
+    }
+    for(let k=0;k<=8;k++)for(let x=80;x<=480;x++)ink(x,450+k*24);
+    for(const y of [498,522]){ink(276,y,245);ink(284,y,245);}
+    for(let y=172;y<268;y++)if(y<204||y>=236)
+      image.privatePixels.fill(1,y*width+80,y*width+481);
+    return image;
+  }
+  const image=sample(),before=image.data.slice(),options={specsOnly:true,purchase:true};
+  assert.ok(!plan(image,{specsOnly:true}));
+  const match=plan(image,options);
+  assert.equal(match?.boxes[3]?.layout,'modern');
+  assert.ok(image.data.every((v,i)=>v===before[i]));
+  safe(image,match.boxes);
+  const spec=match.boxes[3];
+  assert.ok(spec.x>=80&&spec.x+spec.width<480&&spec.y>450&&spec.y+spec.height<642);
+  for(const invalid of [{missing:3},{missing:4},{gap:2},{broken:true}])
+    assert.ok(!plan(sample(invalid),options),JSON.stringify(invalid));
+});
+
+test('late portrait header requires title, address and both owner rules; no lower table may be inferred',()=>{
+  const rows=[...main.slice(0,3),[.16],...main.slice(3)];
+  function page(missing=-1,title=true){
+    const image=synthetic({rows,missing});
+    const {width,privatePixels,data}=image,offset=width*332;
+    data.copyWithin(offset,0);data.fill(245,0,offset);
+    privatePixels.copyWithin(offset,0);privatePixels.fill(0,0,offset);
+    if(title)data.fill(70,width*432+80,width*432+881);
+    for(let y=504;y<600;y++)if(y<536||y>=568)
+      privatePixels.fill(1,y*width+80,y*width+481);
+    return image;
+  }
+  const options={purchase:true,specsOnly:true},image=page();
+  const result=plan(image,options);
+  assert.equal(result?.boxes.length,3);
+  assert.ok(result.boxes[2].legacyHeader);
+  assert.equal(result.boxes[2].localSpecs,undefined);
+  assert.ok(result.boxes[2].y+result.boxes[2].height<600);
+  safe(image,result.boxes);
+  assert.ok(!plan(image,{specsOnly:true}));
+  for(const bad of [page(-1,false),page(3),page(4),page(5),page(6)])
+    assert.ok(!plan(bad,options));
+});
+
+test('tracking a widening address needs two complete outer strokes and aligned owner columns',()=>{
+  function page({gap=false,displaced=false,uneven=false}={}){
+    const rows=[...main.slice(0,3),[.16],[.16,displaced?.46:.5,.575,.66],[.16]];
+    const image=synthetic({rows}),{width,data,privatePixels}=image;
+    data.fill(70,width*100+80,width*100+881);
+    const shifts=[0,4,8,12,16,19,24];
+    for(let j=0;j<=192;j++){
+      const row=Math.floor(j/32),pos=(172+j)*width;
+      const shift=j===192?24:Math.round(shifts[row]+(shifts[row+1]-shifts[row])*(j%32)/32);
+      if(j%32===0)data.fill(70,pos+80-shift,pos+881+(uneven?0:shift));
+      else{
+        data[pos+80]=data[pos+880]=245;
+        if(!gap||row!==5)data[pos+80-shift]=70;
+        data[pos+880+(uneven?0:shift)]=70;
+      }
+      if(j<32||j>=64&&j<96)privatePixels.fill(1,pos+80-shift,pos+481);
+    }
+    return image;
+  }
+  const image=page(),options={purchase:true,specsOnly:true};
+  const found=plan(image,options);
+  assert.ok(found?.boxes[2]?.trackedAddress);
+  assert.equal(found.boxes.length,3);
+  safe(image,found.boxes);
+  for(const invalid of [{displaced:true},{gap:true},{uneven:true}])
+    assert.ok(!plan(page(invalid),options),JSON.stringify(invalid));
+});

@@ -24,7 +24,8 @@ async function draftFromPhoto(p){
      verify:async()=>{window.crossVerified=true;return 'unknown';}}),masked:()=>true};
    const read=async()=>({model,registrationFormat});
    window.crossVotes=0;
-   window.snoteVehicleTaxonomyBridge={context:()=>({canWrite:true,company_id:'example',key:'example'}),
+   const ctx=snoteVehicleTaxonomyBridge.context();
+   window.snoteVehicleTaxonomyBridge={context:()=>ctx,
     format:async(_,args)=>{if(args.p_vin_key||args.p_plate_key)window.crossVotes++;return {sampleCount:0,topCount:0};}};
    new Function('location','SnoteRegistrationCrop','snote334RecognizeVisionFields',source)({origin:'https://s-note.kr'},scan,read);
    SnotePurchaseDocument.start(document.querySelector('#purchase-registration-step-1'),true);
@@ -61,7 +62,7 @@ async function run(width){
    const original=cars.length;
    const save=window.snoteVehicleTaxonomyBridge;
    const calls=[];
-   window.snoteVehicleTaxonomyBridge={...save,context:()=>({key:'example',canWrite:true,company_id:'example'}),
+   window.snoteVehicleTaxonomyBridge={...save,
     format:async(_,args)=>{calls.push(args);return {sampleCount:0,topCount:0};}};
    try{
     facts.open=true;
@@ -69,7 +70,9 @@ async function run(width){
     const hidden=await exercise();
     cars.pop();cars.push(rows[4]);
     const restored=await exercise(),hint=status.textContent;
-    const assisted=SnotePurchaseDocument.facts()?.assisted;
+    const gated=SnotePurchaseDocument.facts()===null&&SnotePurchaseDocument.validate()?.field===by('purchase-doc-reviewed');
+    by('purchase-doc-reviewed').click();
+    const assisted=gated&&SnotePurchaseDocument.facts()?.assisted;
     format.value='213049';format.dispatchEvent(new Event('input',{bubbles:true}));
     const afterEdit=[format.value,model.value,by('new-group').value];
     model.value='벤츠 E300';format.value='';

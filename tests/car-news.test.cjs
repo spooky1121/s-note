@@ -340,3 +340,63 @@ test('only article IDs select publisher previews and a failed preview becomes a 
   assert.equal(f.action('manage'),null);
   assert.equal(f.writes.length,0);
 });
+
+test('the visible dashboard rereads at Korean midnight and cancels the next timer on logout', async t => {
+  const f=fixture(t), timers=new Map();
+  const run=f.w.setTimeout.bind(f.w), cancel=f.w.clearTimeout.bind(f.w);
+  f.w.setTimeout=(fn,ms)=>{
+    if(!ms)return run(fn,ms);
+    timers.set(ms,fn);
+    return ms;
+  };
+  f.w.clearTimeout=id=>{ if(!timers.delete(id))cancel(id); };
+  f.now=Date.parse('2027-01-01T14:59:59Z');
+  await f.mount();
+  assert.deepEqual([...timers.keys()],[1000]);
+  f.now+=1000;
+  f.read=()=>bundle(item(2));
+  timers.get(1000)();
+  await f.flush();
+  assert.equal(f.calls.length,2);
+  assert.match(f.host.textContent,/가상 소식 2/);
+  assert.deepEqual([...timers.keys()],[86400000]);
+  const late=timers.get(86400000);
+  f.w.SnoteCarNews.reset();
+  late();
+  assert.equal(timers.size,0);
+  assert.equal(f.calls.length,2);
+});
+
+test('a tab waking after midnight ignores a ten-second old session cache and rotates dated links',async t=>{
+  const f=fixture(t);
+  f.now=Date.parse('2027-01-01T14:59:55Z');
+  await f.mount();
+  f.w.SnoteCarNews.reset();
+  f.read=()=>bundle();
+  f.now+=10000;
+  await f.mount();
+  assert.equal(f.calls.length,2);
+  const links=()=>[...f.host.querySelectorAll('a[href]')].map(a=>a.href);
+  const old=links();
+  f.now+=86400000;
+  await f.mount();
+  assert.equal(f.calls.length,3);
+  assert.notDeepEqual(links(),old);
+  assert.deepEqual(links().sort(),old.sort());
+});
+
+test('a request spanning midnight cannot overwrite the new edition or trigger duplicate reads',async t=>{
+  const f=fixture(t), first=deferred();
+  f.now=Date.parse('2027-01-01T14:59:59Z');
+  f.read=()=>first.promise;
+  await f.mount();
+  f.now+=2000;
+  f.read=()=>bundle(item(2));
+  await f.mount();
+  first.resolve(bundle(item(1)));
+  await f.flush();
+  await f.flush();
+  assert.equal(f.calls.length,2);
+  assert.match(f.host.textContent,/가상 소식 2/);
+  assert.doesNotMatch(f.host.textContent,/가상 소식 1/);
+});

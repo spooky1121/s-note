@@ -23,8 +23,11 @@ test('format requests preserve zeroes, contain no raw vehicle or document identi
   assert.deepEqual(calls,[{p_format:'003',p_vin_key:digest(car.vin),p_plate_key:digest('872가0348'),p_family_code:'087/004'}]);
   assert.deepEqual(copy,car);
   const fallback=await catalog.compareFormat({...car,model:''});
-  assert.equal(fallback.family.group,'모델 Y');
-  assert.equal(fallback.learned,true);
+  // 003 is shared across Tesla lines. Even five confirmed vehicles are
+  // insufficient to infer the family from an ambiguous code by itself.
+  assert.equal(fallback.family,null);
+  assert.equal(fallback.blocked,true);
+  assert.equal(fallback.learned,false);
   assert.equal(calls[1].p_family_code,null);
   await catalog.compareFormat({registrationFormat:' lx7 - g3a ',model:car.model});
   assert.equal(calls[2].p_format,'LX7-G3A');
@@ -69,4 +72,27 @@ test('only identified saved catalog pairs can confirm or correct an observation'
   assert.equal(await catalog.confirmFormat(saved,ctx),true);
   assert.equal(calls[0].p_family_code,'012/003');
   assert.equal(calls[0].p_car_id,'synthetic');
+});
+test('a short code cannot identify a Tesla variant and tentative votes cannot elect a family',async()=>{
+  bridge(async()=>({...winner,confirmedCount:5,topCount:5}));
+  for(const format of ['003',' ０ ０ ３ ']){
+    const result=await catalog.compareFormat({model:'',registrationFormat:format});
+    assert.equal(result.blocked,true);
+    assert.equal(result.family,null);
+  }
+  const query={model:'',registrationFormat:'SYN-101'};
+  assert.equal((await catalog.compareFormat(query)).learned,true);
+  for(const confirmedCount of [4,null,undefined,7,-1]){
+    bridge(async()=>({...winner,confirmedCount}));
+    assert.equal((await catalog.compareFormat(query)).family,null);
+  }
+  bridge(async()=>({...winner,sampleCount:7,topCount:4,confirmedCount:5}));
+  assert.equal((await catalog.compareFormat(query)).family,null);
+});
+test('inferred and explicitly unreviewed observations are not votes',async()=>{
+  for (const extra of [{reviewed:false},{assisted:true},{recheckSeat:true},{restoredVin:true}]){
+    await catalog.compareFormat({...car,...extra});
+    assert.equal(await catalog.confirmFormat({...car,make:'BMW',group:'5시리즈',id:'synthetic',registrationEvidence:extra},ctx),false);
+  }
+  assert.equal(calls.length,0);
 });

@@ -512,7 +512,34 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
     for (const [key,cell] of entries) {
       if (cell) set(key,cell.fixed.value,cell.used,cell.fallback ? 'textLine' : 'ocr');
     }
-    if (includeTaxEvidence) report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell);
+    if (includeTaxEvidence) {
+      const evidence = report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell);
+      // A four-digit value alone in a modern box ⑤ has no printed month.
+      // Keep the observation separate from every tax field. Only the device
+      // can compare it with the year character of the locally read VIN.
+      if (!evidence.conflicts && evidence.model && !evidence.manufactureYear &&
+          !evidence.manufactureYearMonth && !evidence.modelYear && !out.modelYear) {
+        const candidates = rows.filter(r => /형식및제작연월/u.test(r.text.replace(/\s/g,'')));
+        if (candidates.length === 1) {
+          const heading = candidates[0].words.find(w=>w.text.includes('형식'));
+          const band = heading ? rows.flatMap(r=>r.words).filter(w=>Math.abs(w.cy-heading.cy)<.8*heading.h)
+            .sort((a,b)=>a.x0-b.x0) : [];
+          const last = band.at(-1), prior = band.at(-2);
+          if (prior && last.confidence >= .97 && /^20\d{2}$/.test(last.text) &&
+              !band.some(w=>w.sensitive) && last.x0 - prior.x1 >= last.h &&
+              /^(?:4|④)?차명.+(?:5|⑤)형식및제작연월[A-Z0-9]{2,12}(?:-[A-Z0-9]{1,6}){1,4}20\d{2}$/u.test(band.map(w=>w.text).join('').replace(/\s/g,'')))
+            evidence.printedYearCandidate = last.text;
+        }
+      }
+      // The row's minimum includes the circled heading and neighbouring
+      // labels. Only a weak numeral immediately before 명 needs review.
+      const seat = entries.get('seatingCapacity');
+      if (seat && !seat.fallback && evidence.seatingCapacity && !evidence.conflicts &&
+          seat.fixed.value === evidence.seatingCapacity && seat.used.some((w,i,a) =>
+            !w.sensitive && !w.circled && w.text === String(seat.fixed.value) &&
+            w.confidence != null && w.confidence < .85 && a[i+1]?.text === '명' && !a[i+1].sensitive))
+        evidence.recheckSeat = true;
+    }
   } catch { /* An optional cell must not discard the existing OCR result. */ }
   return report;
 }

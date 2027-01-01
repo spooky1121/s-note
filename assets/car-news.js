@@ -21,6 +21,8 @@
     {photo:'autonomous', day:'2026-12-17', source:'국토교통부', title:'자율주행차 3천 대 실증과 2028년 로보택시 전환 계획',
       url:'https://www.korea.kr/news/policyNewsView.do?newsId=148978229'}
   ];
+  const dayMs = 86400000, offsetMs = 9 * 3600000;
+  const dayKey = time => Math.floor((time + offsetMs) / dayMs);
   const kst = time => new Date(time + 9 * 3600000).toISOString();
   let active = null;
 
@@ -260,9 +262,13 @@
       const more = sourceLink('https://search.naver.com/search.naver?where=news&query=' + encodeURIComponent('자동차'), '자동차 뉴스 더 보기 ↗');
       header.querySelector('h2').after(more);
     }
-    const articles = live ? c.data.columns.slice() : featured;
+    // Vary the dated reading list on quiet days without changing the
+    // publication date, link or original photo associated with a story.
+    const start = (dayKey(Date.now()) + 1) % featured.length;
+    const reading = featured.slice(start).concat(featured.slice(0, start));
+    const articles = live ? c.data.columns.slice() : reading;
     if (live && c.data.syndicated && articles.length < 5) {
-      articles.push(...featured.slice(0, 5 - articles.length));
+      articles.push(...reading.filter(item => !articles.some(a => a.url === item.url)).slice(0, 5 - articles.length));
       articles.sort((a,b) => b.day.localeCompare(a.day));
     }
     tiles(card, articles, live ? (c.data.syndicated ? 'rss' : 'naver') : 'featured');
@@ -333,7 +339,26 @@
     if (focused) head.querySelector('button')?.focus({preventScroll:true});
   }
 
+  function atMidnight(c) {
+    root.clearTimeout(c.midnight);
+    const now = Date.now(), day = dayKey(now);
+    c.midnight = root.setTimeout(() => {
+      if (active !== c) return;
+      atMidnight(c);
+      // A sleeping tab catches up on the dashboard visibility event.
+      if (document.visibilityState !== 'hidden' && !c.busy && current(c) && dayKey(Date.now()) !== day) void load(c);
+    }, (day + 1) * dayMs - offsetMs - now);
+  }
+
+  function fresh(c) {
+    const now = Date.now();
+    return c.data && c.readAt <= now && now - c.readAt < ttl && dayKey(c.readAt) === dayKey(now);
+  }
+
   async function load(c) {
+    if (!current(c)) return;
+    const started = Date.now();
+    c.attempt = started;
     c.busy = true;
     c.failed = false;
     c.feedOffline = false;
@@ -341,7 +366,7 @@
     try {
       const result = await root.snoteCarNewsBridge.read(c.context);
       if (!current(c)) return;
-      accept(c, response(result));
+      if (dayKey(started) === dayKey(Date.now())) accept(c, response(result));
     } catch (error) {
       if (!current(c)) return;
       if (error?.status === 401 || error?.status === 403) {
@@ -355,6 +380,10 @@
       // A skipped response must not leave this scope permanently busy.
       c.busy = false;
       if (!current(c)) c.readAt = 0;
+      else if (dayKey(started) !== dayKey(Date.now())) {
+        c.readAt = 0;
+        schedule(c);
+      }
     }
     paint(c);
   }
@@ -370,6 +399,7 @@
     active = null;
     if (!c) return;
     root.clearTimeout(c.timer);
+    root.clearTimeout(c.midnight);
     clear(c.host);
   }
 
@@ -378,8 +408,7 @@
     c.timer = root.setTimeout(() => {
       if (!current(c)) { c.busy = false; c.readAt = 0; return; }
       if (!c.data) cached(c);
-      const age = Date.now() - c.readAt;
-      if (c.data && age >= 0 && age < ttl) {
+      if (fresh(c)) {
         c.busy = false;
         paint(c);
       } else void load(c);
@@ -403,13 +432,13 @@
       }
       if (active.host !== host) clear(active.host);
       active.host = host;
-      const age = Date.now() - active.readAt;
-      if (!active.busy && !active.failed && (!active.data || age < 0 || age >= ttl)) schedule(active);
+      if (!active.busy && !fresh(active) && (!active.failed || dayKey(active.attempt) !== dayKey(Date.now()))) schedule(active);
       return true;
     }
     reset();
     const c = active = {context, host, cacheKey: 'snote.car-news.v1.' + context.cacheKey, busy: true};
     if (!current(c)) { reset(); return false; }
+    atMidnight(c);
     schedule(c);
     return true;
   }

@@ -70,9 +70,12 @@ function parseFeed(xml, now) {
     titles.add(title);
     links.add(row.url);
     result.push(row);
-    if (result.length === 5) break;
+    if (result.length === 10) break;
   }
-  return result;
+  const keep = Math.max(2, result.filter(row => koreaDay(Date.parse(row.publishedAt)) === koreaDay(now)).length);
+  if (result.length <= 5 || keep >= 5) return result.slice(0, 5);
+  const pool = result.slice(keep), start = koreaDay(now) % pool.length;
+  return result.slice(0, keep).concat(pool.filter((_, i) => (i - start + pool.length) % pool.length < 5 - keep));
 }
 
 async function readFeed(signal) {
@@ -99,6 +102,7 @@ async function readFeed(signal) {
 }
 
 let cache, pending;
+const koreaDay = ms => Math.floor((ms + 9 * 3600000) / 86400000);
 async function refresh() {
   const controller = new AbortController();
   let timer;
@@ -115,11 +119,17 @@ async function refresh() {
 }
 
 export async function automotiveHeadlines() {
-  if (!cache || Date.now() >= cache.expires) {
-    pending ??= refresh().then(rows => {
-      cache = {rows, expires: Date.now() + (rows.length ? 600000 : 30000)};
-    }).finally(() => { pending = null; });
-    await pending;
+  const now = Date.now(), day = koreaDay(now);
+  if (cache?.day === day && now < cache.expires) return cache.rows.map(row => ({...row}));
+  if (pending?.day !== day) {
+    const promise = refresh().then(rows => {
+      if (pending?.promise === promise) {
+        cache = {day, rows, expires: Date.now() + (rows.length ? 600000 : 30000)};
+        pending = null;
+      }
+      return rows;
+    });
+    pending = {day, promise};
   }
-  return cache.rows.map(row => ({...row}));
+  return (await pending.promise).map(row => ({...row}));
 }

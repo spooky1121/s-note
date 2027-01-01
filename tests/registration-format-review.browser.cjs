@@ -29,7 +29,7 @@ async function run(){
    client.rpc=async(name,args)=>{
     if(name!=='snote_vehicle_format_compare')return prior(name,args);
     __formatChecks.push([args.p_format,!!args.p_plate_key,args.p_family_code,!!args.p_car_id]);
-    return {data:{familyCode,sampleCount:6,topCount:5},error:null};
+    return {data:{familyCode,sampleCount:6,topCount:5,confirmedCount:6},error:null};
    };
    window.__readPlate=car.plate;
    window.Tesseract={createWorker:async()=>{

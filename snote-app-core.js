@@ -1344,7 +1344,7 @@ function saveVehicleCosts({closeAfterSave=true}={}){
  if(snoteVehicleUnconfirmedWrite===pending)snoteVehicleUnconfirmedWrite=null;
  if(!snoteVehicleCurrent(context))return false;
  if(context.cloud&&c.ownerId===currentUser.username&&c.registrationFormat&&snote334IndependentFamily(c)&&
-    ['make','group','registrationFormat'].some(k=>backup[k]!==c[k])){
+    ['make','group','registrationFormat','vin','plate','generation','grade','subgrade','taxonomyCatalogRef'].some(k=>backup[k]!==c[k])){
   void window.SnoteRegistrationCatalog?.confirmFormat?.(c,window.snoteVehicleTaxonomyBridge?.context());
  }
  buildStats();renderCars();buildMenus();if(['finance','inventoryFinance'].includes(route))buildAlt();
@@ -3433,13 +3433,36 @@ function snote201WizardCheck(file,fields){
 }
 // Resolve only against records already visible to this signed-in operator.
 // The raw VIN and partial readings stay in the current page.
+function snoteRegistrationHistory(){
+ if(!currentUser||!['admin','dealer'].includes(currentUser.role))return null;
+ const bridge=window.snoteVehicleTaxonomyBridge,ctx=bridge?.context?.();
+ if(bridge?.hasSession?.()&&!ctx?.canWrite)return null;
+ const records=cars.filter(car=>{
+  if(!canManageCar(car)||car.ownerId!==currentUser.username||/^sc:/i.test(car.id||''))return false;
+  const company=window.snoteDealerRatesBridge?.companyFor?.(car);
+  return [company,car.company_id,car.companyId].every(id=>!id||id===ctx?.company_id);
+ }).map(car=>{
+  const {id,plate,vin,registrationFormat,make,group,generation,grade,subgrade,trim,registrationEvidence:e}=car;
+  return {id,plate,vin,registrationFormat,make,group,generation,grade,subgrade,trim,
+    registrationEvidence:e&&{name:e.name,format:e.format,assisted:e.assisted,reviewed:e.reviewed,conflicts:e.conflicts,
+      engineType:e.engineType,grossWeightKg:e.grossWeightKg,
+      recheckSeat:e.recheckSeat,restoredVin:e.restoredVin,seatingCapacity:e.seatingCapacity,specManagementNumber:e.specManagementNumber}};
+ });
+ return {key:ctx?.key||currentUser.username,records};
+}
+function snoteRegistrationPattern(fields){
+ if(!currentUser||!['admin','dealer'].includes(currentUser.role))return '';
+ try{
+  return window.SnoteRegistrationCatalog?.vinPattern?.(fields,snoteRegistrationHistory()?.records)?.note||'';
+ }catch{return '';}
+}
 function snoteRegistrationCrossCheck(fields,fragments){
  const catalog=window.SnoteRegistrationCatalog,bridge=window.snoteVehicleTaxonomyBridge;
  if(!catalog?.crossCheck||!currentUser||!['admin','dealer'].includes(currentUser.role))return null;
  try{
   const ctx=bridge?.context?.();
   if(bridge?.hasSession?.()&&!ctx?.canWrite)return null;
-  const visible=cars.filter(car=>canManageCar(car)&&(!car.company_id||car.company_id===ctx?.company_id));
+  const visible=snoteRegistrationHistory()?.records;
   const result=catalog.crossCheck(fields,visible,fragments);
   if(result.blocked)return result;
   const labels={model:'차명',registrationFormat:'형식',vin:'차대번호'};
@@ -3515,11 +3538,12 @@ zc77RunAutoRegistrationOCR=async function(file){
   if(!crop?.size||!(scan?SnoteRegistrationCrop.masked(crop):SnoteRegistrationCrop.approved(crop))){zc77Busy=false;zc77Progress(0,'',false);zc77UpdateNext();$('zc-auto-reg-status').textContent='선택 영역을 전송하지 않았습니다. 차량 정보를 직접 입력해 주세요.';return;}
   timeout=setTimeout(()=>ctrl.abort(),60000);
   const fields=await snote334RecognizeVisionFields(crop,active,ctrl.signal,(percent,copy)=>zc77Progress(percent,copy),true);if(!active()||!fields)return;let found=0;
-  let fragments;
+  let fragments,restoredVin=false;
   if(scan?.identifiers&&(!fields.plate||!fields.vin)&&(fields.taxEvidence||fields.model||fields.registrationFormat||fields.manufactureYearMonth)){
    const local=await scan.identifiers(()=>active()&&!ctrl.signal.aborted,fields.registrationFormat,
-     fields.taxEvidence?.conflicts?.length?null:{readVin:true});
+     fields.taxEvidence?.conflicts?.length?null:{readVin:true,modelYear:fields.taxEvidence?.modelYear});
    fragments=local.vinFragments;
+   restoredVin=!!(!fields.vin&&local.restoredVin&&local.vin);
    if(!active())return;
    for(const key of ['plate','vin'])if(!fields[key]&&local[key])fields[key]=local[key];
   }
@@ -3527,6 +3551,10 @@ zc77RunAutoRegistrationOCR=async function(file){
     model:fields.taxEvidence?.model||fields.model,registrationFormat:fields.taxEvidence?.registrationFormat||fields.registrationFormat});
   if(!active())return;
   const evidence=info?.data||fields.taxEvidence;
+  if(info&&evidence&&!restoredVin){
+    const printed=window.SnoteRegistrationCatalog?.printedModelYear?.(evidence,fields.vin);
+    if(printed){evidence.modelYear=printed;info.derived.modelYear='등록증 연도와 차대번호 10번째 문자 대조';}
+  }
   if(fields.taxEvidence)fields.year=evidence?.modelYear||'';
   if(evidence?.registrationFormat)fields.registrationFormat=evidence.registrationFormat;
   if(evidence?.model)fields.model=evidence.model;
@@ -3540,10 +3568,11 @@ zc77RunAutoRegistrationOCR=async function(file){
     info.cross=cross;
     if(!cross.blocked)Object.assign(fields,cross.fill);
   }
+  if(restoredVin&&info&&!cross?.blocked)info.cross={...cross,fill:{...cross?.fill,vin:fields.vin}};
   zc77Progress(90,'Google OCR 결과 검증');
   for(const k of zc77Fields){
     const v=k==='model'?zc77Sanitize(k,fields[k]):String(fields[k]||'').trim();
-    if(v&&zc77Valid(k,v)){zc77SetField(k,v,cross?.fill?.[k]?'기존 차량 대조':'Google Vision · 원본 대조 필수','review');found++;}
+    if(v&&zc77Valid(k,v)){zc77SetField(k,v,k==='vin'&&restoredVin?'글자 복원 후보 · 원본 대조 필수':cross?.fill?.[k]?'기존 차량 대조':'Google Vision · 원본 대조 필수','review');found++;}
     else zc77SetField(k,'','','bad');
   }
   window.SnoteRegistrationTaxReview?.populate(evidence,fields.payloadZeroCandidate,info?.derived);
@@ -3553,6 +3582,11 @@ zc77RunAutoRegistrationOCR=async function(file){
   zc77Progress(100,'자동차 등록증 판독 완료');
   snote200MarkOCR('google','Google Vision 기본 등록란 '+found+'/'+zc77Fields.length+'개 인식. 형식과 차량번호·차대번호를 등록증과 대조하세요.');
   if(cross)$('zc-auto-reg-status').textContent+=' '+cross.note;
+  else if(restoredVin)$('zc-auto-reg-status').textContent+=' 차대번호 복원 후보 · 원본과 대조하세요.';
+  else if(!evidence?.conflicts?.length&&fields.vin){
+    const pattern=snoteRegistrationPattern(fields);
+    if(pattern)$('zc-auto-reg-status').textContent+=' '+pattern;
+  }
   // Keep completed progress visible on the fallback path.
  }catch(error){
   if(!active())return;
@@ -3757,7 +3791,8 @@ async function saveCar(e){
    const row={...draft,id,ownerId:actor.username,model,make,group,generation,grade,subgrade,taxonomyCatalogRef:!ocr&&selectedCatalog?.researchId?window.SnoteVehicleCatalog.reference(selectedCatalog):null,plate,registrationFormat,manufactureYearMonth,year,vin:($('new-vin')?.value||'').trim().toUpperCase(),buy,sell,km:kmRaw?formatKm(km):'',color,purchaseAt,emoji:'🚘'};
    if(mode==='sale'){SnoteSaleValidation.validate(row);if(!globalThis.SnoteSaleRegistrationModel)throw Error('판매 정산 기능을 불러오지 못했습니다. 다시 시도해 주세요.');row.saleRegistrationIncome=SnoteSaleRegistrationModel.create(row,saleIncomeItems);}
    const catalogEligible=!ocr&&!!generation&&SNOTE98_FIELDS.some(field=>snote98RawChoice(field)==='__manual__');
-   attempt=snotePurchaseRegistrationAttempt={row,mode,actor,cloud,cloudContext,catalogEligible,staged:false,inflight:false,completed:false,session:registrationSession,attachment:zcAutoRegPendingFile};
+   const observe=cloud&&mode==='purchase'?window.SnotePurchaseDocument?.prepareObservation?.(row):null;
+   attempt=snotePurchaseRegistrationAttempt={row,mode,actor,cloud,cloudContext,catalogEligible,observe,staged:false,inflight:false,completed:false,session:registrationSession,attachment:zcAutoRegPendingFile};
   }
   attempt.session=registrationSession;attempt.inflight=true;
   if(button)button.disabled=true;window.SnotePurchaseRegistration?.setSaving(true,{pending:attempt.staged});
@@ -3785,6 +3820,7 @@ async function saveCar(e){
   assertCurrent();
   if(!vehicleSaved)throw Error('차량의 서버 저장을 확인하지 못했습니다. 완료 버튼으로 다시 확인해 주세요.');
   attempt.vehicleSaved=true;
+  if(attempt.observe){void attempt.observe();attempt.observe=null;}
   if(attempt.cloud&&attempt.mode==='purchase'&&attempt.row.registrationFormat&&attempt.row.registrationEvidence&&
       window.SnotePurchaseDocument?.independent?.(attempt.row)){
    // The confirmed server row can correct a scan without counting the

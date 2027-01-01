@@ -89,7 +89,9 @@
   }
   function populate(data,zeroCandidate=false,derived={}) {
     control('sources').textContent=[derived.manufacturer&&'제작사 · '+derived.manufacturer,
-      derived.origin&&'국산/외산 · '+derived.origin].filter(Boolean).join(' / ');
+      derived.origin&&'국산/외산 · '+derived.origin,
+      derived.modelYear&&'모델연도 · '+derived.modelYear,
+      derived.specifications&&'제원 보완 · '+derived.specifications].filter(Boolean).join(' / ');
     control('zero').hidden=!zeroCandidate;
     control('conflict').hidden=!data?.conflicts?.length;
     control('resolved').checked=false;
