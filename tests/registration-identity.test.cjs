@@ -731,3 +731,23 @@ test('tilted local seat cells require two exact, high-confidence unit-bearing re
   assert.deepEqual((await read([valid])).result,both);
   assert.deepEqual((await read([valid,valid],[['8명',80],['',0]])).result,both);
 });
+
+test('one uncertain code glyph only triggers independent full-line confirmations on a measured modern grid',async()=>{
+  const code='Z43-1-12345-1234-1234',other=code.slice(0,-1)+'7';
+  const run=async({second=code,third=code,final=code,english=code,score=78,
+    weak=1,modern=true,minimum=.95,initial=.975,letterCode=code}={})=>{
+    const uncertain={text:letterCode,confidence:initial,minConfidence:.56,
+      scores:Array.from(code,(_,i)=>i<weak?.56:.998)};
+    const strong=text=>({text,confidence:.991,minConfidence:minimum});
+    const {result}=await check({fill:true,plates:twice(plate),spec:lowerTable(modern),
+      missingSpecs:{specManagementNumber:true},
+      vins:[...twice(vin),['',0],[code,89],[english,score]],
+      lines:[uncertain,strong(second),strong(third),strong(final)]});
+    return result.localSpecs?.specManagementNumber;
+  };
+  assert.equal(await run(),code);
+  for(const options of [{letterCode:other},{second:other},{third:other},{final:other},
+    {english:other},{score:77},{weak:2},{modern:false},{minimum:.94},{initial:.96}]){
+    assert.equal(await run(options),undefined);
+  }
+});

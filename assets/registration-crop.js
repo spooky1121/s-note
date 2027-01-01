@@ -845,26 +845,58 @@
       return Number(prior.slice(0,-1));
     }finally{src.width=src.height=line.width=line.height=0;}
   }
+  // A legacy count may touch its printed unit or the two-pixel trim.
+  // Read the unaltered pair twice, never just the numeral. A downward
+  // offset must agree at both scales and across the other measured cells.
+  async function fullLegacySeat(bitmap,sheet,cell,live,prior,shift){
+    const spec=sheet.boxes[3];
+    if(!live()||spec?.dividersY?.length!==5||!prior&&!shift)return;
+    const src=document.createElement('canvas'),ctx=src.getContext('2d',{willReadFrequently:true});
+    try{
+      for(const factor of [2,3]){
+        if(!live())return;
+        const delta=offsetNumbers(bitmap,sheet,spec,factor);
+        if(delta)delta.canvas.width=delta.canvas.height=0;
+        if(shift ? !delta||delta.shift<=0||delta.shift>=.35||Math.abs(delta.shift-shift)>.04 : delta)return;
+        // With no measured offset restore one pixel within the cell.
+        // A displaced count must agree before and after including the rule.
+        for(const extra of delta?[0,2+Math.ceil(delta.step*delta.shift/(2*factor))]:[1]){
+          const box={...cell,height:cell.height+extra};
+          if(box.y+box.height>=spec.y+spec.height||box.y+box.height>sheet.height)return;
+          src.width=box.width*factor;src.height=box.height*factor;
+          ctx.fillStyle='#fff';ctx.fillRect(0,0,src.width,src.height);ctx.scale(factor,factor);
+          if(!paint(ctx,bitmap,sheet,box,factor,0,0))return;
+          const result=await window.SnoteLocalLine.read(src);
+          if(!live()||!(result?.confidence>=.98&&result.minConfidence>=.95))return;
+          const count=result.text.trim().replace(/\s/g,'');
+          if(!specSeats.test(count)||prior&&prior!==count)return;
+          prior=count;
+        }
+      }
+      return Number(prior.slice(0,-1));
+    }finally{src.width=src.height=0;}
+  }
   // The worker gets only the bounded value pixels. Two fresh renders must
   // agree in full, including every separator or the Korean passenger unit.
-  async function retrySpecLine(bitmap,sheet,cell,code,prior,live,unitWorker,crossed){
+  async function retrySpecLine(bitmap,sheet,cell,code,prior,live,retryWorker,crossed){
     if(!window.SnoteLocalLine?.read||!live()||cell.width>1500||cell.height>140)return;
     const src=document.createElement('canvas'),line=document.createElement('canvas');
     const ctx=src.getContext('2d',{willReadFrequently:true});
-    let shifted=0,clearCodes=0;
+    let shifted=0,clearCodes=0,crossCheck=false;
     try{
       for(const factor of code?[2,3,2.5,4]:[2,3]){
         if(!live())return;
         src.width=cell.width*factor;src.height=cell.height*factor;
         ctx.fillStyle='#fff';ctx.fillRect(0,0,src.width,src.height);ctx.scale(factor,factor);
         if(!paint(ctx,bitmap,sheet,cell,factor,0,0))return;
+        let shift;
         if(!code&&sheet.boxes[3]?.dividersY?.length===5){
           // Follow the same measured overprint offset as the masked table.
           // The unit remains at its printed position. A shifted digit needs
           // the same independent five-cell support at both resolutions.
           const spec=sheet.boxes[3],delta=offsetNumbers(bitmap,sheet,spec,factor);
           if(delta){
-            shifted++;
+            shift=delta.shift;shifted++;
             const {x,end}=delta.cols[6],cuts=spec.dividersY;
             const y=(cuts[3]+cuts[4])*factor/2+delta.step*delta.shift;
             ctx.resetTransform();
@@ -873,6 +905,10 @@
           }
         }
         const parts=prepareSpecLine(src,line,code,factor>=3);
+        if(!parts&&!prior&&factor===2&&shift>0&&shift<.35){
+          const value=await crossed?.();
+          return value??fullLegacySeat(bitmap,sheet,cell,live,null,shift);
+        }
         if(!parts)return prior?undefined:crossed?.();
         const data=await window.SnoteLocalLine.read(line);
         if(!live()||!data)return;
@@ -881,15 +917,34 @@
           // Small print can leave one uncertain glyph at a single scale.
           // We need two clear whole codes. A weaker pass can veto but
           // never counts toward that minimum or contributes any digits.
-          if(!specCode.test(text)||prior&&prior!==text||
-             !(data.confidence>=.94&&data.minConfidence>=.70))return;
+          if(!specCode.test(text)||prior&&prior!==text)return;
+          if(crossCheck){
+            // Require agreement at every subsequent scale, including a
+            // fractional render, and two separate English-model reads.
+            if(!(data.confidence>=.98&&data.minConfidence>=.95))return;
+            if(!Number.isInteger(factor))continue;
+            const {data:check}=await retryWorker.recognize(line);
+            if(!live()||!(check.confidence>=78)||check.text.trim()!==text)return;
+          }else if(!(data.confidence>=.94&&data.minConfidence>=.70)){
+            // A single uncertain glyph can veto later readings but it
+            // never contributes to acceptance or supplies any characters.
+            if(prior||factor!==2||!retryWorker||sheet.boxes[3]?.layout!=='modern'||
+               !(data.confidence>=.97)||data.text!==text||data.scores?.length!==text.length||
+               data.scores.filter(s=>s<.85).length!==1)return;
+            crossCheck=true;
+            prior=text;
+            continue;
+          }
           prior=text;
           if(data.confidence>=.97&&data.minConfidence>=.85&&++clearCodes===2)return text;
           continue;
         }
         if(!(data.confidence>=.97&&data.minConfidence>=.85)||!specSeats.test(text)){
-          if(!unitWorker||text!=='명'&&!specSeats.test(text))return prior||/^\d{1,2}명$/.test(text)?undefined:crossed?.();
-          const pair=await readSeatPair(unitWorker,src,line,parts,live);
+          if(!retryWorker&&!prior&&factor===2&&!shift&&data.confidence>=.90&&
+             data.minConfidence>=.8&&specSeats.test(text))
+            return fullLegacySeat(bitmap,sheet,cell,live,text);
+          if(!retryWorker||text!=='명'&&!specSeats.test(text))return prior||/^\d{1,2}명$/.test(text)?undefined:crossed?.();
+          const pair=await readSeatPair(retryWorker,src,line,parts,live);
           if(!pair||specSeats.test(text)&&pair!==text)return;
           text=pair;
         }
@@ -961,7 +1016,7 @@
           }
           const crossed=!code&&!valid&&sheet.boxes[3]&&!first?
             ()=>readBoundarySeat(worker,bitmap,sheet,live):undefined;
-          return retrySpecLine(bitmap,sheet,target,code,valid?text:first,live,alt?worker:null,crossed);
+          return retrySpecLine(bitmap,sheet,target,code,valid?text:first,live,code||alt?worker:null,crossed);
         }
         first=text;
       }
@@ -1170,13 +1225,21 @@
       if(!prev||x-prev[1]>15)runs.push([x,x+1]);
       else prev[1]=x+1;
     }
-    // Require one printed caption plus three separated digit/unit groups.
-    if(runs.length!==4)return;
-    const [label,year,month,day]=runs;
+    // Raised units can separate 년 from the four year digits while 월
+    // and 일 just touch the two lower pairs. Confirm the three printed
+    // unit strokes at a shared height before reading the lower digits.
+    const raised=runs.length===5;
+    if(!raised&&runs.length!==4)return;
+    const [label,year]=runs,[month,day]=runs.slice(-2);
+    if(raised){
+      const unit=runs[2],gap=unit[0]-year[1];
+      if(gap<16||gap>32||unit[1]-unit[0]<25||unit[1]-unit[0]>42||
+         year[1]-year[0]<84||year[1]-year[0]>102||Math.abs((day[1]-day[0])-(month[1]-month[0]))>5)return;
+    }
     if(label[0]<w*.17||label[1]>w*.42||label[1]-label[0]<w*.15||
-      year[0]<w*.54||year[0]>w*.61||year[1]-year[0]<109||year[1]-year[0]>135||
+      year[0]<w*.54||year[0]>w*.61||(!raised&&(year[1]-year[0]<109||year[1]-year[0]>135))||
       month[0]<w*.73||month[0]>w*.79||day[0]<w*.85||day[0]>w*.91||
-      [month,day].some(([a,b])=>b-a<48||b-a>70))return;
+      [month,day].some(([a,b])=>raised?b-a<74||b-a>91:b-a<48||b-a>70))return;
     const digits=dateDigitShapes();
     // The preprinted unit overlaps the right-hand strokes. Compare the
     // entire patch and a left-emphasised patch, without erasing strokes.
@@ -1189,6 +1252,7 @@
       // Vary the width and origin slightly to allow for ink and skew.
       for(let dw=-1;dw<=1;dw++)
       for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++){
+        if(y+dy<0||y+dy+height>=h)continue;
         let norm=0,leftNorm=0;
         for(let j=0;j<32;j++){
           const v=j*(height-1)/31,fy=Math.floor(v),t=v-fy;
@@ -1215,16 +1279,25 @@
       }
       const best=Math.max(...scores),index=scores.indexOf(best),second=left[index];
       scores[index]=left[index]=0;
+      if(raised&&(best<.80||second<.78||best-Math.max(...scores)<.05||second-Math.max(...left)<.05))return;
       if(best>=.71&&second>=.70&&best-Math.max(...scores)>=.015&&second-Math.max(...left)>=.04)
         return String(index);
     }
-    let result='',base;
-    for(const [x] of [year,month,day]){
+    let result='',base,baseline,unitBase;
+    for(const [x,end] of [year,month,day]){
       let top=h,bottom=0;
       for(let i=x;i<x+13;i++)for(let y=0;y<h;y++)if(ink[y*w+i]>.4){top=Math.min(top,y);bottom=Math.max(bottom,y);}
       const height=bottom-top+1;
       if(!base)base=height;
-      if(top<5||height<30||height>37||Math.abs(height-base)>2||bottom>94)return;
+      if(top<5||height<30||height>37||Math.abs(height-base)>2||bottom>(raised?97:94))return;
+      if(raised){
+        const right=x===year[0]?runs[2][1]:end;
+        let a=h,b=0;
+        for(let i=right-25;i<right;i++)for(let y=0;y<h;y++)if(ink[y*w+i]>.4){a=Math.min(a,y);b=Math.max(b,y);}
+        baseline??=bottom;unitBase??=b;
+        if(b-a<29||b-a>43||top-a<14||top-a>30||bottom-b<10||bottom-b>22||
+           Math.abs(bottom-baseline)>3||Math.abs(b-unitBase)>4)return;
+      }
       const first=x===year[0],pitch=first?(day[0]-month[0])*.16:base*.75;
       const offset=!first&&Math.max(...weights.slice(x,x+11))>.78*height?4:0;
       for(let j=0;j<(first?4:2);j++){

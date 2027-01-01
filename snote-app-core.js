@@ -3749,7 +3749,7 @@ async function saveCar(e){
     if(snapshot)draft.inventoryAcquisitionTax=snapshot;
     const dates=window.SnotePurchaseTax.dates?.();
     if(dates)draft.registrationDates=dates;
-    const facts=window.SnotePurchaseDocument?.facts();
+    const facts=window.SnotePurchaseDocument?.facts({forSave:true});
     if(facts)draft.registrationEvidence=facts;
    }
    if(cloud&&!cloudContext)throw Error('서버 연결을 확인한 뒤 차량을 등록해 주세요.');

@@ -365,3 +365,52 @@ test('a fused approval caption or displaced marker needs a single strong separat
   }
   assert.equal(read({text:'재원관리번호\n(형식승인번호) '+code}).e.specManagementNumber,null);
 });
+
+function headerWords(lines) {
+  const words=lines.flatMap(([y,parts])=>parts.map(([s,x,c=.98,h=24])=>{
+    const vertices=[{x,y},{x:x+12*s.length,y},{x:x+12*s.length,y:y+h},{x,y:y+h}];
+    return {confidence:c,boundingBox:{vertices},symbols:[...s].map(text=>({text}))};
+  }));
+  return read({pages:[{blocks:[{paragraphs:[{words}]}]}],text:''}).e;
+}
+
+test('measured split manufacture headings keep code, year-month and Korean model independent',()=>{
+  const line=[['④',5],['차',25],['명짚',102],['랭글러',154],['⑤',385],['형식',410],['및',450],
+    ['제작',470],['연',505],['JL74',593],['2023-02',810]];
+  for(const last of ['연','연원','연월']) {
+    const row=line.map(([s,x])=>[s==='연'?last:s,x]);
+    const e=headerWords([[100,row]]);
+    assert.equal(e.registrationFormat,'JL74');
+    assert.equal(e.manufactureYearMonth,'2023-02');
+    assert.equal(e.modelYear,null);
+    assert.equal(e.model,'짚 랭글러');
+  }
+  for (const date of ['2023-13','2023-00','2023-02-18','2023','2023-2?']) {
+    const e=headerWords([[100,[...line.slice(0,-1),[date,810]]]]);
+    assert.equal(e.manufactureYearMonth,null);
+  }
+  const other=headerWords([[100,line.slice(0,-1)],[175,[['최초등록일',450],['2023-02',810]]]]);
+  assert.equal(other.manufactureYearMonth,null);
+});
+
+test('model-year caption split onto an upper line must be inside the empty column',()=>{
+  const title=[['④',5],['차',32],['명',103],['BMW',160],['X5',209],['2F91',620],['2018',805]];
+  const head=[['형식',420],['및',465],['연식',508]];
+  const e=headerWords([[80,head],[100,title]]);
+  assert.equal(e.registrationFormat,'2F91');
+  assert.equal(e.modelYear,'2018');
+  assert.equal(e.model,'BMW X5');
+  for (const caption of [[30,head],[80,head.map(([s,x])=>[s,x+260])]]) {
+    assert.equal(headerWords([caption,[100,title]]).registrationFormat,null);
+  }
+});
+
+test('a tall detached edge after a full year is not an extra digit in box five',()=>{
+  const title=[['④',2],['차',32],['GV70',189],['⑤',370],['형식',400],['및',438],['모델',470],
+    ['연도',505],['JK2',600],['-',639],['A',655],['2025',820]];
+  const e=headerWords([[90,[...title,['1',945,.62,41]]]]);
+  assert.equal(e.model,'GV70');
+  assert.equal(e.modelYear,'2025');
+  assert.equal(e.registrationFormat,'JK2-A');
+  assert.equal(headerWords([[90,[...title,['1',870]]]]).modelYear,null);
+});

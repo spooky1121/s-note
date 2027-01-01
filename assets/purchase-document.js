@@ -5,7 +5,7 @@
  const by=id=>document.getElementById(id);
  let ui,job,active=false,loaded=false,last='',actor,session,recognized,original,verify,attachedIds;
  const permitted=()=>location.origin==='https://s-note.kr';
- let learnedChoice=null,completion=null,assisted=false;
+ let learnedChoice=null,completion=null,assisted=false,wizardAssisted=false;
  const automatic=new Map(),catalogFields=['make','group','generation','grade'];
  const status=(message,state='')=>{ui.status.textContent=message;ui.status.dataset.state=state;};
  function current(){
@@ -22,7 +22,7 @@
    if(ui)disarm();
  }
  function stop(){
-   cancel();active=false;actor=null;automatic.clear();last='';loaded=false;
+   cancel();active=false;actor=null;automatic.clear();last='';loaded=wizardAssisted=false;
    if(ui){ui.model.value='';ui.review.reset();ui.facts.open=false;}
  }
  function picture(file){
@@ -131,7 +131,9 @@
  // inline registration succeeds. Opening or closing the form never queues it.
  function offer(file,fromComparison=false){
    if(!current()||!permitted()||job||!file?.size||original)return;
-   original=file;recognized={};assisted=fromComparison;
+   // The wizard writes the main form directly. Its suggestions can outlive
+   // the optional photo, so retain the warning until this draft closes.
+   original=file;recognized={};wizardAssisted||=fromComparison;
    verify=async(expected,live)=>{
      const scan=await SnoteRegistrationCrop.purchase(file,live);
      if(!live()||!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))return 'unknown';
@@ -213,7 +215,7 @@
    if(completion)ui.status.textContent+=' '+completion.note;
  }
  function independent(car){
-   return !assisted&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
+   return !assisted&&!wizardAssisted&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
  }
  function classify(name,make,family,learned){
    const detail=SnoteRegistrationCatalog.detail(name,make);
@@ -361,11 +363,14 @@
      if(job===task){job=null;picture(original||zcAutoRegPendingFile);}
    }
  }
- function facts(){
-   if(!current()||!loaded)return null;
+ function facts({forSave=false}={}){
+   if(!current())return null;
+   // A handoff marker is not evidence for a tax estimate or a reason to
+   // overwrite the wizard's existing valuation with an empty review.
+   if(!loaded)return forSave&&wizardAssisted?{assisted:true}:null;
    const evidence=ui.review.read();
    // Do not let a suggestion count as new independent evidence on reload.
-   if(assisted)evidence.assisted=true;
+   if(assisted||wizardAssisted)evidence.assisted=true;
    return evidence;
  }
  function validate(){

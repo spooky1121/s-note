@@ -253,3 +253,19 @@ test('clipped production captions preserve adjacent names and types, with no dat
   assert.equal(scanTitle(badge(),{below:'⑦ 원동기형식 Q1A(전축)'}).model,'Model X AWD');
   assert.notEqual(scanTitle(badge()).model,'Model X AWD');
 });
+
+test('separate Vision unit boxes can obscure a digit in a widely spaced first date',()=>{
+  const header=[0,['최초등록일',0,80],[':',82,85],['2024',100,141],['년',144,160]];
+  const short=[['1',190,200],['월',201,219],['2',250,260],['일',260,279]];
+  const overlap=[['11',190,214,.79],['월',207,225,.70],['12',250,274],['일',275,290]];
+  for (const suspect of [short,overlap]){
+    const result=read([...header,...suspect]);
+    assert.equal(result.extra.firstRegistrationDate,null);
+    assert.equal(result.taxEvidence.firstRegistrationDate,null);
+  }
+  const date=parts=>evidence([...header,...parts]).firstRegistrationDate;
+  assert.equal(date([['01',190,208],['월',209,225],['02',250,268],['일',269,285]]),'2024-01-02');
+  assert.equal(date([['1',165,175],['월',176,194],['2',205,215],['일',216,235]]),'2024-01-02');
+  assert.equal(date([['11',190,214,.79],['월',215,230,.70],...overlap.slice(2)]),'2024-11-12');
+  assert.equal(date([['11',190,214],['월',207,225],...overlap.slice(2)]),'2024-11-12');
+});
