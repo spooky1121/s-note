@@ -31,12 +31,18 @@ async function check(b,width) {
   const toggle=p.locator('#quote-transfer-details summary');
   await toggle.click();
   await p.waitForFunction(()=>document.querySelectorAll('#quote-transfer-regions option').length===16);
-  assert.equal((await inspect(p)).totals[4],'확인 필요');
+  assert.deepEqual((await inspect(p)).totals,['840,000','','138,545','1,542,001','13,542,001','1,542,001']);
+  assert.match(await p.locator('#quote-acquisition').locator('xpath=../..').textContent(),/차량가 × 7%/);
+  if(process.env.QUOTE_SCREEN_DIR) {
+    await toggle.click();
+    await p.screenshot({path:process.env.QUOTE_SCREEN_DIR+'/estimate-'+width+'.png'});
+    await toggle.click();
+  }
   assert.ok(await p.locator('.snote-transfer-panel').evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=innerWidth+1&&e.getBoundingClientRect().bottom<=innerHeight+1));
   await input({acquiredOn:'2027-03-08',transferDate:'2027-03-10',region:'서울',category:'passenger',use:'private',
     cc:1998,seats:5,technology:'ordinary',standardWon:15000000,standardConfirmed:true});
   await p.waitForFunction(()=>SnoteQuoteTransferUI.snapshot()?.faceWon===900000);
-  assert.deepEqual((await inspect(p)).totals,['1,050,000','900,000','','확인 필요','확인 필요','확인 필요']);
+  assert.deepEqual((await inspect(p)).totals,['1,050,000','900,000','138,545','1,752,001','13,752,001','1,752,001']);
   await input({bankSource:'합성 은행',bankDate:'2027-03-10',resaleWon:820000,feeWon:300,bankVerified:true});
   const normal=await inspect(p);
   assert.deepEqual(normal,{totals:['1,050,000','900,000','80,300','1,693,756','13,693,756','1,693,756'],base:15000000,eco:'불가능'});
@@ -67,10 +73,32 @@ async function check(b,width) {
   assert.equal((await inspect(p)).totals[0],'1,610,000');
   await toggle.click();await input({region:'대구'});
   assert.equal((await inspect(p)).totals[2],'0');
-  await input({region:'제주'});assert.equal((await inspect(p)).totals[2],'');
+  await input({region:'제주'});assert.equal((await inspect(p)).totals[2],'269,455');
   await input({technology:'BEV',cc:0,region:'경기'});
   const electric=await inspect(p);assert.equal(electric.eco,'확인 필요');
   assert.equal(electric.totals[0],'1,610,000');assert.equal(electric.totals[1],'');
+  // Real certified row from the bundled BEV registry. A date or a single
+  // missing spec must immediately remove an earlier discount.
+  await input({make:'테슬라',name:'Model 3 Long Range',fuel:'전기',efficiency:'5.6',voltage:360,
+    capacity:236,rangeKm:528,drive:'4륜구동(상시)',tires:'235/45R18',standardConfirmed:true});
+  const verifyEV=async(status,amount,discount)=>{
+    const v=await inspect(p);
+    assert.equal(v.eco,status);assert.equal(v.totals[0],amount);
+    const basis=await p.evaluate(()=>snoteQuoteBasis());
+    assert.equal(basis.calculated.discountWon,discount);
+    assert.equal(basis.final.taxWon,Number(amount.replaceAll(',','')));
+    assert.equal(v.totals[4],(24000000+basis.final.taxWon+basis.final.bondWon+563456).toLocaleString('ko-KR'));
+    if(process.env.QUOTE_SCREEN_DIR) {
+      await toggle.click();
+      await p.screenshot({path:process.env.QUOTE_SCREEN_DIR+'/'+status+'-'+width+'.png'});
+      await toggle.click();
+    }
+  };
+  await verifyEV('유력','1,610,000',0);
+  await input({acquiredOn:'2026-12-31',standardConfirmed:true});
+  await verifyEV('확정','210,000',1400000);
+  await input({tires:''});
+  await verifyEV('확인 필요','1,610,000',0);
   await input({legalException:true});assert.equal((await inspect(p)).totals[0],'');
   await toggle.click();
   await p.emulateMedia({media:'print'});

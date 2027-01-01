@@ -32,7 +32,7 @@ function setup(t, options = {}) {
   return {ui,window,get,input};
 }
 
-test('draft uses registration evidence only, keeps both customer dates independent and never applies an EV deduction', async t => {
+test('draft uses registration evidence only, keeps both customer dates independent and skips unconfirmed EV relief', async t => {
   const {ui,get,input,window} = setup(t);
   const car = Object.freeze({
     plate:'private-plate', inventoryAcquisitionTax:{acquiredOn:'2027-01-01',standardWon:45000000},
@@ -44,10 +44,11 @@ test('draft uses registration evidence only, keeps both customer dates independe
   assert.equal(get('modelYear').value,'2025');
   assert.equal(get('cc').value,'0');
   assert.equal(get('seats').value,'5');
-  for (const key of ['acquiredOn','transferDate','standardWon','region','quote-acquisition','quote-bond-face','quote-bond']) {
+  for (const key of ['acquiredOn','transferDate','standardWon','region','quote-bond-face']) {
     assert.equal(get(key).value,'');
   }
-  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(ui.snapshot().taxWon,1400000);
+  assert.equal(get('quote-bond').value,'225,818');
   assert.equal(ui.snapshot().evStatus,'확인 필요');
   input('acquiredOn','2027-03-03');
   input('standardWon','15,000,000');
@@ -55,7 +56,7 @@ test('draft uses registration evidence only, keeps both customer dates independe
   assert.equal(ui.snapshot().taxWon,1400000);
   input('transferDate','2027-03-04');
   input('technology','BEV');
-  assert.equal(get('quote-ev-status').textContent,'전기차 감면 가능');
+  assert.equal(get('quote-ev-status').textContent,'전기차 감면 유력');
   assert.equal(ui.snapshot().taxWon,1400000);
   input('vatWon','2,000,000');
   assert.equal(ui.snapshot().taxWon,1400000);
@@ -81,7 +82,7 @@ test('editable amounts retain zero and can be restored independently, bank terms
   await ui.start({saleWon:20000000});
   input('region','가상도');
   assert.equal(ui.snapshot().faceWon,500000);
-  assert.equal(ui.snapshot().bondWon,null);
+  assert.equal(ui.snapshot().bondWon,225818);
   input('resaleWon','487000');
   input('feeWon','0');
   input('bankVerified',true);
@@ -99,8 +100,8 @@ test('editable amounts retain zero and can be restored independently, bank terms
   assert.equal(get('quote-acquisition').value,'0');
   assert.equal(get('quote-acquisition').nextElementSibling.hidden,true);
   get('quote-acquisition').closest('tr').querySelector('button').click();
-  assert.equal(ui.snapshot().taxWon,null);
-  assert.equal(get('quote-acquisition').nextElementSibling.hidden,false);
+  assert.equal(ui.snapshot().taxWon,864197);
+  assert.equal(get('quote-acquisition').nextElementSibling.hidden,true);
   assert.equal(ui.snapshot().bondWon,0);
   get('quote-bond-face').closest('tr').querySelector('button').click();
   assert.equal(ui.snapshot().faceWon,500000);
@@ -180,10 +181,42 @@ test('registry periods use acquisition for the tax indicator and registration fo
   });
   await ui.start({saleWon:30000000});
   input('acquiredOn','2027-04-30');input('transferDate','2027-05-01');input('technology','BEV');
-  assert.equal(ui.snapshot().evStatus,'가능');
+  assert.equal(ui.snapshot().evStatus,'유력');
   assert.equal(bondStatus,'불가능');
   input('technology','HEV');
   assert.equal(ui.snapshot().evStatus,'불가능');
   input('technology','FCEV');
   assert.equal(ui.snapshot().evStatus,'확인 필요');
+});
+
+test('only a confirmed registry row in the verified period reduces tax, with no duplicate manual relief',async t=>{
+  const {ui,input,window}=setup(t,{matchEco:v=>({
+    status:v.tires || '확인 필요',technology:'BEV',source:'합성 제원표',reason:'합성'
+  })});
+  await ui.start({saleWon:30000000});
+  input('category','passenger'); input('use','private'); input('technology','BEV');
+  input('acquiredOn','2026-12-31');
+  for (const status of ['유력','확인 필요','불가능']) {
+    input('tires',status);
+    assert.equal(ui.snapshot().taxWon,2100000);
+    assert.equal(ui.snapshot().tax.discountWon,0);
+  }
+  input('tires','가능');
+  assert.equal(ui.snapshot().evStatus,'확정');
+  assert.equal(ui.snapshot().taxWon,700000);
+  const label=window.document.createElement('input');
+  label.id='quote-stamp-label';
+  window.document.body.append(label);
+  label.value='전기차 감면액';ui.syncDeduction();
+  assert.equal(ui.snapshot().taxWon,2100000);
+  label.value='증지대';ui.syncDeduction();
+  ui.setSale(10000000);
+  assert.equal(ui.snapshot().taxWon,0);
+  assert.equal(ui.snapshot().tax.discountWon,700000);
+  input('acquiredOn','2027-01-01');
+  assert.equal(ui.snapshot().taxWon,700000);
+  assert.equal(ui.snapshot().evStatus,'유력');
+  input('saleWon','');
+  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(ui.snapshot().bondWon,null);
 });

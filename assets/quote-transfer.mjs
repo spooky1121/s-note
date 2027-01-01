@@ -1,4 +1,5 @@
 // Customer transfer estimates in whole won, before any relief.
+import {EV_QUOTE_CAP_WON,EV_QUOTE_CONFIRMED_THROUGH} from './quote-ev-tax.mjs';
 import policy from './quote-rules/tax.mjs';
 const {noncommercial_passenger:passenger, noncommercial_light:light,
   noncommercial_van_truck_special:other, commercial} = policy.ratesBp;
@@ -137,4 +138,41 @@ export function calculateQuoteTransfer(input = {}, lookup = null) {
     : vatWon ? '증빙한 부가세를 제외한 실제 취득가액 적용' : '실제 매매가 적용';
   if (lookup?.ok && lookup.valuation.warning) reason += ' · ' + lookup.valuation.warning;
   return { ...result, ok: true, reason };
+}
+
+// Keep the original spreadsheet estimate separate from an official taxable
+// base. It must never feed the regional bond rules as verified evidence.
+export function quoteEstimate(input, assessment, eco, manualEV = false) {
+  const {saleWon,acquiredOn,technology,category,use} = input;
+  const validSale = positiveWon(saleWon);
+  const vatWon = input.vatConfirmed ? input.vatWon : 0;
+  const validVat = !input.vatConfirmed || (positiveWon(vatWon) && vatWon < saleWon);
+  let tax = {...assessment,discountWon:0,grossWon:assessment.taxWon};
+  if (!assessment.ok && validSale && validVat && !input.legalException &&
+      !(input.standardConfirmed && !positiveWon(input.standardWon))) {
+    const ratePercent = rateFor(input) ?? (use === 'business' ? commercial / 100 :
+      (rates[category] ?? passenger) / 100);
+    const baseWon = saleWon - vatWon;
+    const taxWon = Math.round(baseWon * ratePercent / 100);
+    tax = {...tax,formula:true,baseSource:'sale',baseWon,vatWon,ratePercent,grossWon:taxWon,taxWon,
+      reason:'차량가 기준 예상액 · ' + assessment.reason};
+  }
+  // Registry '가능' requires one active row with every certified specification.
+  // The legal amount also needs to be confirmed for the acquisition date.
+  const eligible = technology === 'BEV' && category === 'passenger' && use === 'private' &&
+    eco.status === '가능' && eco.technology === 'BEV' && !!eco.source &&
+    acquiredOn >= '2026-12-18' && acquiredOn <= EV_QUOTE_CONFIRMED_THROUGH &&
+    !input.legalException && !/하이브리드|휘발유|경유|LPG|수소|HYBRID/i.test(input.fuel || '');
+  if (eligible) {
+    eco = {...eco,status:'확정',reason:manualEV ? '직접 입력한 감면을 사용합니다.' : '인증 제원·취득일·감면 기준 일치'};
+    if (!manualEV && tax.taxWon != null) {
+      const discountWon = Math.min(tax.taxWon,EV_QUOTE_CAP_WON);
+      tax = {...tax,discountWon,taxWon:tax.taxWon-discountWon};
+    }
+  } else if (eco.status === '가능' || eco.status === '유력') {
+    eco = {...eco,status:'유력',reason:'감면 요건 또는 적용 기간 미확정 · 감면 미적용'};
+  }
+  // (sale + 700000) / 1.1 * 0.12 * 0.10 = (sale + 700000) * 3 / 275
+  const defaultBondWon = validSale && !input.legalException ? Math.round((saleWon+700000)*3/275) : null;
+  return {tax,eco,defaultBondWon};
 }

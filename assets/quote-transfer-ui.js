@@ -3,7 +3,7 @@
   'use strict';
   if (typeof module === 'object' && module.exports) module.exports = create;
   else window.SnoteQuoteTransferUI = create(document,
-    () => import('./quote-transfer.mjs'),
+    () => import('./quote-transfer.mjs?v=2.413'),
     () => import('./quote-registry.mjs'));
 })(function createQuoteTransferUI(document, loadTax, loadRules) {
   'use strict';
@@ -36,7 +36,7 @@
     ['전기차 감면 대조', [
       ['efficiency','인증 효율'], ['voltage','전압 (V)'], ['capacity','배터리 용량 (Ah)'], ['rangeKm','1회 충전 주행거리 (km)'],
       ['drive','구동 방식'], ['tires','앞 타이어 규격'], ['fuelCellKw','연료전지 최고출력 (kW)']
-    ],'전기차 목록은 고객 취득일, 공채는 이전등록일로 대조합니다. 2027년 감면 한도는 공포·시행 확인 전까지 취득세에서 차감하지 않습니다.']
+    ],'전기차 목록은 고객 취득일, 공채는 이전등록일로 대조합니다. 제원과 적용 기간 및 감면 기준이 모두 확정된 경우에만 차감합니다. 유력·확인 필요는 감면 없이 계산합니다.']
   ];
   const lookupFields = new Set(['acquiredOn','category','use','origin','make','name','format','model','fuel','manufactureYearMonth','manufactureYear','modelYear','history','priorUse','annualUses','legalException']);
   let session = null;
@@ -173,7 +173,7 @@
 
   function estimate(s, input) {
     const hold = {status:unknown, reason:'적용 기준을 확인해 주세요.'};
-    const tax = s.engine?.calculateQuoteTransfer(input,s.lookup) || hold;
+    const assessment = s.engine?.calculateQuoteTransfer(input,s.lookup) || hold;
     const ordinary = input.technology === 'ordinary';
     // Being in the environmental registry alone does not establish eligibility
     // for a battery-electric vehicle benefit. Bond eligibility has its own date.
@@ -190,16 +190,24 @@
     } else {
       eco = input.acquiredOn === input.transferDate ? transferEco : lookupEco(input.acquiredOn);
     }
+    const estimate = s.engine?.quoteEstimate?.(input,assessment,eco,s.manualEV);
+    const tax = estimate?.tax || assessment;
+    if (estimate) eco = estimate.eco;
     const bank = {source:input.bankSource, verified:input.bankVerified, date:input.bankDate,
       feeWon:input.feeWon, resaleWon:input.resaleWon, discountPercent:input.discountPercent};
     const bond = s.registry?.calculateBond({
       region:input.region, transferDate:input.transferDate, vehicleClass:input.category, usage:input.use,
       cc:input.cc, seats:input.seats, ecoStatus:transferEco.status, technology:input.technology,
       payloadTon:input.payloadTon, sizeClass:input.sizeClass, specialCase:input.specialCase,
-      baseWon:tax.baseWon, salePriceWon:input.saleWon, bank
+      baseWon:assessment.baseWon, salePriceWon:input.saleWon, bank
     }) || hold;
-    const cost = Object.hasOwn(s.manual,'faceWon')
+    let cost = Object.hasOwn(s.manual,'faceWon')
       ? s.rules?.calculateBankCost(s.manual.faceWon,bank,input.transferDate) || hold : bond;
+    if (cost.costWon == null && estimate?.defaultBondWon != null &&
+        !Object.hasOwn(s.manual,'faceWon') && !input.bankVerified && !input.specialCase) {
+      cost = {...cost, costWon:estimate.defaultBondWon, formula:true, estimated:true,
+        reason:'예상 비용 (차량가 + 70만 원) ÷ 1.1 × 12% × 10% · 실제 은행 조건에 따라 달라집니다.'};
+    }
     return {tax,eco,bond,cost};
   }
 
@@ -216,9 +224,11 @@
       return render(s);
     }
     const guides = {
-      taxWon:tax.ok ? (tax.baseSource === 'standard' ? '시가표준액' : '실제 취득가액') + ' × ' + tax.ratePercent + '%' : '과표·세율 확인 필요',
+      taxWon:tax.taxWon == null ? '과표·세율 확인 필요' :
+        (tax.formula ? '예상 ' : '') + (tax.baseSource === 'standard' ? '시가표준액' : tax.vatWon ? '공급가액' : '차량가') +
+        ' × ' + tax.ratePercent + '%' + (tax.discountWon ? ' − ' + format(tax.discountWon) + '원' : ''),
       faceWon:'매입액 · 합계 제외',
-      bondWon:estimated.bondWon == null ? '은행 조건 확인 필요' : cost.estimated ? '할인율 기준 예상액' : '매입액 − 매도가 + 수수료'
+      bondWon:cost.formula ? '예상 (차량가 + 70만 원) ÷ 1.1 × 12% × 10%' : estimated.bondWon == null ? '은행 조건 확인 필요' : cost.estimated ? '할인율 기준 예상액' : '매입액 − 매도가 + 수수료'
     };
     for (const key of Object.keys(amounts)) {
       const {input,label,empty,reset} = s.rows[key], manual = Object.hasOwn(s.manual,key);
@@ -244,6 +254,8 @@
     s.notes.tax.textContent = '예상 취득세 ' + money(tax.taxWon) + ' · ' + tax.reason +
       (tax.ok ? (tax.standardSource === 'official' ? ' · 고시 기준' : ' · 기관 확인') +
         ' 시가표준액 ' + money(tax.standardWon) + ' · 과세표준 ' + money(tax.baseWon) + ' × ' + tax.ratePercent + '%' : '');
+    if (tax.formula) s.notes.tax.textContent += ' · ' + money(tax.baseWon) + ' × ' + tax.ratePercent + '%';
+    if (tax.discountWon) s.notes.tax.textContent += ' − 전기차 감면 ' + money(tax.discountWon);
     s.notes.bond.textContent = '공채 매입액 ' + money(values.faceWon) + ' · 즉시매도 비용 ' + money(cost.costWon) + ' · ' + cost.reason;
     s.notes.eco.textContent = s.status.textContent + ' · ' + eco.reason;
     s.snapshot = {
@@ -278,6 +290,15 @@
     render(s);
   }
 
+  function manualEV() {
+    return ['stamp','insurance','platefee','sellingfee','fee'].some(key =>
+      /^전기차감면(?:액|금액)?$/.test((get('quote-'+key+'-label')?.value || '').replace(/\s+/gu,'')));
+  }
+  function syncDeduction() {
+    if (!session || session.manualEV === manualEV()) return;
+    session.manualEV = manualEV();
+    render(session);
+  }
   function reset() {
     const s = session;
     if (!s) return;
@@ -297,7 +318,7 @@
     const s = session = {
       details:get('quote-transfer-details'), controls:{}, rows:{}, notes:{}, manual:{},
       trim:{grade:identity.grade ?? car.grade, subgrade:identity.subgrade ?? car.subgrade, generation:identity.generation ?? car.generation},
-      abort:new document.defaultView.AbortController(), revision:0, onChange
+      abort:new document.defaultView.AbortController(), revision:0, manualEV:manualEV(), onChange
     };
     buildDetails(s,prefill(car,identity,saleWon));
     buildAmounts(s);
@@ -331,5 +352,5 @@
     session.controls.saleWon.value = format(won);
     changed(session,'saleWon');
   }
-  return Object.freeze({start,setSale,reset,snapshot:() => session?.snapshot ?? null});
+  return Object.freeze({start,setSale,reset,syncDeduction,snapshot:() => session?.snapshot ?? null});
 });

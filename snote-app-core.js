@@ -3708,7 +3708,7 @@ function snoteQuoteBasis(){
   versions,
   sources:{price:q.priceRow,eco:eco.source??null,appliesFrom:eco.effectiveFrom??null,excludedFrom:eco.excludedFrom??null,bond:bond.source??null},
   valuation:q.valuation,
-  calculated:{...estimated,vatWon:tax.vatWon,standardWon:tax.standardWon,baseWon:tax.baseWon,
+  calculated:{...estimated,grossWon:tax.grossWon,discountWon:tax.discountWon,taxEstimate:!!tax.formula,bondEstimate:!!cost.formula,vatWon:tax.vatWon,standardWon:tax.standardWon,baseWon:tax.baseWon,
    ratePercent:tax.ratePercent,bondBaseWon:bond.baseWon,bondRatePercent:bond.ratePercent,
    resaleWon:cost.resaleWon,discountPercent:cost.discountPercent,feeWon:cost.feeWon,evStatus},
   final:{saleWon,taxWon,faceWon,bondWon,manual},
@@ -3734,6 +3734,7 @@ function quoteFormatFields(){for(const id of ['quote-stamp','quote-insurance','q
 }}
 function updateQuoteTotals(){
  quoteFormatFields();
+ globalThis.SnoteQuoteTransferUI?.syncDeduction?.();
  const q=globalThis.SnoteQuoteTransferUI?.snapshot();
  const amount=q?q.saleWon:quoteVehiclePrice;
  const fees=['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee'].reduce((total,id)=>total+quoteReadInput(id),0);

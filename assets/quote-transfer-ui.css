@@ -4,7 +4,7 @@
 #quote-paper .snote-quote-estimate-reset[hidden],
 #quote-paper .snote-quote-unknown[hidden]{display:none!important}
 #quote-paper .snote-quote-ev-status{display:inline-block;margin-left:6px;border-radius:4px;padding:2px 5px;font-size:9px;font-weight:800;color:#994100;background:#fff0da;white-space:nowrap;print-color-adjust:exact;-webkit-print-color-adjust:exact}
-#quote-paper .snote-quote-ev-status[data-status="가능"]{color:#08623b;background:#e2f5e9}
+#quote-paper .snote-quote-ev-status[data-status="확정"]{color:#08623b;background:#e2f5e9}
 #quote-paper .snote-quote-ev-status[data-status="불가능"]{color:#545e68;background:#eef0f3}
 @media screen {
  #quote-overlay .quote-window{position:relative}
