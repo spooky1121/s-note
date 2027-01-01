@@ -146,6 +146,52 @@
     ctx.restore();
     return true;
   }
+  // Distinguish a closed "8" from an open "S" by counting enclosed
+  // white regions. Never synthesize a character from this test.
+  function doubleLoop(ctx,{x0,y0,x1,y1}){
+    const w=x1-x0,h=y1-y0;
+    if(w<6||h<10||w*h>24000)return false;
+    const pixels=ctx.getImageData(x0,y0,w,h).data;
+    const white=new Uint8Array(w*h);
+    for(let j=0;j<white.length;j++){
+      const p=j*4;
+      white[j]=pixels[p]+2*pixels[p+1]+pixels[p+2]>4*214;
+    }
+    let holes=0;
+    for(let j=0;j<white.length;j++){
+      if(!white[j])continue;
+      const queue=[j];
+      white[j]=0;
+      let edge=false;
+      for(let k=0;k<queue.length;k++){
+        const p=queue[k];
+        if(p%w===0||p%w===w-1||p<w||p>=white.length-w){edge=true;continue;}
+        for(const n of [p-1,p+1,p-w,p+w])if(white[n]){white[n]=0;queue.push(n);}
+      }
+      if(!edge&&queue.length>=Math.max(3,w*h*.018))holes++;
+    }
+    return holes===2;
+  }
+  // A run of letters may be interpreted as a word. Break the word
+  // before a suspect glyph, in the local-only canvas, preserving all ink.
+  function splitVinWord(canvas,ctx,symbols,previous){
+    if(symbols?.length!==17)return -1;
+    const {width,height}=canvas;
+    for(let i=1;i<symbols.length;i++){
+      const {text,bbox}=symbols[i];
+      if(text!=='S'||!bbox||bbox.x0<1||bbox.y0<0||bbox.x1>width||bbox.y1>height)continue;
+      if(i!==previous&&!doubleLoop(ctx,bbox))continue;
+      const gap=Math.round((symbols[16].bbox.x1-symbols[0].bbox.x0)/17*.88);
+      if(gap<=0||gap>width/10)continue;
+      const frame=ctx.getImageData(0,0,width,height),cut=bbox.x0;
+      canvas.width=width+gap;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,height);
+      ctx.putImageData(frame,0,0,0,0,cut,height);
+      ctx.putImageData(frame,gap,0,cut,0,width-cut,height);
+      return i;
+    }
+    return -1;
+  }
   // Read only the two identifier cells locally. In a new purchase there
   // may be no identifiers yet. Return only independently repeated values.
   async function verifyIdentity(file,plan,expected,active,observed){
@@ -186,22 +232,25 @@
             if(!live())return unknown;
           }
           const wanted=clean(key,expected?.[key]),values=[],readings=[];
+          const vin=key==='vin',compact=vin&&cell.height<20;
+          const alphabet='ABCDEFGHJKLMNPRSTUVWXYZ0123456789';
           await worker.setParameters({tessedit_pageseg_mode:lib.PSM?.SINGLE_LINE||'7',
-            tessedit_char_whitelist:key==='vin'?'ABCDEFGHJKLMNPRSTUVWXYZ0123456789':''});
-          // Oversized VIN glyphs can lose the distinction between 5 and S.
-          // Start small, then enlarge the same isolated cell if necessary.
-          const vin=key==='vin',heights=vin?[48,56,64,80,96,40,36,60,76]:[105,132,88,64,48,40,80];
-          let candidate='',nearLength=0;
+            tessedit_char_whitelist:vin?alphabet:''});
+          // Tiny rows lose the distinction between 5 and S when enlarged.
+          // Try the unmodified crop and a half-pixel shift first.
+          const normal=compact?[40,52,48,56,64,80,96,36]:[48,56,64,80,96,40,36];
+          const heights=vin?[...normal,60,76,52,72,80,84]:[105,132,88,64,48,40,80];
+          let candidate='',nearLength=0,zeroReads=0,allowO=false,split=-1;
           const balanced=new Set();
           for(const [pass,height] of heights.entries()){
             if(!live())return unknown;
             // Reserve extra retries for consistent readings. Two separate
             // high-confidence passes are still required to return any VIN.
-            const strong=vin&&pass>=heights.length-2;
+            const strong=vin&&pass>=normal.length;
             // Stronger contrast can separate joined strokes. A partial
             // string may trigger retries but can never count as a match.
             if(strong&&nearLength<2)break;
-            if(vin&&!strong&&pass>=3&&(!candidate||!values.length&&readings.length<2))continue;
+            if(vin&&!strong&&pass>=(compact?5:3)&&(!candidate||!values.length&&readings.length<2))continue;
             // On a short row the 4x cap otherwise collapses every VIN pass
             // to the same pixels. Keep the first three scales distinct.
             const scale=vin?Math.min(4,height/Math.max(16,cell.height)):
@@ -212,18 +261,46 @@
             if(adjust)balanced.add(scale);
             canvas.width=Math.ceil((cell.width+16)*scale);canvas.height=Math.ceil((cell.height+16)*scale);
             ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(scale,scale);
+            if(compact&&pass===1)ctx.translate(.5/scale,.5/scale);
             if(!paint(ctx,bitmap,plan,cell,scale,8,8))return unknown;
             // A dark VIN cell against the white margin can be mistaken
             // for an extra letter on the final, lower-resolution pass.
-            if(adjust)balance(ctx,canvas.width,canvas.height,null,strong ? 2.4 : undefined);
-            const result=await worker.recognize(canvas);
+            if(adjust&&(!compact||pass!==0))balance(ctx,canvas.width,canvas.height,null,strong ? 2.4 : undefined);
+            // Whitelisting can force a zero-confidence reading when the
+            // engine prefers O. Recheck only a repeated full VIN containing
+            // 0, and never introduce a digit absent from the original reads.
+            if(strong&&!allowO&&zeroReads>=2&&candidate.includes('0')){
+              allowO=true;
+              await worker.setParameters({tessedit_char_whitelist:alphabet+'O '});
+              if(!live())return unknown;
+            }
+            let result=await worker.recognize(canvas);
             if(!live())return unknown;
-            const v=clean(key,result?.data?.text);
+            let v=clean(key,result?.data?.text);
+            if(vin&&v.length===17&&v.includes('S')){
+              const cut=splitVinWord(canvas,ctx,result.data.symbols,split);
+              if(cut>=0){
+                if(split<0&&!allowO)await worker.setParameters({tessedit_char_whitelist:alphabet+' '});
+                split=cut;
+                if(!live())return unknown;
+                result=await worker.recognize(canvas);
+                if(!live())return unknown;
+                const spaced=clean(key,result?.data?.text);
+                if(spaced[cut]!=='8')continue;
+                if(spaced.slice(0,cut)!==v.slice(0,cut)||spaced.slice(cut+1)!==v.slice(cut+1))break;
+                v=spaced;
+              }
+            }
+            if(allowO&&v.includes('O')){
+              if(v.replace(/O/g,'0')!==candidate)break;
+              v=candidate;
+            }
             if(vin&&/^[A-HJ-NPR-Z0-9]{16,18}$/.test(v))nearLength++;
             if(!zc77Valid(key,v))continue;
             if(wanted&&v!==wanted)return 'mismatch';
             if(vin&&candidate&&v!==candidate)break;
             candidate=v;
+            if(vin&&!allowO&&result.data.confidence===0)zeroReads++;
             if(!wanted&&values.length&&values[0]!==v){values.length=0;break;}
             if(!wanted)missing=true;
             if(result.data.confidence>=70)readings.push(v);

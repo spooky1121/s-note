@@ -16,7 +16,16 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   const ctx={
     save(){},restore(){},scale(){},translate(){},rotate(){},beginPath(){},rect(){},clip(){},
     drawImage(){},fillRect(){},putImageData(){},
-    getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4).fill(255)};}
+    getImageData(x,y,w,h){
+      const data=new Uint8ClampedArray(w*h*4).fill(255);
+      // Two closed loops in the bounding box of an OCR-misread glyph.
+      if(x===90&&y===20&&w===12&&h===20){
+        for(let row=1;row<19;row++)for(let col=1;col<11;col++){
+          if(col===1||col===10||row===1||row===10||row===18)data.fill(0,4*(row*w+col),4*(row*w+col)+3);
+        }
+      }
+      return {data};
+    }
   };
   const window={addEventListener(){}},calls={plate:[],vin:[]},observed={};
   const models=[],passes=[];
@@ -36,9 +45,9 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     async recognize(canvas){
       passes.push([key,models.at(-1)]);
       const i=calls[key].push(canvas.width)-1;
-      const [text,confidence]=(key==='plate'?plates:vins)[i]||['',0];
+      const [text,confidence,symbols]=(key==='plate'?plates:vins)[i]||['',0];
       if(cancel&&key==='vin'&&i===1)active=false;
-      return {data:{text,confidence}};
+      return {data:{text,confidence,symbols}};
     },
     async terminate(){terminated=true;}
   };
@@ -178,4 +187,25 @@ test('near-length VINs only trigger retries and never count toward a confirmed v
   assert.deepEqual((await attempt(short,short)).result,{plate});
   const empty=await check({fill:true,plates:twice(plate),vins:[]});
   assert.equal(empty.calls.vin.length,3);
+});
+
+test('a closed glyph needs two independent spaced reads, preserving the other 16 characters',async()=>{
+  const misread=vin.replace('8','S'),pos=misread.indexOf('S');
+  const symbols=[...misread].map((text,i)=>({text,bbox:{x0:18+i*12,y0:20,x1:30+i*12,y1:40}}));
+  const raw=[misread,92,symbols],spaced=[vin.slice(0,pos)+' '+vin.slice(pos),89];
+  const scan=async vins=>(await check({fill:true,plates:twice(plate),vins})).result;
+  assert.deepEqual(await scan([raw,spaced,raw,spaced]),both);
+  assert.deepEqual(await scan([raw,spaced]),{plate});
+  assert.deepEqual(await scan([raw,[misread,98],raw,[misread,99]]),{plate});
+  assert.deepEqual(await scan([raw,[otherVin,99],raw,spaced,raw,spaced]),{plate});
+});
+
+test('ambiguous O is checked only against a repeated complete VIN with a zero in the same position',async()=>{
+  const number=vin.replace('2','0'),unrestricted=number.replace('0','O');
+  const attempt=async (...reads)=>(await check({fill:true,vinHeight:35,plates:twice(plate),vins:reads})).result;
+  const low=[number,0],again=[unrestricted,90];
+  assert.deepEqual(await attempt(low,low,low,again,again),{plate,vin:number});
+  assert.deepEqual(await attempt(low,low,low,again),{plate});
+  assert.deepEqual(await attempt(low,low,low,[unrestricted.replace('5','S'),90],again,again),{plate});
+  assert.deepEqual(await attempt(again,again,again),{plate});
 });
