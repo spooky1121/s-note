@@ -500,10 +500,86 @@
     }
     return {data,derived};
   }
+  // The signed catalog is immutable. Only the company-specific association
+  // between a printed format and a catalog family is learned.
+  function formatKey(value){
+    const s=key(value),flat=s.replace(/[.+/-]/g,'');
+    if(!/^[A-Z0-9][A-Z0-9.+/-]{1,29}$/.test(s)||/\d{7}/.test(s)||
+       /^[A-Z0-9]{13}\d{4}$/.test(flat)||/^\d{7,}$/.test(flat))return '';
+    return s;
+  }
+  function vehicleKeys(fields,company){
+    const token=async value=>{
+      const bytes=new TextEncoder().encode('snote-format-v1|'+company+'|'+value);
+      const hash=await root.crypto.subtle.digest('SHA-256',bytes);
+      return [...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('');
+    };
+    const vin=key(fields.vin).replace(/-/g,''),plate=key(fields.plate).replace(/-/g,'');
+    return Promise.all([
+      /^[A-HJ-NPR-Z0-9]{13}\d{4}$/.test(vin)&&/[A-Z]/.test(vin)?token(vin):null,
+      /^(?:[가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(plate)?token(plate):null
+    ]);
+  }
+  function knownFamily(code){
+    if(!code||!root.SnoteVehicleCatalog)return null;
+    const family=new Map();
+    for(const row of root.SnoteVehicleCatalog.rows())if(familyCode(row)===code){
+      const {make,group}=row;
+      if(!make||!group||/^기타/.test(make))return null;
+      family.set(JSON.stringify([make,group]),{make,group,familyCode:code});
+    }
+    return family.size===1?family.values().next().value:null;
+  }
+  // A scan casts at most one vote, based on its independently read name.
+  // The learned answer is never fed back into this call as a new vote.
+  async function compareFormat(fields,{valid=()=>true,official=null}={}){
+    const empty={family:null,blocked:false,learned:false,note:''};
+    const bridge=root.snoteVehicleTaxonomyBridge,format=formatKey(fields.registrationFormat);
+    if(!format||fields.conflicts?.length||!bridge?.format||!valid())return empty;
+    try{
+      const ctx=bridge.context();
+      if(!ctx?.canWrite)return empty;
+      const live=()=>valid()&&bridge.context()?.key===ctx.key;
+      const direct=classify(fields.model,fields.manufacturer);
+      const own=direct?.group?direct.familyCode:null;
+      const [vin,plate]=await vehicleKeys(fields,ctx.company_id);
+      if(!live())return empty;
+      const answer=await bridge.format(ctx,{p_format:format,p_vin_key:vin,p_plate_key:plate,p_family_code:own||null});
+      if(!live())return empty;
+      const n=answer?.sampleCount,top=answer?.topCount;
+      if(!Number.isSafeInteger(n)||!Number.isSafeInteger(top)||top<0||n<top)return empty;
+      const family=n>=5&&top*2>n?knownFamily(answer.familyCode):null;
+      if(!family)return {...empty,note:n<5?'형식 표본 '+n+'/5대':'형식 표본 '+n+'대 · 과반수 대기'};
+      const brand=direct||classify(family.group,family.make);
+      const conflict=own&&family.familyCode!==own||official&&
+        (official.group!==family.group||official.make!==family.make)||
+        brand&&brand.make!==family.make||fields.manufacturer&&(!brand||!sameMaker(brand,fields.manufacturer));
+      const note='형식 표본 '+n+'대 중 '+top+'대 일치';
+      if(conflict)return {...empty,blocked:true,note:note+' · '+family.make+' '+family.group+'와 등록증 정보가 달라 자동 선택을 보류했습니다.'};
+      return {family,blocked:false,learned:!own&&!official,note};
+    }catch{
+      return {...empty,note:valid()?'형식 기록을 대조하지 못했습니다.':''};
+    }
+  }
+  // Call only after an acknowledged vehicle write. The database rechecks
+  // the saved vehicle, membership and catalog pair before changing a vote.
+  async function confirmFormat(car,ctx){
+    const bridge=root.snoteVehicleTaxonomyBridge,format=formatKey(car.registrationFormat);
+    if(!car.id||!format||!car.make||!car.group||!bridge?.format||!ctx?.canWrite)return false;
+    try{
+      const rows=root.SnoteVehicleCatalog.rows().filter(r=>r.make===car.make&&r.group===car.group);
+      const code=one(new Set(rows.map(familyCode)));
+      if(!code)return false;
+      const [vin,plate]=await vehicleKeys(car,ctx.company_id);
+      if((!vin&&!plate)||bridge.context()?.key!==ctx.key)return false;
+      const result=await bridge.format(ctx,{p_format:format,p_vin_key:vin,p_plate_key:plate,p_family_code:code,p_car_id:car.id});
+      return result?.recorded===true;
+    }catch{return false;}
+  }
   function excludedTruck(row){
     return [row?.name,row?.model,row?.group].some(name=>
       /^(?:(?:현대|기아)(?:자동차)?\s*)?(?:포터\s*(?:2|II)|봉고\s*(?:3|III))(?![A-Z0-9])/i.test(clean(name))
       &&!/미니버스|승합/.test(clean(name)));
   }
-  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck});
+  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat});
 });
