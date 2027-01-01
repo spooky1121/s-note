@@ -9,20 +9,32 @@ const both={plate,vin},twice=text=>[[text,78],[text,90]];
 
 // Exercise the public purchase/verify API with synthetic cells and scripted
 // local OCR responses. No real document, account or network is involved.
-async function check({expected=both,plates=[],vins=[],cancel=false,fill=false}={}){
-  const row=y=>({x:210,y,width:200,height:24,numberCell:{x:80,y,width:124,height:24}});
+async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,switchFailure}={}){
+  const row=(y,height=24)=>({x:210,y,width:200,height,numberCell:{x:80,y,width:124,height}});
   const boxes=[{...row(80),date:{x:210,y:50,width:200,height:24}},
-    {x:10,y:110,width:400,height:24},row(140)];
+    {x:10,y:110,width:400,height:24},row(140,vinHeight)];
   const ctx={
     save(){},restore(){},scale(){},translate(){},rotate(){},beginPath(){},rect(){},clip(){},
     drawImage(){},fillRect(){},putImageData(){},
     getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4).fill(255)};}
   };
   const window={addEventListener(){}},calls={plate:[],vin:[]},observed={};
-  let active=true,terminated=false,key;
+  const models=[],passes=[];
+  let active=true,terminated=false,key,expire,workerError;
   const worker={
+    async reinitialize(langs){
+      models.push(langs.join('+'));
+      if(switchFailure==='error')throw Error('model unavailable');
+      if(switchFailure==='cancel')active=false;
+      if(switchFailure==='timeout'||switchFailure==='worker'){
+        if(switchFailure==='timeout')expire();
+        else workerError(new Error('model unavailable'));
+        return new Promise(()=>{});
+      }
+    },
     async setParameters(params){key=params.tessedit_char_whitelist?'vin':'plate';},
     async recognize(canvas){
+      passes.push([key,models.at(-1)]);
       const i=calls[key].push(canvas.width)-1;
       const [text,confidence]=(key==='plate'?plates:vins)[i]||['',0];
       if(cancel&&key==='vin'&&i===1)active=false;
@@ -31,20 +43,28 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false}={
     async terminate(){terminated=true;}
   };
   crop.runInNewContext({
-    window,setInterval,clearInterval,setTimeout,clearTimeout,
+    window,setInterval,clearInterval,clearTimeout,
+    setTimeout:fn=>{expire=fn;return setTimeout(fn,2000);},
     document:{createElement:()=>({getContext:()=>ctx,toBlob:done=>done({size:100})})},
     createImageBitmap:async()=>({width:420,height:600,close(){}}),
     SnoteRegistrationRegions:{paperFrames:()=>[],plan:()=>({width:420,height:600,angle:0,boxes})},
-    loadVinOcrEngine:async()=>({createWorker:async()=>worker}),
+    loadVinOcrEngine:async()=>({createWorker:async(langs,oem,options)=>{
+      models.push(langs.join('+'));
+      assert.equal(options.langPath,'/assets/vendor/registration-ocr-1');
+      assert.equal(options.cachePath,'snote-registration-ocr-1');
+      workerError=options.errorHandler;
+      return worker;
+    }}),
     zc77Valid:(k,v)=>k==='plate'?/^\d{3}[가-힣]\d{4}$/.test(v):/^[A-HJ-NPR-Z0-9]{17}$/.test(v)
   });
   const api=window.SnoteRegistrationCrop,live=()=>active;
   const scan=await api.purchase({},live);
   assert.ok(api.masked(scan.blob));
   const result=fill?{...await scan.identifiers(live)}:await scan.verify(expected,live,observed);
+  if(switchFailure==='worker')assert.equal(typeof workerError,'function');
   assert.equal(terminated,true);
   assert.equal(new Set(calls.vin).size,calls.vin.length);
-  return {result,observed,calls};
+  return {result,observed,calls,models,passes};
 }
 
 test('both saved identifiers require two confident reads of each cell',async()=>{
@@ -92,4 +112,57 @@ test('new purchases keep independent confirmed values and reject conflicting VIN
   const fill={fill:true,plates:twice(plate)};
   assert.deepEqual((await check({...fill,vins:twice(vin)})).result,both);
   assert.deepEqual((await check({...fill,vins:[[otherVin,35],...twice(vin)]})).result,{plate});
+});
+
+test('compact VIN cells still get distinct reads before reaching the enlargement cap',async()=>{
+  for(const vinHeight of [8,10,12,13,15,16]){
+    const data={plates:twice(plate),vins:twice(vin),vinHeight};
+    const {result,calls}=await check(data);
+    assert.equal(result,'match');
+    assert.equal(calls.vin.length,2);
+    assert.ok(calls.vin.every(width=>width<=(124+16)*4));
+    assert.equal((await check({...data,vins:[[vin,99]]})).result,'unknown');
+  }
+});
+
+test('VIN reads use English only, with plate-first verification and VIN-first draft extraction',async()=>{
+  for(const fill of [true,false]){
+    const {models,passes}=await check({plates:twice(plate),vins:twice(vin),fill});
+    assert.deepEqual(models,fill?['eng','kor+eng']:['kor+eng','eng']);
+    assert.equal(passes.length,4);
+    for(const [key,model] of passes)assert.equal(model,key==='vin'?'eng':'kor+eng');
+  }
+});
+
+test('language-switch failures can retain a confirmed VIN only in a live new-purchase draft',async()=>{
+  for(const switchFailure of ['error','timeout','worker','cancel']){
+    const data={plates:twice(plate),vins:twice(vin),switchFailure};
+    const draft=await check({...data,fill:true});
+    assert.deepEqual(draft.result,switchFailure==='cancel'?{}:{vin});
+    assert.equal(draft.calls.plate.length,0);
+    assert.deepEqual((await check({...data,fill:true,vins:[[vin,99]]})).result,{});
+    const verified=await check(data);
+    assert.equal(verified.result,'unknown');
+    assert.deepEqual(verified.observed,{});
+    assert.equal((await check({...data,plates:[['112가1111',50]]})).result,'mismatch');
+  }
+});
+
+test('registration models use the tested fast English and Korean data, independent of the default cache',()=>{
+  const {gunzipSync}=require('node:zlib'),{createHash}=require('node:crypto');
+  for(const [lang,hash] of Object.entries({
+    eng:'7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2',
+    kor:'ec1749377d49ac38fb3d3cd05dd5e2a53359d329f359762bc638a81132109992'
+  })){
+    const model=fs.readFileSync(require.resolve('../assets/vendor/registration-ocr-1/'+lang+'.traineddata.gz'));
+    assert.equal(createHash('sha256').update(gunzipSync(model)).digest('hex'),hash);
+  }
+});
+
+test('two smaller plate sizes can confirm an otherwise unreadable plate',async()=>{
+  const bad=['015224295',94],plates=[bad,bad,...twice(plate)];
+  const scan=await check({plates,vins:twice(vin)});
+  assert.equal(scan.result,'match');
+  assert.equal(new Set(scan.calls.plate).size,4);
+  assert.equal((await check({plates:plates.slice(0,3),vins:twice(vin)})).result,'unknown');
 });

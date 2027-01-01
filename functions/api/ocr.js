@@ -2,7 +2,7 @@ import { readBoundedBytes, sameOriginRequest, RequestSecurityError, securityResp
 import { payloadGlyphs } from '../_shared/registration-zero.mjs';
 import { parseEncarPrice } from '../_shared/encar-price-ocr.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
-import { extractRegistrationReport, fillEmptyRegistrationFields } from '../_shared/registration-extract.mjs';
+import { extractRegistrationReport, fillEmptyRegistrationFields, printedManufactureDate, registrationPage } from '../_shared/registration-extract.mjs';
 
 /**
  * S-NOTE / Cloudflare Pages Function
@@ -462,6 +462,7 @@ function registrationFormatValue(source) {
 function extractRegistrationFormat(rows, lines) {
   const candidates = [];
   for (const row of rows) {
+    if (PRIVATE_DATE_ROW.test(row.text)) continue;
     const label = registrationFormatLabel(row);
     if (!label) continue;
     const right = row.words.slice(label.index + label.count), cellWords = modelColumnText(right, row.h);
@@ -471,7 +472,7 @@ function extractRegistrationFormat(rows, lines) {
     if (value && right.length && cellWords) {
       const continuation = rows.find(next => next.page === row.page && next.cy > row.cy + row.h * 0.35 && next.cy <= row.cy + row.h * 2.1 &&
         next.x0 >= right[0].x0 - Math.max(8, row.h * 0.5) && next.x0 <= right[0].x0 + Math.max(50, row.h * 4) &&
-        REGISTRATION_DATE_LINE.test(next.text) && !OTHER_FIELDS.test(next.text));
+        (REGISTRATION_DATE_LINE.test(next.text) || printedManufactureDate(next.text)?.index === 0) && !OTHER_FIELDS.test(next.text));
       if (continuation) value = registrationFormatValue(value + ' ' + continuation.text);
     }
     if (value) candidates.push({ value, score: label.combined ? 120 : 100 });
@@ -482,11 +483,11 @@ function extractRegistrationFormat(rows, lines) {
       // label span preserves their order without scanning arbitrary text.
       for (let span = 1; span <= 4 && i + span <= lines.length; span++) {
         const source = lines.slice(i, i + span).join(' '), label = registrationFormatRawLabel(source);
-        if (!label) continue;
+        if (!label || PRIVATE_DATE_ROW.test(source.slice(0,label.index))) continue;
         const after = source.slice(label.index + label[0].length).trim();
         let value = registrationFormatValue(after || lines[i + span] || '');
         const continuation = lines[i + span + (after ? 0 : 1)] || '';
-        if (value && REGISTRATION_DATE_LINE.test(continuation)) value = registrationFormatValue(value + ' ' + continuation);
+        if (value && (REGISTRATION_DATE_LINE.test(continuation) || printedManufactureDate(continuation)?.index === 0)) value = registrationFormatValue(value + ' ' + continuation);
         if (value) { candidates.push({ value, score: /제\s*작|모\s*델|연\s*식/.test(label[0]) ? 70 : 50 }); break; }
         // Only extend an unfinished label. An invalid complete cell must not
         // become valid by appending an unrelated following line.
@@ -502,25 +503,28 @@ function extractRegistrationFormat(rows, lines) {
   return candidates.some(candidate => candidate.score === best.score && candidate.value !== best.value) ? '' : best.value;
 }
 
+const PRIVATE_DATE_ROW = /성\s*명|소\s*유\s*자|주\s*소|주\s*민|본\s*거\s*지|생\s*년\s*월\s*일|법\s*인|연\s*락\s*처|전\s*화/u;
 const MANUFACTURE_DATE = /(^|[\s/|,;([（])((?:19|20)\d{2})\s*(?:년\s*|[./-]\s*)(\d{1,2})(?=$|[\s월일./|,;)\]）-])/;
 function registrationCellParts(value) {
   const normalized = String(value || '').replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10)).replace(/[．／－　]/g,mark=>({'．':'.','／':'/','－':'-','　':' '})[mark]);
+  const printed = printedManufactureDate(normalized);
   const date = MANUFACTURE_DATE.exec(normalized), modelYear = /(^|[\s/|,;([（])(?:19|20)\d{2}\s*년\s*형/.exec(normalized);
-  const first = [date, modelYear].filter(Boolean).sort((a, b) => a.index - b.index)[0];
+  const first = [printed || date, modelYear].filter(Boolean).sort((a, b) => a.index - b.index)[0];
   const registrationFormat = first ? registrationFormatValue(String(value).slice(0, first.index).replace(/[\s/|,;([（-]+$/, '')) : value;
-  const month = date ? Number(date[3]) : 0;
-  return { registrationFormat, manufactureYearMonth: date && month >= 1 && month <= 12 ? date[2] + '-' + String(month).padStart(2, '0') : '' };
+  return { registrationFormat, manufactureYearMonth: PRIVATE_DATE_ROW.test(value) ? '' : printed?.month || '' };
 }
 function extractManufactureYearMonth(rows, lines, cell) {
   const values = new Set();
   if (cell.manufactureYearMonth) values.add(cell.manufactureYearMonth);
   for (const row of rows) {
+    if (PRIVATE_DATE_ROW.test(row.text)) continue;
     const label = rowLabel(row, 'made');
     if (!label) continue;
     const value = registrationCellParts(adjacentText(rows, row, label, true)).manufactureYearMonth;
     if (value) values.add(value);
   }
   for (let i = 0; i < lines.length; i++) {
+    if (PRIVATE_DATE_ROW.test(lines[i])) continue;
     const label = /제\s*작\s*(?:연|년)\s*월(?:\s*일)?\s*[:：]?/.exec(lines[i]);
     if (!label) continue;
     const after = lines[i].slice(label.index + label[0].length).trim();
@@ -688,15 +692,19 @@ export function parseDocument(annotation) {
 
   if (!plate) plate = plateIn(raw);
 
-  const registrationLines = [...rows.map(row => row.text), ...modelLines];
-  const cell = registrationCellParts(extractRegistrationFormat(rows, registrationLines));
+  // As for labelled evidence, a second page cannot contribute a
+  // manufacture date to the certificate's type cell.
+  const multiple = annotation?.pages?.length > 1;
+  const formatRows = multiple ? documentRows({pages:[registrationPage(annotation)]}) : rows;
+  const registrationLines = [...formatRows.map(row => row.text), ...(multiple ? [] : modelLines)];
+  const cell = registrationCellParts(extractRegistrationFormat(formatRows, registrationLines));
   return {
     plate,
     model,
     year,
     vin,
     registrationFormat: cell.registrationFormat,
-    manufactureYearMonth: extractManufactureYearMonth(rows, registrationLines, cell)
+    manufactureYearMonth: extractManufactureYearMonth(formatRows, registrationLines, cell)
   };
 }
 

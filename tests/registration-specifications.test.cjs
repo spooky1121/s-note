@@ -5,11 +5,11 @@ const {plan,detect}=require('../assets/registration-regions.js');
 
 // All source pixels are synthetic. No fonts, registration images or OCR.
 function form({split=.5,inset=0,gap=120,heights=[32,32,32,32,32,32],faint=false,old=false,modern=false,
-  missing='',repeat=false,extra=false,inspection=false}={}){
+  missing='',repeat=false,extra=false,revised=false,inspection=false}={}){
   const width=960,height=1344,data=new Uint8Array(width*height).fill(242);
   const mark=(x,y,v=35)=>{data[y*width+x]=v;};
   const header=[[.16,.50,.66,.8,.89],[.16,.50,.66,.85],[.16,.50,.66],
-    ...(extra?[[.16]]:[]),[.06,.16,.5,.66],[.06,.16]];
+    ...(extra||revised?[[.16]]:[]),[.06,.16,.5,.66],...(revised?[]:[[.06,.16]])];
   for(let i=0;i<=header.length;i++){
     const top=172+32*i;
     for(let x=80;x<=880;x++)mark(x,top);
@@ -110,6 +110,48 @@ test('requires the full outline, genuine row pattern and a single unambiguous ta
   for(let y=detached.lines[0];y<=detached.lines[6];y++)
     detached.data[y*detached.width+detached.right+22]=45;
   assert.equal(plan(detached,{specsOnly:true})?.boxes.length,3,'never substitute the next table edge');
+});
+
+test('a narrowing page still requires measured outer corners and keeps the vehicle rows',()=>{
+  // Rows farther from the camera are narrower. Coordinates of the real
+  // borders, including the inspection table, vary with every scanline.
+  for(const [modern,heights] of [
+    [false,[32,24,24,24,24,43]],
+    [true,[26,21,21,21,34,21,58,22]],
+    [true,[39,28,28,28,50,30,45,47]]
+  ]){
+    const image=form({extra:true,revised:modern,old:!modern,modern,heights,
+      gap:modern?215:249,inspection:true,split:.48});
+    const {width,height,left,right,lines}=image;
+    const project=(x,y)=>x+Math.round((width/2-x)*(y-172)*.0001);
+    const data=new Uint8Array(width*height).fill(242);
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const value=image.data[y*width+x];
+      if(value!==242)data[y*width+project(x,y)]=value;
+    }
+    for(const reverse of [false,true]){
+      const result=plan({width,height,data:reverse?data.slice().reverse():data},{specsOnly:true});
+      const spec=result?.boxes[3];
+      assert.ok(spec,JSON.stringify({heights,reverse}));
+      assert.equal(spec.layout==='modern',modern);
+      assert.deepEqual(spec.dividersY,lines.slice(1,-1).map(y=>y-spec.y));
+      assert.ok(spec.y>lines[0]&&spec.y+spec.height<lines.at(-1));
+      assert.ok(spec.x+spec.width<project(right,lines[0]));
+      for(const [i,x] of spec.rowStarts.entries()){
+        assert.ok(x>project(left,lines[i+1])&&x<project(left,lines[i])+8);
+      }
+    }
+  }
+});
+
+test('inset first divider cannot replace an absent or ambiguous left outline',()=>{
+  const options={inset:32,split:.48,inspection:true};
+  assert.equal(plan(form(options)).boxes.length,4);
+  for(const missing of ['left','right','cell3-2'])
+    assert.equal(plan(form({...options,missing})).boxes.length,3,missing);
+  const image=form(options);
+  for(const y of image.lines)image.data.fill(55,y*image.width+55,y*image.width+image.left);
+  assert.equal(plan(image).boxes.length,3,'horizontal strokes continue across the apparent outline');
 });
 
 test('legacy proposal still selects only two bottom rows or the established full audit crop',()=>{

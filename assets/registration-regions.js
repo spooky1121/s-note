@@ -182,6 +182,7 @@
         // both actual outside borders on every row. Never infer an edge
         // from the header midpoint or from the next inspection column.
         const width=right-left, last=end+width*.40;
+        const leftMin=left-width*.075, leftMax=left+width*.05;
         const hist=new Uint16Array(corrected?0:Math.floor(Math.min(h*.90,last+pitch*12)));
         const stroke=(x,y)=>at(x,y)||at(x,y-1)||at(x,y+1)||corrected&&(at(x,y-2)||at(x,y+2));
         const start=Math.round(left+width*.03), stop=Math.round(left+width*.38);
@@ -232,7 +233,7 @@
           // column boundaries in adjacent rows.
           const rightEdge=edges(i).find(x=>x>=left+width*.40&&x<=left+width*.60&&
             pattern.every((_,j)=>near(edges(i+j),x,width*.019)));
-          const leftEdge=edges(i).filter(x=>x>=left-width*.075&&x<=left+width*.02&&
+          const leftEdge=edges(i).filter(x=>x>=leftMin&&x<=leftMax&&
             pattern.every((_,j)=>near(edges(i+j),x,width*.019))).at(-1);
           if(!rightEdge||leftEdge==null)continue;
           const bands=pattern.map((n,k)=>{
@@ -252,13 +253,24 @@
           });
           // Some print runs have no line between 제원관리번호 and its
           // value. Only that first internal rule may be absent.
-          if(bands.some((row,k)=>(!(k===0&&row.length===2)&&row.length!==pattern[k]+2)||row[0]<left-width*.075||row[0]>left+width*.02||
+          if(bands.some((row,k)=>(!(k===0&&row.length===2)&&row.length!==pattern[k]+2)||row[0]<leftMin||row[0]>leftMax||
             row.at(-1)<left+width*.40||row.at(-1)>left+width*.60))continue;
           const starts=bands.map(row=>row[0]),ends=bands.map(row=>row.at(-1));
           // Perspective may shift the table between rows. Use their safe
           // intersection, never the widest projected outline.
           const x0=Math.max(...starts),x1=Math.min(...ends),drift=Math.max(2,width*.018);
           if(x0-Math.min(...starts)>drift||Math.max(...ends)-x1>drift)continue;
+          // A page receding from the camera can place the lower grid
+          // farther inside the header. Require the horizontal rules to
+          // end at that measured edge, not cross it as at a cell divider.
+          if(x0>left+width*.02&&!group.every((y,k)=>{
+            const edge=Math.min(starts[k-1]??x0,starts[k]??x0);
+            const stop=edge-Math.ceil(width*.006),span=Math.ceil(width*.013);
+            if(stop<span)return false;
+            let ink=0;
+            for(let x=stop-span;x<stop;x++)if(stroke(x,y))ink++;
+            return ink<span*.35;
+          }))continue;
           const parts=bands.map(row=>row.slice(1,-1).map(x=>(x-x0)/(x1-x0)));
           if(!parts.every(([a,b,c],k)=>pattern[k]===1?(!k&&a==null||a>=.18&&a<=.41):
             a>=.17&&a<=.37&&b>=.43&&b<=.57&&c>=.65&&c<=.84&&b-a>.10&&c-b>.10))continue;

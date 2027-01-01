@@ -25,7 +25,7 @@ async function run(db,width){
       let vin=false;
       return {
         setParameters:async opts=>{vin=!!opts.tessedit_char_whitelist;},
-        recognize:async()=>({data:{text:vin?'KMHTEST12RA123456':'872가0348',confidence:99}}),
+        recognize:async()=>({data:{text:window.__unreadableIds?'':vin?'KMHTEST12RA123456':'872가0348',confidence:99}}),
         terminate:async()=>{}
       };
     }};
@@ -110,19 +110,29 @@ async function run(db,width){
   assert.equal(await queued(),false);
   assert.equal(calls,0);
   if(width===1440){
+    await p.evaluate(()=>window.__unreadableIds=true);
     for(const fields of [{},{vin:'not-a-vin',model:'Model Y Long Range',registrationFormat:'003'},{model:'Model Y Long Range'}]){
       reply=fields;
       await select('upright');await state('error');
       assert.equal(await queued(),false);
     }
     assert.equal(await el('purchase-doc-model').inputValue(),'Model Y Long Range','Keep useful partial fields');
+    await p.evaluate(()=>window.__unreadableIds=false);
+    // A partial cloud response still has the same locally readable source.
+    await select('upright');await state('done');
+    assert.equal(await el('new-vin').inputValue(),'KMHTEST12RA123456');
+    assert.equal(await el('new-plate').inputValue(),'872가0348');
+    assert.equal(await queued(),false);
+    await p.locator('#purchase-doc [data-doc=remove]').click();
     reply=null;
     await el('new-plate').fill('873가0348');
     await select('upright');await state('error');
     assert.equal(await queued(),false,'A mismatched plate cannot attach a different document');
     assert.equal(await el('new-plate').inputValue(),'873가0348');
     reply={model:'Model Y Long Range',registrationFormat:'003'};
+    await p.evaluate(()=>window.__unreadableIds=true);
     await select('upright');await state('done');
+    await p.evaluate(()=>window.__unreadableIds=false);
     assert.equal(await queued(),false,'Scanning must not queue an original');
     await p.locator('#purchase-doc [data-doc=attach]').click();
     await state('error');
@@ -141,7 +151,7 @@ async function run(db,width){
     await select('invalid');await state('error');
     assert.equal(await queued(),false,'Rejected replacement clears the previous attachment');
     assert.equal(await el('purchase-doc-tax-grossWeightKg').inputValue(),'2017','Keep manual specifications');
-    assert.equal(calls,5);
+    assert.equal(calls,6);
     reply=null;
   }else await el('new-registration-format').fill('1003');
   const priorCalls=calls;

@@ -54,6 +54,11 @@ const CASES=[
    const fields=synthetic?parseDocument(synthetic):{plate:'000가0000',model:value,year:'2025',vin:''};
    return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,engine:'google-vision',fields})});
   });
+  // Simulate unreadable identifier cells without loading a remote worker
+  // for the partial Vision responses used by this catalogue test.
+  await page.evaluate(()=>{window.Tesseract={createWorker:async()=>({
+    setParameters:async()=>{},recognize:async()=>({data:{text:'',confidence:0}}),terminate:async()=>{}
+  })};});
   await fixture.login();
   await dashboardReady(fixture);
   await page.evaluate(()=>navigate('buy'));

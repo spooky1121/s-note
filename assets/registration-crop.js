@@ -7,8 +7,22 @@
   let cancel=()=>{},epoch=0;
   // Estimate paper brightness in small tiles. Keep anti-aliased character
   // edges and colour, including when one side of a photo is in shadow.
-  function balance(ctx,w,h){
+  // When a printed number touches the top of its crop, aggressive contrast
+  // can join small strokes. Exclude solid rules and large shadows.
+  function inkAtTop(pixels,w,row){
+    for(let y=row.top;y<row.top+3;y++){
+      let dark=0;
+      for(let x=0;x<row.right;x++){
+        const i=(y*w+x)*4;
+        if(pixels[i]+2*pixels[i+1]+pixels[i+2]<4*170)dark++;
+      }
+      if(dark<row.right*.02||dark>row.right*.20)return false;
+    }
+    return true;
+  }
+  function balance(ctx,w,h,codeRow){
     const frame=ctx.getImageData(0,0,w,h), pixels=frame.data;
+    const soften=codeRow&&inkAtTop(pixels,w,codeRow);
     const step=Math.round(w/48), hist=new Uint32Array(256);
     for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
       const bottom=Math.min(h,y+step),right=Math.min(w,x+step);
@@ -27,7 +41,8 @@
       const gain=255/Math.max(110,paper);
       for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
         const p=(j*w+i)*4;
-        for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-224)*1.46+224;
+        const contrast=soften&&j>=codeRow.top&&j<codeRow.bottom&&i<codeRow.right ? .75 : 1.46;
+        for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-224)*contrast+224;
       }
     }
     ctx.putImageData(frame,0,0);
@@ -138,12 +153,24 @@
     if(!active()||!fill&&!expected?.vin&&!expected?.plate)return unknown;
     const clean=(k,text)=>String(text||'').normalize('NFKC').trim().toUpperCase()
       .replace(k==='plate'?/[.\s·-]/g:/\s/g,'');
-    let worker,timer,stopped=false,watch;
+    let worker,timer,stopped=false,watch,onError;
     const live=()=>!stopped&&active();
+    // A confirmed VIN can still be offered as a draft if loading the Korean
+    // model fails. A partial read must never authorize a save or attachment.
+    const incomplete=()=>fill&&live()&&ids.vin?{vin:ids.vin}:unknown;
     const read=async()=>{
       const lib=await loadVinOcrEngine();
       if(!live())return unknown;
-      const instance=await lib.createWorker(['kor','eng'],1,{logger:()=>{}});
+      // Read VINs with the English model alone. During verification, keep
+      // checking the plate first so a mismatch can stop the scan immediately.
+      const cells=[['vin',2,['eng']],['plate',0,['kor','eng']]];
+      if(!fill)cells.reverse();
+      // Separate the English fast model from Tesseract's default
+      // IndexedDB entries. Old cached language data would override langPath.
+      const instance=await lib.createWorker(cells[0][2],1,{
+        langPath:'/assets/vendor/registration-ocr-1',cachePath:'snote-registration-ocr-1',
+        logger:()=>{},errorHandler:onError
+      });
       if(!live()){await instance.terminate();return unknown;}
       worker=instance;
       const bitmap=await createImageBitmap(file);
@@ -151,30 +178,40 @@
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       let match=false,missing=false;
       try{
-        for(const [key,index] of [['plate',0],['vin',2]]){
+        for(const [key,index,languages] of cells){
           const cell=plan.boxes[index].numberCell;
           if(!live()||!cell)return unknown;
+          if(key!==cells[0][0]){
+            await worker.reinitialize?.(languages,1);
+            if(!live())return unknown;
+          }
           const wanted=clean(key,expected?.[key]),values=[],readings=[];
           await worker.setParameters({tessedit_pageseg_mode:lib.PSM?.SINGLE_LINE||'7',
             tessedit_char_whitelist:key==='vin'?'ABCDEFGHJKLMNPRSTUVWXYZ0123456789':''});
           // Oversized VIN glyphs can lose the distinction between 5 and S.
           // Start small, then enlarge the same isolated cell if necessary.
-          const vin=key==='vin',heights=vin?[48,56,64,80,96]:[105,132,80];
-          let lastScale=0,candidate='';
+          const vin=key==='vin',heights=vin?[48,56,64,80,96,40,36]:[105,132,88,64,48,80];
+          let candidate='';
+          const balanced=new Set();
           for(const [pass,height] of heights.entries()){
             if(!live())return unknown;
-            // Reserve larger retries for consistent readings. Two separate
+            // Reserve extra retries for consistent readings. Two separate
             // high-confidence passes are still required to return any VIN.
-            if(pass>=3&&(!candidate||!values.length&&readings.length<2))break;
-            const scale=Math.min(height===132?5:4,height/cell.height);
-            if(vin&&scale===lastScale)break;
-            lastScale=scale;
+            if(vin&&pass>=3&&(!candidate||!values.length&&readings.length<2))break;
+            // On a short row the 4x cap otherwise collapses every VIN pass
+            // to the same pixels. Keep the first three scales distinct.
+            const scale=vin?Math.min(4,height/Math.max(16,cell.height)):
+              Math.min(height===132?5:4,height/cell.height);
+            // Never count the same rendered plate twice on a small crop.
+            const adjust=vin||pass<heights.length-1;
+            if(adjust&&balanced.has(scale))continue;
+            if(adjust)balanced.add(scale);
             canvas.width=Math.ceil((cell.width+16)*scale);canvas.height=Math.ceil((cell.height+16)*scale);
             ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(scale,scale);
             if(!paint(ctx,bitmap,plan,cell,scale,8,8))return unknown;
             // A dark VIN cell against the white margin can be mistaken
             // for an extra letter on the final, lower-resolution pass.
-            if(vin||pass<2)balance(ctx,canvas.width,canvas.height);
+            if(adjust)balance(ctx,canvas.width,canvas.height);
             const result=await worker.recognize(canvas);
             if(!live())return unknown;
             const v=clean(key,result?.data?.text);
@@ -200,11 +237,15 @@
       }finally{bitmap.close();canvas.width=canvas.height=0;}
     };
     try{
-      return await Promise.race([read(),new Promise(resolve=>{
-        timer=setTimeout(()=>resolve(unknown),18000);
+      // A language load can emit a worker error before initialization
+      // settles. Handle it here instead of throwing into the page.
+      const interrupted=new Promise(resolve=>{
+        onError=()=>resolve(incomplete());
+        timer=setTimeout(onError,18000);
         watch=setInterval(()=>{if(!live())resolve(unknown);},180);
-      })]);
-    }catch{return unknown;}
+      });
+      return await Promise.race([read(),interrupted]);
+    }catch{return incomplete();}
     finally{
       stopped=true;clearTimeout(timer);clearInterval(watch);
       try{await worker?.terminate();}catch{/* no reusable worker */}
@@ -262,7 +303,7 @@
           if(x<0||extra<0||extra>width*.02)return null;
           const rules=spec.rules.filter(([,y,,h])=>y<end&&y+h>start)
             .map(([left,y,w,h])=>[left+extra,y-start,w,h]);
-          strips.push({x,y:spec.y+start,width:spec.width+extra,height:end-start,map:spec.map,rules});
+          strips.push({codeRow:i===1,x,y:spec.y+start,width:spec.width+extra,height:end-start,map:spec.map,rules});
         }
       }
       const gap=Math.max(8,Math.round(width*.014));
@@ -272,10 +313,11 @@
       canvas.width=Math.ceil(w*factor);canvas.height=Math.ceil(h*factor);
       ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.scale(factor,factor);
-      let top=gap;
+      let top=gap,codeRow;
       const layout=[];
       for(const r of strips){
         if(audit)layout.push({...r,top});
+        if(r.codeRow)codeRow={top:Math.floor(top*factor),bottom:Math.ceil((top+r.height)*factor),right:Math.ceil((gap+r.width)*factor)};
         if(!paint(ctx,bitmap,plan,r,factor,gap,top))return null;
         if(r.rules){
           ctx.save();
@@ -286,7 +328,7 @@
         }
         top+=r.height+gap;
       }
-      balance(ctx,canvas.width,canvas.height);
+      balance(ctx,canvas.width,canvas.height,codeRow);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
       if(!active()||!blob?.size||blob.size>6*1024*1024)return null;
       if(audit){

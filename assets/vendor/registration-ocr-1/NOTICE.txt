@@ -1,0 +1,18 @@
+S-NOTE registration OCR data
+
+English (eng.traineddata.gz)
+Tesseract tessdata_fast English model, Debian tesseract-ocr-eng 1:4.1.0-2.
+https://github.com/tesseract-ocr/tessdata_fast
+Copyright 1988-1995 Hewlett Packard Company
+Copyright 2006-2022 Google Inc.
+The original traineddata file is gzip-compressed without model changes.
+
+Korean (kor.traineddata.gz)
+Tesseract Korean LSTM data distributed in @tesseract.js-data/kor 1.0.0
+(4.0.0_best_int), unchanged from the Tesseract.js default distribution.
+https://github.com/naptha/tessdata
+https://github.com/tesseract-ocr/tessdata_best
+
+The Tesseract language data is distributed under the Apache License,
+Version 2.0. See LICENSE.txt. No application code from the npm language
+package is bundled.
