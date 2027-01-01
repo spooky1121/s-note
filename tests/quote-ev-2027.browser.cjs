@@ -139,7 +139,13 @@ async function check(width, confirmedZero) {
     await edit({transferDate:'2027-03-10'});
     await edit({acquiredOn:'2027-01-02'});
     await checkQuote({sale:40000000,status:'유력'});
-    await edit({acquiredOn:'',transferDate:'2027-01-01'});
+    const details = field('details').locator('.snote-transfer-result');
+    assert.match(await details.innerText(),/고시 목록 기준 감면 후 예상 취득세 1,900,000원.*실제 취득일.*합계에는 감면을 적용하지 않았습니다/);
+    assert.equal(await item('grand-total').innerText(),'43,807,456');
+    await edit({rangeKm:527});
+    await checkQuote({sale:40000000,status:'확인 필요'});
+    assert.doesNotMatch(await details.innerText(),/감면 후 예상/);
+    await edit({rangeKm:528,acquiredOn:'',transferDate:'2027-01-01'});
     await checkQuote({sale:40000000,status:'확인 필요'});
     await edit({saleWon:24000000,acquiredOn:'2027-01-01',tires:''});
     await checkQuote({status:'확인 필요'});
@@ -189,6 +195,43 @@ async function check(width, confirmedZero) {
     await open();
     await checkQuote();
     assert.deepEqual(await inventory(p),saved);
+    // Hold the Seoul clock and the same-origin release receipt together.
+    // This is a simulated renewal, never a change to the shipped list.
+    const {EV_QUOTE_LIST:list} = await import('../assets/quote-ev-tax.mjs');
+    const at='2027-01-01T15:05:00.000Z';
+    const date=new Date(at).toUTCString();
+    await p.clock.setFixedTime(new Date(at));
+    const renewed={...list,schema:1,reviewed:true,checkedAt:at,verifiedThrough:'2027-01-02'};
+    let receipt=renewed;
+    await p.route('**/assets/quote-rules/ev-renewal.json',r=>r.fulfill({json:receipt,headers:{date}}));
+    const january2={saleWon:40000000,category:'passenger',use:'private',technology:'BEV',fuel:'전기',cc:0,seats:5,
+      region:'경기',transferDate:'2027-03-10',acquiredOn:'2027-01-02',make:'테슬라',name:'Model 3 Long Range',
+      efficiency:'5.6',voltage:360,capacity:236,rangeKm:528,drive:'4륜구동(상시)',tires:'235/45R18'};
+    const reopen = async () => {
+      await p.locator('#quote-overlay .quote-close').click();
+      await p.locator('#vehicle-overlay.open').waitFor();
+      await open();
+      await toggle.click();
+      await edit(january2);
+    };
+    await reopen();
+    await checkQuote({sale:40000000,status:'확정',discount:900000});
+    assert.equal(await item('grand-total').innerText(),'42,907,456');
+    await edit({acquiredOn:'2027-01-03'});
+    await checkQuote({sale:40000000,status:'유력'});
+    assert.match(await details.innerText(),/2027-01-02 고시 목록 기준 감면 후 예상 취득세 1,900,000원/);
+    await edit({acquiredOn:'2027-01-02',make:'기아',name:'EV6 GT',efficiency:'3.9',voltage:697,
+      capacity:111,rangeKm:342,drive:'4륜구동',tires:'255/40R21'});
+    await checkQuote({sale:40000000,status:'불가능'});
+    assert.doesNotMatch(await details.innerText(),/감면 후 예상/);
+    await edit({tires:''});
+    await checkQuote({sale:40000000,status:'확인 필요'});
+    receipt={...renewed,ecoVersion:'f'.repeat(64)};
+    await reopen();
+    await checkQuote({sale:40000000,status:'유력'});
+    assert.equal(await item('grand-total').innerText(),'43,807,456');
+    assert.deepEqual(await inventory(p),saved);
+    console.log('PASS projection, Jan 2 simulated review, excluded, unknown and stale version',width);
     console.log('PASS quote entry, EV period, cap, overrides, preserved v1 inventory tax',width);
   } finally {
     await finish(f);

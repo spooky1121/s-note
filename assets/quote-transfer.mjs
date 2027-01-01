@@ -1,5 +1,6 @@
 // Customer transfer estimates in whole won, before any relief.
-import {EV_QUOTE_LIST,activeQuoteBev,conflictingBevEvidence,ordinaryQuoteBev,evQuoteCapWon,evQuoteDateConflict,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
+export {loadQuoteRenewal} from './quote-ev-tax.mjs?v=2.421';
+import {EV_QUOTE_LIST,reviewedQuoteDay,activeQuoteBev,conflictingBevEvidence,ordinaryQuoteBev,evQuoteCapWon,evQuoteDateConflict,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
 import policy from './quote-rules/tax.mjs';
 const {noncommercial_passenger:passenger, noncommercial_light:light,
   noncommercial_van_truck_special:other, commercial} = policy.ratesBp;
@@ -142,23 +143,30 @@ export function calculateQuoteTransfer(input = {}, lookup = null) {
 
 // Only a unique, active BEV registry record in the verified legal period
 // can reduce the customer quote. A reference price match is insufficient.
-export function quoteRelief(input, eco, grossWon, manualEV = false, ecoVersion) {
+export function quoteRelief(input, eco, grossWon, manualEV = false, ecoVersion, renewal) {
   const {acquiredOn,technology,category,use} = input;
   if (technology === 'BEV' && evQuoteDateConflict(acquiredOn,input.transferDate)) {
     return {eco:{...eco,status:'확인 필요',dateConflict:true,
       reason:'이전등록일이 고객 취득일보다 빠릅니다. 두 날짜를 확인해 주세요.'},discountWon:0};
   }
   const capWon = evQuoteCapWon(acquiredOn);
-  const eligible = capWon > 0 && evQuoteListCovers(acquiredOn,ecoVersion) &&
+  const through = reviewedQuoteDay(ecoVersion,renewal);
+  const identified = capWon > 0 && !!through &&
     technology === 'BEV' && category === 'passenger' && use === 'private' &&
     activeQuoteBev(eco,acquiredOn) && !input.legalException &&
     ordinaryQuoteBev(input.make,input.name) && !conflictingBevEvidence(input,acquiredOn);
-  if (eligible) {
+  if (identified && evQuoteListCovers(acquiredOn,ecoVersion,renewal)) {
     const source = acquiredOn < '2027-01-01' ? '지방세특례제한법 제66조제4항 (2026)' :
       '지방세특례제한법 제66조제4항 (법률 제22178호)';
-    return {eco:{...eco,status:'확정',source:eco.source+' · '+source+' · 산업통상부고시 제'+EV_QUOTE_LIST.notice+'호',
+    return {eco:{...eco,status:'확정',reviewedThrough:through,source:eco.source+' · '+source+' · 산업통상부고시 제'+EV_QUOTE_LIST.notice+'호 · 목록 확인일 '+through,
         reason:manualEV ? '직접 입력한 감면을 사용합니다.' : '인증 제원·취득일·감면 기준 일치'},
       discountWon:!manualEV && positiveWon(grossWon) ? Math.min(grossWon,capWon) : 0};
+  }
+  // A projection is never used for printed lines, stored tax or totals.
+  // Check that the vehicle is listed both at review and at acquisition.
+  if (identified && !manualEV && acquiredOn > through && activeQuoteBev(eco,through) && positiveWon(grossWon)) {
+    return {eco:{...eco,status:'유력',reason:'고시 재대조 전 · 감면 미적용',
+      projection:{asOf:through,taxWon:grossWon-Math.min(grossWon,capWon)}},discountWon:0};
   }
   if (eco.status === '가능' || eco.status === '유력')
     eco = {...eco,status:'유력',reason:'감면 요건 또는 적용 기간 미확정 · 감면 미적용'};

@@ -215,7 +215,7 @@
     // equals the sum of the printed amounts. No lookup is needed to quote.
     const sale = input.saleWon;
     const grossWon = sale == null ? null : Math.round(sale * 7 / 100);
-    const relief = s.engine?.quoteRelief?.(input,eco,grossWon,s.manualEV,s.registry?.versions?.eco);
+    const relief = s.engine?.quoteRelief?.(input,eco,grossWon,s.manualEV,s.registry?.versions?.eco,s.renewal);
     const discountWon = relief?.discountWon ?? 0;
     if (relief) eco = relief.eco;
     const tax = {baseWon:sale,baseSource:'sale',ratePercent:7,grossWon,discountWon,
@@ -279,7 +279,11 @@
       (comparison.assessment.ok ? ' · 등록 기준 참고액 ' + money(comparison.assessment.taxWon) : '');
     s.notes.bond.textContent = '공채 매입액 ' + money(values.bondWon) + ' · ' + guides.bondWon +
       (comparison.bankCost.costWon != null ? ' · 은행 비용 참고액 ' + money(comparison.bankCost.costWon) : '');
-    s.notes.eco.textContent = eco.dateConflict ? eco.reason :
+    const projection = !Object.hasOwn(s.manual,'taxWon') && eco.projection;
+    s.notes.eco.textContent = projection ?
+      projection.asOf+' 고시 목록 기준 감면 후 예상 취득세 '+money(projection.taxWon)+
+      ' · 실제 취득일에 다시 확인하세요. 견적 합계에는 감면을 적용하지 않았습니다.' :
+      eco.dateConflict ? eco.reason :
       eco.status === unknown ? '' : '전기차 감면 ' + eco.status + ' · ' + eco.reason;
     s.snapshot = {
       ...values, comparison, saleWon:basis.saleWon, evStatus:eco.status, guides, basis, estimated, manual:{...s.manual},
@@ -354,7 +358,14 @@
       loadTax().catch(() => null).then(engine => {
         if (session !== s) return;
         s.engine = engine;
-        return lookup(s);
+        const pending = engine?.loadQuoteRenewal?.(s.abort.signal);
+        const initial = lookup(s);
+        if (!pending) return initial;
+        return Promise.all([initial,pending.then(receipt => {
+          if (session !== s || !receipt) return;
+          s.renewal = receipt;
+          render(s);
+        })]);
       }),
       loadRules().then(async rules => {
         const registry = await rules.loadQuoteRegistry();

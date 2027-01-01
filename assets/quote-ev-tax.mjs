@@ -5,6 +5,7 @@
 // Statutory amounts and the reviewed vehicle list have separate timelines.
 export const EV_QUOTE_LIST = Object.freeze({
  notice:'2026-160', effectiveFrom:'2026-12-18', verifiedThrough:'2027-01-01',
+ officialSha256:'c43593a5ba28eb787181686a9bdbbcda2f80277a5df463d77ac0fdad9ef7e58d',
  source:'https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000289946',
  ecoVersion:'ec215e99a11564f4a2b9ef12d80d1548a623fa2bbdb44dc804aba9975b53065b'
 });
@@ -16,9 +17,41 @@ export function evQuoteCapWon(acquiredOn){
  if(acquiredOn<='2029-12-31')return 700_000;
  return 0;
 }
-export function evQuoteListCovers(date,ecoVersion){
- return ecoVersion===EV_QUOTE_LIST.ecoVersion&&validDate(date)&&
-  date>=EV_QUOTE_LIST.effectiveFrom&&date<=EV_QUOTE_LIST.verifiedThrough;
+// This is a new review of the *same* notice and workbook. A changed
+// publication needs a new reviewed dataset, not just a new timestamp.
+// Only accept the atomic receipt loaded from this release's own origin.
+const checkedReceipts=new WeakSet();
+const seoulDay=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+export async function loadQuoteRenewal(signal){
+ const controller=new AbortController(),abort=()=>controller.abort();
+ if(signal?.aborted)return null;
+ signal?.addEventListener('abort',abort,{once:true});
+ const timer=setTimeout(abort,3500);
+ try{
+  const response=await fetch(new URL('./quote-rules/ev-renewal.json',import.meta.url),
+   {cache:'no-store',mode:'same-origin',redirect:'error',signal:controller.signal});
+  if(!response.ok||response.redirected)return null;
+  const r=await response.json();
+  if(controller.signal.aborted||r?.schema!==1||r.reviewed!==true||
+     !['notice','source','officialSha256','ecoVersion','effectiveFrom'].every(k=>r[k]===EV_QUOTE_LIST[k])||
+     !validDate(r.verifiedThrough)||r.verifiedThrough<=EV_QUOTE_LIST.verifiedThrough||
+     typeof r.checkedAt!=='string')return null;
+  const at=Date.parse(r.checkedAt),served=Date.parse(response.headers.get('Date'));
+  if(!Number.isFinite(at)||!Number.isFinite(served)||new Date(at).toISOString()!==r.checkedAt||
+     seoulDay(at)!==r.verifiedThrough||at>served+999||at>Date.now()+999)return null;
+  const receipt=Object.freeze({checkedAt:r.checkedAt,verifiedThrough:r.verifiedThrough});
+  checkedReceipts.add(receipt);
+  return receipt;
+ }catch{return null;}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+export function reviewedQuoteDay(ecoVersion,receipt){
+ if(ecoVersion!==EV_QUOTE_LIST.ecoVersion)return null;
+ return checkedReceipts.has(receipt)?receipt.verifiedThrough:EV_QUOTE_LIST.verifiedThrough;
+}
+export function evQuoteListCovers(date,ecoVersion,receipt){
+ const through=reviewedQuoteDay(ecoVersion,receipt);
+ return !!through&&validDate(date)&&date>=EV_QUOTE_LIST.effectiveFrom&&date<=through;
 }
 export function evQuoteDateConflict(acquiredOn,transferDate){
  return validDate(acquiredOn)&&validDate(transferDate)&&transferDate<acquiredOn;
@@ -91,8 +124,8 @@ export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,transfer
  if(evQuoteDateConflict(acquiredOn,transferDate))return fail('date-review');
  const capWon=evQuoteCapWon(acquiredOn);
  if(!capWon)return fail('law-review');
- if(!evQuoteListCovers(acquiredOn,catalog?.registry?.versions?.eco)||catalog.reviewed!==true||
-    catalog.notice!==EV_QUOTE_LIST.notice||catalog.powertrain!=='BEV'||catalog.effectiveFrom!==EV_QUOTE_LIST.effectiveFrom||
+ if(!evQuoteListCovers(acquiredOn,catalog?.registry?.versions?.eco,catalog?.renewal)||catalog.reviewed!==true||
+    catalog.notice!==EV_QUOTE_LIST.notice||catalog.sha256!==EV_QUOTE_LIST.officialSha256||catalog.powertrain!=='BEV'||catalog.effectiveFrom!==EV_QUOTE_LIST.effectiveFrom||
     catalog.verifiedThrough!==EV_QUOTE_LIST.verifiedThrough||!Array.isArray(catalog.rows)||
     typeof catalog.registry.matchEco!=='function')return fail('catalog-review');
  const make=makes.get(norm(identity?.make));
@@ -126,5 +159,6 @@ export async function loadQuoteEvCatalog(){
  const r=await fetch(new URL('./quote-ev-catalog.json?v=20270101',import.meta.url),{cache:'no-cache'});
  if(!r.ok)throw Error('EV catalog unavailable');
  const {loadQuoteRegistry}=await import('./quote-registry.mjs');
- return {...await r.json(),registry:await loadQuoteRegistry()};
+ const [catalog,registry,renewal]=await Promise.all([r.json(),loadQuoteRegistry(),loadQuoteRenewal()]);
+ return {...catalog,registry,renewal};
 }
