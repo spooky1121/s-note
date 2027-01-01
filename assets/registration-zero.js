@@ -115,5 +115,51 @@
     } catch { return false; }
     finally { bitmap?.close(); }
   }
-  return Object.freeze({verify,check});
+  // Re-read just the bounded word at two independent render sizes. These
+  // are draft observations, never a replacement for a direct field.
+  async function checkMeasurements(blob,hints,live){
+    const reader=globalThis.SnoteLocalLine;
+    if(!reader?.read||!hints||!live()||!(blob instanceof Blob))return;
+    let bitmap,canvas;
+    try{
+      bitmap=await createImageBitmap(blob);
+      if(!live()||bitmap.width!==hints.width||bitmap.height!==hints.height||
+          bitmap.width*bitmap.height>16000000)return;
+      canvas=document.createElement('canvas');
+      const ctx=canvas.getContext('2d',{willReadFrequently:true}),result={};
+      for(const key of ['seatingCapacity','maxPayloadKg']){
+        const candidate=hints[key];
+        if(!candidate)continue;
+        const {box,value}=candidate;
+        if(!Array.isArray(box)||box.length!==4||!box.every(Number.isInteger)||
+           !Number.isInteger(value)||(key==='seatingCapacity'?value<1||value>60:value<0||value>60000))return;
+        const [x,y,w,h]=box;
+        if(w<7||h<10||h>175||w>h*5||x<2||y<2||x+w+2>bitmap.width||y+h+2>bitmap.height)return;
+        const scales=new Set();
+        // A second margin at the same scale isn't an independent vote.
+        // A competing numeral cancels the whole pair, including a valid zero.
+        for(const extra of [2,0]){
+          if(scales.size===2&&value!==0)break;
+          for(const f of [2,3]){
+            if(!live())return;
+            const pad=Math.ceil(h*f*.2);
+            const width=w+2*extra,height=h+2*extra;
+            canvas.width=width*f+2*pad;canvas.height=height*f+2*pad;
+            ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+            ctx.drawImage(bitmap,x-extra,y-extra,width,height,pad,pad,width*f,height*f);
+            const d=await reader.read(canvas);
+            if(!live()||d?.text?.trim()!==String(value))return;
+            if(d.confidence>=.97&&d.minConfidence>=.95)scales.add(f);
+          }
+        }
+        if(scales.size===2)result[key]=value;
+      }
+      // When Vision only found a shifted pair, neither part is reliable
+      // without the other. A missing digit remains unresolved.
+      if(hints.seatingCapacity&&hints.maxPayloadKg&&Object.keys(result).length!==2)return;
+      if(Object.keys(result).length&&live())return result;
+    }catch{return;}
+    finally{bitmap?.close();if(canvas)canvas.width=canvas.height=0;}
+  }
+  return Object.freeze({verify,check,checkMeasurements});
 });

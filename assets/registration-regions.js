@@ -1106,10 +1106,197 @@
       const specManagementNumber=cell(a[0],right[0],0,receding?3:4,Math.max(2,Math.floor((lines[1]-lines[0])*.12)));
       const seatingCapacity=cell(a[3],b[3],4,receding?3:4,receding?3:2);
       if(receding)seatingCapacity.receding=true;
+      // Keep a one-pixel inset from all four measured rules for a local
+      // retry when the standard margin clips a low-resolution count/unit.
+      else if(unit<24)seatingCapacity.interior=cell(a[3],b[3],4,1,1);
       if(specManagementNumber.height>=14&&seatingCapacity.height>=12)
         hits.push({specManagementNumber,seatingCapacity});
     }
     if(hits.length===1)return hits[0];
   }
-  return Object.freeze({detect,plan,paperFrames,mappedY,localLegacyCells});
+  // Local-only fallback for small, bright scans. Reuse the accepted
+  // header's inclination, but measure every line on the native pixels.
+  // Never append this table to the upload plan.
+  function localLegacyGrid(image,plan){
+    const {width:w,height:h,data}=image||{},boxes=plan?.boxes;
+    if(!Array.isArray(boxes)||boxes.length!==3||!boxes[2]?.legacyHeader||
+       !boxes[0]?.date||!boxes[0].numberCell||!boxes[2].numberCell||plan.localSheet||
+       plan.width!==w||plan.height!==h||plan.scale!==1||plan.cx!==w/2||plan.cy!==h/2||
+       !Number.isInteger(w)||!Number.isInteger(h)||w<470||w>630||h<=w||h>1000||
+       !(data instanceof Uint8Array)||data.length!==w*h||!(Math.abs(plan.angle)<.016))return;
+    const [first,second,third]=boxes,x=second.x,y=first.y,span=second.width,pitch=(third.y-y)/2;
+    if(![x,y,span].every(Number.isInteger)||x<0||x>w*.055||span<w*.90||x+span>w||
+       y<h*.09||y>h*.18||!(pitch>span*.037&&pitch<span*.05)||
+       first.y+first.height>=second.y||second.y+second.height>=third.y||
+       boxes.some(r=>r.map||!(r.height>=pitch*.70&&r.height<pitch)))return;
+    const drift=-Math.tan(plan.angle),mid=Math.round(x+span*.24);
+    const top=Math.round(y+span*.50),bottom=Math.round(y+span*.85);
+    if(top<=third.y+third.height||bottom>=h-4)return;
+    for(let t=Math.ceil(y+pitch*6);t<=bottom;t+=4){
+      let bright=0;
+      for(let j=t-1;j<=t+1;j++)for(let u=x+4;u<x+span-4;u++)if(data[j*w+u]>240)bright++;
+      if(bright<span*1.12)return;
+    }
+    function peaks(a,b,score){
+      const lines=[];
+      for(let i=a;i<=b;i++){
+        const strength=score(i);
+        if(strength<.68)continue;
+        let line=lines.at(-1);
+        if(!line||i>line.end+1)lines.push(line={at:i,start:i,strength});
+        line.end=i;
+        if(strength>line.strength){line.at=i;line.strength=strength;}
+      }
+      return lines.filter(line=>line.end-line.start<=3).map(line=>line.at);
+    }
+    const index=(i,t)=>Math.round(t+(i-mid)*drift)*w+i;
+    const from=x+Math.round(span*.02),to=x+Math.round(span*.465);
+    const lines=peaks(top,bottom,t=>{
+      let n=0;
+      for(let i=from;i<to;i++)if(data[index(i,t)]<246)n++;
+      return n/(to-from);
+    });
+    const hits=[];
+    for(let start=0;start+6<lines.length;start++){
+      const ys=lines.slice(start,start+7),unit=(ys[5]-ys[1])/4;
+      if(ys[0]-y<span*.55||ys[0]-y>span*.61||unit<pitch*.59||unit>pitch*.76||
+         ys[1]-ys[0]<unit*.98||ys[1]-ys[0]>unit*1.26||
+         ys[6]-ys[5]<1.72*unit||ys[6]-ys[5]>2.15*unit||
+         ys.slice(2,6).some((t,i)=>Math.abs(t-ys[i+1]-unit)>unit*.10))continue;
+      const cy=(ys[1]+ys[6])/2;
+      const vertical=(u,t)=>t*w+Math.round(u-(t-cy)*drift);
+      const xs=peaks(Math.max(2,x-Math.ceil(span*.02)),Math.floor(x+span*.535),u=>{
+        let n=0;
+        for(let t=ys[1]+2;t<ys[6]-2;t++)if(data[vertical(u,t)]<246)n++;
+        return n/(ys[6]-ys[1]-4);
+      });
+      if(xs.length!==6)continue;
+      const [left,a,b,c,right,next]=xs,d=right-left;
+      if(Math.abs(x-left)>span*.019||d<span*.46||d>span*.51||
+         next-right<span*.014||next-right>span*.032||
+         [a,b,c].some((v,i)=>Math.abs((v-left)/d-[.21,.47,.73][i])>.014))continue;
+      // The middle dividers must stop at the taller, unsplit code row.
+      function coverage(u,j){
+        let n=0;
+        for(let t=ys[j]+3;t<ys[j+1]-2;t++){
+          const p=vertical(u,t);
+          if(Math.min(data[p-1],data[p],data[p+1])<246)n++;
+        }
+        return n/(ys[j+1]-ys[j]-5);
+      }
+      if(coverage(a,0)<.72||[b,c].some(u=>coverage(u,0)>.28)||
+         xs.some(u=>ys.slice(0,-1).some((_,j)=>(j||u!==a&&u!==b&&u!==c)&&coverage(u,j)<.87)))continue;
+      if(ys.some(t=>{
+        const counts=[0,0,0,0];
+        for(let i=left;i<right;i++){
+          const p=index(i,t);
+          if(Math.min(data[p-w],data[p],data[p+w])<246)counts[Math.floor(4*(i-left)/d)]++;
+        }
+        return Math.min(...counts)<d*.21;
+      }))continue;
+      const dividersY=ys.slice(1,6).map(t=>t-ys[0]),rules=[];
+      for(let j=1;j<6;j++)for(const u of [a,b,c]){
+        const pos=Math.round(u-((ys[j]+ys[j+1])/2-cy)*drift);
+        rules.push([pos-left-2,ys[j]-ys[0],3,ys[j+1]-ys[j]]);
+      }
+      hits.push({x:left+1,y:ys[0],width:d-2,height:ys[6]-ys[0],dividersY,rules,
+        map:ys.map(t=>({y:t,mid,drift,bend:0}))});
+    }
+    if(hits.length===1)return hits[0];
+  }
+  // Dark legacy prints can retain every table rule but lose the absolute
+  // luminance needed by the bright-page detector. No upload box is added.
+  function localDarkGrid(image,plan){
+    const {width:w,height:h,data}=image||{},boxes=plan?.boxes;
+    if(!Array.isArray(boxes)||boxes.length!==3||!boxes[2]?.legacyHeader||
+       !boxes[0]?.date||!boxes[0]?.numberCell||!boxes[2].numberCell||plan.localSheet||
+       plan.width!==w||plan.height!==h||plan.scale!==1||plan.cx!==w/2||plan.cy!==h/2||
+       !(w>=600&&w<=800&&h>w&&w/h>.62&&w/h<.76&&Math.abs(plan.angle)<.016)||
+       !(data instanceof Uint8Array)||data.length!==w*h)return;
+    const [first,second,third]=boxes,x=second.x,y=first.y,span=second.width,pitch=(third.y-y)/2;
+    if(![x,y,span].every(Number.isInteger)||x<0||x>w*.04||span<w*.92||x+span>w||
+       y<h*.10||y>h*.18||!(pitch>span*.037&&pitch<span*.05)||
+       first.y+first.height>=second.y||second.y+second.height>=third.y||
+       boxes.some(r=>!(r.height>=pitch*.70&&r.height<pitch)))return;
+    // A traced header already carries the measured lower edge of the two
+    // private rows. Never admit an earlier line or use that map for paint.
+    const map=third.map;
+    if(map&&(!Array.isArray(map)||map.length<8||
+       map.some((r,i)=>!Number.isFinite(r.y)||i&&r.y<=map[i-1].y)))return;
+    const from=x+Math.round(span*.014),step=Math.floor(span*.112),to=from+step*4;
+    const start=Math.floor(y+span*.53),end=Math.ceil(y+span*.84);
+    if(start<=third.y+third.height||end>=h-4)return;
+    let light=0;
+    for(let t=start;t<=end;t++)for(let i=from;i<to;i++)light+=data[t*w+i];
+    light/=(end-start+1)*(to-from);
+    if(light<90||light>197)return;
+    function peaks(start,end,score){
+      const lines=[];
+      for(let i=start;i<=end;i++){
+        const n=score(i);
+        if(n<.78)continue;
+        let line=lines.at(-1);
+        if(!line||i>line.end+1)lines.push(line={start:i,at:i,n});
+        line.end=i;
+        if(n>line.n){line.at=i;line.n=n;}
+      }
+      return lines.filter(l=>l.end-l.start<=3).map(l=>l.at);
+    }
+    const bands=[];
+    for(let lo=from;lo<to;lo+=step){
+      bands.push(peaks(start,end,t=>{
+        let n=0;
+        for(let i=lo;i<lo+step;i++){
+          const p=t*w+i;
+          if(data[p-2*w]+data[p+2*w]-2*data[p]>6)n++;
+        }
+        return n/step;
+      }));
+    }
+    const lines=[];
+    for(const t of bands[0]){
+      const hits=[t];
+      for(const band of bands.slice(1)){
+        const q=band.filter(u=>Math.abs(u-hits.at(-1))<=3);
+        if(q.length!==1)break;
+        hits.push(q[0]);
+      }
+      if(hits.length!==4)continue;
+      const mid=from+2*step,drift=(hits[3]-t)/(3*step),cy=hits.reduce((a,b)=>a+b,0)/4;
+      if(Math.abs(drift)<.02&&hits.every((v,j)=>Math.abs(v-cy-(j-1.5)*step*drift)<1.35))lines.push({y:cy,mid,drift});
+    }
+    const grids=[];
+    for(let k=0;k+6<lines.length;k++){
+      const rows=lines.slice(k,k+7),ys=rows.map(r=>r.y),dy=(ys[5]-ys[1])/4;
+      if(map&&ys[0]<=map.at(-1).y+dy||ys[0]-y<span*.53||ys[0]-y>span*.625||dy<pitch*.60||dy>pitch*.78||
+         ys[1]-ys[0]<dy*1.18||ys[1]-ys[0]>dy*1.6||ys[6]-ys[5]<dy*1.62||ys[6]-ys[5]>dy*2.1||
+         ys.slice(2,6).some((t,i)=>Math.abs(t-ys[i+1]-dy)>dy*.09))continue;
+      const first=Math.ceil(ys[1]+2),last=Math.floor(ys[6]-2);
+      function stroke(t,i){
+        const p=t*w+i;
+        return data[p-2]+data[p+2]+data[p-3]+data[p+3]-4*data[p]>12;
+      }
+      const xs=peaks(4,Math.floor(x+span*.54),i=>{
+        let n=0;
+        for(let t=first;t<=last;t++)if(stroke(t,i))n++;
+        return n/(last-first+1);
+      });
+      if(xs.length!==5)continue;
+      const [a,b,c,d,g]=xs;
+      if([a,b,c,d,g].some((u,i)=>Math.abs((u-x)/span-[.10,.225,.35,.485,.51][i])>.016)||
+         g-d<span*.017||g-d>span*.038)continue;
+      let good=true;
+      for(let j=0;j<6;j++){
+        const t0=Math.ceil(ys[j]+3),t1=Math.floor(ys[j+1]-3);
+        for(const u of xs){
+          let n=0;
+          for(let t=t0;t<=t1;t++)if(stroke(t,u)||stroke(t,u-1)||stroke(t,u+1)||stroke(t-1,u)||stroke(t+1,u))n++;
+          if(j===0&&(u===b||u===c)?n>(t1-t0+1)*.65:n<(t1-t0+1)*.60)good=false;
+        }
+      }
+      if(good)grids.push({rows,xs});
+    }
+    if(grids.length===1)return grids[0];
+  }
+  return Object.freeze({localDarkGrid,detect,plan,paperFrames,mappedY,localLegacyCells,localLegacyGrid});
 });

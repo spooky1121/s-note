@@ -4733,7 +4733,7 @@ function updateVehicleVINAction(){
  button.hidden=!allowed;button.disabled=!allowed||(!missing&&!needEvidence)||busy||!!input?.readOnly||!!input?.disabled;button.setAttribute('aria-disabled',String(button.disabled||!present));button.setAttribute('aria-busy',String(busy));
  if(analysis)analysis.hidden=!allowed||!busy;
 }
-async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=()=>{},taxReview=false){
+async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=()=>{},taxReview=false,verifyMeasures=false){
  if(/(^|\.)preview\.chatgpt\.site$/i.test(location.hostname.replace(/\.$/,'')))throw Error('미리보기에서는 등록증을 전송할 수 없습니다.');
  const cloud=window.zc86Cloud;
  if(!cloud?.ready||typeof cloud.getAccessToken!=='function')throw Error('로그인을 확인한 뒤 다시 시도해 주세요.');
@@ -4754,6 +4754,13 @@ async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=
  const result=snote346RegistrationResult(Object.fromEntries(zc77Fields.map(key=>[key,typeof payload.fields[key]==='string'?payload.fields[key].normalize('NFC').trim():''])));
  if(taxReview){
   result.taxEvidence=payload.taxEvidence||null;
+  // The purchase flow consumes its one-use mask approval before upload.
+  // Only re-read the exact image sent to Vision, in its original coordinates.
+  if(verifyMeasures&&payload.measureCheck&&result.taxEvidence&&!result.taxEvidence.conflicts?.length){
+   const candidates=await window.SnoteRegistrationZero?.checkMeasurements?.(ocrFile,payload.measureCheck,()=>active()&&!signal.aborted);
+   if(!active()||signal.aborted)return null;
+   if(candidates)result.measureCandidates=candidates;
+  }
   if(payload.zeroCheck&&result.taxEvidence?.maxPayloadKg===null){
    const verified=await window.SnoteRegistrationZero?.check(ocrFile,payload.zeroCheck);
    if(!active()||signal.aborted)return null;

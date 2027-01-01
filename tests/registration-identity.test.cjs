@@ -9,7 +9,7 @@ const both={plate,vin},twice=text=>[[text,78],[text,90]];
 
 // Exercise the public purchase/verify API with synthetic cells and scripted
 // local OCR responses. No real document, account or network is involved.
-async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs,lines,boundary}={}){
+async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs,lines,boundary,timers=[]}={}){
   const enlarged=[];
   let band=0;
   const row=(y,height=24)=>({x:210,y,width:200,height,numberCell:{x:80,y,width:124,height}});
@@ -97,6 +97,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   const worker={
     async reinitialize(langs){
       models.push(langs.join('+'));
+      if(switchFailure==='progress')expire();
       if(switchFailure==='error')throw Error('model unavailable');
       if(switchFailure==='cancel')active=false;
       if(switchFailure==='timeout'||switchFailure==='worker'){
@@ -126,7 +127,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   };
   crop.runInNewContext({
     window,setInterval,clearInterval,clearTimeout,
-    setTimeout:fn=>{expire=fn;return setTimeout(fn,2000);},
+    setTimeout:(fn,ms)=>{timers.push(ms);expire=fn;const id=setTimeout(fn,2000);id.unref();return id;},
     document:{createElement:()=>({getContext:()=>ctx,toBlob:done=>done({size:100})})},
     createImageBitmap:async()=>({width:420,height:600,close(){}}),
     SnoteRegistrationRegions:{paperFrames:()=>[],plan:(_,opts)=>({
@@ -831,4 +832,16 @@ test('legacy code recovery needs three complete readings and two English suffix 
   for(const change of [{english:['1234','1235','1234']},{english:['1234','','']},
     {score:89},{part:'1235'},{last:code.slice(1)},{miss:true}])
     assert.equal(await check(change),undefined);
+});
+
+test('only a progressing purchase draft can extend the local deadline once',async()=>{
+  const data={vins:twice(vin),plates:twice(plate),missingSpecs:{readVin:true}};
+  const timers=[];
+  const draft=await check({...data,timers,fill:true,switchFailure:'progress'});
+  assert.deepEqual(timers,[36000,8000]);
+  assert.equal(draft.result.vin,vin);
+  assert.equal(draft.result.plate,plate);
+  const verifyTimers=[];
+  await check({...data,timers:verifyTimers,switchFailure:'timeout'});
+  assert.deepEqual(verifyTimers,[18000]);
 });

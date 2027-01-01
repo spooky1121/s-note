@@ -62,7 +62,9 @@ export function registrationWords(annotation) {
     if (!original || v.length < 4) continue;
     const intactCode=/^[A-Z0-9]{3}-[0-9]-[0-9]{5}-[0-9]{4}-[0-9]{4}$/u.test(original) && word.symbols.length===21 &&
       word.symbols.every(s=>s.confidence>=.9);
-    raw.push({ original, intactCode, yearGap:hasModelYearGap(word, original), v: v.map(p => ({ x: Number(p.x || 0), y: Number(p.y || 0) })), confidence: typeof word.confidence === 'number' ? word.confidence : null });
+    const weakerInitial=/^[A-Z]\d{2}-\d-\d{5}-\d{4}-\d{4}$/u.test(original) && !intactCode &&
+      word.symbols.length===21 && word.symbols[0].confidence>=.75 && word.symbols.slice(1).every(s=>s.confidence>=.9);
+    raw.push({ original, intactCode, weakerInitial, yearGap:hasModelYearGap(word, original), v: v.map(p => ({ x: Number(p.x || 0), y: Number(p.y || 0) })), confidence: typeof word.confidence === 'number' ? word.confidence : null });
   }
   if (!raw.length) return [];
   const angles = raw.map(w => Math.atan2(w.v[1].y - w.v[0].y, w.v[1].x - w.v[0].x)).sort((a, b) => a - b);
@@ -72,7 +74,7 @@ export function registrationWords(annotation) {
     const pts = w.v.map(p => ({ x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos }));
     const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    return { original: w.original, ...(w.intactCode?{intactCode:true}:{}), ...(w.yearGap ? {yearGap:true} : {}), text: norm(w.original), circled: CIRCLED.test(w.original), sensitive: false, x0, x1, y0, y1, cy: (y0 + y1) / 2, h: Math.max(6, y1 - y0), confidence: w.confidence };
+    return { original: w.original, ...(w.intactCode?{intactCode:true}:w.weakerInitial?{weakerInitial:true}:{}), ...(w.yearGap ? {yearGap:true} : {}), text: norm(w.original), circled: CIRCLED.test(w.original), sensitive: false, x0, x1, y0, y1, cy: (y0 + y1) / 2, h: Math.max(6, y1 - y0), confidence: w.confidence };
   }).filter(w => w.x1 > w.x0 && w.y1 > w.y0);
 }
 
@@ -298,6 +300,39 @@ function voltageInCylinderCell(rows,text) {
   });
 }
 
+// On older sheets the printed 기통 and cc legends stay in place for
+// electric vehicles. Vision sometimes puts the voltage on the neighbouring
+// baseline. Require the actual cylinder label and unit, an aligned voltage
+// between them and a separate electricity/hydrogen word in the fuel column.
+// This is a veto on engine measurements, never evidence for a tax benefit.
+function splitVoltage(rows) {
+  return rows.some((row,i)=>{
+    if (!/^(?:\d{1,2})?기[통동]수(?:[1-9]\d{2,3}|["'])?기통(?:\d{1,2})?(?:연료|$)/u.test(row.text.replace(/\s/g,''))) return false;
+    const labels=row.words.filter(w=>/^기(?:통|동)수?$/u.test(w.text));
+    if (labels.length!==2 || labels[1].text!=='기통') return false;
+    const [label,unit]=labels;
+    const nearby=rows.slice(Math.max(0,i-2),i+3).filter(r=>Math.abs(r.cy-row.cy)<=1.7*row.h);
+    if (nearby.some(r=>r.words.some(w=>w.sensitive) || /유의|경우|비고|하이브리드|휘발유|경유|[+]/u.test(r.text.replace(/\s/g,'')))) return false;
+    const words=nearby.flatMap(r=>r.words);
+    const fuel=words.find(w=>/^연료/u.test(w.text) && w.x0>unit.x1);
+    if (!fuel || !words.some(w=>/^(?:전기|수소)$/u.test(w.text) && w.x0>fuel.x1 && w.confidence>=.6)) return false;
+    return words.some(w=>/^[1-9]\d{2,3}$/.test(w.text) && w.confidence>=.9 &&
+      w.x0>label.x1 && Math.abs(w.cy-unit.cy)<=row.h &&
+      w.x1>=unit.x0-1.5*row.h && w.x1<=unit.x0+.25*row.h);
+  });
+}
+
+// An explicit EV badge in the labelled model cell can survive when both
+// fuel and voltage are lost. Never equate HEV or PHEV with a pure EV.
+function electricBadge(cells) {
+  return cells.some(({key,value})=>{
+    if (!key?.endsWith('차명')) return false;
+    const name=norm(value).trim();
+    return !/HEV|HYBRID|하이브리드|플러그인/iu.test(name.replace(/[\s-]/g,'')) &&
+      /(?:^|[가-힣\s(-])(?:EV|BEV|FCEV)\d?(?=$|[\s)-])/iu.test(name);
+  });
+}
+
 export function extractRegistrationDetails(annotation, base = {}) {
   return extractRegistrationReport(annotation, base).extra;
 }
@@ -445,7 +480,7 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
   // written right after the number decides whether it is displacement or battery capacity.
   const displacementBand = labelBand(rows, words, new RegExp(label('배기량'), 'u'), false, true);
   const batteryCell = new RegExp(NUM + String.raw`\s*(?:Ah|kWh|V)(?![a-z])`, 'iu').test(displacementBand?.text || '');
-  const voltageCell = voltageInCylinderCell(rows,text);
+  const voltageCell = voltageInCylinderCell(rows,text) || splitVoltage(rows);
   const electric = voltageCell || /^(?:전기|수소)/u.test(out.fuelType || '') || unit === 'km/kWh' || unit === 'km/kg' || batteryCell;
   if (out.fuelEfficiency !== null && (!unit || (electric && unit === 'km/L'))) { out.fuelEfficiency = null; delete source.fuelEfficiency; delete confidence.fuelEfficiency; }
   else if (unit) out.fuelEfficiencyUnit = unit;
@@ -509,11 +544,31 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
       if (!entries.has(key)) entries.set(key,cell);
       else if (entries.get(key)?.fixed.value !== value) entries.set(key,null);
     }
+    // A faint 명 immediately against a single digit can hide the next
+    // digit (e.g. a 2 in a two-digit count). Neither response is allowed to
+    // promote this partial count. Leave it for the independent cell reader.
+    const proposed=entries.get('seatingCapacity');
+    if(proposed?.fixed.value<10&&Array.isArray(proposed.used)&&proposed.used.some((n,i,words)=>{
+      const u=words[i+1];
+      return !n.circled&&n.original===String(proposed.fixed.value)&&u?.text==='명'&&
+        u.confidence!=null&&u.confidence<.7&&u.x0-n.x1<.4*u.h;
+    })){
+      for(const cell of cells)if(cell.fixed?.key==='seatingCapacity')cell.fixed=null;
+      entries.delete('seatingCapacity');
+    }
     for (const [key,cell] of entries) {
       if (cell) set(key,cell.fixed.value,cell.used,cell.fallback ? 'textLine' : 'ocr');
     }
+    const badged = !out.fuelType && electricBadge(cells);
+    if (badged) {
+      for (const key of ['displacementCc','cylinderCount']) {
+        out[key]=null;
+        delete source[key];
+        delete confidence[key];
+      }
+    }
     if (includeTaxEvidence) {
-      const evidence = report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell);
+      const evidence = report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell || badged);
       // A four-digit value alone in a modern box ⑤ has no printed month.
       // Keep the observation separate from every tax field. Only the device
       // can compare it with the year character of the locally read VIN.
@@ -584,7 +639,7 @@ function printedHeadings(line) {
     .replace(/^S(?=형\s*식\s*및\s*제\s*작\s*[연년]\s*월\s+[A-Z0-9-]{1,25}\s+(?:19|20)\d\d-(?:0[1-9]|1[0-2])$)/u,'')
     // The seat unit remains next to the payload caption when OCR
     // collapses the gutter. Split only the matching printed box numbers.
-    .replace(/(\d\s*명)\s*(?:[1①]\s*[7⑦]|[2②]\s*[0⓪]|[1270⑰⑳])?\s*(?=최\s*대\s*적\s*재\s*량)/gu,'$1 ')
+    .replace(/(\d\s*명)\s*(?:[1①]\s*[78⑦⑧]|[2②]\s*[0⓪]|[1270⑰⑱⑳])?\s*(?=최\s*대\s*적\s*재\s*량)/gu,'$1 ')
     .replace(BOX_PREFIX, (match, start, digits, key) =>
       BOX_DIGITS[key.replace(/\s/g,'')].includes(norm(digits)) ? start+' '+key : match);
 }
@@ -1230,6 +1285,52 @@ function numberedApproval(rows,i) {
   }
 }
 
+// On narrow forms the title itself wraps: 제원관리 above 번호. A single
+// measured token must sit between their baselines in a separate column.
+// Never join a bare code to an unpositioned title or complete a partial code.
+function splitApproval(rows,i) {
+  const top=rows[i], first=top.words[0];
+  if (!/^(?:1[012]\s*)?제\s*원\s*관\s*리(?:\s|$)/u.test(top.text) ||
+      (first.circled && !/^1[012]$/u.test(first.text))) return;
+  for (const size of [2,3]) {
+    const group=rows.slice(i,i+size);
+    if (group.length!==size) break;
+    const used=group.flatMap(r=>r.words);
+    if (used.length>8 || used.some(w=>w.sensitive) || group.some(r=>TAX_CONTACT.test(r.text.replace(/\s/g,'')))) continue;
+    const number=used.reduce((a,b)=>a.x0>b.x0?a:b);
+    if (!(number.confidence>=.97) || !(number.intactCode || number.weakerInitial)) continue;
+    const upper=top.words.filter(w=>w!==number && (!first.circled || w!==first));
+    const lower=group.at(-1).words.filter(w=>w!==number);
+    const title=upper.concat(lower);
+    if (joinValue(upper).replace(/\s/g,'')!=='제원관리' || joinValue(lower).replace(/\s/g,'')!=='번호' ||
+        size===3 && (group[1].words.length!==1 || group[1].words[0]!==number) ||
+        title.some(w=>w.circled || !(w.confidence>=.65))) continue;
+    const h=upper[0].h, x=upper[0].x0, end=upper.at(-1).x1, y=upper[0].cy;
+    const bottom=lower[0].cy, gap=number.x0-Math.max(end,lower.at(-1).x1);
+    if (number.x1-number.x0<7*h || number.x1-number.x0>23*h ||
+        bottom-y<.75*h || bottom-y>1.6*h || Math.abs(number.cy-(y+bottom)/2)>.35*h ||
+        number.h<h*.7 || number.h>h*1.7 || gap<h*.5 || gap>h*8 ||
+        end-x<2*h || end-x>6*h || lower[0].x0<x-.5*h || lower.at(-1).x1>end+.5*h ||
+        first.circled && (first.x1>x || x-first.x1>h || Math.abs(first.cy-y)>.4*h) ||
+        [upper,lower].some(line=>line.some((w,j)=>w.h<h*.7 || w.h>h*1.4 ||
+          Math.abs(w.cy-line[0].cy)>.35*h || j && (w.x0<line[j-1].x1-.15*h || w.x0-line[j-1].x1>.6*h)))) continue;
+    // If the first letter or a title word is weak, require the complete
+    // dimension directly below, aligned to both columns of the same table.
+    if (!number.intactCode || title.some(w=>w.confidence<.85)) {
+      const next=rows[i+size], length=next?.words.find(w=>w.text==='길이');
+      if (!length || next.words.some(w=>w.sensitive) || TAX_CONTACT.test(next.text.replace(/\s/g,'')) ||
+          !(length.confidence>=.85) || Math.abs(length.x0-x)>h || length.cy-bottom<h || length.cy-bottom>4*h) continue;
+      const start=next.words.indexOf(length)+1, amount=next.words[start], unit=next.words[start+1];
+      if (!amount || !(amount.confidence>=.85) || Math.abs(amount.x0-number.x0)>h) continue;
+      if (!/^[1-9]\d{3}mm$/u.test(amount.text) &&
+          !(/^[1-9]\d{3}$/u.test(amount.text) && unit?.text==='mm' && unit.confidence>=.8 &&
+            unit.x0>=amount.x1 && unit.x0-amount.x1<h)) continue;
+    }
+    const key='제원관리번호',value=number.text,fixed=fixedCell(key,value,false);
+    if (fixed) return {key,value,used,fixed};
+  }
+}
+
 // A two-line approval caption shares one cell with a single number
 // printed to its right. Positioned OCR may place that number on
 // either line or centre it between them. Never join plain text lines.
@@ -1328,7 +1429,7 @@ function labelledCells(rows, text) {
   const cells = [];
   const lines = [], blocked = new Set();
   for (const [i,row] of rows.entries()) {
-    const approval = stackedApproval(rows,i) || compactApproval(rows,i) || numberedApproval(rows,i);
+    const approval = stackedApproval(rows,i) || compactApproval(rows,i) || numberedApproval(rows,i) || splitApproval(rows,i);
     if (approval) cells.push(approval);
     const compact = row.text.replace(/\s/g,'');
     if (row.words.some(w => w.sensitive) || TAX_CONTACT.test(compact)) {
