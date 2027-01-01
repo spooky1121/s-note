@@ -189,7 +189,10 @@
             if(values.length===2)break;
           }
           if(values.length===2)ids[key]=values[0];
-          if(wanted&&values.length===2&&values.every(v=>v===wanted))match=true;
+          // Every saved identifier needs two confirmed reads. Continue after
+          // an unreadable plate so a conflicting VIN still wins over unknown.
+          if(wanted&&ids[key]===wanted)match=true;
+          else if(expected?.[key])missing=true;
         }
         if(fill)return ids;
         if(observed&&live())Object.assign(observed,ids);

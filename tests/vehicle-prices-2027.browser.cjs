@@ -118,7 +118,13 @@ async function run(db,width) {
     await change({'model-year':''});
     assert.equal(await el('pv-candidates').inputValue(),'');
     await change({make:'기아',origin:'domestic',name:'레이',format:'TAM52CW-B-4-G7A',fuel:'전기',year:'2026','model-year':'2026'});
-    assert.equal(await el('new-acquisitionTax').inputValue(),'');
+    // Existing stock relief still applies to the stated price. No EV subtraction.
+    assert.equal(await el('new-acquisitionTax').inputValue(),'0');
+    assert.match(await el('new-tax-badge').textContent(),/전기차 감면 미적용/);
+    await el('new-tax-stock').uncheck();
+    assert.equal(await el('new-acquisitionTax').inputValue(),'1,890,000');
+    assert.equal((await p.evaluate(()=>SnotePurchaseTax.read())).relief,'none');
+    await el('new-tax-stock').check();
     assert.match(await el('pv-comparisons').textContent(),/26,040,000원.*27,120,000원.*27,740,000원/);
     assert.equal(await el('pv-candidates').inputValue(),'');
     await change({make:'벤츠',origin:'imported',fuel:'휘발유',name:'구형 시험차',format:'NO-SUCH-FORMAT',year:'2000','model-year':'2000'});

@@ -85,7 +85,7 @@
     if (history === 'revived') throw Error('말소부활 차량의 제작연도와 과표를 관할 등록기관에 확인해 주세요.');
     if (history === 'modified') throw Error('구조변경 차량은 훈령 제27조제3항에 따라 변경 기준가격과 실제 증가액을 확인해 주세요.');
     if (!['unchanged','dealer','changed'].includes(history))
-      throw Error('차량 용도 이력을 확인해 주세요. 이력이 불명확하면 관할 등록기관에 과표를 확인하세요.');
+      throw Object.assign(Error('차량 용도 이력을 확인해 주세요. 이력이 불명확하면 관할 등록기관에 과표를 확인하세요.'), {code:'HISTORY_REQUIRED'});
     const kind = family[category], changed = history === 'changed';
     // The dealer exception concerns the SELLER of an inventory vehicle.
     // The buyer's eligibility for tax relief is independent.

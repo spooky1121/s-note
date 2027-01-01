@@ -1,4 +1,5 @@
 // Customer transfer estimates in whole won, before any relief.
+import {EV_QUOTE_CAP_WON,EV_QUOTE_CONFIRMED_THROUGH} from './quote-ev-tax.mjs';
 import policy from './quote-rules/tax.mjs';
 const {noncommercial_passenger:passenger, noncommercial_light:light,
   noncommercial_van_truck_special:other, commercial} = policy.ratesBp;
@@ -137,4 +138,21 @@ export function calculateQuoteTransfer(input = {}, lookup = null) {
     : vatWon ? '증빙한 부가세를 제외한 실제 취득가액 적용' : '실제 매매가 적용';
   if (lookup?.ok && lookup.valuation.warning) reason += ' · ' + lookup.valuation.warning;
   return { ...result, ok: true, reason };
+}
+
+// Only a unique, active BEV registry record in the verified legal period
+// can reduce the customer quote. A reference price match is insufficient.
+export function quoteRelief(input, eco, grossWon, manualEV = false) {
+  const {acquiredOn,technology,category,use} = input;
+  const eligible = technology === 'BEV' && category === 'passenger' && use === 'private' &&
+    eco.status === '가능' && eco.technology === 'BEV' && !!eco.source &&
+    acquiredOn >= '2026-12-18' && acquiredOn <= EV_QUOTE_CONFIRMED_THROUGH &&
+    !input.legalException && !/하이브리드|휘발유|경유|LPG|수소|HYBRID/i.test(input.fuel || '');
+  if (eligible) {
+    return {eco:{...eco,status:'확정',reason:manualEV ? '직접 입력한 감면을 사용합니다.' : '인증 제원·취득일·감면 기준 일치'},
+      discountWon:!manualEV && positiveWon(grossWon) ? Math.min(grossWon,EV_QUOTE_CAP_WON) : 0};
+  }
+  if (eco.status === '가능' || eco.status === '유력')
+    eco = {...eco,status:'유력',reason:'감면 요건 또는 적용 기간 미확정 · 감면 미적용'};
+  return {eco,discountWon:0};
 }

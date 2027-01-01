@@ -147,6 +147,9 @@ test('changed purpose compounds by elapsed year with no intermediate rounding', 
 });
 
 test('unverified classifications and histories never silently choose ordinary private use', () => {
+  assert.throws(()=>estimate({history:'unknown'}),{code:'HISTORY_REQUIRED'});
+  for (const reason of [{history:'revived'},{history:'modified'},{history:'unknown',origin:''},{history:'unknown',manufactureYear:2031}])
+    assert.throws(()=>estimate(reason),err=>err.code!=='HISTORY_REQUIRED');
   for (const history of [undefined,null,'','unknown','new','revived','modified'])
     assert.throws(()=>estimate({history}),/용도|신조차|말소부활|구조변경/);
   for (const category of ['special','__proto__','other',undefined])

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.413" data-snote-ui="2026">
+<html lang="ko" data-snote-release="2.414" data-snote-ui="2026">
 <head>
 <meta charset="utf-8" />
   <script src="assets/service-location.js?v=2.369"></script>
-<meta name="snote-deployment" content="2.413" />
+<meta name="snote-deployment" content="2.414" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -13,7 +13,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.413">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.414">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.407">
 
@@ -3554,15 +3554,14 @@ button, input, select, textarea { font-family: inherit; }
    <section class="q8-section q8-cost-section"><div class="q8-section-title"><span class="q8-index">02</span><h2>항목별 비용</h2></div>
     <table class="q8-prices" aria-label="차량 대금 및 이전 비용 내역"><colgroup><col style="width:29%"/><col style="width:40%"/><col style="width:31%"/></colgroup><thead><tr><th>비용 항목</th><th>안내</th><th>금액 (원)</th></tr></thead><tbody>
      <tr class="q8-vehicle-price"><td>차량대금</td><td>차량 판매금액</td><td id="quote-car-price">0</td></tr>
-     <tr><td>취득세</td><td>과표·세율 확인 필요</td><td><input id="quote-acquisition" type="text" inputmode="numeric" aria-label="예상 이전취득세" maxlength="18" autocomplete="off" placeholder="확인 필요"></td></tr>
-     <tr><td>공채 매입액</td><td>매입액 · 합계 제외</td><td><input id="quote-bond-face" type="text" inputmode="numeric" aria-label="공채 매입액" maxlength="18" autocomplete="off" placeholder="확인 필요"></td></tr>
-     <tr><td>공채 즉시매도 부담액</td><td>은행 조건 확인 필요</td><td><input id="quote-bond" type="text" inputmode="numeric" aria-label="공채 즉시매도 부담액" maxlength="18" autocomplete="off" placeholder="확인 필요"></td></tr>
+     <tr><td>취득세</td><td>차량가 × 7%</td><td><input id="quote-acquisition" type="text" inputmode="numeric" aria-label="예상 이전취득세" maxlength="18" autocomplete="off" placeholder="0"></td></tr>
+     <tr><td>공채 매입액</td><td>(차량가 + 70만 원) ÷ 1.1 × 12% × 10%</td><td><input id="quote-bond" type="text" inputmode="numeric" aria-label="공채 매입액" maxlength="18" autocomplete="off" placeholder="0"></td></tr>
      <tr><td>증지대</td><td>이전 등록 수수료</td><td><input id="quote-stamp" type="text" inputmode="text" maxlength="18" aria-label="증지대" placeholder="0" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>성능보증보험료</td><td>차량 부대비용 반영</td><td><input id="quote-insurance" type="text" inputmode="text" maxlength="18" aria-label="성능보증보험료" value="0" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>번호판 교체비</td><td>교체 시 발생</td><td><input id="quote-platefee" type="text" inputmode="text" maxlength="18" aria-label="번호판 교체비" placeholder="0" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>매도비</td><td>예시 금액 · 수정 가능</td><td><input id="quote-sellingfee" type="text" inputmode="text" maxlength="18" aria-label="매도비" value="440,000" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>수수료</td><td>발생 시 입력</td><td><input id="quote-fee" type="text" inputmode="text" maxlength="18" aria-label="수수료" placeholder="0" oninput="updateQuoteTotals()" /></td></tr>
-     <tr class="q8-subtotal"><td>이전비용 소계</td><td id="quote-transfer-reference"></td><td id="quote-transfer-subtotal">확인 필요</td></tr>
+     <tr class="q8-subtotal"><td>이전비용 소계</td><td id="quote-transfer-reference"></td><td id="quote-transfer-subtotal">0</td></tr>
     </tbody></table>
    </section>
    <div class="q8-grand"><div><div class="q8-total-label">최종 견적 금액</div><div class="q8-total-desc">차량대금 + 이전비용 합계</div></div><div class="q8-total-value"><strong id="quote-grand-total">0</strong><span>원</span></div></div>
@@ -3734,7 +3733,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/vehicle-year-label.js?v=2.316"></script>
 <script src="assets/manufacturer-icons.js?v=2.397"></script>
 <script src="assets/vehicle-model-images.js?v=2.394"></script>
-<script src="snote-app-core.js?v=2.413" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.414" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4719,7 +4718,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.413" defer></script>
+<script src="assets/release-info.js?v=2.414" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.362">
 <script src="assets/encar-ad-input.js?v=2.362" defer></script>
 <script src="assets/encar-id.js?v=2.363" defer></script>
@@ -4747,27 +4746,27 @@ document.addEventListener('click',async event=>{
 <link rel="stylesheet" href="assets/purchase-registration-success.css?v=2.120">
 <link rel="stylesheet" href="assets/inventory-acquisition-tax.css?v=2.403">
 <script src="assets/inventory-acquisition-tax.js?v=2.403" defer></script>
-<script src="assets/registration-catalog.js?v=2.403" defer></script>
+<script src="assets/registration-catalog.js?v=2.414" defer></script>
 <script src="assets/vehicle-price-lookup.js?v=2.403" defer></script>
-<script src="assets/vehicle-standard-value.js?v=2.403" defer></script>
-<script src="assets/purchase-valuation.js?v=2.403" defer></script>
-<link rel="stylesheet" href="assets/registration-tax-review.css?v=2.413">
+<script src="assets/vehicle-standard-value.js?v=2.414" defer></script>
+<script src="assets/purchase-valuation.js?v=2.414" defer></script>
+<link rel="stylesheet" href="assets/registration-tax-review.css?v=2.414">
 <link rel="stylesheet" href="assets/registration-audit.css?v=2.407">
-<link rel="stylesheet" href="assets/registration-crop.css?v=2.413">
-<script src="assets/registration-regions.js?v=2.413" defer></script>
+<link rel="stylesheet" href="assets/registration-crop.css?v=2.414">
+<script src="assets/registration-regions.js?v=2.414" defer></script>
 <script src="assets/registration-zero.js?v=2.403" defer></script>
-<script src="assets/registration-crop.js?v=2.413" defer></script>
-<script src="assets/registration-tax-review.js?v=2.413" defer></script>
-<script src="assets/registration-comparison.js?v=2.413" defer></script>
+<script src="assets/registration-crop.js?v=2.414" defer></script>
+<script src="assets/registration-tax-review.js?v=2.414" defer></script>
+<script src="assets/registration-comparison.js?v=2.414" defer></script>
 <script src="assets/registration-audit.js?v=2.407" defer></script>
 <link rel="stylesheet" href="assets/registration-batch.css?v=2.407">
 <script src="assets/registration-summary.js?v=2.407" defer></script>
 <script src="assets/registration-batch.js?v=2.407" defer></script>
-<script src="assets/inventory-acquisition-tax-ui.js?v=2.403" defer></script>
-<link rel="stylesheet" href="assets/purchase-document.css?v=2.413">
-<script src="assets/purchase-document.js?v=2.413" defer></script>
-<link rel="stylesheet" href="assets/registration-detail.css?v=2.413">
-<script src="assets/registration-detail.js?v=2.413" defer></script>
+<script src="assets/inventory-acquisition-tax-ui.js?v=2.414" defer></script>
+<link rel="stylesheet" href="assets/purchase-document.css?v=2.414">
+<script src="assets/purchase-document.js?v=2.414" defer></script>
+<link rel="stylesheet" href="assets/registration-detail.css?v=2.414">
+<script src="assets/registration-detail.js?v=2.414" defer></script>
 <script src="assets/purchase-registration.js?v=2.403" defer></script>
 <script src="assets/purchase-registration-success.js?v=2.262" defer></script>
 <link rel="stylesheet" href="assets/registration-duplicate.css?v=2.163">
@@ -4785,8 +4784,8 @@ window.addEventListener('snote:payment-accounts-changed',()=>{if(typeof contract
 <script src="assets/document-viewport.js?v=2.199" defer></script>
 <link rel="stylesheet" href="assets/quote-cost-editor.css?v=2.210" data-snote-type-scale>
 <script src="assets/quote-cost-editor.js?v=2.210" defer></script>
-<link rel="stylesheet" href="assets/quote-transfer-ui.css?v=2.409">
-<script src="assets/quote-transfer-ui.js?v=2.409" defer></script>
+<link rel="stylesheet" href="assets/quote-transfer-ui.css?v=2.413">
+<script src="assets/quote-transfer-ui.js?v=2.413" defer></script>
 <link rel="stylesheet" href="assets/mobile-document-editor.css?v=2.346">
 <script src="assets/mobile-document-bootstrap.js?v=2.184" defer></script>
 <link rel="stylesheet" href="assets/shared-vehicle-detail.css?v=2.174">

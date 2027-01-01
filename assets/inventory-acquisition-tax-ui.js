@@ -132,11 +132,28 @@
     const result = get('result'), hint = get('hint');
 
     const likely=mode==='auto'&&valuation?.selection?.matched==='likely'&&valuation.standardSource==='db'&&!exception;
+    // A tentative EV row is a comparison only. Never carry its standard or
+    // relief into the estimate while vehicle identification is unresolved.
+    const evFuel=/^(전기|전기차|BEV|EV|ELECTRIC)$/i.test(valuation?.query?.fuel || '');
+    const evReview=mode==='auto' && (evFuel || input.electric) && (likely ||
+      (valuation?.requiresReview && !valuation.standardSource && !valuation.calculation));
+    if (evReview) {
+      input.electric=false;
+      if (likely) input.standardWon=null;
+    }
+    // A registration photo can provide the legal category and use even
+    // when a standard cannot be established. Estimate at the stated price
+    // only, without any relief or a guess about the previous vehicle use.
+    const documentEstimate=mode==='auto' && valuation?.requiresReview && !valuation.standardSource &&
+      !valuation.calculation && (!valuation.selection || valuation.needsHistory) && !noDeclaration && !exception &&
+      basis==='price' && priceWon>0 && !input.stock && !input.lightRelief && !input.electric &&
+      !!window.SnotePurchaseDocument?.facts?.();
+    const priceEstimate=(evReview && !standardOnly && !exception) || documentEstimate;
     let quote;
     s.error = null;
     try {
       if (mode==='auto' && !tax.date(acquiredOn)) throw Error('매입 날짜를 확인해 주세요.');
-      if(mode==='auto'&&valuation?.requiresReview&&!valuation.standardSource&&!exception)
+      if(mode==='auto'&&valuation?.requiresReview&&!valuation.standardSource&&!exception&&!priceEstimate)
         throw Error('차량 형식 및 시가표준액 대조를 완료하거나 확인된 세액을 직접 입력하세요.');
       if (mode==='auto' && valuation?.calculation && !valuation.standardSource && !exception)
         throw Error('확인한 시가표준액을 입력하거나 DB 금액을 다시 적용하세요.');
@@ -158,12 +175,13 @@
       }
     }
     if (mode === 'auto') field.value = field.dataset.lastValidMoney = quote ? quote.amountWon.toLocaleString('ko-KR') : '';
-    const label = mode === 'auto' ? (quote ? (likely?'자동계산 · 유력':'자동계산') : '확인 필요') : mode === 'confirmed' ? '고지액 확정' : '직접입력';
+    const label = mode === 'auto' ? (quote ? (priceEstimate?(evReview?'자동계산 · 전기차 감면 미적용':'자동계산 · 매입가 기준 잠정액'):likely?'자동계산 · 유력':'자동계산') : '확인 필요') : mode === 'confirmed' ? '고지액 확정' : '직접입력';
     setText(badge, label);
     badge.classList.toggle('is-auto', mode === 'auto' && !!quote);
     get('confirm').disabled = !field.value.trim();
     const notes = [tax.date(acquiredOn) ? acquiredOn + ' 기준' : '매입 날짜 확인 필요'];
-    if (likely) notes.push('유력 후보로 계산했습니다. 등록증과 고시표를 확인하세요.');
+    if (evReview) notes.push((likely?'유력':'확인 필요')+' · 전기차 감면과 미확정 시가표준액은 적용하지 않았습니다.');
+    else if (likely) notes.push('유력 후보로 계산했습니다. 등록증과 고시표를 확인하세요.');
     if (!input.standardWon && !exception && !noDeclaration) notes.push('잠정·과표 확인 필요 · 시가표준액에 따라 납부액이 늘 수 있습니다.');
     if (!input.stock && mode==='auto') notes.push('상품용 감면 미적용');
     if (exception) notes.push('법정 예외 적용');

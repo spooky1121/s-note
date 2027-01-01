@@ -46,7 +46,7 @@ async function run(db,width){
   const state=expected=>p.waitForFunction(v=>document.querySelector('#purchase-doc [role=status]').dataset.state===v,expected);
   assert.equal(await consent.count(),0,'No consent checkbox in single purchase');
   assert.equal(await el('purchase-doc').locator('strong').textContent(),'자동차 등록증 자동 분석');
-  assert.equal(await el('purchase-doc-notice').count(),0);
+  assert.equal(await el('purchase-doc-notice').count(),1);
   assert(await pick.isDisabled());
   // This .example fixture uses a simulated location only in the purchase
   // component. All network requests remain intercepted by Playwright.
@@ -60,6 +60,8 @@ async function run(db,width){
   assert.equal(await p.locator('#purchase-doc img,#purchase-doc [data-doc=run]').count(),0);
   assert(await pick.isEnabled());
   assert.equal(await pick.textContent(),'이미지 등록');
+  assert(await el('purchase-doc-notice').isVisible());
+  assert.match(await el('purchase-doc-notice').textContent(),/Google Vision.*이 기기/);
   assert.equal(await el('purchase-doc').locator('[role=status]').textContent(),'');
   if(process.env.SNOTE_PURCHASE_QA_DIR)await el('purchase-doc').screenshot({path:path.join(process.env.SNOTE_PURCHASE_QA_DIR,'upload-'+width+'.png')});
   const queued=()=>p.evaluate(()=>!!zcAutoRegPendingFile);
@@ -180,7 +182,14 @@ async function run(db,width){
   assert.equal(await p.evaluate(()=>{const e=document.querySelector('#purchase-registration-step-1');return e.scrollWidth<=e.clientWidth+2}),true);
   await el('new-purchase-date').fill('2027-01-01');
   await el('purchase-registration-next').click();await W.currentStep(p,2);
-  await el('new-buy').fill('27000000');await el('new-tax-stock').check();
+  await el('new-buy').fill('27000000');
+  await p.waitForFunction(()=>!document.getElementById('pv-match').textContent.includes('조회 중'));
+  assert.equal(await el('new-acquisitionTax').inputValue(),'1,890,000');
+  const provisional=await p.evaluate(()=>SnotePurchaseTax.read());
+  assert.equal(provisional.provisional,true);
+  assert.equal(provisional.relief,'none');
+  assert.equal(provisional.standardWon,null);
+  await el('new-tax-stock').check();
   await el('pv-history').selectOption('unchanged');
   await p.waitForFunction(()=>document.getElementById('new-acquisitionTax').value==='357,000');
   const info=await p.evaluate(()=>SnotePurchaseTax.read().valuation);

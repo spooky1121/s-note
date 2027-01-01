@@ -37,7 +37,8 @@
    box.id='purchase-doc';facts.id='purchase-doc-facts';
    box.innerHTML=`<input type="file" hidden disabled accept="image/jpeg,image/png,image/webp" aria-label="자동차 등록증 이미지">
    <div class="doc-main"><strong>자동차 등록증 자동 분석</strong>
-   <div class="doc-tools"><button type="button" data-doc="pick" title="이미지를 선택하면 차량 정보와 제원 영역만 Google Vision으로 분석합니다." disabled>이미지 등록</button><button type="button" data-doc="attach" hidden>원본도 첨부</button><button type="button" data-doc="remove" hidden>삭제</button></div></div>
+   <div class="doc-tools"><button type="button" data-doc="pick" aria-describedby="purchase-doc-notice" disabled>이미지 등록</button><button type="button" data-doc="attach" hidden>원본도 첨부</button><button type="button" data-doc="remove" hidden>삭제</button></div></div>
+   <p id="purchase-doc-notice">사진을 선택하면 차량 정보와 제원만 잘라 S-NOTE를 통해 Google Vision으로 보냅니다. 차량번호와 차대번호는 이 기기에서 읽습니다. 원본 첨부는 선택 사항입니다.</p>
    <p role="status"></p>`;
    facts.innerHTML=`<summary>등록증 인식값 확인 및 수정</summary><div class="doc-model"><label>등록증 차명<input maxlength="85" autocomplete="off" id="purchase-doc-model"></label><button type="button">분류표 대조</button></div>`;
    panel.prepend(box);panel.querySelector('.purchase-registration-vehicle-grid').after(facts);
