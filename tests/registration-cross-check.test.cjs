@@ -67,3 +67,16 @@ test('a VIN is never created from a year, a name, a format, a plate or the VIN p
   assert.deepEqual(check(query,[saved,{...saved,id:'duplicate'}],[part,part]),{});
   assert.deepEqual(check({vin:saved.vin},[{...saved,registrationEvidence:{name:'주소 1234567'}}]),{registrationFormat});
 });
+test('previously inferred values do not cast new votes or replace conflicting records',()=>{
+  const assisted={...saved,registrationEvidence:{...saved.registrationEvidence,assisted:true}};
+  const cars=[assisted,...records.slice(1)];
+  assert.deepEqual(check({...current,registrationFormat},cars),{});
+  assert.deepEqual(check({...current,model},cars),{});
+  assert.deepEqual(check({vin:saved.vin},cars),{});
+  assert.equal(crossCheck({...current,plate:saved.plate,registrationFormat},cars).blocked,true);
+});
+test('the current vehicle can be incomplete and never supplies the fifth independent observation',()=>{
+  const blank={...current,id:'current'};
+  assert.deepEqual(check({...current,registrationFormat},[blank,...records]),{model});
+  assert.deepEqual(check({...current,registrationFormat},[blank,...records.slice(1)]),{});
+});

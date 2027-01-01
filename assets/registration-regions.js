@@ -562,6 +562,8 @@
       if(revised&&specs[0]?.layout!=='modern')continue;
       if(h>w&&lines[0]>h*.25&&!digital)continue;
       if(shifted&&specs.length!==1)continue;
+      if(recovery&&extra&&!revised&&!specs.length&&owner.length>=4&&address.length===2)
+        header[2].legacyHeader=true;
       if(!specs.length&&localCells?.length===1)header[2].localSpecs=localCells[0];
       matches.push([...header,...specs]);
     }
@@ -843,5 +845,144 @@
     }
     return frames;
   }
-  return Object.freeze({detect,plan,paperFrames,mappedY});
+  // Legacy registration only. This lookup never returns an upload strip.
+  // It uses the already confirmed header projected into the original image.
+  function localLegacyCells(image,guide){
+    const {width:w,height:h,data}=image||{}, {x,y,span,pitch}=guide||{};
+    if(![w,h,x,y,span].every(Number.isInteger)||!Number.isFinite(pitch)||
+       !(data instanceof Uint8Array)||w*h!==data.length||w<640||h>1600||
+       w>=h||w/h<.6||w/h>.82||x<0||x>w*.16||x+span>w||span<w*.73||
+       y<h*.08||y>h*.21||pitch<span*.033||pitch>span*.048)return;
+    const inset=guide.inset===true;
+    if(inset&&(span<w*.90||x>w*.07))return;
+    // Follow the same sheet down from the address rows. Reject broad
+    // dark gaps and sudden changes in background across the page.
+    let prior=0;
+    const step=Math.max(5,Math.round(span*.012)),stop=Math.floor(y+span*.50);
+    for(let top=Math.ceil(y+6.5*pitch);top<stop;top+=step){
+      let total=0,n=0;
+      for(let v=top;v<top+step;v+=2)for(let i=x+step;i<x+span-step;i+=step){
+        total+=data[v*w+i];n++;
+      }
+      const light=total/n;
+      if(light<112||prior&&Math.abs(light-prior)>36)return;
+      prior=light;
+    }
+    const ink=adaptive(data,w,h,9);
+    const map=trace(ink,w,h,Math.round(x+span*.04),Math.round(x+span*(inset?.53:.42)),
+      Math.round(y+.375*span),Math.min(h-1,Math.round(y+.9*span)),true);
+    const hits=[];
+    for(let k=0;k+6<map.length;k++){
+      const rows=map.slice(k,k+7),lines=rows.map(r=>r.y),unit=(lines[5]-lines[1])/4;
+      if(lines[0]-y<span*.51||lines[0]-y>span*.64||unit<pitch*.53||unit>pitch*.94||
+        lines[1]-lines[0]<unit*1.09||lines[1]-lines[0]>unit*1.7||
+        lines[6]-lines[5]<unit*1.15||lines[6]-lines[5]>unit*2.1||
+        lines.slice(2,6).some((v,i)=>Math.abs(v-lines[i+1]-unit)>unit*.20))continue;
+      const cuts=lines.slice(1).map((end,j)=>{
+        const start=lines[j],out=[];
+        let first=-1;
+        for(let i=Math.max(1,Math.floor(x-.08*span));i<x+span*.565;i++){
+          let hit=0;
+          for(let v=start+1;v<end;v++){
+            const n=Math.round(mappedY(rows,i,v))*w+i;
+            if(ink[n]||ink[n-1]||ink[n+1])hit++;
+          }
+          if(hit>=(end-start-1)*.84){if(first<0)first=i;}
+          else if(first>=0){
+            if(i-first<span*.022)out.push(Math.round((i+first-1)/2));
+            first=-1;
+          }
+        }
+        return out;
+      });
+      // Three inner dividers must repeat over all five pairs. The two
+      // outer borders and the gutter before inspection span all six rows.
+      function chain(lo,hi,start,sloped=false){
+        const candidates=[];
+        for(const end of cuts.at(-1)){
+          if(end<x+span*lo||end>x+span*hi)continue;
+          const run=[end];
+          for(let j=4;j>=start;j--){
+            const options=cuts[j].filter(a=>Math.abs(a-run[0])<span*.010);
+            if(options.length!==1)break;
+            run.unshift(options[0]);
+          }
+          if(run.length===6-start&&(sloped||Math.max(...run)-Math.min(...run)<span*.022))candidates.push(run);
+        }
+        return candidates.length===1?candidates[0]:null;
+      }
+      function insetBorder(){
+        // The left edge can lean inwards. Follow the measured stroke
+        // from the code row through every pair. Reject ambiguous paths.
+        let runs=cuts[0].filter(v=>v>x+.025*span&&v<x+.075*span).map(v=>[v]);
+        for(let i=1;i<cuts.length;i++){
+          runs=runs.flatMap(run=>cuts[i].filter(u=>Math.abs(u-run.at(-1))<span*.006)
+            .map(u=>[...run,u]));
+          if(runs.length>4)return;
+        }
+        return runs.length===1?runs[0]:null;
+      }
+      // The code row is taller. On a receding sheet its left stroke can
+      // span several columns. Follow the slope of the five adjacent edges
+      // and require the first boundary itself for the full row height.
+      function recedingEdge(){
+        const lower=chain(-.025,.025,1,true);
+        if(!lower)return;
+        const centers=lines.slice(1).map((t,i)=>(t+lines[i])/2);
+        const slope=(lower[4]-lower[0])/(centers[5]-centers[1]);
+        if(Math.abs(slope)<.09||Math.abs(slope)>.25||
+          lower.some((u,i)=>Math.abs(u-lower[0]-slope*(centers[i+1]-centers[1]))>2))return;
+        const candidates=[];
+        const start=Math.round(lower[0]+slope*(centers[0]-centers[1]));
+        for(let col=start-3;col<=start+3;col++){
+          let count=0;
+          for(let v=lines[0]+1;v<lines[1];v++){
+            const i=Math.round(col+slope*(v-centers[0]));
+            if(i<1||i>=w-1)return;
+            const n=Math.round(mappedY(rows,i,v))*w+i;
+            if(ink[n]||ink[n-1]||ink[n+1])count++;
+          }
+          if(count>=(lines[1]-lines[0]-1)*.93)candidates.push(col);
+        }
+        if(!candidates.length||candidates.at(-1)-candidates[0]!==candidates.length-1)return;
+        return [candidates.at(-1),...lower];
+      }
+      let left=inset?insetBorder():chain(-.065,.025,0);
+      const receding=!left&&!inset;
+      if(receding)left=recedingEdge();
+      const right=inset?chain(.495,.53,0):chain(.425,.485,0);
+      const next=inset?chain(.53,.56,0):chain(.486,.54,0);
+      const shift=inset?.04:0;
+      const a=chain(.045+shift,.145+shift,1),b=chain(.17+shift,.26+shift,1),c=chain(.29+shift,.392+shift,1);
+      if(!left||!right||!next||!a||!b||!c)continue;
+      if(!right.every((r,i)=>next[i]-r>span*.016&&next[i]-r<span*.044&&
+        r-left[i]>span*.44&&r-left[i]<span*.54))continue;
+      if(!a.every((u,i)=>{
+        const l=left[i+1],d=right[i+1]-l;
+        return u>l+d*.16&&u<l+d*.33&&b[i]>l+d*.40&&b[i]<l+d*.56&&
+          c[i]>l+d*.63&&c[i]<l+d*.81&&b[i]-u>d*.12&&c[i]-b[i]>d*.12;
+      }))continue;
+      if(cuts[0].some(u=>u>left[0]+span*.04&&u<right[0]-span*.02&&Math.abs(u-a[0])>span*.009))continue;
+      if(!rows.every((r,i)=>{
+        const from=left[Math.min(i,5)],to=right[Math.min(i,5)];
+        const q=[0,0,0,0];
+        for(let u=from;u<to;u++){
+          const v=Math.round(mappedY(rows,u,r.y)),p=v*w+u;
+          if(ink[p]||ink[p-w]||ink[p+w]||ink[p-2*w]||ink[p+2*w])
+            q[Math.floor(4*(u-from)/(to-from))]++;
+        }
+        return Math.min(...q)>(to-from)*.15;
+      }))continue;
+      function cell(l,r,j,pad,dy){
+        return {x:l+pad,y:lines[j]+dy,width:r-l-2*pad,height:lines[j+1]-lines[j]-2*dy,map:rows};
+      }
+      const specManagementNumber=cell(a[0],right[0],0,receding?3:4,Math.max(2,Math.floor((lines[1]-lines[0])*.12)));
+      const seatingCapacity=cell(a[3],b[3],4,receding?3:4,receding?3:2);
+      if(receding)seatingCapacity.receding=true;
+      if(specManagementNumber.height>=14&&seatingCapacity.height>=12)
+        hits.push({specManagementNumber,seatingCapacity});
+    }
+    if(hits.length===1)return hits[0];
+  }
+  return Object.freeze({detect,plan,paperFrames,mappedY,localLegacyCells});
 });

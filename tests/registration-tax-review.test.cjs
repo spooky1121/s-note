@@ -140,3 +140,15 @@ test('preserves printed single-character and dual axle motor codes', t => {
     assert.equal(api.read().engineType, '');
   }
 });
+
+test('a third-position importer letter survives review without converting similar glyphs', t => {
+  const {api,type,field} = fixture(t);
+  const imported = '07Z-2-00001-0002-1219';
+  api.populate({specManagementNumber:imported});
+  assert.equal(api.read().specManagementNumber,imported);
+  for (const value of ['07I','07O','07Q','17Z','0Z7']) {
+    type('tax-specManagementNumber',value+imported.slice(3));
+    assert.equal(api.read().specManagementNumber,'');
+    assert.equal(field('tax-specManagementNumber').getAttribute('aria-invalid'),'true');
+  }
+});

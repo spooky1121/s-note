@@ -250,3 +250,38 @@ test('only a confirmed registry row in the verified period reduces tax, with no 
   assert.equal(ui.snapshot().taxWon,null);
   assert.equal(ui.snapshot().bondWon,null);
 });
+
+test('an inferred registration needs fresh original comparison before BEV relief, and the comparison cannot replace legal eligibility',async t=>{
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,get}=setup(t,{ecoVersion:manifest.eco,matchEco:v=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:v.tires || '가능',technology:'BEV',source:'합성 제원표',reason:'합성'
+  })});
+  const car={registrationEvidence:{assisted:true,make:'테슬라',name:'Model 3 Long Range',format:'003',
+    category:'passenger',use:'private',technology:'BEV'}};
+  const open=async()=>{await ui.start({saleWon:40000000,car});input('acquiredOn','2027-01-01');};
+  await open();
+  const check=(won,discount)=>{
+    assert.equal(ui.snapshot().taxWon,won);
+    assert.equal(ui.snapshot().tax.discountWon,discount);
+    assert.equal(ui.snapshot().bondWon,444000);
+  };
+  check(2800000,0);
+  assert.equal(ui.snapshot().eco.pendingComparison,true);
+  input('registrationCompared',true);
+  check(1900000,900000);
+  input('tires','유력');
+  check(2800000,0);
+  input('tires','가능');
+  for(const key of ['name','make','format','model','technology']){
+    input('registrationCompared',true);
+    check(1900000,900000);
+    input(key,get(key).value);
+    assert.equal(get('registrationCompared').checked,false);
+    check(2800000,0);
+  }
+  input('registrationCompared',true);
+  await open();
+  check(2800000,0);
+  await ui.start({saleWon:40000000});
+  assert.equal(get('registrationCompared'),null);
+});

@@ -9,8 +9,9 @@ const both={plate,vin},twice=text=>[[text,78],[text,90]];
 
 // Exercise the public purchase/verify API with synthetic cells and scripted
 // local OCR responses. No real document, account or network is involved.
-async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs,lines}={}){
+async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs,lines,boundary}={}){
   const enlarged=[];
+  let band=0;
   const row=(y,height=24)=>({x:210,y,width:200,height,numberCell:{x:80,y,width:124,height}});
   const boxes=[{...row(80),date:{x:210,y:50,width:200,height:24}},
     {x:10,y:110,width:400,height:24},row(140,vinHeight)];
@@ -23,7 +24,26 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     fillRect(){},putImageData(){},
     getImageData(x,y,w,h){
       const data=new Uint8ClampedArray(w*h*4).fill(255);
-      if(lines&&x===0&&y===0){
+      if(boundary==='clipped'&&x===24&&y===24&&h===1)data.fill(40,0,3);
+      if(boundary?.startsWith('tilt')&&x===0&&y===0&&(w===h||w*13===h*12)&&[104,156].includes(h)){
+        if(band++===0)return {data};
+        const index=(band-2)%6,step=h*24/52,right=index<3;
+        const wide=(index!==0&&index!==5)||(index===5&&boundary==='tilt-long');
+        const shift=boundary==='tilt-offset'&&index===4?.42:right?.49:.65;
+        const end=Math.round(w*.68),start=end-Math.round(step*(wide?1.18:.27));
+        for(let j=Math.round(h/2+step*(shift-.24));j<h/2+step*(shift+.24);j++){
+          for(let col=start;col<end;col++)if(!wide||(col-start)%5<3)data.fill(40,4*(j*w+col),4*(j*w+col)+3);
+        }
+      }else if(boundary&&x===0&&y===0&&(w===h||w*13===h*12)&&[104,156].includes(h)){
+        const seat=spec.layout==='modern'?3:4,index=band++%(seat+1);
+        const step=h*24/52,wide=index!==seat||boundary==='long';
+        const shift=boundary==='clipped'?-.24:boundary==='unaligned'&&index===2?.15:.5;
+        const position=index&&(boundary==='right'||boundary==='partial'&&index>1)?.875:.68;
+        const start=Math.round(w*position-step*(wide?1.1:.27)),end=Math.round(w*position);
+        for(let j=Math.round(h/2+step*(shift-.2));j<h/2+step*(shift+.2);j++){
+          for(let col=start;col<end;col++)if(!wide||(col-start)%5<3)data.fill(40,4*(j*w+col),4*(j*w+col)+3);
+        }
+      }else if(!boundary&&lines&&x===0&&y===0){
         const bars=w>=200?21:2;
         for(let i=0;i<bars;i++){
           const left=Math.floor(w*(bars===2?.48+.37*i:.15+.032*i));
@@ -558,6 +578,50 @@ test('legacy fuel retry requires three complete printed hybrid readings, two ide
   }
 });
 
+test('opposite columns on a tilted modern form must independently corroborate the last row',async()=>{
+  const run=async(boundary='tilt',digit='7',unit='명',score=94)=>(await check({
+    spec:lowerTable(true),fill:true,boundary,missingSpecs:{seatingCapacity:true},
+    vins:twice(vin),plates:[...twice(plate),['',0],['명',97],['7',95],[unit,96],[digit,score]],
+    lines:['7','7'].map(text=>({text,confidence:.99,minConfidence:.98}))
+  })).result.localSpecs?.seatingCapacity;
+  assert.equal(await run(),7);
+  assert.equal(await run('tilt-offset'),undefined);
+  assert.equal(await run('tilt-long'),undefined);
+  assert.equal(await run('tilt','8'),undefined);
+  assert.equal(await run('tilt','7','kg'),undefined);
+  assert.equal(await run('tilt','7','명',84),undefined);
+});
+
+test('a trimmed seat stroke needs an aligned row, two intact repeated readings and a printed unit',async()=>{
+  const run=async(digit='7',score=94,unit='명',line='7')=>(await check({
+    spec:lowerTable(false),fill:true,boundary:'clipped',missingSpecs:{seatingCapacity:true},
+    vins:twice(vin),plates:[...twice(plate),['명',97],['7',95],[unit,96],[digit,score]],
+    lines:['7',line].map(text=>({text,confidence:.99,minConfidence:.98}))
+  })).result.localSpecs?.seatingCapacity;
+  assert.equal(await run(),7);
+  assert.equal(await run('8'),undefined);
+  assert.equal(await run('7',84),undefined);
+  assert.equal(await run('7',95,'kg'),undefined);
+  assert.equal(await run('8',96,'명','8'),undefined);
+});
+
+test('a count shifted onto a rule needs a full series of displaced numeric rows, the printed unit and two matching digits',async()=>{
+  for(const modern of [false,true]){
+    const run=async(boundary,unit='명',last='7')=>(await check({
+      spec:lowerTable(modern),fill:true,boundary,missingSpecs:{seatingCapacity:true},
+      vins:twice(vin),plates:[...twice(plate),['',0],[unit,96],[unit,96]],
+      lines:['7',last].map(text=>({text,confidence:.99,minConfidence:.98}))
+    })).result.localSpecs?.seatingCapacity;
+    assert.equal(await run('aligned'),7);
+    assert.equal(await run('unaligned'),undefined);
+    assert.equal(await run('right'),modern?undefined:7);
+    assert.equal(await run('partial'),undefined);
+    assert.equal(await run('long'),undefined);
+    assert.equal(await run('aligned','kg'),undefined);
+    assert.equal(await run('aligned','명','8'),undefined);
+  }
+});
+
 test('bounded on-device grid retries require two complete strong reads and preserve conflicts',async()=>{
   const code='A01-1-00001-0001-0001',other=code.slice(0,-1)+'2';
   const high=text=>({text,confidence:.99,minConfidence:.91});
@@ -604,11 +668,66 @@ test('a separate on-device line reader only fills a draft from repeated complete
   assert.equal((await run([line(vin),line(otherVin),line(vin)])).vin,undefined);
   assert.equal((await run([line(vin),line(vin,.99,.15)])).vin,undefined);
   const partial=vin.slice(0,5)+vin.slice(6);
-  const recovered=await run(Array(10).fill(line(partial)));
+  const recovered=await run(Array(14).fill(line(partial)));
   assert.equal(recovered.vin,undefined);
   assert.ok(recovered.vinFragments.length>=2&&recovered.vinFragments.every(v=>v===partial));
   const conflict=await check({...opts,lines:[line(vin),line(vin)],vins:[[otherVin,95]]});
   assert.equal(conflict.result.vin,undefined);
   const verify=await check({...opts,fill:false,lines:[line(vin),line(vin)]});
   assert.equal(verify.result,'unknown');
+});
+
+test('the local spec retry accepts an importer letter only on two complete matching reads',async()=>{
+  const imported='07Z-2-00001-0002-1219';
+  const high=text=>({text,confidence:.99,minConfidence:.91});
+  const scan=async(a,b=a)=>(await check({fill:true,vins:twice(vin),plates:twice(plate),
+    spec:lowerTable(),missingSpecs:{specManagementNumber:true},lines:[high(a),high(b)]})).result.localSpecs;
+  assert.equal((await scan(imported))?.specManagementNumber,imported);
+  assert.equal(await scan(imported,imported.replace('Z','P')),undefined);
+  for(const value of ['07I','07O','07Q','17Z','0Z7'])assert.equal(await scan(value+imported.slice(3)),undefined);
+});
+test('the optional VIN check digit can only break a one-character descriptor tie',()=>{
+  const js=fs.readFileSync(require.resolve('../assets/registration-crop.js'),'utf8');
+  const {vinDigitAgrees,competingVin}=vm.runInNewContext(js.slice(js.indexOf('  function vinDigitAgrees'),
+    js.indexOf('  // A second local recognizer'))+';({vinDigitAgrees,competingVin})');
+  const example='1M8GDM9AXKP042788';
+  const change=(i,letter)=>example.slice(0,i)+letter+example.slice(i+1);
+  assert.equal(vinDigitAgrees(example),true);
+  assert.equal(vinDigitAgrees(change(4,'E')),false);
+  assert.equal(competingVin(example,change(4,'E')),false);
+  assert.equal(competingVin(change(4,'E'),example),true);
+  for(const other of [change(1,'D'),change(8,'2'),change(9,'L'),change(10,'S'),change(16,'2'),
+    change(4,'M'),example.replace('GD','AE')]){
+    assert.equal(competingVin(example,other),true);
+  }
+});
+test('a weak full code can only trigger a retry, never vote or override another full code',async()=>{
+  const text='A08-1-12345-0078-1212';
+  const clear={text,confidence:.99,minConfidence:.96};
+  const weak={text,confidence:.96,minConfidence:.73};
+  const read=async lines=>(await check({fill:true,vins:twice(vin),plates:twice(plate),
+    spec:lowerTable(),missingSpecs:{specManagementNumber:true},lines})).result.localSpecs?.specManagementNumber;
+  assert.equal(await read([clear,weak,clear]),text);
+  assert.equal(await read([weak,clear,weak,clear]),text);
+  assert.equal(await read([weak,clear,weak,weak]),undefined);
+  assert.equal(await read([clear,{...weak,text:text.replace('78','76')},clear,clear]),undefined);
+});
+
+test('tilted local seat cells require two exact, high-confidence unit-bearing reads and never replace an earlier read',async()=>{
+  const code='A01-1-00001-0001-0001';
+  const localSpecs={specManagementNumber:{x:40,y:290,width:150,height:20},
+    seatingCapacity:{x:40,y:400,width:54,height:16,receding:true}};
+  function read(lines,seats=[['',0]]){
+    return check({fill:true,localSpecs,lines,vins:[...twice(vin),...twice(code)],
+      plates:[...twice(plate),...seats]});
+  }
+  const valid={text:'7명',confidence:.99,minConfidence:.98};
+  const result=await read([valid,valid]);
+  assert.equal(result.result.localSpecs.seatingCapacity,7);
+  assert.equal(result.result.localSpecs.specManagementNumber,code);
+  for(const alternate of [{text:'8명'},{text:'7'},{text:'0명'},{text:'61명'},
+    {confidence:.979},{minConfidence:.949}])
+    assert.deepEqual((await read([valid,{...valid,...alternate}])).result,both);
+  assert.deepEqual((await read([valid])).result,both);
+  assert.deepEqual((await read([valid,valid],[['8명',80],['',0]])).result,both);
 });

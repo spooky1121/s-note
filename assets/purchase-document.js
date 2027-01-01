@@ -5,7 +5,7 @@
  const by=id=>document.getElementById(id);
  let ui,job,active=false,loaded=false,last='',actor,session,recognized,original,verify,attachedIds;
  const permitted=()=>location.origin==='https://s-note.kr';
- let learnedChoice=null,completion=null;
+ let learnedChoice=null,completion=null,assisted=false;
  const automatic=new Map(),catalogFields=['make','group','generation','grade'];
  const status=(message,state='')=>{ui.status.textContent=message;ui.status.dataset.state=state;};
  function current(){
@@ -18,7 +18,7 @@
  }
  function cancel(){
    if(job){job.controller.abort();job=null;}
-   recognized=original=verify=attachedIds=learnedChoice=completion=null;
+   recognized=original=verify=attachedIds=learnedChoice=completion=null;assisted=false;
    if(ui)disarm();
  }
  function stop(){
@@ -94,6 +94,22 @@
    };
    remove.onclick=()=>{if(current())replace(null);};
    facts.querySelector('button').onclick=reclassify;
+   for(const node of [ui.model,by('new-registration-format'),by('new-vin'),by('new-plate'),field('tax-make')]){
+     node.addEventListener('input',()=>{
+       if(!current()||!completion)return;
+       // Remove only suggestions that still belong to this comparison.
+       // Preserve typed corrections and any independently verified attachment.
+       for(const key of Object.keys(completion.fill)){
+         const linked=key==='model'?ui.model:by(key==='vin'?'new-vin':'new-registration-format');
+         if(linked!==node&&linked.value===automatic.get(linked))linked.value='';
+         automatic.delete(linked);
+       }
+       completion=null;
+       clearClassification();
+       status('대조 기준이 바뀌었습니다. 수정한 값으로 분류표를 다시 대조하세요.');
+       updateAddSummary();
+     });
+   }
    facts.addEventListener('input',()=>{loaded=true;});
    field('tax-modelYear').addEventListener('input',()=>{by('new-year').value=field('tax-modelYear').value;});
    by('new-year').addEventListener('input',()=>{
@@ -113,9 +129,9 @@
  }
  // Keep a legacy wizard photo local until the same explicit ID check as
  // inline registration succeeds. Opening or closing the form never queues it.
- function offer(file){
+ function offer(file,fromComparison=false){
    if(!current()||!permitted()||job||!file?.size||original)return;
-   original=file;recognized={};
+   original=file;recognized={};assisted=fromComparison;
    verify=async(expected,live)=>{
      const scan=await SnoteRegistrationCrop.purchase(file,live);
      if(!live()||!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))return 'unknown';
@@ -158,7 +174,7 @@
    if(cross){
      write(ui.model,cross.fill.model);
      write(by('new-registration-format'),cross.fill.registrationFormat);
-     completion=cross;loaded=true;
+     completion=cross;assisted=true;loaded=true;
    }
    const model=ui.model.value;
    const registrationFormat=by('new-registration-format').value;
@@ -170,6 +186,11 @@
    const match=registrationFormat&&permitted()?await SnoteRegistrationCatalog.compareFormat(
      {model,manufacturer,registrationFormat},{valid}):null;
    if(!valid())return;
+   clearClassification();
+   applyMatch(match);
+   updateAddSummary();
+ }
+ function clearClassification(){
    const nodes=catalogFields.map(f=>by('new-'+f));
    let locked=false,level='';
    for(let i=nodes.length-1;i>=0;i--){
@@ -182,8 +203,6 @@
      automatic.delete(node);
    }
    if(level)fillVehicleSelect(level);
-   applyMatch(match);
-   updateAddSummary();
  }
  function applyMatch(match,official){
    learnedChoice=null;
@@ -194,7 +213,7 @@
    if(completion)ui.status.textContent+=' '+completion.note;
  }
  function independent(car){
-   return !completion&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
+   return !assisted&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
  }
  function classify(name,make,family,learned){
    const detail=SnoteRegistrationCatalog.detail(name,make);
@@ -307,9 +326,10 @@
      const compatible=()=>valid()&&!controller.signal.aborted&&!mismatch(ids,true)&&
        (!ui.model.value||ui.model.value===data.model)&&
        (!by('new-registration-format').value||by('new-registration-format').value===data.registrationFormat);
+     const scannedIds={...ids};
      const cross=!conflicts.size&&compatible()&&window.snoteRegistrationCrossCheck?.({...data,...ids},fragments);
      if(cross&&!cross.blocked&&(!cross.fill.vin||!by('new-vin').value)){
-       completion=cross;
+       completion=cross;assisted=true;
        if(cross.fill.vin)ids.vin=cross.fill.vin;
        if(cross.fill.model)data.model=cross.fill.model;
        if(cross.fill.registrationFormat)data.registrationFormat=cross.fill.registrationFormat;
@@ -333,7 +353,7 @@
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
      if(!crop.hasSpecs&&(!raw.seatingCapacity||!raw.specManagementNumber))ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
      updateAddSummary();
-     if(hasVehicleFields&&!conflicts.size&&valid()){recognized=ids;original=file;verify=crop.verify;}
+     if(hasVehicleFields&&!conflicts.size&&valid()){recognized=scannedIds;original=file;verify=crop.verify;}
    }catch(error){
      if(valid())status(error.name==='AbortError'?'분석 시간이 초과됐습니다. 다시 시도하세요.':'이미지를 분석하지 못했습니다. 사진과 로그인 상태를 확인하세요.','error');
    }finally{
@@ -341,7 +361,13 @@
      if(job===task){job=null;picture(original||zcAutoRegPendingFile);}
    }
  }
- function facts(){return current()&&loaded?ui.review.read():null;}
+ function facts(){
+   if(!current()||!loaded)return null;
+   const evidence=ui.review.read();
+   // Do not let a suggestion count as new independent evidence on reload.
+   if(assisted)evidence.assisted=true;
+   return evidence;
+ }
  function validate(){
    if(!current())return;
    if(job)return {message:'등록증 분석이 끝나면 다음 단계로 진행하세요.',field:ui.remove};

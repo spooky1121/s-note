@@ -33,8 +33,9 @@ async function inventory(page) {
   });
 }
 
-async function check(width, confirmedZero) {
+async function check(width, confirmedZero, assisted=false) {
   const car = savedCar(confirmedZero);
+  if (assisted) car.registrationEvidence={assisted:true};
   const f = await fixture(width,[car],{lookupUnavailable:true,paymentAccountsRegistered:true});
   const p = f.page;
   try {
@@ -101,6 +102,20 @@ async function check(width, confirmedZero) {
     // row 289. Only the customer acquisition day controls the tax benefit.
     await edit({make:'테슬라',name:'Model 3 Long Range',efficiency:'5.6',voltage:360,
       capacity:236,rangeKm:528,drive:'4륜구동(상시)',tires:'235/45R18'});
+    if (assisted) {
+      const comparison = field('registrationCompared');
+      assert.equal(await comparison.isChecked(),false);
+      await checkQuote({status:'확인 필요'});
+      await edit({registrationCompared:true});
+      await checkQuote({status:'확정',discount:900000});
+      await edit({format:'003'});
+      assert.equal(await comparison.isChecked(),false);
+      await checkQuote({status:'확인 필요'});
+      assert.deepEqual(await inventory(p),saved);
+      console.log('PASS registration comparison, tax, bond and totals',width);
+      return;
+    }
+    assert.equal(await field('registrationCompared').count(),0);
     await edit({acquiredOn:'2027-03-08'});
     await checkQuote({status:'유력'});
     await edit({acquiredOn:'2026-12-31'});
@@ -245,6 +260,8 @@ async function check(width, confirmedZero) {
   try {
     await check(1366,false);
     await check(390,true);
+    await check(1366,false,true);
+    await check(390,true,true);
   } finally {
     await browser.close();
   }

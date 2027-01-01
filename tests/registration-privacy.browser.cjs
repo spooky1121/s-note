@@ -64,7 +64,9 @@ async function check(browser,width){
       app.before=JSON.stringify(vehicles);
       new Function('location','S','ownerAlias','snote220CatalogEpoch','BUCKET','cars',bridge)(
         locationMock,S,()=>currentUser.username,1,'stub',vehicles);
-      window.SnoteVehicleCatalog={version:()=>1,rows:()=>[{make:'테슬라',model:'Model Y Long Range',manufacturer_eng_name:'TESLA',origin:'imported'}]};
+      // Origin is derived only after identifying a model group. Include
+      // the same two group fields as a real catalogue row.
+      window.SnoteVehicleCatalog={version:()=>1,rows:()=>[{make:'테슬라',group:'모델 Y',model_group_eng_name:'Model Y',model:'Model Y Long Range',manufacturer_eng_name:'TESLA',origin:'imported'}]};
       window.snoteVehicleTaxonomyBridge={context:()=>({canWrite:true}),prices:async(ctx,q)=>{
         app.lookups.push(q);
         const row={serial:490,row:495,sheet:'외산 1-1.승용(친환경 형식)',kind:'format',eco:true,category:'passenger',

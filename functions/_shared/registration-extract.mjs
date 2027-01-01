@@ -622,11 +622,186 @@ function positionedUsage(row, rows) {
 }
 const HEADER_USE = /^(?:자가용|영업용|비영업용|사업용|비사업용|관용)$/u;
 
+// On a damaged ④, verify the complete neighbouring use and engine
+// captions in the same column before considering a measured badge.
+// Never take a name from free text, a different row, or the type code.
+const BADGE_BRAND = /^(?:BMW|MINI|Audi|Mercedes-Benz|Volkswagen|Volvo|Jaguar|Toyota|Honda|Lexus|Ford|Porsche|Nissan|Tesla)(?= |[A-Z][a-z])/u;
+const ELECTRIC_BADGE = /^Model [3SYX] (?:RWD|AWD|Plaid|Long Range|Performance)$/u;
+function measuredTitle(row, rows) {
+  const w=row.words, first=w[0], date=w.at(-1);
+  if (w.length<3 || w.length>7 || !(date.confidence>=.95) ||
+      !/^(?:19|20)\d{2}(?:[-–](?:0[1-9]|1[0-2]))?$/.test(date.text)) return;
+  const i=rows.indexOf(row), prev=rows[i-1], next=rows[i+1], h=date.h;
+  const compact=r=>r.text.replace(/\s/g,'');
+  if (!prev || !next || !/^[13]용도(?:자가용|비사업용|영업용|사업용|비영업용|관용)$/u.test(compact(prev)) ||
+      !/^[17]원동기형식/u.test(compact(next)) ||
+      [prev,next].some(r=>Math.abs(r.words[0].x0-first.x0)>h || Math.abs(r.cy-date.cy)>3.5*h ||
+        r.words.some(t=>t.sensitive) || TAX_CONTACT.test(compact(r)))) return;
+  const head=first.original.replace(/\s/g,'');
+  const aligned=t=>Math.abs(t.cy-date.cy)<.45*h;
+  if (!aligned(first) || !w.every(t=>Math.abs(t.cy-date.cy)<.65*h)) return;
+  const width=date.x1-first.x0;
+  const centre=t=>t.x0-first.x0>=.4*width && t.x0-first.x0<.65*width;
+  // The 2027 standard-price table has Porsche Cayenne as the only
+  // family for either 1AB or 9YA. Require both the Korean badge and
+  // the matching code. Never supply a name from the code alone.
+  if (head==='|①차영' && w.length===4 && first.confidence>=.7 && date.text.length===7 &&
+      w[1].text==='카이엔' && w[1].confidence>=.98 && w[1].x0-first.x1>h &&
+      w[2].confidence>=.9 && centre(w[2]) && w[2].x0-w[1].x1>h && date.x0>w[2].x1 &&
+      /^③형식\s*및\s*제작연월\s+(?:1AB|9YA)$/u.test(w[2].original))
+    return '차명 '+w[1].text+' '+w[2].original+' '+date.text;
+  // In legacy forms the upper half of the ⑤ heading may be missing.
+  // Keep the year in the existing independently checked headerDate
+  // path. A separated three-digit format needs a complete model badge.
+  if (w.length===5 && /^[①④]차$/u.test(head) && first.confidence>=.8 &&
+      /^명\s+/u.test(w[1].text) && ELECTRIC_BADGE.test(w[1].text.slice(1).trim()) && w[1].confidence>=.9 &&
+      w[1].x0-first.x1>h && w[2].x0-w[1].x1>h && centre(w[2]) &&
+      w[2].text==='모델연도]' && w[2].confidence>=.9 &&
+      /^\d{3}$/u.test(w[3].text) && w[3].confidence>=.97 &&
+      w[3].x0>w[2].x1 && w[3].x0-w[2].x1<3*h && date.x0-w[3].x1>h &&
+      date.x0-w[3].x1<10*h && date.text.length===4 && date.confidence>=.97)
+    return '차명 '+w[1].text.slice(1).trim()+' 형식 '+w[3].text;
+  // This caption explicitly says model year. A printed month suffix
+  // never proves manufacture; keep the date off the production fields.
+  if (w.length===4 && head==='④차' && first.confidence>=.95 &&
+      /^명\s+[A-Za-z]+(?: [A-Za-z0-9]+){1,4}$/u.test(w[1].text) && w[1].confidence>=.95 &&
+      w[1].x0-first.x1>h && centre(w[2]) && w[2].x0-w[1].x1>h &&
+      w[2].confidence>=.85 && date.x0-w[2].x1>h && date.x0-w[2].x1<10*h &&
+      /^⑤형식\s*및\s*모델연도\s+[0-9A-Z]{4}$/u.test(w[2].original) && date.text.includes('–'))
+    return '차명 '+w[1].text.slice(1).trim()+' '+w[2].original+' '+date.text.slice(0,4);
+  if (date.text.includes('–')) return;
+  // Two stacked captions share one code and a separately printed year.
+  if (w.length===7 && head==='④차' && BADGE_BRAND.test(w[1].text) &&
+      /^[A-Za-z-]{2,16} [A-Z][A-Za-z]{2,16}(?: [A-Z][a-z]{1,12})? [1-9]$/u.test(w[1].text) &&
+      w[1].confidence>=.95 && first.confidence>=.9 && w[1].x0-first.x1>h &&
+      centre(w[2]) && w[2].text==='5' && w[2].x0-w[1].x1>2*h &&
+      w[3].text.replace(/\s/g,'')==='형식및연식' && w[4].text==='(모델연도)' &&
+      Math.abs(w[3].x0-w[4].x0)<h && w[3].cy<w[4].cy && w[5].x0>w[3].x1 &&
+      w.slice(3).every(t=>t.confidence>=.9) && /^[A-Z\d]{4}$/u.test(w[5].text) &&
+      date.x0>w[5].x1 && date.text.length===4)
+    return '차명 '+w[1].text+' ⑤형식 및 모델연도 '+w[5].text+' '+date.text;
+  if (date.text.length!==7) return;
+  // On wide forms ⑤ can look like S. Preserve a real trailing S in
+  // the name; only discard the one attached to the complete heading.
+  if (w.length===4 && /^\|?[④①]차명$/u.test(head) && first.confidence>=.75 &&
+      centre(w[2]) && w[1].confidence>=.95 && w[2].confidence>=.9 &&
+      w[1].x0-first.x1>h && w[2].x0-w[1].x1>.85*h && date.x0>w[2].x1 &&
+      date.x0-w[2].x1<=14*h && aligned(w[1]) && aligned(w[2]) &&
+      /^S형식\s*및\s*제작연월\s+[A-Z0-9]+(?:-[A-Z0-9]+)*$/u.test(w[2].text))
+    return '차명 '+w[1].original+' ⑤'+w[2].text.slice(1)+' '+date.text;
+  // A single OCR box can contain the badge, an unrelated six-digit
+  // suffix and the next caption. Only the spelled badge is a title.
+  if (w.length===3 && head==='④차명' && first.confidence>=.9 && w[1].confidence>=.93 && BADGE_BRAND.test(w[1].text) &&
+      w[1].x0-first.x1>h && date.x0>w[1].x1) {
+    const joined=/^([A-Za-z-]{2,18}(?: [A-Z][A-Za-z]{1,14}){1,2})\(\d{6}\)(⑤형식\s*및\s*제작연월\s+[A-Z]{2}\d{2})$/u.exec(w[1].original);
+    if (joined) return '차명 '+joined[1]+' '+joined[2]+' '+date.text;
+  }
+  const at=w.findIndex(t=>/^[⑤5]\s*형식\s*및\s*제작연월/u.test(t.original));
+  if (at<2 || at>3 || !centre(w[at]) || !(w[at].confidence>=.85) || date.x0<=w.at(-2).x1) return;
+  const title=w[at-1], tail=joinValue(w.slice(at,-1));
+  if (!aligned(title) || title.x0-first.x1<h || w[at].x0-title.x1<h ||
+      !/^5\s*형식\s*및\s*제작연월\s+[A-Z0-9]+(?:-[A-Z0-9]+)*$/u.test(tail)) return;
+  const label=w.slice(0,at-1).map(t=>t.original).join('').replace(/\s/g,'');
+  const printed=title.original;
+  let name;
+  if (title.confidence>=.95) {
+    if ((label==='①차' && /^명[가-힣]{2,8}\([A-Za-z]{4,16}\)$/u.test(printed)) ||
+        /^[①④]차$/u.test(label) && /^명[가-힣]{2,8}(?:EV|HEV|PHEV|FCEV)$/u.test(printed)) name=printed.slice(1);
+    if (label==='|④차' && /^[가-힣]{2,8}\([A-Za-z]{4,16}\)$/u.test(printed)) name=printed;
+    if (/^④[가-힣]명$/u.test(label) && /^아이오닉([56])\(IONIQ\1\)$/u.test(printed) &&
+        /\sNE\d/u.test(tail)) name=printed;
+  }
+  // Keep the complete Korean badge. A duplicated or clipped Roman
+  // numeral in the secondary English title cannot provide a trim.
+  if (label==='④차명' && title.confidence>=.85 && /^포터Ⅱ\s*\(PORTER(?:I|ⅡI)\)$/u.test(printed) &&
+      /\sH[A-Z]{2}\d[A-Z]{2}-[A-Z]\d[A-Z]$/u.test(tail)) name=title.text.split('(')[0].trim();
+  if (name) return '차명 '+name+' ⑤'+tail.slice(1)+' '+date.text;
+}
+
+// A ⑤ heading may straddle two baselines. Keep the date in the
+// independently checked headerDate path, and require a distinct code
+// between the caption and the final year. Never join plain text lines.
+function splitTitle(row,rows) {
+  const w=row.words, first=w[0], next=rows[rows.indexOf(row)+1];
+  const h=first.h, compact=t=>t.text.replace(/\s/g,'');
+  if (first.original.replace(/\s/g,'')!=='④차' || !(first.confidence>=.85) ||
+      w.length<6 || w.length>8 || w[1].x0-first.x1<h || !/^명(?:\s|$)/u.test(w[1].text)) return;
+  const nearby = next && next.words.every(t=>!t.sensitive && Math.abs(t.cy-first.cy)<.65*h) &&
+    !TAX_CONTACT.test(compact(next)) && !PERSONAL_LABEL.test(next.text);
+  // A complete two-line legacy heading with its value on line two.
+  if (w.length===7 && compact(row)==='4차명5형식및연식' && w[2].original==='⑤' &&
+      nearby && next.words.length===4) {
+    const [title,caption,code,year]=next.words;
+    if (title.x0<w[1].x1 || title.x1+h>w[2].x0 || !(title.confidence>=.95) ||
+        !/^[A-Z]{2,5} [a-zA-Z]\d [a-zA-Z]+\d{2}$/.test(title.text) ||
+        caption.text!=='(모델연도)' || caption.x0<w[2].x0 || caption.x1>w.at(-1).x1+h ||
+        !(caption.confidence>=.9) || code.x0<=caption.x1 || code.x0-caption.x1>3*h ||
+        !(code.confidence>=.95) || !/^(?:\d{2}[A-Z]{2}|[A-Z]{2}\d{2})$/.test(code.text) ||
+        !(year.confidence>=.97) || !/^(?:19|20)\d{2}$/.test(year.text) || year.x0-code.x1<h ||
+        year.x0-code.x1>10*h || Math.abs(year.cy-code.cy)>.35*h) return;
+    // An unreadable maker must not poison a separate printed type.
+    return (BADGE_BRAND.test(title.text)?'차명 '+title.text+' ':'')+'형식 '+code.text;
+  }
+  const year=w.at(-1), code=w.at(-2);
+  if (!/^(?:19|20)\d{2}$/.test(year.text) || !(year.confidence>=.97 && code.confidence>=.95) ||
+      !/^[A-Z0-9]{2,10}(?:-[A-Z0-9]{1,5}){1,4}$/.test(code.text) ||
+      year.x0-code.x1<.5*h || year.x0-code.x1>10*h || Math.abs(year.cy-code.cy)>.35*h) return;
+  const mark=w.findIndex(t=>/^⑤/u.test(t.original)), label=w[mark];
+  if (mark<2 || mark>3 || !(label.confidence>=.8) || label.x0-w[mark-1].x1<h ||
+      label.x0-first.x0<.4*(year.x1-first.x0) || label.x0-first.x0>.65*(year.x1-first.x0)) return;
+  const name=joinValue(w.slice(1,mark)).replace(/^명\s+/u,'');
+  const left=w.slice(1,mark);
+  if (left.some(t=>!(t.confidence>=.85)) ||
+      !/^[가-힣]{2,8}(?:EV| [가-힣]{2,8}(?:\([A-Za-z ]{4,24}\))?)$/u.test(name)) return;
+  const group=w.slice(mark,-2);
+  if (group.length===1 && compact(label)==='5행식및모델연도') {
+    if (code.x0<=label.x1 || code.x0-label.x1>3*h) return;
+  } else {
+    const upper=group[1], lower=group[2] || (nearby && next.words.length===1 && next.words[0]);
+    if (!upper || !lower || group.length>3 || label.original!=='⑤' ||
+        !/^[가-힣]식및연식$/u.test(compact(upper)) || !/^모델연도\)?$/u.test(compact(lower)) ||
+        !(upper.confidence>=.8 && lower.confidence>=.85) || Math.abs(lower.x0-upper.x0)>h ||
+        lower.cy<=upper.cy || lower.cy-upper.cy>1.5*h || code.x0<=Math.max(upper.x1,lower.x1) ||
+        code.x0-upper.x1>3*h) return;
+  }
+  return '차명 '+name+' 형식 '+code.text;
+}
+
+// A clipped final stroke in 제작연월 is already checked separately
+// for dates. Recover only measured names and codes in those rows.
+function compactTitle(row, rows) {
+  const w=row.words, first=w[0], title=w[1], date=w.at(-1), h=date.h;
+  if (w.length<3 || w.length>4 || !(date.confidence>=.97 && title.confidence>=.93) ||
+      !/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/u.test(date.text) ||
+      w.some(t=>Math.abs(t.cy-date.cy)>.45*h) || title.x0-first.x1<h || date.x0-w.at(-2).x1<h) return;
+  const head=first.original.replace(/\s/g,'');
+  if (w.length===3 && /^\|?④차[영명]$/u.test(head) && first.confidence>=.65 && BADGE_BRAND.test(title.text)) {
+    const parts=/^([A-Za-z-]{2,16} [A-Z]{1,3}\d{2,3} (?:4MATIC|xDrive|AWD|4WD|quattro))[③⑤]형식\s*및\s*제작연월\s+(\d{6})$/u.exec(title.original);
+    if (parts) return '차명 '+parts[1]+' ⑤형식 및 제작연월 '+parts[2]+' '+date.text;
+  }
+  if (w.length!==4 || !(first.confidence>=.75 && w[2].confidence>=.88) || w[2].x0-title.x1<h ||
+      w[2].x0-first.x0<.4*(date.x1-first.x0) || w[2].x0-first.x0>.65*(date.x1-first.x0)) return;
+  const caption=w[2].original;
+  const lower=rows[rows.indexOf(row)+1];
+  if (/^\p{P}차명$/u.test(head) && ELECTRIC_BADGE.test(title.text) && title.confidence>=.95 &&
+      lower && !lower.words.some(t=>t.sensitive) && !TAX_CONTACT.test(lower.text.replace(/\s/g,'')) &&
+      Math.abs(lower.words[0].x0-first.x0)<h && lower.cy-date.cy<3*h &&
+      /원동기형식[A-Z0-9]{2,5}\(전축\)/u.test(lower.text.replace(/\s/g,'')) &&
+      /^[①⑤]형식\s*및\s*제작연월\s*\d{3}$/u.test(caption))
+    return '차명 '+title.text+' ⑤형식 및 제작연월 '+caption.slice(-3)+' '+date.text;
+  const format=/^(?:⑤|\p{S})형식\s*및\s*제작연원\s+([A-Z0-9]{3,12}(?:-[A-Z0-9]{1,5})?)$/u.exec(caption);
+  if (format && /^(?:④|\|①)차명$/u.test(head) && w[2].confidence>=.9 &&
+      /^(?:[가-힣]{2,8} ?\([A-Z]{4,12}\)|[가-힣]{2,5} [A-Z]{1,4}\d [A-Z][a-z]{2,12} [A-Z]{2,4})$/u.test(title.text))
+    return '차명 '+title.text+' 형식 '+format[1];
+}
+
 // Scope OCR repairs to complete measured header cells. Keep missing
 // digits, free-form model names and ordinary code characters untouched.
 function positionedHeader(row, rows) {
   const words = row.words;
   if (words.length < 2 || words.length > 12 || words.some(w=>w.sensitive)) return;
+  const title = measuredTitle(row,rows) || splitTitle(row,rows) || compactTitle(row,rows);
+  if (title) return title;
   const a = words.at(-2), b = words.at(-1), h = Math.min(a.h,b.h);
   if (Math.abs(a.cy-b.cy)>.4*h || b.x0<=a.x1 || b.x0-a.x1>10*h) return;
   if (words.length===2) {
@@ -790,8 +965,11 @@ function corroborateBmwCells(rows, data, extra, put) {
 function fixedCell(key, value, fallback) {
   const compact = norm(value).replace(/\s/g,'');
   if (key === '제원관리번호') {
+    // 국토교통부고시 제2025-755호 별표 1·4. Only add the printed
+    // 0 + digit + letter importer prefix with import flag 2, car class
+    // and size each 1–4. Never infer a letter from a similar digit.
     const code = compact.replace(/[‐‑‒–—−﹣]/gu,'-');
-    if (/^[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}$/u.test(code))
+    if (/^(?:[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}|0\d[A-HJ-NPR-Z]-2-\d{5}-\d{4}-[1-4][1-4]\d{2})$/u.test(code))
       return {key:'specManagementNumber', value:code};
   }
   if (key === '승차정원' && /^\d{1,2}명?$/u.test(compact)) {
@@ -801,6 +979,43 @@ function fixedCell(key, value, fallback) {
     const seats = int(compact.replace('명',''),1,60);
     if (seats !== null) return {key:'seatingCapacity', value:seats};
   }
+}
+
+// Some OCR engines fuse the two captions or move the circled marker
+// onto the second line. Only use a single intact, separately measured
+// code beside both captions. Do not repair any character in the code.
+function compactApproval(rows, i) {
+  const top = rows[i], label = top.words[0], heading = label.text.replace(/\s/g,'');
+  if (!(label.confidence>=.85) || !/^[012]{0,2}[제재]원관리번호/u.test(heading)) return;
+  const merged = /^(?:11|12)?제원관리번호형식승인번호$/u.test(heading);
+  const next = rows[i+1];
+  if (!merged && !next) return;
+  const group = merged ? [top] : [top,next];
+  const used = group.flatMap(r=>r.words);
+  if (used.length>4 || used.some(w=>w.sensitive) ||
+      group.some(r=>TAX_CONTACT.test(r.text.replace(/\s/g,'')))) return;
+  const number = used.reduce((a,b)=>a.x0>b.x0?a:b);
+  if (number===label || number.circled || !(number.confidence>=.95)) return;
+  const h = Math.max(label.h,number.h);
+  if (h>1.5*Math.min(label.h,number.h) || number.text.replace(/\s/g,'').length!==21) return;
+  const left = used.filter(w=>w!==number);
+  const gap = number.x0-Math.max(...left.map(w=>w.x1));
+  if (gap<=0 || gap>8*h || Math.abs(number.cy-label.cy)>1.4*h) return;
+  if (merged) {
+    if (used.length!==2 || Math.abs(number.cy-label.cy)>.5*h) return;
+  } else {
+    const caption = next.words.filter(w=>w!==number);
+    if (left.length!==1+caption.length || !caption.length || caption.some(w=>!(w.confidence>=.7))) return;
+    const lower = joinValue(caption).replace(/\s/g,'');
+    if (Math.abs(label.x0-caption[0].x0)>2*h || Math.abs(label.x1-caption.at(-1).x1)>h ||
+        Math.abs(number.cy-caption.at(-1).cy)>1.4*h || caption.at(-1).cy-label.cy>1.6*h) return;
+    const full = /^(?:0[12]?제|재)원관리번호$/u.test(heading) && lower==='(형식승인번호)';
+    const moved = heading==='제원관리번호' && /^(?:11|12)\(형식승인번호\)$/u.test(lower);
+    const blurred = heading==='제원관리번호' && /^[12]제원승인번호\)$/u.test(lower) && number.confidence>=.98;
+    if (!full && !moved && !blurred) return;
+  }
+  const key = '제원관리번호', value = number.text, fixed = fixedCell(key,value,false);
+  if (fixed) return {key,value,used,fixed};
 }
 
 // A two-line approval caption shares one cell with a single number
@@ -863,7 +1078,7 @@ function labelledCells(rows, text) {
   const cells = [];
   const lines = [], blocked = new Set();
   for (const [i,row] of rows.entries()) {
-    const approval = stackedApproval(rows,i);
+    const approval = stackedApproval(rows,i) || compactApproval(rows,i);
     if (approval) cells.push(approval);
     const compact = row.text.replace(/\s/g,'');
     if (row.words.some(w => w.sensitive) || TAX_CONTACT.test(compact)) {

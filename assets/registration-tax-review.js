@@ -49,7 +49,7 @@
     if (typeof value === 'string' && /^\d{1,5}$/.test(value)) value = Number(value);
     return Number.isInteger(value) && value >= min && value <= max ? value : null;
   }
-  const spec = value => /^[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}$/.test(text(value,22)) ? value.trim() : '';
+  const spec = value => /^(?:[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}|0\d[A-HJ-NPR-Z]-2-\d{5}-\d{4}-[1-4][1-4]\d{2})$/.test(text(value,22)) ? value.trim() : '';
   function engine(raw) {
     const value = text(raw,20);
     if (/^\d$/.test(value)) return value;

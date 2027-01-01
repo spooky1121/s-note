@@ -561,6 +561,12 @@
         if(exact)return blocked;
         continue;
       }
+      if(facts?.assisted){
+        // Identity conflicts still veto a suggestion. Never count an inferred
+        // title/format as an independent observation on another document.
+        if(exact)return blocked;
+        continue;
+      }
       if(exact)matches.push(row);
       else if(row.title&&row.format&&(!title||title===row.title)&&(!format||format===row.format))cohort.push(row);
     }
@@ -582,7 +588,10 @@
         if(!title&&row.title)fill.model=row.model;
         if(!format&&row.format)fill.registrationFormat=row.registrationFormat;
       }
-      return Object.keys(fill).length?{fill,note:'동일 차량의 등록 기록',blocked:false}:empty;
+      if(Object.keys(fill).length)return {fill,note:'동일 차량의 등록 기록',blocked:false};
+      // The matching car may itself have a blank. It neither votes nor
+      // prevents comparison with five *other* complete vehicles.
+      if(!vin||row.id!==vin||!makeFits(row.model||input.model))return empty;
     }
     // Prefixes identify a range of vehicles, never a serial number. Demand
     // the other printed field and agreement on the exact remaining value.

@@ -310,3 +310,58 @@ test('a damaged unleaded badge requires the two labelled fuel baselines, cc and 
     [undefined,undefined,undefined,undefined,'가상차 하이브리드']])
     assert.equal(grid(...args),null);
 });
+
+test('an imported car may have a printed letter in the third position only in the supported importer class',()=>{
+  // 국토교통부고시 제2025-755호 별표 1·4. Invented examples only.
+  const imported = '07Z-2-00001-0002-1219';
+  const parse = text => read({text:'⑪제원관리번호 '+text});
+  for (const value of [imported,imported.replace('Z','J'),imported.replace('Z','P')]) {
+    const {extra,e} = parse(value);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,value);
+  }
+  for (const value of ['07I','07O','07Q','17Z','0Z7','0ZP'].map(s=>s+imported.slice(3)).concat([
+    imported.replace('-2-','-1-'),imported.replace('-1219','-1519'),imported.replace('-1219','-0219'),
+    imported.slice(0,-1),imported+'1',imported+' 연락처',imported+'\n제원관리번호 '+code
+  ])) {
+    const {extra,e} = parse(value);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,null);
+  }
+});
+
+test('a fused approval caption or displaced marker needs a single strong separately measured code',()=>{
+  const scan = (top,caption,options={})=>{
+    const {value=code,score=.98,dx=0,dy=0,other,text}=options;
+    const words = [];
+    function add(word,x,right,y,confidence=.98){
+      words.push({symbols:[...word].map(text=>({text})),confidence,boundingBox:{vertices:box(x,right,y)}});
+    }
+    add(top,20,160,40,options.labelScore);
+    if (caption) {
+      if (Array.isArray(caption)) add(caption[0],0,18,62);
+      add(typeof caption==='string'?caption:caption[1],22,166,62,options.captionScore);
+    }
+    add(value,206+dx,408+dx,(caption?62:40)+dy,score);
+    if (other) add(other,420,500,62);
+    return read({text,pages:[{blocks:[{paragraphs:[{words}]}]}]});
+  };
+  const exact = '(형식승인번호)';
+  for (const [top,caption] of [
+    ['12제원관리번호형식승인번호',null],['제원관리번호',['11',exact]],['제원관리번호','1제원승인번호)'],
+    ['재원관리번호',exact],['0제원관리번호',exact],['02제원관리번호',exact]
+  ]) {
+    const {extra,e} = scan(top,caption);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,code);
+  }
+  for (const [top,caption,options] of [
+    ['재원관리번호','(기타)',{}],['제원관리번호','1제원승인번호)',{score:.97}],
+    ['12제원관리번호형식승인번호',null,{score:.94}],['재원관리번호',exact,{captionScore:.65}],
+    ['재원관리번호',exact,{labelScore:.75}],['재원관리번호',exact,{value:code.slice(1)}],
+    ['재원관리번호',exact,{other:'소유자'}],['재원관리번호',exact,{other:'연락처'}],
+    ['재원관리번호',exact,{other:code}],['재원관리번호',exact,{dy:80}],['재원관리번호',exact,{dx:250}],
+    ['재원관리번호',exact,{dx:-80}],['재원관리번호',exact,{text:'제원관리번호 '+code.slice(0,-1)+'5'}]
+  ]) {
+    const {extra,e} = scan(top,caption,options);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,null);
+  }
+  assert.equal(read({text:'재원관리번호\n(형식승인번호) '+code}).e.specManagementNumber,null);
+});

@@ -25,7 +25,7 @@
   const inputs = Object.fromEntries(Object.keys(review.read()).map(k=>[k,k==='name'?field('model'):control(k)]).filter(([,el])=>el));
   const dateKeys = ['modelYear','firstRegistrationDate'];
   const norm = value => String(value ?? '').normalize('NFKC').replace(/\s/g,'').toUpperCase();
-  let owner, initial, initialInput;
+  let owner, initial, initialInput, assisted=false;
   function allowed(){
     return owner && snoteVehicleSameView(owner) && ['admin','dealer'].includes(currentUser?.role) &&
       !window.SnoteSharedVehicleDetail?.active() && canManageCar(owner.car);
@@ -48,7 +48,7 @@
   }
   for (const k of ['registrationFormat','manufactureYearMonth'])field(k).addEventListener('input',sync);
   function reset(){
-    owner=initial=initialInput=null;
+    owner=initial=initialInput=null;assisted=false;
     toggle.hidden=true;
     expand(false);
     field('model').value='';
@@ -91,6 +91,7 @@
     }
     if(!changed.length||!car.registrationEvidence&&!changed.some(k=>inputs[k]))return null;
     const result={...car.registrationEvidence,...changes};
+    if(assisted)result.assisted=true;
     // Format and production month are shared with the existing edit form.
     // Include them even when the scan confirmed an already filled control.
     for(const key of ['format','manufactureYearMonth'])if(data[key])result[key]=data[key];
@@ -103,8 +104,9 @@
     }
     return patch;
   }
-  function populate({data,derived},zero){
+  function populate({data,derived,assisted:compared},zero){
     if(!allowed())return false;
+    if(compared)assisted=true;
     const before=review.read(), kept=Object.entries(inputs).filter(([,input])=>input.value!=='').map(([k,input])=>[k,input.value]);
     review.populate(data,zero,derived);
     if(data.model)field('model').value=data.model;

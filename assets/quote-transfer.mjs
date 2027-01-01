@@ -149,6 +149,12 @@ export function quoteRelief(input, eco, grossWon, manualEV = false, ecoVersion, 
     return {eco:{...eco,status:'확인 필요',dateConflict:true,
       reason:'이전등록일이 고객 취득일보다 빠릅니다. 두 날짜를 확인해 주세요.'},discountWon:0};
   }
+  // An inferred registration is a draft even if the inferred name happens
+  // to select a unique certified row. Never promote it via a catalog match.
+  if (technology === 'BEV' && input.registrationCompared === false) {
+    return {eco:{status:'확인 필요',pendingComparison:true,
+      reason:'등록증 원본 대조 전에는 전기차 감면을 적용하지 않습니다.'},discountWon:0};
+  }
   const capWon = evQuoteCapWon(acquiredOn);
   const through = reviewedQuoteDay(ecoVersion,renewal);
   const identified = capWon > 0 && !!through &&

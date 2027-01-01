@@ -3411,7 +3411,17 @@ const snote200BrowserOCR=zc77RunAutoRegistrationOCR;
 // reopen the same file in vehicle detail without running OCR again.
 const snote201FormatChecks=new WeakMap();
 let snote201FormatRevision=0;
-$('zc-auto-reg-overlay').addEventListener('input',()=>{snote201FormatRevision++;});
+$('zc-auto-reg-overlay').addEventListener('input',event=>{
+ snote201FormatRevision++;
+ const changed=event.target.dataset.zcOcrField;
+ if(!['vin','plate','model','registrationFormat'].includes(changed)&&event.target.id!=='zc-auto-reg-tax-make')return;
+ const check=snote201FormatChecks.get(zcAutoRegFile);
+ if(!check?.fill)return;
+ for(const [key,value] of Object.entries(check.fill)){
+  if(key!==changed&&$('zc-auto-reg-'+key)?.value===value)zc77SetField(key,'','','bad');
+ }
+ check.fill=null;
+});
 function snote201FormatKey(fields){
  return JSON.stringify(zc77Fields.map(k=>String(fields[k]||'').trim()));
 }
@@ -3453,7 +3463,7 @@ async function snote201CheckWizardFormat(file,active,revision,info){
  const actor=currentUser,read=()=>Object.fromEntries(zc77Fields.map(k=>[k,$('zc-auto-reg-'+k).value.trim()]));
  const fields=read(),key=snote201FormatKey(fields);
  const valid=()=>active()&&currentUser===actor&&revision===snote201FormatRevision&&!zc77Touched.size&&key===snote201FormatKey(read());
- const check={actor,revision,key,scope:window.snoteVehicleTaxonomyBridge?.context()?.key,result:{blocked:true,note:'등록증의 차량 정보와 입력값을 확인하세요.'}};
+ const check={actor,revision,key,assisted:!!info?.cross,fill:info?.cross?.fill,scope:window.snoteVehicleTaxonomyBridge?.context()?.key,result:{blocked:true,note:'등록증의 차량 정보와 입력값을 확인하세요.'}};
  snote201FormatChecks.set(file,check);
  if(!valid())return;
  // Two identifiers must not refer to different saved vehicles.
@@ -3625,7 +3635,7 @@ async function continueAutoRegistration(){
  const closing=closeAutoRegistration({animate:true}),serial=zc77OcrSerial;
  if(!await closing||currentUser!==actor||route!==targetRoute||snote220RegistrationSession!==registration||zc77OcrSerial!==serial||isAccountant())return;
  if(await openAdd()===false||currentUser!==actor||route!==targetRoute)return;
- window.SnotePurchaseDocument?.offer(file);
+ window.SnotePurchaseDocument?.offer(file,!!snote201FormatChecks.get(file)?.assisted);
  if(plate)$('new-plate').value=plate;
  if(year){$('new-year').value=year;newYearTouched=true}
  if(vin)$('new-vin').value=vin;
@@ -4761,6 +4771,7 @@ async function snoteSaveRegistrationEvidence(job){
 }
 const snote334LearnedFamilies=new WeakMap();
 function snote334IndependentFamily(car){
+ if(car.registrationEvidence?.assisted)return false;
  const learned=snote334LearnedFamilies.get(car);
  return !learned||car.make!==learned.make||car.group!==learned.group;
 }
@@ -4815,7 +4826,24 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
   const detail=window.SnoteRegistrationDetail, extra=await detail?.prepare(fields);
   if(!job.current())return false;
   const before=snote334RegistrationDraftValues(),rows=[];
+  // Reuse the verified local identifiers for a *draft* only. An inferred
+  // value must never authorize verification, an automatic save or a vote.
+  const prior=!needsLocalIdentity&&snote201FormatChecks.get(file);
+  let cross=null;
+  if(needsLocalIdentity&&extra?.data&&identityCheck==='match'&&local.vin&&!job.dirty&&
+     !extra.data.conflicts?.length&&detail.verified(view.car,fields,identityCheck)){
+   cross=snoteRegistrationCrossCheck({...extra.data,vin:local.vin,plate:local.plate});
+   if(cross&&!cross.blocked){
+    const supplied=cross.fill;
+    if(supplied.model&&!$('detail-evidence-model')?.value)extra.data.model=supplied.model;
+    if(supplied.registrationFormat&&!before.registrationFormat)extra.data.registrationFormat=supplied.registrationFormat;
+    if(!Object.keys(supplied).some(k=>extra.data[k]===supplied[k]))cross=null;
+   }
+  }
+  const assisted=!!(prior?.assisted||cross);
+  if(extra&&assisted)extra.assisted=true;
   for(const key of zc77Fields){
+   if(key==='model'&&cross?.fill?.model&&before.model)continue;
    const sourceKey=key==='year'?'modelYear':key;
    if(fields.taxEvidence?.conflicts?.includes(sourceKey))continue;
    // Use the same validated cells as a new purchase. Do not revive a
@@ -4830,7 +4858,7 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
   const idConflict=plateMismatch||different.some(row=>row.key==='vin')||['plate','vin'].some(k=>fields[k]&&!zc77Valid(k,fields[k]));
   const evidence=extra?.data||fields,format=evidence.registrationFormat;
   let check=null;
-  if(!idConflict&&format&&(!before.registrationFormat||before.registrationFormat===format)&&
+  if(!assisted&&!idConflict&&format&&(!before.registrationFormat||before.registrationFormat===format)&&
      (!needsLocalIdentity||identityCheck==='match')&&detail?.verified(view.car,fields,identityCheck)){
    // Saved identifiers never become observations. The local reader must
    // confirm them on this image, or the existing wizard result is reused.
@@ -4850,7 +4878,7 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
    job.expected=snoteVehicleDraftSignature();snoteRefreshVehiclePresentation();
    // Identifier cells are masked before transmission. A returned number
    // can never substitute for a local match on the source document.
-   if((!needsLocalIdentity||identityCheck==='match')&&result?.changed&&!result.conflict&&!job.dirty&&!different.length&&empty.every(row=>['registrationFormat','manufactureYearMonth','year'].includes(row.key))&&detail.verified(view.car,fields,identityCheck)){
+   if(!assisted&&(!needsLocalIdentity||identityCheck==='match')&&result?.changed&&!result.conflict&&!job.dirty&&!different.length&&empty.every(row=>['registrationFormat','manufactureYearMonth','year'].includes(row.key))&&detail.verified(view.car,fields,identityCheck)){
     saved=await snoteSaveRegistrationEvidence(job);
     if(!job.current())return false;
    }
@@ -4863,6 +4891,7 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
    applied++;
   }
   let copy=saved?'등록증 추출 정보를 저장했습니다.':applied?'등록증 분석값을 입력했습니다. 아직 저장 전입니다. 변경사항 저장을 눌러 완료해 주세요.':rows.length?'기존 정보는 변경하지 않았습니다.':'등록증 정보가 기존 입력과 일치합니다. 인식되지 않은 항목은 직접 확인해 주세요.';
+  if(cross?.note)copy+=' '+cross.note;
   if(check?.note)copy+=' '+check.note;
   if(classified)copy+=' 제조사와 차명을 확인한 뒤 변경사항을 저장하세요.';
   snote334RegistrationStatus(job,copy,check?.blocked?'warning':applied?'success':'info');if(applied){$('design-vehicle-primary')?.focus({preventScroll:true});toast(copy);}else if(!rows.length)toast(copy);return applied>0;
