@@ -465,6 +465,59 @@
       }
     }finally{source.width=source.height=line.width=line.height=0;}
   }
+  // Draft only. Run after both local identifiers agree, with the kor
+  // worker alone, an empty fuel field and no conflicting evidence.
+  async function readPrintedHybrid(worker,bitmap,sheet,live,ids,missingFuel){
+    const spec=sheet.boxes[3];
+    if(!live()||missingFuel!==true||!ids?.vin||!ids?.plate||!spec||spec.layout==='modern'||spec.dividersY?.length!==5)return;
+    const {width,height,rules}=spec,top=spec.dividersY[4];
+    if(!rules?.length || !(top>0 && top<height))return;
+    const row=rules.filter(([,y,,h])=>y<=top&&y+h>=height).sort((a,b)=>a[0]-b[0]);
+    if(row.length!==3||row[1][0]<.43*width||row[1][0]>.57*width||
+       row[2][0]<.65*width||row[2][0]>.84*width||spec.x<0||spec.x+width>sheet.width*.6||
+       spec.y+height>sheet.height||spec.y<=sheet.boxes[2].y+sheet.boxes[2].height)return;
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+    try{
+      await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
+      let first;
+      for(const [factor,contrast,inset] of [[3.4,1.8,0],[3.5,1.6,.015],[5,1.4,.03]]){
+        const start=Math.ceil(row[1][0]+row[1][2]+width*inset);
+        const cell={x:spec.x+start,y:spec.y+top+1,width:width-start,
+          height:Math.floor((height-top-2)*.48),map:spec.map};
+        if(!live()||cell.height<6||cell.width<18)return;
+        canvas.width=Math.ceil((cell.width+16)*factor);
+        canvas.height=Math.ceil((cell.height+16)*factor);
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(factor,factor);
+        if(!paint(ctx,bitmap,sheet,cell,factor,8,8))return;
+        balance(ctx,canvas.width,canvas.height,null,contrast);
+        const dx=Math.floor((spec.x+row[2][0]-cell.x+8)*factor);
+        if(dx<0||dx+Math.ceil(row[2][2]*factor)>canvas.width)return;
+        // Flatten the measured divider without erasing dark characters
+        // that cross it. All three complete readings must agree.
+        const frame=ctx.getImageData(0,0,canvas.width,canvas.height),px=frame.data;
+        for(let x=dx;x<dx+Math.ceil(row[2][2]*factor);x++){
+          let sum=0,n=0;
+          for(let y=Math.ceil(factor*8);y<=Math.floor((8+cell.height)*factor);y++){
+            sum+=px[4*(y*canvas.width+x)];n++;
+          }
+          for(let y=0;y<canvas.height;y++){
+            const p=(y*canvas.width+x)*4;
+            px[p]=px[p+1]=px[p+2]=255+(px[p]-sum/n)*1.65;
+          }
+        }
+        ctx.putImageData(frame,0,0);
+        const {data}=await worker.recognize(canvas);
+        const text=data.text.trim().replace(/\s/g,'');
+        if(!live()||!(data.confidence>=85)||!data.symbols?.length||
+           !data.symbols.every(s=>s.confidence>=90)||
+           !/^[|.:_\-]?하이브리드\((?:휘발유|경유|LPG|엘피지)\+전기\)$/.test(text))return;
+        const value=text.replace(/^[|.:_\-]/,'');
+        if(first&&first!==value)return;
+        first=value;
+      }
+      return first;
+    }finally{canvas.width=canvas.height=0;}
+  }
   // Intersect a missing value with the approved lower grid. The seat
   // count moved from the left of row five to the right of row three.
   function specRetryCell(spec,key){
@@ -1100,6 +1153,13 @@
               const value=await readLocalCell(worker,bitmap,plan,field,live);
               if(!live())return unknown;
               if(value)(ids.localSpecs??={})[field]=value;
+            }
+            if(missingSpecs.fuelType===true&&plan.boxes[3].dividersY?.length===5&&live()){
+              await worker.reinitialize?.(['kor'],1);
+              if(!live())return unknown;
+              const fuel=await readPrintedHybrid(worker,bitmap,plan,live,ids,missingSpecs.fuelType);
+              if(!live())return unknown;
+              if(fuel)(ids.localSpecs??={}).fuelType=fuel;
             }
           }
         }

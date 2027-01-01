@@ -251,6 +251,8 @@
      if(crop.identifiers&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
        const missingSpecs=crop.hasSpecs&&!conflicts.size?{
+         fuelType:!raw.fuelType&&!fields.extra?.fuelType&&!!raw.displacementCc&&
+           !!raw.specManagementNumber&&!!raw.seatingCapacity,
          seatingCapacity:raw.seatingCapacity==null||raw.seatingCapacity==='',
          specManagementNumber:raw.specManagementNumber==null||raw.specManagementNumber===''
        }:null;
@@ -260,7 +262,7 @@
        if(local.localSpecs&&local.vin&&local.plate&&!conflicts.size&&
           (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)){
          if(missingSpecs){
-           for(const key of ['seatingCapacity','specManagementNumber']){
+           for(const key of ['seatingCapacity','specManagementNumber','fuelType']){
              if(missingSpecs[key]&&local.localSpecs[key])raw[key]=local.localSpecs[key];
            }
          }else if(!crop.hasSpecs&&!raw.seatingCapacity&&!raw.specManagementNumber){

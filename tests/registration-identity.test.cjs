@@ -532,3 +532,20 @@ test('a failed segmentation never votes or replaces a successful first pass',asy
   assert.deepEqual(await scan([low,...split(vin,91),[vin,95]]),both);
   assert.deepEqual(await scan([...failed,...twice(vin)],{cancel:true}),{});
 });
+
+test('legacy fuel retry requires three complete printed hybrid readings, two identifiers and an empty cell',async()=>{
+  const fuel='하이브리드(휘발유+전기)';
+  const high=word(fuel,89);
+  const scan=async (extra,options={})=>check({fill:true,missingSpecs:{fuelType:true},spec:lowerTable(),
+    vins:twice(vin),plates:[...twice(plate),...extra],...options});
+  const three=[high,word('|'+fuel,90),word(fuel,91)];
+  assert.equal((await scan(three)).result.localSpecs.fuelType,fuel);
+  const weak=word(fuel,95);
+  weak[2][3].confidence=89;
+  for(const last of [word(fuel,84),weak,word('하이브리드(경유+전기)',96),word('휘발유+전기',99),word('전기',99)]){
+    assert.equal((await scan([high,high,last])).result.localSpecs,undefined);
+  }
+  for(const options of [{vins:[]},{plates:[]},{spec:lowerTable(true)},{missingSpecs:{}},{fill:false}]){
+    assert.equal((await scan(three,options)).models.includes('kor'),false);
+  }
+});
