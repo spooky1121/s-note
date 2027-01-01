@@ -548,7 +548,7 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
     // digit (e.g. a 2 in a two-digit count). Neither response is allowed to
     // promote this partial count. Leave it for the independent cell reader.
     const proposed=entries.get('seatingCapacity');
-    if(proposed?.fixed.value<10&&proposed.used.some((n,i,words)=>{
+    if(proposed?.fixed.value<10&&Array.isArray(proposed.used)&&proposed.used.some((n,i,words)=>{
       const u=words[i+1];
       return !n.circled&&n.original===String(proposed.fixed.value)&&u?.text==='명'&&
         u.confidence!=null&&u.confidence<.7&&u.x0-n.x1<.4*u.h;

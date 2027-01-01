@@ -145,3 +145,10 @@ test('complete two-digit counts, clear units and separated single digits survive
     assert.equal(taxEvidence.maxPayloadKg,550);
   }
 });
+
+test('a text-only count has no geometry and must not discard the other tax fields',()=>{
+  const {taxEvidence,extra}=extractRegistrationReport({text:'승차정원 5 명\n총중량 1600 kg'},{},true);
+  assert.equal(taxEvidence.seatingCapacity,5);
+  assert.equal(extra.seatingCapacity,5);
+  assert.equal(taxEvidence.grossWeightKg,1600);
+});
