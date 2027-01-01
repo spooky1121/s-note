@@ -60,7 +60,7 @@
     document.getElementById('snote-car-news')?.remove();
   }
   function attach() {
-    if (!context()) return;
+    if (document.hidden || !context()) return;
     let target = document.getElementById('snote-car-news');
     if (!target) {
       target = document.createElement('div');
@@ -77,7 +77,7 @@
       style.href = 'assets/car-news.css?v=2.417';
       const script = document.createElement('script');
       script.async = true;
-      script.src = 'assets/car-news.js?v=2.417';
+      script.src = 'assets/car-news.js?v=2.422';
       script.onload = script.onerror = () => {
         loading = false;
         if (root.SnoteCarNews) return attach();

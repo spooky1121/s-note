@@ -527,7 +527,7 @@
     const v=key(value).replace(/-/g,'');
     return /^(?:[가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(v)?v:'';
   };
-  // A partial OCR result can only select an existing VIN. Both reads must
+  // An exact vehicle match can also resolve a shorter line. Both reads must
   // contain the serial and the first three characters, in the right order.
   function supportsVin(vin,partial){
     if(typeof partial!=='string'||!/^[A-HJ-NPR-Z0-9]{8,12}\d{4}$/.test(partial)||
@@ -540,10 +540,175 @@
     }
     return true;
   }
+  // Two photographs of the *same* car can show different portions of
+  // the table. A different serial, plate, title or type is never eligible.
+  const unreliable=row=>!!(row?.reviewed===false||row?.assisted||row?.conflicts?.length||row?.recheckSeat||row?.restoredVin);
+  // A fresh scan has no review flag yet. Stored evidence must explicitly
+  // attest to a review before it can inform a different observation.
+  const reviewedRecord=facts=>facts?.reviewed===true&&!unreliable(facts);
+  function specPair(data){
+    const n=data?.seatingCapacity;
+    if(typeof n!=='number'&&!(typeof n==='string'&&/^\d{1,2}$/.test(n)))return;
+    const seats=Number(n),code=clean(data?.specManagementNumber);
+    if(unreliable(data)||!Number.isInteger(seats)||seats<1||seats>60||
+       !/^(?:[A-Z]?\d{2,3}-\d-\d{5}-\d{4}-\d{4}|0\d[A-HJ-NPR-Z]-2-\d{5}-\d{4}-[1-4][1-4]\d{2})$/.test(code))return;
+    return {seatingCapacity:seats,specManagementNumber:code};
+  }
+  // A spec code alone is not a seat count. Use independently reviewed
+  // cars only and require the same normalized title, variant, engine,
+  // gross weight and VIN descriptor. Never infer a new spec code here.
+  function seatConsensus(input,records){
+    if(unreliable(input)||!Array.isArray(records)||input.seatingCapacity!=null&&input.seatingCapacity!=='')return;
+    const spec=specPair({...input,seatingCapacity:1})?.specManagementNumber;
+    const vin=fullVin(input.vin),plate=plateKey(input.plate),engine=key(input.engineType);
+    const name=titleKey(input.model),format=formatKey(input.registrationFormat),weight=input.grossWeightKg;
+    if(!spec||!name||!format||!engine||!vin||!plate||!Number.isInteger(weight)||weight<300||weight>60000)return;
+    const samples=new Map(),plates=new Map(),sources=new Set();
+    let seats;
+    for(const car of records){
+      const e=car?.registrationEvidence;
+      if(!car?.id||!reviewedRecord(e)||e.specManagementNumber!==spec)continue;
+      const v=fullVin(car.vin),p=plateKey(car.plate);
+      if(!v||!p||v===vin||p===plate||v.slice(0,8)!==vin.slice(0,8))continue;
+      if(titleKey(e.name)!==name||formatKey(e.format)!==format||formatKey(car.registrationFormat)!==format||
+         key(e.engineType)!==engine||e.grossWeightKg!==weight)continue;
+      const pair=specPair(e);
+      if(!pair)continue;
+      if(seats&&seats!==pair.seatingCapacity||sources.has(car.id)||
+         samples.has(v)&&samples.get(v)!==p||plates.has(p)&&plates.get(p)!==v)return;
+      seats=pair.seatingCapacity;
+      sources.add(car.id);samples.set(v,p);plates.set(p,v);
+    }
+    if(samples.size>=5)return {seatingCapacity:seats,count:samples.size};
+  }
+  function photoHistory(){
+    let scope,epoch=0;
+    const readings=new Map();
+    const reset=()=>{readings.clear();scope=null;epoch++;};
+    const lifetime=30*60*1000;
+    async function compare(context,input,records,live){
+      if(scope!==context){reset();scope=context;}
+      const ticket=epoch,vin=fullVin(input.vin),plate=plateKey(input.plate);
+      const title=titleKey(input.model),format=formatKey(input.registrationFormat);
+      if(!context||!vin||!plate||!title||!format||!live()||unreliable(input))return;
+      // No raw identifier, file or customer is retained in this tab.
+      const hash=await root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(
+        JSON.stringify([context,vin,plate,title,format])));
+      if(ticket!==epoch||!live())return;
+      const id=new Uint8Array(hash).join('.'),now=Date.now();
+      for(const [key,row] of readings)if(now-row.time>=lifetime||now<row.time)readings.delete(key);
+      let prior=readings.get(id),source='같은 차량의 이전 사진';
+      if(prior?.blocked)return;
+      const agrees=(a,b)=>(!a.seatingCapacity||Number(a.seatingCapacity)===b.seatingCapacity)&&
+        (!a.specManagementNumber||a.specManagementNumber===b.specManagementNumber);
+      const reject=()=>{
+        if(!readings.has(id)&&readings.size>=512)readings.delete(readings.keys().next().value);
+        readings.set(id,{time:Date.now(),blocked:true});
+      };
+      for(const car of records||[]){
+        const v=fullVin(car?.vin),p=plateKey(car?.plate);
+        if(v!==vin&&p!==plate)continue;
+        const e=car.registrationEvidence;
+        if(v!==vin||p!==plate||titleKey(e?.name)!==title||formatKey(e?.format||car.registrationFormat)!==format||
+           car.registrationFormat&&formatKey(car.registrationFormat)!==format)return reject();
+        const saved=reviewedRecord(e)&&specPair(e);
+        if(!saved||prior&&!agrees(prior,saved))return reject();
+        prior=saved;source='같은 차량의 저장 기록';
+      }
+      if(prior&&!agrees(input,prior))return reject();
+      const pair=specPair(input);
+      if(pair){
+        if(!readings.has(id)&&readings.size>=512)readings.delete(readings.keys().next().value);
+        readings.set(id,{...pair,time:now});
+        return {forget:()=>{if(ticket===epoch)readings.delete(id);}};
+      }
+      if(!prior){
+        const learned=seatConsensus(input,records);
+        if(!learned)return;
+        return {fill:{seatingCapacity:learned.seatingCapacity},source:'원본 확인 차량 '+learned.count+'대의 동일 제원',
+          forget:()=>{if(ticket===epoch)reject();}};
+      }
+      const fill={};
+      for(const field of ['seatingCapacity','specManagementNumber']){
+        if(input[field]==null||input[field]==='')fill[field]=prior[field];
+      }
+      if(Object.keys(fill).length)return {fill,source,forget:()=>{if(ticket===epoch)reject();}};
+    }
+    return {reset,compare};
+  }
+  // Rebuild on each comparison from the current user's visible, saved
+  // records. Edits, revocations, and deletions cannot leave stale votes.
+  // Positions 4–8 describe the vehicle. Position 9 may be a check digit.
+  // Never learn the serial or a check digit as an option.
+  function vinPattern(input,records,fragments=[]){
+    const none={count:0,positions:[],note:''};
+    if(!input||unreliable(input)||!Array.isArray(records))return none;
+    const title=titleKey(input.model),format=formatKey(input.registrationFormat);
+    const vin=fullVin(input.vin),plate=plateKey(input.plate);
+    if(!title||!format||input.vin&&!vin||input.plate&&!plate)return none;
+    const broken=!vin&&plate&&Array.isArray(fragments)&&fragments.length>=2&&
+      fragments.every(v=>typeof v==='string'&&/^[A-HJ-NPR-Z0-9]{10}\d{6}$/.test(v)&&v===fragments[0]);
+    if(!vin&&!broken)return none;
+    const sample=vin||fragments[0],wmi=sample.slice(0,3),yearPlant=sample.slice(-8,-6);
+    const vehicles=new Map(),numbers=new Map(),sources=new Set(),all=new Set();
+    for(const car of records){
+      if(!car?.id)continue;
+      const id=fullVin(car.vin),number=plateKey(car.plate),facts=car.registrationEvidence;
+      if(!vin&&plate===number)return none; // exact identities use the stricter lookup below
+      if(!id)continue;
+      all.add(id);
+      if(id===vin||number&&number===plate||!id.startsWith(wmi)||id.slice(9,11)!==yearPlant||
+         !reviewedRecord(facts)||titleKey(facts.name)!==title||
+         formatKey(car.registrationFormat||facts.format)!==format||
+         facts.format&&formatKey(facts.format)!==format)continue;
+      const option=[car.make,car.group,car.generation,car.grade,car.subgrade||car.trim].map(key);
+      if(!option[0]||!option[1]||!option[2])continue;
+      const family=JSON.stringify(option.slice(0,3));
+      const label=option[3]||option[4]?JSON.stringify(option.slice(3)):'';
+      if(numbers.has(number)&&numbers.get(number)!==id||sources.has(car.id))return none;
+      if(number)numbers.set(number,id);
+      sources.add(car.id);
+      const prior=vehicles.get(id);
+      if(prior&&(prior.label!==label||prior.family!==family))return none;
+      vehicles.set(id,{family,label,descriptor:id.slice(3,8)});
+    }
+    const rows=[...vehicles.values()],count=rows.length;
+    if(!count||rows.some(r=>r.family!==rows[0].family))return none;
+    const options=new Map(),positions=[];
+    for(const {label,descriptor} of rows){
+      if(!label)continue;
+      if(!options.has(label))options.set(label,[]);
+      options.get(label).push(descriptor);
+    }
+    const ready=[...options.values()].filter(group=>group.length>=5);
+    for(let i=0;i<5;i++){
+      const stable=new Set(ready.map(group=>one(new Set(group.map(d=>d[i])))).filter(Boolean));
+      if(stable.size>=2)positions.push(i+4);
+    }
+    const result={count,positions,note:'같은 차명·형식의 연식·공장 일치 표본 '+count+'대'+
+      (count<5?' / 5대':positions.length?' · 트림별 차이 후보 '+positions.join(', ')+'번째 문자':'')};
+    if(count<5||vin||rows.some(r=>r.descriptor===sample.slice(3,8)))return result;
+    // The OCR must already include the WMI and every character from
+    // position nine to the end. Rebuild only one clipped descriptor glyph.
+    const candidates=new Set(),short=sample.slice(3,7);
+    for(const {descriptor} of rows){
+      for(let i=0;i<5;i++)if(descriptor.slice(0,i)+descriptor.slice(i+1)===short)candidates.add(descriptor);
+    }
+    const descriptor=one(candidates);
+    if(!descriptor)return result;
+    const support=rows.filter(r=>r.descriptor===descriptor).length;
+    if(support<5)return result;
+    const value=wmi+descriptor+sample.slice(-9);
+    if(!fullVin(value)||all.has(value)||!supportsVin(value,sample))return result;
+    // Where position 9 is a check character, require arithmetic agreement.
+    // A missing check character can never be supplied by this process.
+    if(!/^[0-9X]$/.test(value[8])||root.SnoteRegistrationCrop?.checkDigit?.(value)!==true)return result;
+    return {...result,vin:value,note:'같은 차명·형식 '+support+'대의 공통 문자와 원본 끝 6자리 대조'};
+  }
   function crossCheck(input,records,partial=[]){
     const empty={fill:{},note:'',blocked:false};
     const blocked={fill:{},note:'기존 차량 기록과 등록증 정보가 달라 자동 보완을 보류했습니다.',blocked:true};
-    if(!input||input.conflicts?.length||!Array.isArray(records)||!records.length)return empty;
+    if(!input||unreliable(input)||!Array.isArray(records)||!records.length)return empty;
     const vin=fullVin(input.vin),plate=plateKey(input.plate),title=titleKey(input.model);
     const format=formatKey(input.registrationFormat);
     if(input.vin&&!vin||input.plate&&!plate||input.model&&!title||input.registrationFormat&&!format||
@@ -561,14 +726,14 @@
         if(exact)return blocked;
         continue;
       }
-      if(facts?.assisted){
+      if(unreliable(facts)){
         // Identity conflicts still veto a suggestion. Never count an inferred
         // title/format as an independent observation on another document.
         if(exact)return blocked;
         continue;
       }
-      if(exact)matches.push(row);
-      else if(row.title&&row.format&&(!title||title===row.title)&&(!format||format===row.format))cohort.push(row);
+      if(exact)matches.push({...row,reviewed:reviewedRecord(facts)});
+      else if(reviewedRecord(facts)&&row.title&&row.format&&(!title||title===row.title)&&(!format||format===row.format))cohort.push(row);
     }
     const makeFits=model=>{
       if(!input.manufacturer)return true;
@@ -580,7 +745,10 @@
       const row=matches[0],fill={};
       if(vin&&row.id&&vin!==row.id||plate&&row.number&&plate!==row.number||
          title&&row.title&&title!==row.title||format&&row.format&&format!==row.format)return blocked;
-      if(!vin){
+      if(!row.reviewed){
+        // An old record can disprove an identity but cannot supply one.
+        if(!vin||row.id!==vin)return empty;
+      }else if(!vin){
         if(!row.id||row.title!==title||row.format!==format||!makeFits(row.model)||
            !partial.every(v=>supportsVin(row.id,v)))return empty;
         fill.vin=row.id;
@@ -592,6 +760,10 @@
       // The matching car may itself have a blank. It neither votes nor
       // prevents comparison with five *other* complete vehicles.
       if(!vin||row.id!==vin||!makeFits(row.model||input.model))return empty;
+    }
+    if(!vin&&makeFits(input.model)){
+      const result=vinPattern(input,records,partial);
+      if(result.vin)return {fill:{vin:result.vin},note:result.note,blocked:false};
     }
     // Prefixes identify a range of vehicles, never a serial number. Demand
     // the other printed field and agreement on the exact remaining value.
@@ -608,6 +780,16 @@
     if(rows.length<5||rows.some(r=>r.title!==first.title||r.format!==first.format)||!makeFits(first.model))return empty;
     const fill=title?{registrationFormat:first.registrationFormat}:{model:first.model};
     return {fill,note:'차대번호 앞 8자리와 '+(title?'차명':'형식')+'이 같은 '+rows.length+'대 일치',blocked:false};
+  }
+  // Model years repeat every 30 years. Require a separately observed
+  // four-digit year and a domestic VIN that uses the year convention.
+  function printedModelYear(data,vin){
+    const y=data?.printedYearCandidate;
+    if(!/^20\d{2}$/.test(y)||data.modelYear||data.manufactureYear||data.manufactureYearMonth||
+       data.conflicts?.length||!fullVin(vin)||!/^(?:KM[HJT]|KN[ADHM])/.test(vin))return '';
+    const index='Y123456789ABCDEFGHJKLMNPRSTVWX'.indexOf(vin[9]);
+    if(index<0||Number(y)!==2000+index||Number(y)>new Date().getFullYear()+1)return '';
+    return String(y);
   }
   function vehicleKeys(fields,company){
     const token=async value=>{
@@ -636,7 +818,7 @@
   async function compareFormat(fields,{valid=()=>true,official=null}={}){
     const empty={family:null,blocked:false,learned:false,note:''};
     const bridge=root.snoteVehicleTaxonomyBridge,format=formatKey(fields.registrationFormat);
-    if(!format||fields.conflicts?.length||!bridge?.format||!valid())return empty;
+    if(!format||unreliable(fields)||!bridge?.format||!valid())return empty;
     try{
       const ctx=bridge.context();
       if(!ctx?.canWrite)return empty;
@@ -652,10 +834,16 @@
       const family=n>=5&&top*2>n?knownFamily(answer.familyCode):null;
       if(!family)return {...empty,note:n<5?'형식 표본 '+n+'/5대':'형식 표본 '+n+'대 · 과반수 대기'};
       const brand=direct||classify(family.group,family.make);
+      if(!own&&!official&&/^\d{2,3}$/.test(format))return {...empty,blocked:true,note:'짧은 숫자 형식은 차명과 제조사를 먼저 대조하세요.'};
       const conflict=own&&family.familyCode!==own||official&&
         (official.group!==family.group||official.make!==family.make)||
         brand&&brand.make!==family.make||fields.manufacturer&&(!brand||!sameMaker(brand,fields.manufacturer));
       const note='형식 표본 '+n+'대 중 '+top+'대 일치';
+      // Unconfirmed OCR votes are diagnostic only. Even if all provisional
+      // votes favored the winner, it must still have a confirmed majority.
+      const checked=answer.confirmedCount;
+      if(!conflict&&!own&&!official&&(!Number.isSafeInteger(checked)||checked<5||checked>n||
+          2*(top-(n-checked))<=checked))return {...empty,note:note+' · 원본 확인 표본 대기'};
       if(conflict)return {...empty,blocked:true,note:note+' · '+family.make+' '+family.group+'와 등록증 정보가 달라 자동 선택을 보류했습니다.'};
       return {family,blocked:false,learned:!own&&!official,note};
     }catch{
@@ -666,7 +854,7 @@
   // the saved vehicle, membership and catalog pair before changing a vote.
   async function confirmFormat(car,ctx){
     const bridge=root.snoteVehicleTaxonomyBridge,format=formatKey(car.registrationFormat);
-    if(!car.id||!format||!car.make||!car.group||!bridge?.format||!ctx?.canWrite)return false;
+    if(!reviewedRecord(car.registrationEvidence)||!car.id||!format||!car.make||!car.group||!bridge?.format||!ctx?.canWrite)return false;
     try{
       const rows=root.SnoteVehicleCatalog.rows().filter(r=>r.make===car.make&&r.group===car.group);
       const code=one(new Set(rows.map(familyCode)));
@@ -682,5 +870,5 @@
       /^(?:(?:현대|기아)(?:자동차)?\s*)?(?:포터\s*(?:2|II)|봉고\s*(?:3|III))(?![A-Z0-9])/i.test(clean(name))
       &&!/미니버스|승합/.test(clean(name)));
   }
-  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat,crossCheck});
+  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat,crossCheck,vinPattern,printedModelYear,photoHistory});
 });

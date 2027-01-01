@@ -89,6 +89,13 @@
       const y=Math.round(image.height/2+(plan.cy-cy)*scale+(first.y-plan.height/2)*ratio);
       const pitch=(third.y-first.y)*ratio/2,span=Math.round(second.width*ratio);
       const localSpecs=probe(image,{x,y,span,pitch,inset});
+      if(!localSpecs&&plan.boxes[2].trackedAddress&&!inset&&
+         plan.angle===0&&plan.cx===scene.cx&&plan.cy===scene.cy&&
+         plan.scale===scene.scale&&plan.width===scene.image.width&&plan.height===scene.image.height){
+        const [first,second,third]=plan.boxes;
+        const cells=probe(scene.image,{x:second.x,y:first.y,span:second.width,pitch:(third.y-first.y)/2});
+        if(cells)return {...plan,localSheet:{...plan,boxes:[null,null,{...third,localSpecs:cells}]}};
+      }
       if(!localSpecs)return plan;
       const boxes=[null,null,{y:y+2*pitch,height:pitch,localSpecs}];
       return {...plan,localSheet:{width:image.width,height:image.height,cx,cy,scale,angle:0,boxes}};
@@ -707,18 +714,23 @@
   // alone then cannot tell "half a row down" from "half a row up". Require
   // long values in every preceding left column, the same offset in the
   // first right column, and one short value after the last long value.
-  function boundarySeat(bitmap,sheet,src,factor,topTrim=false,pairedShift=false){
+  function boundarySeat(bitmap,sheet,src,factor,topTrim=false,pairedShift=false,raised=0,level=false){
     const spec=sheet.boxes[3],seat=spec.layout==='modern'?3:4;
     const cuts=[0,...spec.dividersY,spec.height],shifts=[];
-    let alignedRight=0;
+    let alignedRight=0,firstRight;
+    const centers=[];
     const ctx=src.getContext('2d',{willReadFrequently:true});
     // i=0 verifies the opposite value column on the first paired row.
     // On a tilted modern print the opposite column provides all three
     // offsets independently, including the last row beside the count.
-    for(let i=pairedShift?-2:0;i<=seat;i++){
-      const right=i<=0,k=right?1-i:i,y=cuts[k],dy=cuts[k+1]-y,extra=Math.round(dy*.58);
+    // A shift near half a row can also be an upward overprint on the
+    // old form. Confirm the upper rule against both opposite dimensions
+    // and all three long measurements directly above the count.
+    for(let i=pairedShift?-2:raised?-1:0;i<=seat;i++){
+      const right=i<=0,k=right?1-i:i,y=cuts[k],dy=cuts[k+1]-y,extra=Math.round(dy*(raised?.97:.58));
       const rules=spec.rules.filter(r=>r[1]<=y&&r[1]+r[3]>=cuts[k+1]).sort((a,b)=>a[0]-b[0]);
       if(rules.length!==3||dy<12||dy>100||y<extra||cuts[k+1]+extra>spec.height)return;
+      if(level&&(dy>20||spec.layout!=='modern'||!pairedShift))return;
       const start=rules[right?2:0],x=Math.ceil(start[0]+start[2]),end=right?spec.width:Math.floor(rules[1][0]);
       if(x<0||end>spec.width||end-x<spec.width*.10||end-x>spec.width*.4||
          spec.x+x<0||spec.x+end>sheet.width*.6||spec.y+spec.height>sheet.height||
@@ -740,35 +752,74 @@
       // Some overprints are also shifted right. Only move the unit split
       // if all three preceding numeric runs reached the ordinary boundary.
       const inset=k===seat&&alignedRight===3,limit=Math.round(w*(right?.74:pairedShift?.78:inset?.9:.82)),bands=[];
+      // Only the first measurement abuts the wider approval-code heading.
+      // Ignore that left margin when locating its baseline, never the count.
+      const startInk=raised&&i===1?Math.ceil(w*.16):0;
       for(let b=0;b<h;b++){
         // Subtract only long horizontal ink at measured row dividers.
         let rule=0;
         if(Math.abs(Math.abs(b-h/2)-step/2)<step*.16){
           hist.fill(0);
           for(let j=b*w;j<(b+1)*w;j++)hist[gray[j]]++;
-          let m=0;for(let n=0;m<255&&(n+=hist[m])<w*.5;m++);
+          const quantile=level?Math.floor(w*.38)+1:w*.5;
+          let m=0;for(let n=0;m<255&&(n+=hist[m])<quantile;m++);
           rule=Math.max(0,Math.min(1,(hi-m)/(hi-lo)));
-          if(rule<.08)rule=0;
+          if(!level&&rule<.08)rule=0;
         }
         let ink=0;
         for(let u=0;u<w;u++){
           const j=b*w+u;
           const v=Math.min(1,(hi-gray[j])/(hi-lo))-rule;
           a[j*4]=a[j*4+1]=a[j*4+2]=255*(1-v);
-          if(u<limit&&v>.38)ink++;
+          if(u>=startInk&&u<limit&&v>.38)ink++;
         }
         if(ink<=step*.035||ink>=limit*.57)continue;
         if(!bands.length||b-bands.at(-1).last>step*.12)bands.push({top:b});
         bands.at(-1).last=b;
       }
+      // On small, almost level grids a thin horizontal rule can join
+      // otherwise distinct glyphs. Keep columns with real vertical ink,
+      // and require the same overprint across both sides of all three rows.
+      if(level){
+        const edge=Math.floor(w*.82),stop=i===seat?edge:limit;
+        let l=stop,r=-1,top=h,last=-1;
+        for(let u=0;u<stop;u++){
+          let n=0,t=h,b=-1;
+          for(let j=Math.ceil(h/2+step*.04);j<=h/2+step*.88;j++){
+            if(a[(j*w+u)*4]>=158)continue;
+            n++;t=Math.min(t,j);b=j;
+          }
+          if(n<step*.12)continue;
+          if(r>=0&&u-r>step*.32)return;
+          l=Math.min(l,u);r=u;top=Math.min(top,t);last=Math.max(last,b);
+        }
+        const span=r-l+1,gh=last-top+1,shift=(top+last+1-h)/(2*step);
+        if(l<w*.25||r>=stop-2||gh<step*.4||gh>step*.64||shift<.36||shift>.64||
+           top>=(h+step)/2-step*.08||last<=(h+step)/2+step*.08)return;
+        if(k===seat?span<step*.18||span>step*.44:span<step*1.1||span>step*1.6)return;
+        const center=(l+r+1)/(2*w);
+        if(right){
+          shifts[k]=shift;
+          centers[k]=center;
+        }else{
+          if(Math.abs(shift-shifts[k])>.07)return;
+          centers[k+3]=center;
+        }
+        if(i!==seat)continue;
+        if(Math.abs(shifts[1]-shifts[2])>.07||Math.abs(shifts[2]-shifts[3])>.16)return;
+        for(const side of [centers.slice(1,4),centers.slice(4,7)])
+          if(Math.max(...side)-Math.min(...side)>.05)return;
+        ctx.putImageData(frame,0,0);
+        return {x:l,y:top,width:span,height:gh,step,edge};
+      }
       const chosen=bands.filter(b=>b.last-b.top>step*.24&&
-        (topTrim?Math.abs(b.top+b.last+1-h)<step*.8:b.last>h/2));
+        (raised?Math.abs(b.top+b.last+1-h+step)<step*.42:topTrim?Math.abs(b.top+b.last+1-h)<step*.8:b.last>h/2));
       if(chosen.length!==1)return;
       const {top,last}=chosen[0],height=last-top+1,shift=(last+1+top-h)/(2*step);
       if(height<step*.3||height>step*.66)return;
       if(pairedShift){
         if(shift<(right?.35:.53)||shift>(right?.60:.73)||height<step*.4||last>=h-2)return;
-      }else if(topTrim?(shift>-.12||shift<-.3):(shift<.35||shift>2/3))return;
+      }else if(!raised&&(topTrim?(shift>-.12||shift<-.3):(shift<.35||shift>2/3)))return;
       shifts.push(shift);
       if(pairedShift){
         const offsets=right?shifts:shifts.slice(3);
@@ -777,17 +828,27 @@
           const delta=shift-shifts[3-k];
           if(delta<.08||delta>.22||Math.abs(delta-(shifts[3]-shifts[2]))>.06)return;
         }
+      }else if(raised){
+        const positions=right?shifts:shifts.slice(2);
+        if(Math.max(...positions)-Math.min(...positions)>.12 ||
+           Math.max(...shifts)-Math.min(...shifts)>.18 ||
+           !right&&Math.abs(shift+1-raised)>.10)return;
       }else if(Math.max(...shifts)-Math.min(...shifts)>.13)return;
       let l=limit,r=-1;
-      for(let u=0;u<limit;u++){
+      for(let u=startInk;u<limit;u++){
         let ink=0;
         for(let b=top;b<=last;b++)if(a[(b*w+u)*4]<158)ink++;
         if(ink>step*.05){l=Math.min(l,u);r=u;}
       }
       const span=r-l+1;
+      if(raised && !right){
+        // The short count must share the right edge of the three values.
+        firstRight??=r/w;
+        if(Math.abs(firstRight-r/w)>.07||r>=limit-2)return;
+      }
       if(k!==seat){
         if(span<step*.78||span>step*1.65)return;
-        if(pairedShift&&span<step*1.1)return;
+        if((raised||pairedShift)&&span<step*1.1)return;
         if(i&&r>=limit-2)alignedRight++;
         continue;
       }
@@ -809,17 +870,22 @@
       return {x:l-2,y:top-2,width:span+4,height:height+4,step,edge:limit};
     }
   }
-  async function readBoundarySeat(worker,bitmap,sheet,live,topTrim=false){
+  async function readBoundarySeat(worker,bitmap,sheet,live,topTrim=false,offset=0,level=false){
     const src=document.createElement('canvas'),line=document.createElement('canvas');
     const ctx=line.getContext('2d',{willReadFrequently:true});
-    let prior='',pairedShift=false;
+    let prior='',pairedShift=level,raised=0;
     try{
-      for(const factor of [2,3]){
+      for(const factor of level?[3,4]:[2,3]){
         if(!live())return;
-        let box=boundarySeat(bitmap,sheet,src,factor,topTrim,pairedShift);
+        let box=boundarySeat(bitmap,sheet,src,factor,topTrim,pairedShift,raised,level);
+        if(!box&&factor===2&&!topTrim&&offset>=.35&&offset<=.485&&sheet.boxes[3].dividersY?.length===5){
+          raised=offset;
+          box=boundarySeat(bitmap,sheet,src,factor,false,false,raised);
+        }
         if(!box&&factor===2&&!topTrim&&sheet.boxes[3].layout==='modern'){
           pairedShift=true;
           box=boundarySeat(bitmap,sheet,src,factor,false,true);
+          if(!box)return readBoundarySeat(worker,bitmap,sheet,live,false,0,true);
         }
         if(!box)return topTrim&&factor===2?null:undefined;
         const {x,y,width,height,step}=box;
@@ -828,13 +894,19 @@
           ctx.drawImage(src,l,t,w,h,pad,pad,w,h);
         }
         const edge=box.edge;
-        draw(edge,(src.height-step)/2+2*factor,src.width-edge,step-4*factor,Math.round(step*.12));
+        if(level)draw(edge,(src.height-step)/2,src.width-edge,step,Math.ceil(step*.14));
+        else draw(edge,(src.height-step)/2+2*factor,src.width-edge,step-4*factor,Math.round(step*.12));
         const {data:unit}=await worker.recognize(line);
         if(!live()||unit.text.trim()!=='명'||!(unit.confidence>=85))return;
+        if(level){
+          const checked=await window.SnoteLocalLine.read(line);
+          if(!live()||!(checked?.minConfidence>=.95&&checked.confidence>=.97)||checked.text.trim()!=='명')return;
+        }
         draw(x,y,width,height,Math.round(Math.max(width,height)*.16)+2);
         const count=await window.SnoteLocalLine.read(line);
         if(!live()||!(count?.confidence>=.97&&count.minConfidence>=.95))return;
-        if(topTrim||pairedShift){
+        if(level&&!/^[1-9]$/.test(count.text.trim()))return;
+        if(topTrim||pairedShift||raised){
           const {data:num}=await worker.recognize(line);
           if(!live()||!(num.confidence>=85)||num.text.trim()!==count.text.trim())return;
         }
@@ -878,11 +950,11 @@
   }
   // The worker gets only the bounded value pixels. Two fresh renders must
   // agree in full, including every separator or the Korean passenger unit.
-  async function retrySpecLine(bitmap,sheet,cell,code,prior,live,retryWorker,crossed){
+  async function retrySpecLine(bitmap,sheet,cell,code,prior,live,retryWorker,crossed,trackedCode){
     if(!window.SnoteLocalLine?.read||!live()||cell.width>1500||cell.height>140)return;
     const src=document.createElement('canvas'),line=document.createElement('canvas');
     const ctx=src.getContext('2d',{willReadFrequently:true});
-    let shifted=0,clearCodes=0,crossCheck=false;
+    let shifted=0,clearCodes=0,crossCheck=false,firstClear=false,narrow=false;
     try{
       for(const factor of code?[2,3,2.5,4]:[2,3]){
         if(!live())return;
@@ -904,12 +976,19 @@
             delta.canvas.width=delta.canvas.height=0;
           }
         }
-        const parts=prepareSpecLine(src,line,code,factor>=3);
+        let parts=prepareSpecLine(src,line,code,factor>=3);
+        // The high threshold can merge the code with the rule on a
+        // widening page. A rejected preparation leaves the source intact.
+        // Keep the same cell and demand three strong, identical full lines.
+        if(!parts&&code&&trackedCode&&factor===3&&firstClear){
+          parts=prepareSpecLine(src,line,true,false);
+          narrow=true;
+        }
         if(!parts&&!prior&&factor===2&&shift>0&&shift<.35){
           const value=await crossed?.();
           return value??fullLegacySeat(bitmap,sheet,cell,live,null,shift);
         }
-        if(!parts)return prior?undefined:crossed?.();
+        if(!parts)return prior?undefined:crossed?.(shift);
         const data=await window.SnoteLocalLine.read(line);
         if(!live()||!data)return;
         let text=data.text.trim().replace(/\s/g,'');
@@ -918,6 +997,17 @@
           // We need two clear whole codes. A weaker pass can veto but
           // never counts toward that minimum or contributes any digits.
           if(!specCode.test(text)||prior&&prior!==text)return;
+          if(trackedCode){
+            const clear=data.confidence>=.99&&data.minConfidence>=.97;
+            if(factor===2)firstClear=clear;
+            if(narrow){
+              if(!clear)return;
+              if(factor===3)continue;
+              if(factor!==2.5)return;
+              trackedCode.confirmed=true;
+              return text;
+            }
+          }
           if(crossCheck){
             // Require agreement at every subsequent scale, including a
             // fractional render, and two separate English-model reads.
@@ -943,7 +1033,7 @@
           if(!retryWorker&&!prior&&factor===2&&!shift&&data.confidence>=.90&&
              data.minConfidence>=.8&&specSeats.test(text))
             return fullLegacySeat(bitmap,sheet,cell,live,text);
-          if(!retryWorker||text!=='명'&&!specSeats.test(text))return prior||/^\d{1,2}명$/.test(text)?undefined:crossed?.();
+          if(!retryWorker||text!=='명'&&!specSeats.test(text))return prior||/^\d{1,2}명$/.test(text)?undefined:crossed?.(shift);
           const pair=await readSeatPair(retryWorker,src,line,parts,live);
           if(!pair||specSeats.test(text)&&pair!==text)return;
           text=pair;
@@ -955,11 +1045,229 @@
     }catch{return;}
     finally{src.width=src.height=line.width=line.height=0;}
   }
+  // On a low-resolution form the rule can run through the centres of
+  // the glyphs. Follow actual ink on both sides. Estimate the background
+  // separately in overlapping, two-row-height windows and interpolate
+  // between them. A stroke darker than the rule survives. No character
+  // is inserted, mirrored or supplied by a different field.
+  function crossingCode(data,gray,paper,w,h,center,step,lo,hi,legacy){
+    const ink=new Float32Array(h);
+    let top=-1;
+    for(let y=0;y<h;y++){
+      const cut=paper[y]-.46*Math.max((hi-lo)*.55,paper[y]-lo);
+      for(let j=y*w;j<(y+1)*w;j++)if(gray[j]<cut)ink[y]++;
+      ink[y]/=w;
+      if(top<0&&ink[y]>=.04)top=y;
+    }
+    const above=(center-top)/step;
+    if(top<0||above<.14||above>.36)return;
+    for(let y=center-Math.round(step*.1);y<=center+Math.round(step*.1);y++)
+      if(ink[y]<.06||ink[y]>.45)return;
+    // Printed numerals span about half the row. Stay clear of the first
+    // pair of numeric cells and require a visible dip after the line.
+    const middle=above<.24,tail=legacy?.20:middle?1/3:.19;
+    let valley=1;
+    for(let y=center+Math.ceil(step*tail);y<center+step*(tail+.12);y++)
+      valley=Math.min(valley,ink[y]);
+    if(!(valley<.09)||legacy&&(middle||valley>.04))return;
+    // For a flat, six-row grid with a measured repeated print offset,
+    // use a single background estimate across the entire horizontal rule.
+    if(legacy){
+      for(let i=0;i<gray.length;i++){
+        const y=Math.floor(i/w),base=paper[y];
+        const dark=(base-gray[i])/Math.max((hi-lo)*.55,base-lo);
+        const value=y<center-step*.65||y>center+step*tail?255:255*(1-dark*1.25);
+        data[i*4]=data[i*4+1]=data[i*4+2]=value;
+      }
+      return 'legacy';
+    }
+    const levels=new Uint8Array(Math.ceil(w/step)+1);
+    for(let y=0;y<h;y++){
+      if(y<center-step*.65||y>center+step*tail){
+        data.fill(255,y*w*4,(y+1)*w*4);
+        continue;
+      }
+      for(let k=0;k<levels.length;k++){
+        const values=gray.slice(y*w+Math.max(0,(k-1)*step),y*w+Math.min(w,(k+1)*step)).sort();
+        levels[k]=values[Math.floor(values.length*.58)];
+      }
+      for(let x=0;x<w;x++){
+        const k=Math.floor(x/step),t=x/step-k,j=y*w+x;
+        const base=levels[k]+(levels[k+1]-levels[k])*t;
+        const dark=(base-gray[j])/Math.max((hi-lo)*.55,base-lo);
+        data[j*4]=data[j*4+1]=data[j*4+2]=255*(1-dark*1.25);
+      }
+    }
+    return middle?'middle':'lower';
+  }
+  // The nominal two-pixel gutter can cut through an entire line of
+  // printing. Confirm the physical rule and the ink crossing the cut on
+  // every render. Use only the already measured, non-personal grid.
+  function codeAtRule(bitmap,sheet,cell,src,factor){
+    const spec=sheet.boxes[3], [first,next]=spec.dividersY,dy=next-first;
+    const box={...cell,height:first+Math.floor(dy/2)};
+    const legacy=spec.dividersY.length===5;
+    if((!legacy&&spec.layout!=='modern')||cell.y!==spec.y||cell.height!==first-2||
+       dy<12||dy>100||first<dy*.8||first>dy*1.6||cell.width>1500||
+       box.y+box.height>sheet.height||box.height>=spec.height)return;
+    const w=src.width=box.width*factor,h=src.height=box.height*factor,step=dy*factor;
+    const ctx=src.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.scale(factor,factor);
+    if(!paint(ctx,bitmap,sheet,box,factor,0,0))return;
+    const frame=ctx.getImageData(0,0,w,h),data=frame.data;
+    const gray=new Uint8Array(w*h),hist=new Uint32Array(256),paper=new Uint8Array(h);
+    let rule=0;
+    for(let y=0;y<h;y++){
+      for(let i=y*w;i<(y+1)*w;i++){
+        gray[i]=(data[i*4]+2*data[i*4+1]+data[i*4+2])>>2;
+        hist[gray[i]]++;
+      }
+      paper[y]=gray.slice(w*y,w*(y+1)).sort()[Math.floor(w/2)];
+      if(paper[y]<paper[rule])rule=y;
+    }
+    let lo=0,hi=255;
+    for(let n=0;lo<255&&(n+=hist[lo])<w*h*.015;lo++);
+    for(let n=0;hi>0&&(n+=hist[hi])<w*h*.25;hi--);
+    const range=hi-lo;
+    if(range<25||Math.abs(rule-first*factor)>step*.08||hi-paper[rule]<range*.35)return;
+    const crossing=crossingCode(data,gray,paper,w,h,first*factor,step,lo,hi,legacy);
+    if(legacy){
+      if(!crossing||spec.width*factor>2600||spec.height*factor>1200)return;
+      const offset=offsetNumbers(bitmap,sheet,spec,factor);
+      if(!offset)return;
+      offset.canvas.width=offset.canvas.height=0;
+      if(offset.shift>-.37||offset.shift<-.47)return;
+    }
+    if(crossing){
+      ctx.putImageData(frame,0,0);
+      return crossing;
+    }
+    if(hi-paper[rule]<range*.55)return;
+    // The first pass keeps crossing strokes by subtracting the median
+    // horizontal ink. Confirm twice more strictly above the same rule.
+    let firstInk=-1;
+    for(let y=0;y<h;y++){
+      let ink=0;
+      for(let i=y*w;i<(y+1)*w;i++){
+        const dark=(paper[y]-gray[i])/range;
+        if(dark>.45)ink++;
+        const value=factor===2?y<=rule+step*.19:y<rule-1;
+        data[4*i]=data[4*i+1]=data[4*i+2]=value?255*(1-dark*1.15):255;
+      }
+      if(ink>w*.04&&firstInk<0)firstInk=y;
+      if(y>=rule-step*.35&&y<=rule-step*.08&&(ink<w*.08||ink>w*.45))return;
+    }
+    if(firstInk<0||rule-firstInk<step*.36||rule-firstInk>step*.7)return;
+    ctx.putImageData(frame,0,0);
+    return 'trimmed';
+  }
+  // Legacy printing runs through the separators. Confirm the terminal
+  // group independently without ever splicing digits into a code. A short
+  // or inconsistent group cannot vote. A complete disagreement vetoes.
+  async function legacyCodeEnd(worker,line,code,live){
+    if(!specCode.test(code))return;
+    const w=line.width,h=line.height,ctx=line.getContext('2d',{willReadFrequently:true});
+    const a=ctx.getImageData(0,0,w,h).data,sums=new Float32Array(w);
+    for(let i=0;i<w*h;i++)sums[i%w]+=Math.max(0,(245-a[4*i])/245);
+    const left=sums.findIndex(x=>x>h*.09),right=sums.findLastIndex(x=>x>h*.09);
+    const pitch=(right-left)/20.75;
+    if(left<0||pitch<h*.28||pitch>h*.58)return;
+    // The first and last digits have no outside side bearing. Locate
+    // whole-pixel centres first, then include half a pitch on each side.
+    const center=index=>Math.round(left+pitch*(index+.375));
+    const x=Math.round(center(17)-pitch*.5),end=Math.min(w,Math.round(center(20)+pitch*.5));
+    const suffix=document.createElement('canvas'),pad=Math.round(h*.16);
+    try{
+      suffix.width=end-x+2*pad;suffix.height=h;
+      const target=suffix.getContext('2d');
+      target.fillStyle='#fff';target.fillRect(0,0,suffix.width,h);
+      target.drawImage(line,x,0,end-x,h,pad,0,end-x,h);
+      const expected=code.slice(-4),local=await window.SnoteLocalLine.read(suffix);
+      if(!live()||local?.text!==expected||!(local.confidence>=.98&&local.minConfidence>=.95))return;
+      await worker.setParameters({tessedit_char_whitelist:'0123456789'});
+      if(!live())return;
+      const {data}=await worker.recognize(suffix);
+      const text=data.text.trim().replace(/\s/g,'');
+      if(!live()||/^\d{4}$/.test(text)&&text!==expected)return;
+      return text===expected&&data.confidence>=90;
+    }finally{
+      suffix.width=suffix.height=0;
+      if(live())await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-'});
+    }
+  }
+  async function readCodeAtRule(worker,bitmap,sheet,cell,live){
+    const src=document.createElement('canvas'),line=document.createElement('canvas');
+    let prior,mode,confirmed=0,checkNarrow=false;
+    try{
+      for(const factor of [2,3,4]){
+        if(!live())return;
+        const measured=codeAtRule(bitmap,sheet,cell,src,factor);
+        if(!measured)return factor===2?null:undefined;
+        if(mode&&mode!==measured)return;
+        mode=measured;
+        if(!prepareSpecLine(src,line,true,factor>=3&&!checkNarrow))return;
+        const result=await window.SnoteLocalLine.read(line);
+        if(!live()||!(result?.confidence>=.98&&result.minConfidence>=.90)||
+           !specCode.test(result.text)||prior&&prior!==result.text)return;
+        if(mode!=='trimmed'&&!(result.confidence>=.985&&result.minConfidence>=.92))return;
+        if(checkNarrow&&!(result.confidence>=.99&&result.minConfidence>=.97))return;
+        if(mode==='legacy'){
+          const end=await legacyCodeEnd(worker,line,result.text,live);
+          if(end===undefined||!live())return;
+          if(end)confirmed++;
+        }else if(factor===2||mode!=='trimmed'){
+          const {data}=await worker.recognize(line);
+          const witness=data.text.trim().replace(/\s/g,'');
+          if(!live()||specCode.test(witness)&&witness!==result.text)return;
+          // An intact competing English reading always vetoes, even if
+          // it has low confidence. A trimmed line also needs a positive
+          // English confirmation. Crossings require three clear lines.
+          if(mode==='trimmed'){
+            if(!(data.confidence>=70)||data.text.trim()!==result.text)return;
+            // A borderline English word needs the original stroke width,
+            // exact spelling, and stronger per-glyph checks at both scales.
+            if(data.confidence<78){
+              if(!(result.confidence>=.99&&result.minConfidence>=.94))return;
+              checkNarrow=true;
+            }
+          }
+        }
+        prior=result.text;
+      }
+      if(mode!=='legacy'||confirmed>=2)return prior;
+    }finally{src.width=src.height=line.width=line.height=0;}
+  }
   // Never encode these cells. Use the already loaded local language
   // model for two complete reads and keep the unit on a passenger count.
-  async function readLocalCell(worker,bitmap,sheet,key,live){
+  // Only a weak, positioned digit in a new draft can trigger this check.
+  // A replacement needs the untouched cell read with the Korean engine and
+  // the complete two-part line on three fresh renders of that same cell.
+  async function recheckSeatLine(bitmap,sheet,cell,candidate,live){
+    if(!window.SnoteLocalLine?.read||!specSeats.test(candidate)||cell.width>1500||cell.height>140)return;
+    const src=document.createElement('canvas'),line=document.createElement('canvas');
+    const ctx=src.getContext('2d',{willReadFrequently:true});
+    try{
+      for(const zoom of [2,3,4]){
+        if(!live())return;
+        src.width=cell.width*zoom;src.height=cell.height*zoom;
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,src.width,src.height);
+        ctx.scale(zoom,zoom);
+        if(!paint(ctx,bitmap,sheet,cell,zoom,0,0))return;
+        const parts=prepareSpecLine(src,line,false,zoom>=3);
+        if(parts?.length!==2)return;
+        const data=await window.SnoteLocalLine.read(line);
+        if(!live()||!(data?.confidence>=.97&&data.minConfidence>=.95)||
+          data.text.trim().replace(/\s/g,'')!==candidate)return;
+      }
+      return Number(candidate.slice(0,-1));
+    }finally{src.width=src.height=line.width=line.height=0;}
+  }
+  async function readLocalCell(worker,bitmap,sheet,key,live,reviewSeat,trackedCode){
     const cell=sheet.boxes[3]?specRetryCell(sheet.boxes[3],key):sheet.boxes[2].localSpecs[key];
     const code=key==='specManagementNumber';
+    const review=!code&&reviewSeat!=null;
+    if(review&&(!Number.isInteger(reviewSeat)||reviewSeat<1||reviewSeat>60||
+       sheet.boxes[3]?.dividersY?.length!==5))return;
     if(!cell||cell.x<0||cell.y<=sheet.boxes[2].y+sheet.boxes[2].height||
        cell.x+cell.width>sheet.width*.6||cell.y+cell.height>sheet.height)return;
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -975,7 +1283,7 @@
         ctx.scale(factor,factor);
         if(!paint(ctx,bitmap,sheet,cell,factor,8,8))return;
         balance(ctx,canvas.width,canvas.height,null,1.6);
-        if(!code&&factor===3&&sheet.boxes[3]?.dividersY?.length===5&&window.SnoteLocalLine?.read){
+        if(!review&&!code&&factor===3&&sheet.boxes[3]?.dividersY?.length===5&&window.SnoteLocalLine?.read){
           // A two-pixel trim may cut a digit even though the whole numeral
           // fits inside the measured row. Check before reading the clipped image.
           const edge=ctx.getImageData(8*factor,8*factor,Math.floor(cell.width*factor*.82),1).data;
@@ -988,7 +1296,15 @@
         const text=data.text.trim().replace(/\s/g,'');
         if(!live()||first&&first!==text)return;
         const valid=(code?specCode:specSeats).test(text);
+        if(review){
+          if(!valid||!(data.confidence>=85)||text===reviewSeat+'명')return;
+          return recheckSeatLine(bitmap,sheet,cell,text,live);
+        }
         if(!valid||!(data.confidence>=78)){
+          if(code&&!first&&!valid&&sheet.boxes[3]&&window.SnoteLocalLine?.read){
+            const complete=await readCodeAtRule(worker,bitmap,sheet,cell,live);
+            if(complete!==null||!live())return complete;
+          }
           // Some modern forms put seats to the left of payload on the
           // next row. The margin beside total weight cannot supply 명.
           const alt=!code&&sheet.boxes[3]?.layout==='modern'&&!valid;
@@ -1015,8 +1331,8 @@
             return Number(previous.slice(0,-1));
           }
           const crossed=!code&&!valid&&sheet.boxes[3]&&!first?
-            ()=>readBoundarySeat(worker,bitmap,sheet,live):undefined;
-          return retrySpecLine(bitmap,sheet,target,code,valid?text:first,live,code||alt?worker:null,crossed);
+            shift=>readBoundarySeat(worker,bitmap,sheet,live,false,shift):undefined;
+          return retrySpecLine(bitmap,sheet,target,code,valid?text:first,live,code||alt?worker:null,crossed,trackedCode);
         }
         first=text;
       }
@@ -1487,6 +1803,69 @@
     }
     return first;
   }
+  // Reconstruct a dropped glyph only from complete, independently rendered
+  // lines. Fragments locate the break but never supply a missing character.
+  async function recoverVinGlyph(partial,read,live){
+    if(partial.length<2||new Set(partial).size!==1||partial[0].length!==16)return;
+    const brief=partial[0];
+    let confirmed;
+    for(const [height,margin] of [[37,3],[60,3],[50,1]]){
+      if(!live())return;
+      const line=await read(height,margin);
+      if(!live())return;
+      if(!(line?.confidence>=.98&&line.minConfidence>=.8))continue;
+      const value=line.text.toUpperCase().replace(/\s/g,'');
+      if(!vinDigitAgrees(value)||!zc77Valid('vin',value)||confirmed&&confirmed!==value)return;
+      // Only one missing stroke group, outside the year, plant and serial.
+      const gaps=[];
+      for(let i=2;i<8;i++)if(value.slice(0,i)+value.slice(i+1)===brief)gaps.push(i);
+      if(gaps.length!==1)return;
+      if(confirmed===value)return value;
+      confirmed=value;
+    }
+  }
+  // Some forms use a letter at position nine. Never replace it with a
+  // calculated digit. Require an actual full reading from both engines, or
+  // an independent segmented reading agreeing on the ambiguous glyph and
+  // the entire suffix. This is for a draft only.
+  function repeatedVin(hits,{strong,full,segments}){
+    if(hits.size!==2)return;
+    const [[value,a],[other,b]]=[...hits].sort((x,y)=>y[1].clear-x[1].clear);
+    if(a.clear<6||a.exact<6||a.clear<3*b.strong||b.clear||
+       value.slice(0,8)!==other.slice(0,8)||value.slice(9)!==other.slice(9))return;
+    const digit=vinDigitAgrees(value);
+    if(vinDigitAgrees(other)||[...strong,...segments].some(v=>v.slice(9)!==value.slice(9)))return;
+    if(digit&&full.has(value)&&[...full,...segments].every(v=>hits.has(v))&&
+       ['5S','8B','2Z','6G'].includes(value[8]+other[8]))return value;
+    if(!digit&&/^[A-HJ-NPR-Z]$/.test(value[8])&&!strong.size&&segments.size===1&&
+       [...segments][0].slice(7)===value.slice(7)&&[...segments][0].slice(0,3)===value.slice(0,3)&&
+       full.size&&[...full].every(v=>v.slice(0,3)===value.slice(0,3)&&v.slice(7,11)===value.slice(7,11)))return value;
+  }
+  // Re-read fuzzy domestic VINs only when the two weak readings already
+  // agree on the entire serial, and the printed model year discriminates.
+  async function compareYearGlyph(worker,bitmap,plan,cell,evidence,year,live){
+    if(evidence.strong.size||evidence.segments.size||evidence.full.size!==2||
+       !/^20[0-2]\d$/.test(year)||cell.height<22)return;
+    const code='Y123456789ABCDEFGHJKLMNPRSTVWX'[Number(year)-2000];
+    const matches=[...evidence.full].filter(v=>v[9]===code);
+    if(matches.length!==1)return;
+    const value=matches[0],other=[...evidence.full].find(v=>v!==value);
+    if(!/^(?:KM[HJT]|KN[ADHM])/.test(value)||!/^\d{6}$/.test(value.slice(-6))||
+       value.slice(0,3)!==other.slice(0,3)||value.slice(10)!==other.slice(10)||
+       value[8]!==other[8]||[...value].filter((c,i)=>c!==other[i]).length>2)return;
+    const source=document.createElement('canvas'),line=document.createElement('canvas');
+    let good=0;
+    try{
+      for(const [height,stretch] of [[56,1.05],[90,1.05],[43,1.15],[90,.84]]){
+        if(!live()||!drawVinVariant(source,line,bitmap,plan,cell,height,stretch,0))return;
+        const {data}=await worker.recognize(line);
+        if(!live()||data.text.replace(/\s/g,'')!==value||data.symbols?.length!==17||
+           !data.symbols.slice(11).every((sym,i)=>sym.text===value[11+i]&&sym.confidence>=85))return;
+        if(data.symbols.slice(11).every(sym=>sym.confidence>=90))good++;
+      }
+      if(good>=2)return value;
+    }finally{source.width=source.height=line.width=line.height=0;}
+  }
   // A second local recognizer sees the VIN cell only. The save/attachment
   // challenge below remains independent and never consults draft evidence.
   async function readVinLine(bitmap,plan,cell,evidence,live,draft){
@@ -1532,6 +1911,17 @@
         if(vote.total>=5&&hits.size===1&&vinDigitAgrees(value)&&
           (full.has(value)||vote.strong>=1&&vote.total>=7))return value;
       }
+      if(!live())return;
+      const repeated=repeatedVin(hits,evidence);
+      if(repeated){draft.restoredVin=true;return repeated;}
+      if(!strong.size&&!segments.size&&!full.size&&!hits.size&&partial.length>=2){
+        const recovered=await recoverVinGlyph(partial,(height,margin)=>{
+          const dx=Math.min(inset,1),dy=Math.min(inset,margin);
+          const box={...cell,x:cell.x-dx,width:cell.width+dx,y:cell.y-dy,height:cell.height+dy*2};
+          if(drawVinVariant(source,line,bitmap,plan,box,height,.88,0,false,true))return reader.read(line);
+        },live);
+        if(recovered){draft.restoredVin=true;return recovered;}
+      }
       if(!strong.size&&!segments.size&&full.size&&live()){
         return await confirmDescriptor(full,partial,hits,(at,factor,gap)=>{
           if(spacedDescriptor(bitmap,plan,cell,source,line,at,factor,gap))return reader.read(line);
@@ -1555,7 +1945,7 @@
     const incomplete=()=>{
       if(!fill||!live()||!ids.vin)return unknown;
       // Optional retries must not discard already confirmed draft values.
-      return missingSpecs&&plan.boxes[3]&&ids.plate?{...ids}:{vin:ids.vin};
+      return missingSpecs&&plan.boxes[3]&&ids.plate?{...ids}:{vin:ids.vin,...(ids.restoredVin?{restoredVin:true}:{})};
     };
     const read=async()=>{
       const lib=await loadVinOcrEngine();
@@ -1576,6 +1966,8 @@
       const canvas=document.createElement('canvas');
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       let match=false,missing=false,localCode;
+      const trackedCode=fill&&missingSpecs?.readVin===true&&plan.localSheet?.boxes[2]?.trackedAddress&&
+        !plan.localSheet.boxes[3]?{confirmed:false}:null;
       try{
         for(const [key,index,languages] of cells){
           const cell=plan.boxes[index].numberCell;
@@ -1737,7 +2129,10 @@
           // Repeated malformed strings followed by only borderline
           // agreement can repeat the very same digit error on two scales.
           const unstable=fill&&!vin&&invalidPlateReads>=3&&peakPlateScore<85;
-          if(values.length===2&&!unstable)ids[key]=values[0];
+          if(values.length===2&&!unstable){
+            ids[key]=values[0];
+            if(fill&&vin&&missingSpecs?.trackRegion===true)ids.directVin=true;
+          }
           else if(fill&&vin&&!ids.vin&&draftLines>=2&&!vinConflict&&split<0&&live()){
             const retry=await retryVinLine(worker,bitmap,plan,cell,candidate,live);
             if(!live())return unknown;
@@ -1752,12 +2147,18 @@
             const line=await readVinLine(bitmap,plan,cell,vinEvidence,live,ids);
             if(!live())return unknown;
             if(line)ids.vin=line;
+            else if(!ids.vinFragments&&missingSpecs.modelYear){
+              const restored=await compareYearGlyph(worker,bitmap,plan,cell,vinEvidence,missingSpecs.modelYear,live);
+              if(!live())return unknown;
+              if(restored){ids.vin=restored;ids.restoredVin=true;}
+            }
           }
           if(fill&&plan.localSheet&&ids.vin&&live()){
-            if(vin)localCode=await readLocalCell(worker,bitmap,plan.localSheet,'specManagementNumber',live);
-            else if(localCode){
+            if(vin)localCode=await readLocalCell(worker,bitmap,plan.localSheet,'specManagementNumber',live,null,trackedCode);
+            else if(localCode&&(!trackedCode?.confirmed||ids.plate&&!ids.restoredVin)){
               const seats=await readLocalCell(worker,bitmap,plan.localSheet,'seatingCapacity',live);
               if(seats&&live())ids.localSpecs={specManagementNumber:localCode,seatingCapacity:seats};
+              else if(trackedCode?.confirmed&&live())ids.localSpecs={specManagementNumber:localCode};
             }
           }
           // Every saved identifier needs two confirmed reads. Continue after
@@ -1776,9 +2177,29 @@
           // Only purchase drafts request missing cells. Keep the Korean
           // plate model for 명, then switch back to English for the code.
           if(plan.boxes[3]&&missingSpecs){
-            for(const field of ['seatingCapacity','specManagementNumber']){
+            if(missingSpecs.reviewSeat!=null&&missingSpecs.seatingCapacity===false){
+              const reviewed=await readLocalCell(worker,bitmap,plan,'seatingCapacity',live,missingSpecs.reviewSeat);
+              if(!live())return unknown;
+              if(reviewed)(ids.localSpecs??={}).reviewedSeat=reviewed;
+            }
+            // A higher historical correction rate can request exactly one
+            // local comparison. It cannot change a crop or overwrite a value.
+            const check=missingSpecs.verifyField;
+            if(ids.plate&&!ids.restoredVin&&missingSpecs.reviewSeat==null&&
+               missingSpecs.seatingCapacity===false&&missingSpecs.specManagementNumber===false&&
+               (check==='seatingCapacity'||check==='specManagementNumber')&&live()){
+              if(check==='specManagementNumber')await worker.reinitialize?.(['eng'],1);
+              if(!live())return unknown;
+              const value=await readLocalCell(worker,bitmap,plan,check,live);
+              if(!live())return unknown;
+              if(value)ids.regionCheck={field:check,value};
+            }
+            const first=missingSpecs.specFirst===true&&missingSpecs.specManagementNumber===true&&missingSpecs.seatingCapacity===true;
+            const order=first?['specManagementNumber','seatingCapacity']:['seatingCapacity','specManagementNumber'];
+            for(const field of order){
               if(missingSpecs[field]!==true||!live())continue;
               if(field==='specManagementNumber')await worker.reinitialize?.(['eng'],1);
+              else if(first)await worker.reinitialize?.(['kor'],1);
               if(!live())return unknown;
               const value=await readLocalCell(worker,bitmap,plan,field,live);
               if(!live())return unknown;
@@ -1997,7 +2418,7 @@
       }
       if(audit)return {blob};
       masked.add(blob);
-      return {blob,hasSpecs:!!spec,identifiers:(live,format,missing)=>verifyIdentity(file,plan,null,live,null,format,missing),
+      return {blob,hasSpecs:!!spec,layout:spec?.layout||(spec?.dividersY?.length===5?'legacy':'unknown'),identifiers:(live,format,missing)=>verifyIdentity(file,plan,null,live,null,format,missing),
         verify:(expected,live,observed)=>verifyIdentity(file,plan,expected||{},live,observed)};
     }finally{bitmap.close();canvas.width=canvas.height=0;}
   }
@@ -2108,7 +2529,7 @@
       canvas.width=src.width=preview.width=0;
     }
   }
-  window.SnoteRegistrationCrop=Object.freeze({choose,
+  window.SnoteRegistrationCrop=Object.freeze({choose,checkDigit:vinDigitAgrees,
     // Geometry only. Local recognition never grants OCR transmission permission.
     layout:blob=>proposed.has(blob)?layouts.get(blob):undefined,
     purchase:(file,active)=>compose(file,false,active),

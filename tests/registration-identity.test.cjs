@@ -24,6 +24,29 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     fillRect(){},putImageData(){},
     getImageData(x,y,w,h){
       const data=new Uint8ClampedArray(w*h*4).fill(255);
+      if(boundary?.startsWith('code-')&&x===0&&y===0&&w*36===h*154){
+        const factor=h/36,rule=24*factor;
+        const end=boundary==='code-gap'?rule-4*factor:rule;
+        for(let i=0;i<21;i++){
+          const left=Math.floor(w*(.1+.036*i));
+          for(let j=13*factor;j<end;j++)data.fill(30,4*(j*w+left),4*(j*w+left+Math.round(w*.01)));
+        }
+        if(boundary!=='code-absent'&&!(boundary==='code-lost'&&factor===3))
+          data.fill(20,4*(rule*w),4*((rule+1)*w));
+      }
+      if(boundary?.startsWith('cross-')&&x===0&&y===0&&w*36===h*154){
+        const factor=h/36,rule=24*factor;
+        const near=boundary==='cross-middle'||boundary==='cross-moved'&&factor===3;
+        const end=boundary==='cross-open'?h:(near?32:29)*factor;
+        if(boundary!=='cross-no-rule')data.fill(150,4*(rule*w),4*((rule+1)*w));
+        for(let i=0;i<21;i++){
+          const left=Math.floor(w*(.1+.036*i));
+          for(let j=(near?19:16)*factor;j<end;j++){
+            if(boundary==='cross-gap'&&j>=rule-1&&j<rule+2)continue;
+            data.fill(30,4*(j*w+left),4*(j*w+left+Math.round(w*.01)));
+          }
+        }
+      }
       if(boundary==='clipped'&&x===24&&y===24&&h===1)data.fill(40,0,3);
       if(boundary?.startsWith('tilt')&&x===0&&y===0&&(w===h||w*13===h*12)&&[104,156].includes(h)){
         if(band++===0)return {data};
@@ -750,4 +773,62 @@ test('one uncertain code glyph only triggers independent full-line confirmations
     {english:other},{score:77},{weak:2},{modern:false},{minimum:.94},{initial:.96}]){
     assert.equal(await run(options),undefined);
   }
+});
+
+test('a clipped code needs the same measured rule, three whole readings and independent English confirmation',async()=>{
+  const code='A01-1-00001-0001-0001',different=code.slice(0,-1)+'2';
+  const read=async({boundary='code-cut',english=code,score=78,a=code,b=code,c=code,
+    low=.90,initial='',modern=true}={})=>{
+    const lines=[a,b,c].map(text=>({text,confidence:.99,minConfidence:low}));
+    const vins=[...twice(vin),[initial,0],[english,score]];
+    const result=await check({fill:true,vins,plates:twice(plate),spec:lowerTable(modern),
+      missingSpecs:{specManagementNumber:true},lines,boundary});
+    return result.result.localSpecs?.specManagementNumber;
+  };
+  assert.equal(await read(),code);
+  for(const scenario of [{boundary:'code-gap'},{boundary:'code-absent'},{boundary:'code-lost'},
+    {english:different},{score:77},{initial:different},{a:different},{b:different},{c:different},
+    {c:code.slice(0,-1)},{low:.89},{modern:false}])
+    assert.equal(await read(scenario),undefined);
+});
+
+test('a rule through a code requires ink above and below it and three intact matching readings',async()=>{
+  const code='Z01-1-00001-0001-0001',other=code.slice(0,-1)+'2';
+  const read=async({boundary='cross-low',third=code,witness='',confidence=.99,minConfidence=.96}={})=>{
+    const lines=[code,code,third].map(text=>({text,confidence,minConfidence}));
+    const vins=[...twice(vin),['',0],['',0],[witness,0],['',0]];
+    const result=await check({fill:true,vins,plates:twice(plate),spec:lowerTable(true),
+      missingSpecs:{specManagementNumber:true},lines,boundary});
+    return result.result.localSpecs?.specManagementNumber;
+  };
+  assert.equal(await read(),code);
+  assert.equal(await read({boundary:'cross-middle'}),code);
+  for(const scenario of [{boundary:'cross-gap'},{boundary:'cross-moved'},{boundary:'cross-no-rule'},
+    {boundary:'cross-open'},{third:other},{third:code.slice(1)},{witness:other},
+    {confidence:.98},{minConfidence:.91}])
+    assert.equal(await read(scenario),undefined);
+});
+
+test('legacy code recovery needs three complete readings and two English suffix confirmations',async()=>{
+  const js=fs.readFileSync(require.resolve('../assets/registration-crop.js'),'utf8');
+  const code='A01-1-00001-0001-1234';
+  const check=async({english=['1234','', '1234'],last=code,part='1234',score=90,miss=false}={})=>{
+    const data=new Uint8ClampedArray(430*50*4).fill(255);
+    for(let i=0;i<21;i++)for(let y=10;y<40;y++)data.fill(30,4*(430*y+10+i*20),4*(430*y+25+i*20));
+    const ctx={fillRect(){},drawImage(){},getImageData:()=>({data})};
+    const canvas=()=>({width:430,height:50,getContext:()=>ctx});
+    const calls=[code,'1234',code,'1234',last,part];
+    const lines={read:async()=>({text:calls.shift(),confidence:.99,minConfidence:.98})};
+    const worker={setParameters:async()=>{},recognize:async()=>({data:{text:english.shift(),confidence:score}})};
+    const read=vm.runInNewContext(js.slice(js.indexOf('  const specCode='),js.indexOf('  const specSeats='))+
+      js.slice(js.indexOf('  async function legacyCodeEnd'),js.indexOf('  // Never encode these cells'))+';readCodeAtRule',{
+        window:{SnoteLocalLine:lines},document:{createElement:canvas},
+        prepareSpecLine:()=>true,codeAtRule:(_b,_s,_c,_src,f)=>miss&&f===3?undefined:'legacy'
+      });
+    return read(worker,{},null,null,()=>true);
+  };
+  assert.equal(await check(),code);
+  for(const change of [{english:['1234','1235','1234']},{english:['1234','','']},
+    {score:89},{part:'1235'},{last:code.slice(1)},{miss:true}])
+    assert.equal(await check(change),undefined);
 });

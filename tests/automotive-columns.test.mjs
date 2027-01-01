@@ -110,3 +110,13 @@ test('unresponsive cache operations cannot prevent a fresh public feed',async()=
 test('unresponsive provider has a bounded deadline and never returns successful empty news',async()=>scoped(async()=>{
  const m=await load();globalThis.fetch=async()=>new Promise(()=>{});const start=Date.now(),r=await m.onRequest({request:request(),env});assert.equal(r.status,504);assert.equal((await r.json()).code,'NEWS_TIMEOUT');assert(Date.now()-start<7500);
 }));
+
+test('daily selection preserves the newest columns and varies the rest consistently across readers',async()=>{
+ const m=await load(), now=Date.parse('2027-01-05T14:59:59.990Z');
+ const news=[feed(Array.from({length:9},(_,i)=>article(i+1,{pubDate:new Date(now-86400000-i*60000).toISOString()})))];
+ const a=m.selectAutomotiveColumns(news,now),b=m.selectAutomotiveColumns(news,now+10);
+ assert.deepEqual(a.slice(0,2),b.slice(0,2));
+ assert.notDeepEqual(a,b);
+ assert.deepEqual(b,m.selectAutomotiveColumns(news,now+300000));
+ assert.equal(new Set(b.map(x=>x.url)).size,5);
+});

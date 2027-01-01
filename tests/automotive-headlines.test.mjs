@@ -147,3 +147,15 @@ test('a stalled RSS body is cancelled even after headers arrive', async t=>{
   assert.deepEqual(await result,[]);
   assert.equal(cancelled,true);
 });
+
+test('Korean midnight invalidates the ministry cache even before its normal expiry',async t=>{
+  const {read,requests}=await setup(t,()=>rss(feed(...Array.from({length:9},(_,i)=>item(i+1)))));
+  t.mock.timers.tick(4*3600000-500);
+  const before=await read();
+  t.mock.timers.tick(1000);
+  const after=await read();
+  assert.equal(requests.callCount(),2);
+  assert.deepEqual(before.slice(0,2),after.slice(0,2));
+  assert.notDeepEqual(before,after);
+  assert.equal(after.length,5);
+});
