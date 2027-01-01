@@ -547,6 +547,47 @@ function taxLine(row, rows) {
   return line;
 }
 
+// BMW B/N engine designations include fuel (B/D) and nominal displacement
+// in tenths of a litre. Use them to check a measured value, never to supply
+// a missing number. Require the same fuel and engine in the positioned cells.
+function corroborateBmwCells(rows, data, extra, put) {
+  const engine = /^[BN]\d{2}([BD])(15|16|20|25|30)[A-Z]?$/.exec(data.engineType || '');
+  if (!engine || data.engineType!==extra.engineType || data.fuelType!==extra.fuelType ||
+      !(extra.meta.confidence.engineType>=.95 && extra.meta.confidence.fuelType>=.95) ||
+      !/^(?:소형|중형|대형) 승용$/u.test(data.vehicleType || '') ||
+      (data.manufacturer && !/^(?:BMW|비엠더블유)$/iu.test(data.manufacturer)) ||
+      !/^(?:[A-Z]{2}\d{2}|\d{2}[A-Z]{2}|\d[A-Z]\d{2})$/.test(data.registrationFormat || '')) return;
+  const diesel = engine[1]==='D', nominal = Number(engine[2])*100;
+  if (diesel ? data.fuelType!=='경유' : !/^휘발유(?:\(무연\))?$/u.test(data.fuelType)) return;
+  const aligned = (a,b) => !a.sensitive && !b.sensitive && a.x1<b.x0 && b.x0-a.x1<5*b.h &&
+    Math.abs(a.cy-b.cy)<=.3*Math.min(a.h,b.h);
+  const model = data.model || '';
+  if (!model.endsWith(diesel?'d':'i') || !rows.some(({words:[label,value]}) =>
+    value?.original===model && /^④?\s*차\s*명$/u.test(label.original) &&
+    label.confidence>=.9 && value.confidence>=.95 && aligned(label,value))) return;
+  // Only a lowercase l in an X1 drive badge listed in the vehicle catalogue.
+  // Never substitute characters in codes, identifiers or arbitrary names.
+  if (/^BMW Xl (?:[xs]Drive(?:18d|20[di])|xDrive(?:23d|25[di]|28i))$/.test(model) &&
+      extra.meta.confidence.displacementCc>=.85 && data.displacementCc===extra.displacementCc &&
+      Math.abs(data.displacementCc-nominal)<=50) {
+    data.model=model.replace(' Xl ',' X1 ');
+  }
+  // A clipped final c is admissible only on the separate engine-only row
+  // directly above a well aligned power row. The shared Ah cell is excluded.
+  if (data.displacementCc!=null || extra.displacementCc!=null || !/^BMW [1-8]\d{2}[di]$/.test(model) ||
+      rows.filter(row=>/배\s*기\s*량/u.test(row.text)).length!==1) return;
+  const i=rows.findIndex(row=>row.words.length===2 && row.words[0].original==='배기량');
+  if (i<0 || rows[i+1]?.words.length!==2) return;
+  const [label,value]=rows[i].words, [power,rating]=rows[i+1].words;
+  const cc=/^([1-3]\d{3}) c$/.exec(value.original);
+  if (!cc || Math.abs(Number(cc[1])-nominal)>50 || !aligned(label,value) || !aligned(power,rating) ||
+      !(label.confidence>=.85 && value.confidence>=.93 && power.confidence>=.9 && rating.confidence>=.9) ||
+      power.original!=='정격출력' || !/^\d{2,3}\/\d{4}$/.test(rating.original) ||
+      Math.abs(power.x0-label.x0)>.5*label.h || Math.abs(rating.x0-value.x0)>.5*value.h ||
+      rating.cy-value.cy<value.h || rating.cy-value.cy>3*value.h) return;
+  put('displacementCc',Number(cc[1]));
+}
+
 function taxEvidence(rows, text, extra, leaks) {
   // Only read labelled cells from the selected registration page. Never
   // borrow free text from the next line, an owner row or a second document.
@@ -707,6 +748,7 @@ function taxEvidence(rows, text, extra, leaks) {
   // it on electric/hydrogen vehicles, or if two fuel cells conflict.
   if ([result.fuelType, extra.fuelType].some(v => /^(?:전기|수소)/u.test(v)) ||
       (seen.has('fuelType') && !result.fuelType)) result.displacementCc = null;
+  if (!conflicts.size && result.model?.startsWith('BMW ')) corroborateBmwCells(rows,result,extra,put);
   if (result.firstRegistrationDate !== extra.firstRegistrationDate || extra.meta.source.firstRegistrationDate === 'inspection') result.firstRegistrationDate = null;
   if (conflicts.size) {
     for (const key of conflicts) result[key] = null;

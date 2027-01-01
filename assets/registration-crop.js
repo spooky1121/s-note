@@ -157,26 +157,31 @@
           const wanted=clean(key,expected?.[key]),values=[],readings=[];
           await worker.setParameters({tessedit_pageseg_mode:lib.PSM?.SINGLE_LINE||'7',
             tessedit_char_whitelist:key==='vin'?'ABCDEFGHJKLMNPRSTUVWXYZ0123456789':''});
-          // A shadow can obscure the first pass. Retry at a different
-          // resolution only when two confident readings are still missing.
-          for(const variant of [1,2,0,3]){
+          // Oversized VIN glyphs can lose the distinction between 5 and S.
+          // Start small, then enlarge the same isolated cell if necessary.
+          const vin=key==='vin',heights=vin?[48,56,64,80,96]:[105,132,80];
+          let lastScale=0,candidate='';
+          for(const [pass,height] of heights.entries()){
             if(!live())return unknown;
-            // One last resampling is useful for narrow VIN lettering only
-            // when all previous passes agree and one cleared the threshold.
-            if(variant===3&&(key!=='vin'||readings.length!==3||values.length!==1||
-              readings.some(v=>v!==values[0])))break;
-            const scale=Math.min(variant===2?5:4,[80,105,132,96][variant]/cell.height);
+            // Reserve larger retries for consistent readings. Two separate
+            // high-confidence passes are still required to return any VIN.
+            if(pass>=3&&(!candidate||!values.length&&readings.length<2))break;
+            const scale=Math.min(height===132?5:4,height/cell.height);
+            if(vin&&scale===lastScale)break;
+            lastScale=scale;
             canvas.width=Math.ceil((cell.width+16)*scale);canvas.height=Math.ceil((cell.height+16)*scale);
             ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(scale,scale);
             if(!paint(ctx,bitmap,plan,cell,scale,8,8))return unknown;
             // A dark VIN cell against the white margin can be mistaken
             // for an extra letter on the final, lower-resolution pass.
-            if(variant||key==='vin')balance(ctx,canvas.width,canvas.height);
+            if(vin||pass<2)balance(ctx,canvas.width,canvas.height);
             const result=await worker.recognize(canvas);
             if(!live())return unknown;
             const v=clean(key,result?.data?.text);
             if(!zc77Valid(key,v))continue;
             if(wanted&&v!==wanted)return 'mismatch';
+            if(vin&&candidate&&v!==candidate)break;
+            candidate=v;
             if(!wanted&&values.length&&values[0]!==v){values.length=0;break;}
             if(!wanted)missing=true;
             if(result.data.confidence>=70)readings.push(v);
