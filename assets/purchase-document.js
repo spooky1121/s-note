@@ -200,10 +200,12 @@
      // The masked grid contains neither identifier. A number from the
      // model row, the final syllable of 형식 and a year can resemble a
      // plate when OCR flattens the rows. Use only the local cells.
+     let wideFormatLetter=false;
      const ids=crop.identifiers?{plate:'',vin:''}:reported;
      if(crop.identifiers&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
-       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted);
+       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat);
+       wideFormatLetter=local.wideFormatLetter===true;
        if(!valid())return;
        if(!crop.hasSpecs&&local.localSpecs&&local.vin&&local.plate&&!conflicts.size&&
           !raw.seatingCapacity&&!raw.specManagementNumber&&
@@ -227,7 +229,7 @@
      const hasVehicleFields=!!(ids.plate||ids.vin||raw.model&&raw.registrationFormat);
      if(!hasVehicleFields&&!raw.model&&!raw.registrationFormat&&!raw.specManagementNumber&&!raw.manufactureYearMonth)
        return status('차량을 식별하지 못해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
-     const {data,derived}=await SnoteRegistrationCatalog.enrich(raw);
+     const {data,derived}=await SnoteRegistrationCatalog.enrich(raw,{wideFormatLetter});
      if(!valid())return;
      if(controller.signal.aborted)throw new DOMException('Timeout','AbortError');
      if(mismatch(ids,true))return status('기존 차량번호 또는 차대번호가 달라 첨부하지 않았습니다. 사진과 입력값을 확인하세요.','error');

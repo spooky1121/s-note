@@ -737,8 +737,67 @@
     if(paint(ctx,bitmap,plan,cell,scale,0,0))return overprintedDate(ctx.getImageData(0,0,width,100));
   }
 
+  // Compare the last ring of a hyphenated format to the zero in the
+  // adjoining 20xx model year. This is only a visual hint for a separate
+  // catalogue check. Never substitute a glyph in an identifier.
+  function wideSuffix({width:w,height:h,data},length){
+    function compare(threshold){
+      const runs=[];
+      const dark=(x,y)=>data[4*(y*w+x)+1]<threshold;
+      for(let x=Math.floor(.65*w);x<w*.975;x++){
+        let t=h,b=-1;
+        for(let y=0;y<h;y++)if(dark(x,y)){t=Math.min(t,y);b=y;}
+        if(b<=t)continue;
+        let r=runs.at(-1);
+        if(!r||x!==r.right){
+          r={x,right:x,top:t,bottom:b};
+          runs.push(r);
+        }
+        r.right++;r.top=Math.min(t,r.top);r.bottom=Math.max(b,r.bottom);
+      }
+      if(runs.length!==length+4)return false;
+      for(const r of runs){r.w=r.right-r.x;r.h=r.bottom-r.top+1;}
+      const [dash,letter,two,zero]=runs.slice(-6);
+      const height=zero.h;
+      if(height<28||height>h*.64||height<h*.20||two.x-letter.right<height*1.5||
+        dash.h>height*.17||dash.w<height*.32||dash.w>height*.75||
+        Math.abs((dash.top+dash.bottom-letter.top-letter.bottom)/2)>height*.16||
+        letter.x-dash.right>height*.35||zero.w<height*.5||zero.w>height*.70||
+        letter.w<height*.76||letter.w>height*.95||letter.w<zero.w*1.18)return false;
+      if(runs.slice(-5).some(r=>Math.abs(r.top-zero.top)>height*.16||Math.abs(r.h-height)>height*.1))return false;
+      // Both glyphs must have ink on all four sides and a clear centre.
+      for(const r of [letter,zero]){
+        for(const vertical of [true,false]){
+          const size=vertical?r.h:r.w;
+          let start=false,end=false;
+          for(let j=0;j<size;j++){
+            if(!dark(r.x+(vertical?r.w>>1:j),r.top+(vertical?j:r.h>>1)))continue;
+            if(j<size*.26)start=true;
+            else if(j>size*.74)end=true;
+            else return false;
+          }
+          if(!start||!end)return false;
+        }
+      }
+      return true;
+    }
+    return compare(100)&&compare(165);
+  }
+
+  function draftFormatHint(bitmap,plan,canvas,ctx,format){
+    const cell=plan.boxes[1],scale=3.2;
+    if(!cell||!(/^[A-Z][A-Z0-9]{2,11}-[A-Z]-0$/).test(format))return false;
+    const w=Math.ceil((cell.width+16)*scale),h=Math.ceil((cell.height+16)*scale);
+    if(!(w>=1500&&w<=5000&&h>=80&&h<=260))return false;
+    canvas.width=w;canvas.height=h;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.scale(scale,scale);
+    if(!paint(ctx,bitmap,plan,cell,scale,8,8))return false;
+    balance(ctx,w,h,null,1.6);
+    return wideSuffix(ctx.getImageData(0,0,w,h),format.length);
+  }
+
   // Return only independently repeated values. Verification uses the two identifiers alone.
-  async function verifyIdentity(file,plan,expected,active,observed){
+  async function verifyIdentity(file,plan,expected,active,observed,draftFormat){
     const fill=expected===null, unknown=fill?{}:'unknown', ids={};
     if(!active()||!fill&&!expected?.vin&&!expected?.plate)return unknown;
     const clean=(k,text)=>String(text||'').normalize('NFKC').trim().toUpperCase()
@@ -933,7 +992,8 @@
           try{
             const date=readDraftDate(bitmap,plan,canvas,ctx);
             if(date&&live())ids.firstRegistrationDate=date;
-          }catch{/* A draft date is optional. Preserve the two confirmed identifiers. */}
+            if(draftFormat&&live()&&draftFormatHint(bitmap,plan,canvas,ctx,draftFormat))ids.wideFormatLetter=true;
+          }catch{/* Draft hints are optional. Preserve the two confirmed identifiers. */}
         }
         if(fill)return ids;
         if(observed&&live())Object.assign(observed,ids);
@@ -1139,7 +1199,7 @@
       }
       if(audit)return {blob};
       masked.add(blob);
-      return {blob,hasSpecs:!!spec,identifiers:live=>verifyIdentity(file,plan,null,live),
+      return {blob,hasSpecs:!!spec,identifiers:(live,format)=>verifyIdentity(file,plan,null,live,null,format),
         verify:(expected,live,observed)=>verifyIdentity(file,plan,expected||{},live,observed)};
     }finally{bitmap.close();canvas.width=canvas.height=0;}
   }

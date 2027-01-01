@@ -70,3 +70,62 @@ test('all classified names agree with the snapshot or are left for manual review
     assert.ok(found>makers.size*0.95,key);
   }
 });
+
+test('a measured wide final letter needs a missing numeric format and a separate verified exact lookup',async()=>{
+  const lookup=require('../assets/vehicle-price-lookup.js'),{rules}=require('../assets/vehicle-standard-value.js');
+  const raw=Object.freeze({model:'쏘렌토',modelYear:'2015',vehicleType:'대형 승용',registrationFormat:'UM5BBA-S-0',fuelType:'경유'});
+  const letter='UM5BBA-S-O';
+  const official={sheet:'국산 1-1.승용(형식)',row:3759,serial:3755,priceWon:30460000,
+    kind:'format',origin:'domestic',category:'passenger',eco:false,rawCategory:'승용',
+    make:'기아',name:'쏘렌토',model:'',fuel:'',format:letter,
+    makeKey:'기아',nameKey:'쏘렌토',modelKey:'',fuelKey:'',formatKey:letter};
+  const numeric={...official,format:raw.registrationFormat,formatKey:raw.registrationFormat};
+  async function run({fields={},wide=true,original=[],replacement=[official],total=replacement.length,alter=r=>r}={}){
+    const queries=[];
+    const bridge={context:()=>({canWrite:true}),prices:async(ctx,q)=>{
+      queries.push(q.formatKey);
+      // Real verifiedSearch retries a missing format by name. Even a full
+      // first page of name hits cannot establish an exact format match.
+      const candidates=q.formatKey===letter?replacement:q.formatKey?original:[official];
+      return {source:lookup.source,rules,candidates,total:!q.formatKey?100:q.formatKey===letter?total:candidates.length};
+    }};
+    const search=async input=>alter(await lookup.verifiedSearch(input,bridge,rules),input);
+    const out=await catalog.enrich({...raw,...fields},{index,search,wideFormatLetter:wide});
+    return {...out,queries};
+  }
+  const ok=await run();
+  assert.deepEqual(ok.queries,[raw.registrationFormat,'',letter]);
+  assert.equal(ok.data.registrationFormat,letter);
+  assert.equal(ok.data.origin,'국산');
+  assert.ok(ok.derived.registrationFormat);
+  assert.equal(raw.registrationFormat,'UM5BBA-S-0');
+  assert.equal((await run({fields:{origin:'국산'}})).data.registrationFormat,letter);
+  assert.equal(ok.data.priceWon,undefined);
+  for(const opts of [
+    {wide:false},{wide:1},{fields:{modelYear:'1999'}},{fields:{modelYear:''}},
+    {fields:{registrationFormat:'XA-S-0'}},{fields:{registrationFormat:'UM5BBA-0-0'}},
+    {fields:{manufacturer:'현대'}},{fields:{conflicts:['registrationFormat']}},
+    {original:[numeric]},{original:[{...numeric,name:'다른차',nameKey:'다른차'}]},
+    {alter:r=>({...r,formatMissing:undefined})},{alter:r=>({...r,rawFormat:''})},
+    {alter:r=>({...r,strict:true})},{alter:r=>({...r,searchFormat:'다른 형식'})},
+    {alter:r=>({...r,candidates:[numeric],formatMissing:true})}
+  ]){
+    const {data,derived,queries}=await run(opts);
+    assert.equal(data.registrationFormat,opts.fields?.registrationFormat||raw.registrationFormat);
+    assert.equal(derived.registrationFormat,undefined);
+    assert.ok(!queries.includes(letter));
+  }
+  for(const opts of [
+    {replacement:[]},{replacement:[official,official]},{total:3},{fields:{origin:'외산'}},
+    {replacement:[{...official,make:'현대',makeKey:'현대'}]},
+    {replacement:[{...official,name:'쏘렌토 추가',nameKey:'쏘렌토추가'}]},
+    {replacement:[{...official,category:'van'}]},{replacement:[numeric]},
+    {alter:(r,q)=>q.format===letter?{...r,formatMissing:true}:r},
+    {alter:(r,q)=>{if(q.format===letter)throw Error('unavailable');return r;}}
+  ]){
+    const {data,derived,queries}=await run(opts);
+    assert.ok(queries.includes(letter));
+    assert.equal(data.registrationFormat,raw.registrationFormat);
+    assert.equal(derived.registrationFormat,undefined);
+  }
+});
