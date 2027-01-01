@@ -29,6 +29,8 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   };
   const window={addEventListener(){}},calls={plate:[],vin:[]},observed={};
   const models=[],passes=[];
+  let vinCanvas;
+  const fullWidths=[];
   let active=true,terminated=false,key,expire,workerError;
   const worker={
     async reinitialize(langs){
@@ -44,6 +46,8 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     async setParameters(params){key=params.tessedit_char_whitelist?'vin':'plate';},
     async recognize(canvas){
       passes.push([key,models.at(-1)]);
+      if(key==='vin')vinCanvas??=canvas;
+      if(key==='vin'&&canvas===vinCanvas)fullWidths.push(canvas.width);
       const i=calls[key].push(canvas.width)-1;
       const [text,confidence,symbols]=(key==='plate'?plates:vins)[i]||['',0];
       if(cancel&&key==='vin'&&i===1)active=false;
@@ -72,7 +76,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   const result=fill?{...await scan.identifiers(live)}:await scan.verify(expected,live,observed);
   if(switchFailure==='worker')assert.equal(typeof workerError,'function');
   assert.equal(terminated,true);
-  assert.equal(new Set(calls.vin).size,calls.vin.length);
+  assert.equal(new Set(fullWidths).size,fullWidths.length);
   return {result,observed,calls,models,passes};
 }
 
@@ -203,12 +207,27 @@ test('a closed glyph needs two independent spaced reads, preserving the other 16
   assert.deepEqual(await scan([raw,[otherVin,99],raw,spaced,raw,spaced]),{plate});
 });
 
-test('ambiguous O is checked only against a repeated complete VIN with a zero in the same position',async()=>{
-  const number=vin.replace('2','0'),unrestricted=number.replace('0','O');
-  const attempt=async (...reads)=>(await check({fill:true,vinHeight:35,plates:twice(plate),vins:reads})).result;
-  const low=[number,0],again=[unrestricted,90];
-  assert.deepEqual(await attempt(low,low,low,again,again),{plate,vin:number});
-  assert.deepEqual(await attempt(low,low,low,again),{plate});
-  assert.deepEqual(await attempt(low,low,low,[unrestricted.replace('5','S'),90],again,again),{plate});
-  assert.deepEqual(await attempt(again,again,again),{plate});
+test('a letter O is never silently substituted for a digit in a VIN',async()=>{
+  const number=vin.replace('2','0'),ambiguous=number.replace('0','O');
+  const low=[number,0],again=[ambiguous,90];
+  const result=await check({fill:true,vinHeight:35,plates:twice(plate),vins:[low,low,low,again,again]});
+  assert.deepEqual(result.result,{plate});
+});
+
+test('subdividing a weak VIN confirms the same full string at two scales or leaves it blank',async()=>{
+  const pos=4;
+  const symbols=[...vin].map((text,i)=>({text,confidence:i===pos?44:95,
+    bbox:{x0:18+i*12,y0:20,x1:29+i*12,y1:40}}));
+  const group=(confidence=78,word=vin)=>[[vin,42,symbols],[word.slice(0,pos),99],
+    [word[pos],confidence],[word.slice(pos+1),92]];
+  const attempt=async (vins,opts={})=>(await check({fill:true,plates:twice(plate),vins,...opts})).result;
+  assert.deepEqual(await attempt([...group(),...group()]),both);
+  assert.deepEqual(await attempt(group()),{plate});
+  assert.deepEqual(await attempt([...group(),...group(77)]),{plate});
+  assert.deepEqual(await attempt([...group(),...group(99,otherVin)]),{plate});
+  assert.deepEqual(await attempt([...group(),...group()],{cancel:true}),{});
+  assert.equal(await attempt(group(99,otherVin),{fill:false}),'mismatch');
+  const partial=group();
+  partial[2]=['',98];
+  assert.deepEqual(await attempt([...group(),...partial]),{plate});
 });
