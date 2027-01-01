@@ -508,6 +508,98 @@
        /^[A-Z0-9]{13}\d{4}$/.test(flat)||/^\d{7,}$/.test(flat))return '';
     return s;
   }
+  // Only the caller's visible vehicle records are eligible. These keys never
+  // leave the device. Preserve the entire badge, engine and trim in a title.
+  function titleKey(input){
+    const title=variant(input)
+      .replace(/^(?:MERCEDESBENZ|MERCEDES|BENZ|메르세데스벤츠)/u,'벤츠')
+      .replace(/^(?:JEEP|짚)/u,'지프').replace(/^비엠더블유/u,'BMW')
+      .replace(/^AUDI/u,'아우디').replace(/^TESLA/u,'테슬라');
+    if(clean(input).length>85||title.length<2||title.length>85||!/[A-Z가-힣]/u.test(title)||
+       /[<>@]|\d{7}|[A-Z0-9]{13}\d{4}|\d{2,3}[가-힣]\d{4}|주민|주소|소유자|차대번호/u.test(title))return '';
+    return title;
+  }
+  const fullVin=value=>{
+    const v=key(value);
+    return /^[A-HJ-NPR-Z0-9]{13}\d{4}$/.test(v)&&/[A-Z]/.test(v)?v:'';
+  };
+  const plateKey=value=>{
+    const v=key(value).replace(/-/g,'');
+    return /^(?:[가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(v)?v:'';
+  };
+  // A partial OCR result can only select an existing VIN. Both reads must
+  // contain the serial and the first three characters, in the right order.
+  function supportsVin(vin,partial){
+    if(typeof partial!=='string'||!/^[A-HJ-NPR-Z0-9]{8,12}\d{4}$/.test(partial)||
+       !vin.startsWith(partial.slice(0,3))||!vin.endsWith(partial.slice(-6)))return false;
+    let i=3;
+    for(const letter of partial.slice(3,-6)){
+      i=vin.indexOf(letter,i);
+      if(i<0||i>=11)return false;
+      i++;
+    }
+    return true;
+  }
+  function crossCheck(input,records,partial=[]){
+    const empty={fill:{},note:'',blocked:false};
+    const blocked={fill:{},note:'기존 차량 기록과 등록증 정보가 달라 자동 보완을 보류했습니다.',blocked:true};
+    if(!input||input.conflicts?.length||!Array.isArray(records)||!records.length)return empty;
+    const vin=fullVin(input.vin),plate=plateKey(input.plate),title=titleKey(input.model);
+    const format=formatKey(input.registrationFormat);
+    if(input.vin&&!vin||input.plate&&!plate||input.model&&!title||input.registrationFormat&&!format||
+       !vin&&!(plate&&title&&format&&Array.isArray(partial)&&partial.length>=2))return empty;
+    const matches=[],cohort=[];
+    for(const car of records){
+      if(!car?.id)continue;
+      const id=fullVin(car.vin),number=plateKey(car.plate);
+      const exact=!!(vin&&vin===id||plate&&plate===number);
+      if(!exact&&(!vin||!id||id.slice(0,8)!==vin.slice(0,8)))continue;
+      const facts=car.registrationEvidence;
+      const model=clean(facts?.name),registrationFormat=clean(car.registrationFormat||facts?.format);
+      const row={id,number,model,registrationFormat,title:titleKey(model),format:formatKey(registrationFormat)};
+      if(facts?.format&&car.registrationFormat&&formatKey(facts.format)!==row.format){
+        if(exact)return blocked;
+        continue;
+      }
+      if(exact)matches.push(row);
+      else if(row.title&&row.format&&(!title||title===row.title)&&(!format||format===row.format))cohort.push(row);
+    }
+    const makeFits=model=>{
+      if(!input.manufacturer)return true;
+      const brand=classify(model,input.manufacturer);
+      return !!brand&&sameMaker(brand,input.manufacturer);
+    };
+    if(matches.length){
+      if(matches.length!==1)return blocked;
+      const row=matches[0],fill={};
+      if(vin&&row.id&&vin!==row.id||plate&&row.number&&plate!==row.number||
+         title&&row.title&&title!==row.title||format&&row.format&&format!==row.format)return blocked;
+      if(!vin){
+        if(!row.id||row.title!==title||row.format!==format||!makeFits(row.model)||
+           !partial.every(v=>supportsVin(row.id,v)))return empty;
+        fill.vin=row.id;
+      }else if(row.id===vin&&makeFits(row.model||input.model)){
+        if(!title&&row.title)fill.model=row.model;
+        if(!format&&row.format)fill.registrationFormat=row.registrationFormat;
+      }
+      return Object.keys(fill).length?{fill,note:'동일 차량의 등록 기록',blocked:false}:empty;
+    }
+    // Prefixes identify a range of vehicles, never a serial number. Demand
+    // the other printed field and agreement on the exact remaining value.
+    if(!vin||!!title===!!format||cohort.length<5)return empty;
+    const unique=new Map(),plates=new Map();
+    for(const row of cohort){
+      const prior=unique.get(row.id);
+      if(prior&&(prior.title!==row.title||prior.format!==row.format)||
+         row.number&&plates.has(row.number)&&plates.get(row.number)!==row.id)return empty;
+      unique.set(row.id,row);
+      if(row.number)plates.set(row.number,row.id);
+    }
+    const rows=[...unique.values()],first=rows[0];
+    if(rows.length<5||rows.some(r=>r.title!==first.title||r.format!==first.format)||!makeFits(first.model))return empty;
+    const fill=title?{registrationFormat:first.registrationFormat}:{model:first.model};
+    return {fill,note:'차대번호 앞 8자리와 '+(title?'차명':'형식')+'이 같은 '+rows.length+'대 일치',blocked:false};
+  }
   function vehicleKeys(fields,company){
     const token=async value=>{
       const bytes=new TextEncoder().encode('snote-format-v1|'+company+'|'+value);
@@ -581,5 +673,5 @@
       /^(?:(?:현대|기아)(?:자동차)?\s*)?(?:포터\s*(?:2|II)|봉고\s*(?:3|III))(?![A-Z0-9])/i.test(clean(name))
       &&!/미니버스|승합/.test(clean(name)));
   }
-  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat});
+  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat,crossCheck});
 });

@@ -3421,6 +3421,23 @@ function snote201WizardCheck(file,fields){
  return check.actor===currentUser&&check.scope===window.snoteVehicleTaxonomyBridge?.context()?.key&&check.revision===snote201FormatRevision&&check.key===snote201FormatKey(fields)
    ?check.result:{blocked:true,note:'입력값이 변경되어 형식 대조 결과를 적용하지 않았습니다.'};
 }
+// Resolve only against records already visible to this signed-in operator.
+// The raw VIN and partial readings stay in the current page.
+function snoteRegistrationCrossCheck(fields,fragments){
+ const catalog=window.SnoteRegistrationCatalog,bridge=window.snoteVehicleTaxonomyBridge;
+ if(!catalog?.crossCheck||!currentUser||!['admin','dealer'].includes(currentUser.role))return null;
+ try{
+  const ctx=bridge?.context?.();
+  if(bridge?.hasSession?.()&&!ctx?.canWrite)return null;
+  const visible=cars.filter(car=>canManageCar(car)&&(!car.company_id||car.company_id===ctx?.company_id));
+  const result=catalog.crossCheck(fields,visible,fragments);
+  if(result.blocked)return result;
+  const labels={model:'차명',registrationFormat:'형식',vin:'차대번호'};
+  const keys=Object.keys(result.fill);
+  if(!keys.length||keys.some(k=>!zc77Valid(k,result.fill[k])))return null;
+  return {...result,note:keys.map(k=>labels[k]).join('·')+' 보완 · '+result.note+' · 등록증 원본과 대조하세요.'};
+ }catch{return null;}
+}
 async function snote201CompareFormat(fields,evidence,valid,official){
  const catalog=window.SnoteRegistrationCatalog;
  if(!catalog?.compareFormat||!fields.registrationFormat||!valid())return null;
@@ -3443,7 +3460,10 @@ async function snote201CheckWizardFormat(file,active,revision,info){
  const keys=['vin','plate'].filter(k=>fields[k]);
  const matches=cars.filter(car=>keys.some(k=>car[k]&&snote334RegistrationComparable(k,car[k])===snote334RegistrationComparable(k,fields[k])));
  if(matches.length>1||keys.some(k=>matches[0]?.[k]&&snote334RegistrationComparable(k,matches[0][k])!==snote334RegistrationComparable(k,fields[k])))return;
- const result=await snote201CompareFormat(fields,info?.data,valid,info?.family);
+ if(info?.cross?.blocked){check.result=info.cross;return;}
+ // A suggestion must never increase the vote that selected it.
+ const source=info?.cross?{...fields,vin:'',plate:''}:fields;
+ const result=await snote201CompareFormat(source,info?.data,valid,info?.family);
  if(valid())check.result=result;
 }
 let snote200LastMode='';
@@ -3485,8 +3505,11 @@ zc77RunAutoRegistrationOCR=async function(file){
   if(!crop?.size||!(scan?SnoteRegistrationCrop.masked(crop):SnoteRegistrationCrop.approved(crop))){zc77Busy=false;zc77Progress(0,'',false);zc77UpdateNext();$('zc-auto-reg-status').textContent='선택 영역을 전송하지 않았습니다. 차량 정보를 직접 입력해 주세요.';return;}
   timeout=setTimeout(()=>ctrl.abort(),60000);
   const fields=await snote334RecognizeVisionFields(crop,active,ctrl.signal,(percent,copy)=>zc77Progress(percent,copy),true);if(!active()||!fields)return;let found=0;
+  let fragments;
   if(scan?.identifiers&&(!fields.plate||!fields.vin)&&(fields.taxEvidence||fields.model||fields.registrationFormat||fields.manufactureYearMonth)){
-   const local=await scan.identifiers(()=>active()&&!ctrl.signal.aborted);
+   const local=await scan.identifiers(()=>active()&&!ctrl.signal.aborted,fields.registrationFormat,
+     fields.taxEvidence?.conflicts?.length?null:{readVin:true});
+   fragments=local.vinFragments;
    if(!active())return;
    for(const key of ['plate','vin'])if(!fields[key]&&local[key])fields[key]=local[key];
   }
@@ -3501,10 +3524,16 @@ zc77RunAutoRegistrationOCR=async function(file){
   else if(evidence?.conflicts?.some(k=>k==='manufactureYear'||k==='manufactureYearMonth'))fields.manufactureYearMonth='';
   if(evidence?.conflicts?.includes('registrationFormat'))fields.registrationFormat='';
   if(evidence?.conflicts?.includes('model'))fields.model='';
+  const cross=info&&!zc77Touched.size&&revision===snote201FormatRevision&&
+    snoteRegistrationCrossCheck({...fields,manufacturer:evidence?.manufacturer,conflicts:evidence?.conflicts},fragments);
+  if(cross){
+    info.cross=cross;
+    if(!cross.blocked)Object.assign(fields,cross.fill);
+  }
   zc77Progress(90,'Google OCR 결과 검증');
   for(const k of zc77Fields){
     const v=k==='model'?zc77Sanitize(k,fields[k]):String(fields[k]||'').trim();
-    if(v&&zc77Valid(k,v)){zc77SetField(k,v,'Google Vision · 원본 대조 필수','review');found++;}
+    if(v&&zc77Valid(k,v)){zc77SetField(k,v,cross?.fill?.[k]?'기존 차량 대조':'Google Vision · 원본 대조 필수','review');found++;}
     else zc77SetField(k,'','','bad');
   }
   window.SnoteRegistrationTaxReview?.populate(evidence,fields.payloadZeroCandidate,info?.derived);
@@ -3513,6 +3542,7 @@ zc77RunAutoRegistrationOCR=async function(file){
   zc77Busy=false;zc77UpdateNext();
   zc77Progress(100,'자동차 등록증 판독 완료');
   snote200MarkOCR('google','Google Vision 기본 등록란 '+found+'/'+zc77Fields.length+'개 인식. 형식과 차량번호·차대번호를 등록증과 대조하세요.');
+  if(cross)$('zc-auto-reg-status').textContent+=' '+cross.note;
   // Keep completed progress visible on the fallback path.
  }catch(error){
   if(!active())return;

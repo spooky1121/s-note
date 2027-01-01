@@ -9,7 +9,7 @@ const both={plate,vin},twice=text=>[[text,78],[text,90]];
 
 // Exercise the public purchase/verify API with synthetic cells and scripted
 // local OCR responses. No real document, account or network is involved.
-async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs}={}){
+async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs,lines}={}){
   const enlarged=[];
   const row=(y,height=24)=>({x:210,y,width:200,height,numberCell:{x:80,y,width:124,height}});
   const boxes=[{...row(80),date:{x:210,y:50,width:200,height:24}},
@@ -23,6 +23,13 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     fillRect(){},putImageData(){},
     getImageData(x,y,w,h){
       const data=new Uint8ClampedArray(w*h*4).fill(255);
+      if(lines&&x===0&&y===0){
+        const bars=w>=200?21:2;
+        for(let i=0;i<bars;i++){
+          const left=Math.floor(w*(bars===2?.48+.37*i:.15+.032*i));
+          for(let j=Math.floor(h*.3);j<h*.72;j++)data.fill(40,4*(j*w+left),4*(j*w+left+Math.ceil(w*(bars===2?.07:.012))));
+        }
+      }
       if(faint&&x===0&&w>200){
         for(let row=Math.floor(.3*h);row<.7*h;row++)for(let col=0;col<w;col+=8){
           const i=(row*w+col)*4;
@@ -39,6 +46,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     }
   };
   const window={addEventListener(){}},calls={plate:[],vin:[]},observed={};
+  if(lines)window.SnoteLocalLine={read:async()=>lines.shift()||null};
   const models=[],passes=[],modes=[],broadReads=[];
   let vinCanvas,alphabet='';
   const fullWidths=[];
@@ -548,4 +556,59 @@ test('legacy fuel retry requires three complete printed hybrid readings, two ide
   for(const options of [{vins:[]},{plates:[]},{spec:lowerTable(true)},{missingSpecs:{}},{fill:false}]){
     assert.equal((await scan(three,options)).models.includes('kor'),false);
   }
+});
+
+test('bounded on-device grid retries require two complete strong reads and preserve conflicts',async()=>{
+  const code='A01-1-00001-0001-0001',other=code.slice(0,-1)+'2';
+  const high=text=>({text,confidence:.99,minConfidence:.91});
+  const run=(lines,options={})=>check({fill:true,vins:twice(vin),plates:twice(plate),
+    spec:lowerTable(),missingSpecs:{specManagementNumber:true},lines,...options});
+  const pair=()=>[high(code),high(code)];
+  assert.equal((await run(pair())).result.localSpecs?.specManagementNumber,code);
+  for(const lines of [[high(code)], [high(code),high(other)], [high(code),{...high(code),confidence:.96}],
+    [{...high(code),minConfidence:.84},high(code)], [high(code.slice(1)),high(code.slice(1))]]){
+    assert.equal((await run(lines)).result.localSpecs,undefined);
+  }
+  const weakOther=[...twice(vin),[other,20]];
+  assert.equal((await run(pair(),{vins:weakOther})).result.localSpecs,undefined);
+  const missingSpecs={seatingCapacity:true};
+  for(const modern of [false,true]){
+    const opts={missingSpecs,spec:lowerTable(modern)};
+    assert.equal((await run([high('7명'),high('7 명')],opts)).result.localSpecs?.seatingCapacity,7);
+    for(const text of ['7','61명','0명','17kg']){
+      assert.equal((await run([high(text),high(text)],opts)).result.localSpecs,undefined);
+    }
+  }
+  const separated=(last='7',score=98,whole='명')=>run([high(whole),{...high('7'),minConfidence:.98},high(whole),{...high(last),minConfidence:.98}],{
+    spec:lowerTable(true),missingSpecs,plates:[...twice(plate),['1875 kg',96],['명',96],['명',score]]
+  });
+  assert.equal((await separated()).result.localSpecs?.seatingCapacity,7);
+  assert.equal((await separated('8')).result.localSpecs,undefined);
+  assert.equal((await separated('7',84)).result.localSpecs,undefined);
+  assert.equal((await separated('7',98,'61명')).result.localSpecs,undefined);
+  const absent=pair();
+  assert.equal((await run(absent,{vins:[]})).result.localSpecs,undefined);
+  assert.equal(absent.length,2);
+  assert.equal((await run(pair(),{plates:[]})).result.localSpecs?.specManagementNumber,code);
+  const saved=pair();
+  assert.equal((await run(saved,{fill:false})).result,'match');
+  assert.equal(saved.length,2);
+});
+
+test('a separate on-device line reader only fills a draft from repeated complete VINs',async()=>{
+  const line=(text,confidence=.997,minConfidence=.98)=>({text,confidence,minConfidence});
+  const opts={fill:true,missingSpecs:{readVin:true},plates:twice(plate)};
+  const run=async lines=>(await check({...opts,lines})).result;
+  assert.equal((await run([line(vin),line(vin)])).vin,vin);
+  assert.equal((await run([line(vin)])).vin,undefined);
+  assert.equal((await run([line(vin),line(otherVin),line(vin)])).vin,undefined);
+  assert.equal((await run([line(vin),line(vin,.99,.15)])).vin,undefined);
+  const partial=vin.slice(0,5)+vin.slice(6);
+  const recovered=await run(Array(10).fill(line(partial)));
+  assert.equal(recovered.vin,undefined);
+  assert.ok(recovered.vinFragments.length>=2&&recovered.vinFragments.every(v=>v===partial));
+  const conflict=await check({...opts,lines:[line(vin),line(vin)],vins:[[otherVin,95]]});
+  assert.equal(conflict.result.vin,undefined);
+  const verify=await check({...opts,fill:false,lines:[line(vin),line(vin)]});
+  assert.equal(verify.result,'unknown');
 });

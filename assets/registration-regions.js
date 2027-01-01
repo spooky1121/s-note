@@ -630,12 +630,65 @@
     }
     return out;
   }
-  function plan(image,{specsOnly=false,localOnly=false,purchase=false}={}){
+  // Keep only existing ink supported by a long stroke in the same row
+  // or column. Never extend a line across a blank or introduce new ink.
+  function ruleInk(ink,w,h,fraction){
+    const out=new Uint8Array(ink.length),minimum=Math.max(6,Math.round(w*fraction));
+    for(const vertical of [false,true]){
+      const count=vertical?w:h,steps=vertical?h:w;
+      const dx=vertical?w:1,dy=vertical?1:w;
+      for(let y=1;y<count-1;y++){
+        let first=0,solid=0;
+        const start=y*dy;
+        for(let x=0;x<=steps;x++){
+          const i=start+x*dx;
+          if(x<steps&&(ink[i]||ink[i-dy]||ink[i+dy])){
+            solid+=ink[i];continue;
+          }
+          if(x-first>=minimum&&solid>(x-first)*.25)
+            for(let k=start+first*dx;k<i;k+=dx)out[k]=ink[k];
+          first=x+1;solid=0;
+        }
+      }
+    }
+    return out;
+  }
+  // A second interpolation can separate thin borders from the nearby
+  // labels. Trace on this single sheet directly, before rotating pixels.
+  // The regular header, owner/address and complete spec checks all apply.
+  function tracedGrid(data,w,h){
+    let match=null,orientation;
+    // The larger retry is only for fine, continuous rules. Limit it to a
+    // single mask. Fainter lines are handled on the cheaper first pass.
+    const settings=h>1300?[[9,.020]]:[[8,0],[9,.020],[6,.024],[5,.017,3],[4,0,6]];
+    for(const [contrast,length,radius] of settings){
+      const raw=adaptive(data,w,h,contrast,radius);
+      let dark=0;
+      for(let i=0;i<raw.length;i++)dark+=raw[i];
+      if(dark<w*6||dark>raw.length*.35)continue;
+      const ink=length?ruleInk(raw,w,h,length):raw;
+      for(const reverse of [false,true]){
+        if(reverse)ink.reverse();
+        const map=trace(ink,w,h,Math.round(w*.02),Math.round(w*.98),
+          Math.floor(h*.025),Math.ceil(h*.52),true);
+        if(map.length<6)continue;
+        const boxes=find(ink,w,h,true,true,map,null,false,true);
+        if(!boxes.length)continue;
+        if(orientation!==undefined&&orientation!==reverse)return null;
+        orientation=reverse;
+        if(boxes.length===4)match={width:w,height:h,angle:reverse?Math.PI:0,boxes};
+      }
+      if(match)return match;
+    }
+    return null;
+  }
+  function plan(image,{specsOnly=false,localOnly=false,purchase=false,traceOnly=false}={}){
     const recovery=purchase===true&&specsOnly===true;
     const {width,height,data}=image||{};
     const w=Math.min(width,height), h=Math.max(width,height);
     if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
         ||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||data.length!==w*h)return null;
+    if(traceOnly)return recovery&&width<height?tracedGrid(data,w,h):null;
     // A folded certificate can fill a landscape frame. Try both
     // aspect ratios locally, regardless of EXIF orientation.
     let partial=null;

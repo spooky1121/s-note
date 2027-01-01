@@ -5,7 +5,7 @@
  const by=id=>document.getElementById(id);
  let ui,job,active=false,loaded=false,last='',actor,session,recognized,original,verify,attachedIds;
  const permitted=()=>location.origin==='https://s-note.kr';
- let learnedChoice=null;
+ let learnedChoice=null,completion=null;
  const automatic=new Map(),catalogFields=['make','group','generation','grade'];
  const status=(message,state='')=>{ui.status.textContent=message;ui.status.dataset.state=state;};
  function current(){
@@ -18,7 +18,7 @@
  }
  function cancel(){
    if(job){job.controller.abort();job=null;}
-   recognized=original=verify=attachedIds=learnedChoice=null;
+   recognized=original=verify=attachedIds=learnedChoice=completion=null;
    if(ui)disarm();
  }
  function stop(){
@@ -150,10 +150,21 @@
  // together with the parent choices on which they depend.
  async function reclassify(){
    if(!current()||job)return;
-   const model=ui.model.value,manufacturer=ui.review.read().make;
+   const manufacturer=ui.review.read().make;
+   const vin=by('new-vin').value,plate=by('new-plate').value;
+   const cross=window.snoteRegistrationCrossCheck?.({model:ui.model.value,manufacturer,vin,plate,
+     registrationFormat:by('new-registration-format').value});
+   if(cross?.blocked)return status(cross.note,'error');
+   if(cross){
+     write(ui.model,cross.fill.model);
+     write(by('new-registration-format'),cross.fill.registrationFormat);
+     completion=cross;loaded=true;
+   }
+   const model=ui.model.value;
    const registrationFormat=by('new-registration-format').value;
    const currentSession=session;
    const valid=()=>current()&&!job&&session===currentSession&&model===ui.model.value&&
+     vin===by('new-vin').value&&plate===by('new-plate').value&&
      registrationFormat===by('new-registration-format').value&&manufacturer===ui.review.read().make;
    // A manual recheck can read the prior tallies but cannot cast a vote.
    const match=registrationFormat&&permitted()?await SnoteRegistrationCatalog.compareFormat(
@@ -180,9 +191,10 @@
    classify(ui.model.value,ui.review.read().make,match?.family||official,match?.learned);
    if(match?.learned)learnedChoice=match.family;
    if(match?.note)ui.status.textContent+=' '+match.note;
+   if(completion)ui.status.textContent+=' '+completion.note;
  }
  function independent(car){
-   return !learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group;
+   return !completion&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
  }
  function classify(name,make,family,learned){
    const detail=SnoteRegistrationCatalog.detail(name,make);
@@ -246,7 +258,7 @@
      // The masked grid contains neither identifier. A number from the
      // model row, the final syllable of 형식 and a year can resemble a
      // plate when OCR flattens the rows. Use only the local cells.
-     let wideFormatLetter=false;
+     let wideFormatLetter=false,fragments;
      const ids=crop.identifiers?{plate:'',vin:''}:reported;
      if(crop.identifiers&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
@@ -256,14 +268,16 @@
          seatingCapacity:raw.seatingCapacity==null||raw.seatingCapacity==='',
          specManagementNumber:raw.specManagementNumber==null||raw.specManagementNumber===''
        }:null;
-       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat,missingSpecs);
+       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat,
+         conflicts.size?null:{...missingSpecs,readVin:true});
+       fragments=local.vinFragments;
        wideFormatLetter=local.wideFormatLetter===true;
        if(!valid())return;
-       if(local.localSpecs&&local.vin&&local.plate&&!conflicts.size&&
+       if(local.localSpecs&&local.vin&&!conflicts.size&&
           (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)){
          if(missingSpecs){
            for(const key of ['seatingCapacity','specManagementNumber','fuelType']){
-             if(missingSpecs[key]&&local.localSpecs[key])raw[key]=local.localSpecs[key];
+             if((key!=='fuelType'||local.plate)&&missingSpecs[key]&&local.localSpecs[key])raw[key]=local.localSpecs[key];
            }
          }else if(!crop.hasSpecs&&!raw.seatingCapacity&&!raw.specManagementNumber){
            raw.seatingCapacity=local.localSpecs.seatingCapacity;
@@ -293,8 +307,15 @@
      const compatible=()=>valid()&&!controller.signal.aborted&&!mismatch(ids,true)&&
        (!ui.model.value||ui.model.value===data.model)&&
        (!by('new-registration-format').value||by('new-registration-format').value===data.registrationFormat);
-     const match=!conflicts.size&&compatible()&&data.registrationFormat?
-       await SnoteRegistrationCatalog.compareFormat({...data,...ids},{valid:compatible,official:family}):null;
+     const cross=!conflicts.size&&compatible()&&window.snoteRegistrationCrossCheck?.({...data,...ids},fragments);
+     if(cross&&!cross.blocked&&(!cross.fill.vin||!by('new-vin').value)){
+       completion=cross;
+       if(cross.fill.vin)ids.vin=cross.fill.vin;
+       if(cross.fill.model)data.model=cross.fill.model;
+       if(cross.fill.registrationFormat)data.registrationFormat=cross.fill.registrationFormat;
+     }
+     const match=cross?.blocked?cross:!conflicts.size&&compatible()&&data.registrationFormat?
+       await SnoteRegistrationCatalog.compareFormat({...data,...(completion?{}:ids)},{valid:compatible,official:family}):null;
      if(!valid())return;
      if(controller.signal.aborted)throw new DOMException('Timeout','AbortError');
      if(mismatch(ids,true))return status('기존 차량번호 또는 차대번호가 달라 첨부하지 않았습니다. 사진과 입력값을 확인하세요.','error');

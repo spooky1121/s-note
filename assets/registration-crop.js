@@ -48,19 +48,20 @@
     ctx.putImageData(frame,0,0);
   }
   function locate(bitmap,canvas,ctx,specsOnly,localOnly=false){
-    function read({width,height,cx,cy,tilt},limit=1600){
-      const scale=Math.min(1,limit/Math.max(width,height));
+    function read({width,height,cx,cy,tilt},limit=1600,resample=false){
+      const scale=Math.min(resample?1.5:1,limit/Math.max(width,height));
       canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
       ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(-tilt);
+      if(resample)ctx.imageSmoothingQuality='high';
       ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
       ctx.restore();
       const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,data=new Uint8Array(rgba.length/4);
       for(let i=0;i<data.length;i++)data[i]=(rgba[i*4]+rgba[i*4+1]*2+rgba[i*4+2])>>2;
       return {image:{width:canvas.width,height:canvas.height,data},scale,cx,cy,tilt};
     }
-    function check({image,scale,cx,cy,tilt},full=false){
-      const plan=SnoteRegistrationRegions.plan(image,{specsOnly,localOnly:full,purchase:localOnly});
+    function check({image,scale,cx,cy,tilt},full=false,traceOnly=false){
+      const plan=SnoteRegistrationRegions.plan(image,{specsOnly,localOnly:full,purchase:localOnly,traceOnly});
       return plan&&{...plan,scale,cx,cy,angle:plan.angle-tilt};
     }
     const {width,height}=bitmap;
@@ -69,7 +70,27 @@
     // margin on the lower table. Only use local cells from the full
     // photo if its header and the selected one align in source space.
     // Keep these cells separate from the strips used for the upload.
-    function withLocalCells(plan){
+    // A downsampling gap can hide a lower ruling. Recheck the same sheet
+    // at one other resolution and require all three measured header rows
+    // to coincide. Only the original header is available for transmission.
+    function withLocalCells(selected){
+      const plan=withEdgeCells(selected);
+      if(!localOnly||!specsOnly||plan?.boxes.length!==3||plan.localSheet)return plan;
+      const limit=Math.floor(Math.max(plan.width,plan.height)*.93);
+      if(limit<680)return plan;
+      const extra=check(read({width:plan.width/plan.scale,height:plan.height/plan.scale,
+        cx:plan.cx,cy:plan.cy,tilt:-plan.angle},limit),true);
+      if(extra?.boxes.length!==4||Math.abs(extra.angle-plan.angle)>.005)return plan;
+      const aligned=plan.boxes.every((b,i)=>{
+        const r=extra.boxes[i];
+        const dx=(r.x-extra.width/2)/extra.scale-(b.x-plan.width/2)/plan.scale;
+        const dy=(r.y-extra.height/2)/extra.scale-(b.y-plan.height/2)/plan.scale;
+        return Math.max(Math.abs(dx),Math.abs(dy),Math.abs(r.width/extra.scale-b.width/plan.scale),
+          Math.abs(r.height/extra.scale-b.height/plan.scale))<=.25*b.height/plan.scale;
+      });
+      return aligned?{...plan,localSheet:extra}:plan;
+    }
+    function withEdgeCells(plan){
       if(!localOnly||plan?.boxes.length!==3||plan.boxes[1].x>plan.width*.06||
          Math.abs(plan.angle)>.02)return plan;
       const whole=check(scene,true),cells=whole?.boxes[2]?.localSpecs;
@@ -87,9 +108,22 @@
     // Retry only a single scene, using the original bitmap and a full
     // measurement of all four regions. Never reuse a guessed boundary.
     function smaller(){
-      if(!localOnly||!specsOnly||Math.max(width,height)<=1280)return null;
-      const other=check(read({width,height,cx:width/2,cy:height/2,tilt:0},1280));
-      return other?.boxes.length===4?other:null;
+      if(!localOnly||!specsOnly)return null;
+      const page={width,height,cx:width/2,cy:height/2,tilt:0};
+      if(Math.max(width,height)>1280){
+        const other=check(read(page,1280));
+        if(other?.boxes.length===4)return other;
+      }
+      // Resampling is only for measuring the grid. Paint the validated
+      // cells from the original bitmap, not a filtered or enlarged copy.
+      if(width>=height||width<600||width/height<.58)return null;
+      const measured=check(read(page,1300,true),false,true);
+      if(measured?.boxes.length===4)return measured;
+      if(height>1600){
+        const larger=check(read(page,1600,true),false,true);
+        if(larger?.boxes.length===4)return larger;
+      }
+      return null;
     }
     let frames=SnoteRegistrationRegions.paperFrames(scene.image);
     const visiblePaper=frames.length>0;
@@ -520,7 +554,7 @@
   }
   // Intersect a missing value with the approved lower grid. The seat
   // count moved from the left of row five to the right of row three.
-  function specRetryCell(spec,key){
+  function specRetryCell(spec,key,paired=false){
     const {dividersY:cuts,rules,width,height,layout}=spec;
     const modern=layout==='modern';
     if(cuts?.length!==(modern?7:5)||!rules?.length||
@@ -544,16 +578,148 @@
       }else return;
       if(!(left>=width*.15&&left<=width*.43))return;
     }else{
-      i=modern?2:4;
+      i=modern?(paired?3:2):4;
       const row=lines(i);
       if(row.length!==3)return;
-      left=end(row[modern?2:0]);
-      if(!modern)right=Math.floor(row[1][0]);
+      left=end(row[modern&&!paired?2:0]);
+      if(!modern||paired)right=Math.floor(row[1][0]);
       if(!(left>0&&right<=width&&right-left>=width*.1&&right-left<=width*.4))return;
     }
     const top=rows[i]+(i?2:0),bottom=rows[i+1]-2;
     if(bottom-top<10||right-left<20)return;
     return {x:spec.x+left,y:spec.y+top,width:right-left,height:bottom-top,map:spec.map};
+  }
+  const specCode=/^(?:[A-Z]\d{2}|\d{3})-\d-\d{5}-\d{4}-\d{4}$/;
+  const specSeats=/^(?:[1-9]|[1-5]\d|60)명$/;
+  // Keep the entire ink run in the measured value column. A caption can
+  // extend a few pixels into an undivided first row, separated from the
+  // long code by clear paper. Never trim an individual character in a run.
+  function prepareSpecLine(src,line,code,wide){
+    const w=src.width,h=src.height,ctx=src.getContext('2d',{willReadFrequently:true});
+    const frame=ctx.getImageData(0,0,w,h),a=frame.data;
+    const bins=new Uint32Array(256),lum=new Uint8ClampedArray(w*h);
+    for(let i=0;i<lum.length;i++){
+      const p=i*4;
+      lum[i]=(a[p]+2*a[p+1]+a[p+2])>>2;bins[lum[i]]++;
+    }
+    let lo=0,hi=255;
+    for(let n=0;lo<255&&(n+=bins[lo])<w*h*.015;lo++);
+    for(let n=0;hi>0&&(n+=bins[hi])<w*h*.25;hi--);
+    if(hi-lo<20)return false;
+    const threshold=lo+(hi-lo)*(code?(wide?.56:.41):(wide?.64:.50));
+    const parts=[];
+    for(let x=0;x<w;x++){
+      let ink=0;
+      for(let y=0;y<h;y++)if(lum[y*w+x]<threshold)ink++;
+      if(ink<=h*.045)continue;
+      if(!parts.length||x-parts.at(-1)[1]>h*(code?.45:.25))parts.push([x,x]);
+      parts.at(-1)[1]=x;
+    }
+    if(!parts.length)return false;
+    if(code&&parts.length>=2&&parts[0][0]<w*.02&&parts[0][1]<w*.09&&
+       parts[1][0]-parts[0][1]>h*.6&&parts.at(-1)[1]-parts[1][0]>w*.38)parts.shift();
+    const x0=parts[0][0],x1=parts.at(-1)[1];
+    if(code?(x1-x0<w*.38):(parts.length<2||parts.length>3))return false;
+    let top=h,last=-1;
+    for(let y=0;y<h;y++){
+      let ink=0;
+      for(let x=x0;x<=x1;x++)if(lum[y*w+x]<threshold)ink++;
+      if(ink<w*(code?.018:.012))continue;
+      top=Math.min(top,y);last=y;
+    }
+    const gh=last-top+1;
+    if(gh<8||gh>h*.94)return false;
+    const margin=Math.ceil(gh*(wide?.16:.08)),pad=Math.ceil(h*.05),gap=Math.round(gh*.14);
+    const bounds=(code?[[x0,x1]]:parts).map(([a,b])=>[Math.max(0,a-pad),Math.min(w-1,b+pad)]);
+    const y=Math.max(0,top-pad),height=Math.min(h,last+pad+1)-y;
+    for(let i=0;i<lum.length;i++)a[i*4]=a[i*4+1]=a[i*4+2]=(lum[i]-lo)*255/((hi-lo)*.98);
+    ctx.putImageData(frame,0,0);
+    line.width=margin*2+bounds.reduce((n,[a,b])=>n+b-a+1,0)+gap*(bounds.length-1);
+    line.height=margin*2+height;
+    const target=line.getContext('2d',{willReadFrequently:true});
+    target.fillStyle='#fff';target.fillRect(0,0,line.width,line.height);
+    let at=margin;
+    for(const [a,b] of bounds){
+      target.drawImage(src,a,y,b-a+1,height,at,margin,b-a+1,height);
+      at+=b-a+1+gap;
+    }
+    return parts;
+  }
+  // On the revised table a broad gap may separate one centred count
+  // from 명. Require two distinct ink clusters with clean margins, and
+  // confirm the complete printed unit in the Korean model at each scale.
+  async function readSeatPair(worker,src,line,parts,live){
+    if(parts.length!==2)return;
+    const {width:w,height:h}=src,[[left,right],[u,v]]=parts;
+    if(left<w*.25||right>w*.74||u<w*.835||v<w*.9||u-right<h*.25||
+       right-left<h*.10||right-left>h*.82)return;
+    const data=src.getContext('2d').getImageData(0,0,w,h).data;
+    let top=h,bottom=-1;
+    for(let y=0;y<h;y++)for(let x=left;x<=right;x++)if(data[(w*y+x)*4]<138){
+      top=Math.min(top,y);bottom=Math.max(bottom,y);
+    }
+    const height=bottom-top+1;
+    if(top<h*.07||bottom>h*.93||height<h*.3||height>h*.8)return;
+    function draw(x,y,width,height,pad){
+      line.width=width+2*pad;line.height=height+2*pad;
+      const ctx=line.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,line.width,line.height);
+      ctx.drawImage(src,x,y,width,height,pad,pad,width,height);
+    }
+    const divider=Math.round(w*.82);
+    draw(divider,0,w-divider,h,Math.round(h*.1));
+    const {data:unit}=await worker.recognize(line);
+    if(!live()||unit.text.trim()!=='명'||!(unit.confidence>=85))return;
+    draw(left-2,top-2,right-left+5,height+4,Math.ceil(height*.16)+2);
+    const count=await window.SnoteLocalLine.read(line);
+    if(!live()||!(count?.confidence>=.97&&count.minConfidence>=.95)||
+       !/^(?:[1-9]|[1-5]\d|60)$/.test(count.text.trim()))return;
+    return count.text.trim()+unit.text.trim();
+  }
+  // The worker gets only the bounded value pixels. Two fresh renders must
+  // agree in full, including every separator or the Korean passenger unit.
+  async function retrySpecLine(bitmap,sheet,cell,code,prior,live,unitWorker){
+    if(!window.SnoteLocalLine?.read||!live()||cell.width>1500||cell.height>140)return;
+    const src=document.createElement('canvas'),line=document.createElement('canvas');
+    const ctx=src.getContext('2d',{willReadFrequently:true});
+    let shifted=0;
+    try{
+      for(const factor of [2,3]){
+        if(!live())return;
+        src.width=cell.width*factor;src.height=cell.height*factor;
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,src.width,src.height);ctx.scale(factor,factor);
+        if(!paint(ctx,bitmap,sheet,cell,factor,0,0))return;
+        if(!code&&sheet.boxes[3]?.dividersY?.length===5){
+          // Follow the same measured overprint offset as the masked table.
+          // The unit remains at its printed position. A shifted digit needs
+          // the same independent five-cell support at both resolutions.
+          const spec=sheet.boxes[3],delta=offsetNumbers(bitmap,sheet,spec,factor);
+          if(delta){
+            shifted++;
+            const {x,end}=delta.cols[6],cuts=spec.dividersY;
+            const y=(cuts[3]+cuts[4])*factor/2+delta.step*delta.shift;
+            ctx.resetTransform();
+            ctx.drawImage(delta.canvas,x,y-src.height/2,end-x,src.height,0,0,end-x,src.height);
+            delta.canvas.width=delta.canvas.height=0;
+          }
+        }
+        const parts=prepareSpecLine(src,line,code,factor===3);
+        if(!parts)return;
+        const data=await window.SnoteLocalLine.read(line);
+        if(!live()||!data)return;
+        let text=data.text.trim().replace(/\s/g,'');
+        if(!(data.confidence>=.97&&data.minConfidence>=.85)||!(code?specCode:specSeats).test(text)){
+          if(!unitWorker||text!=='명'&&!specSeats.test(text))return;
+          const pair=await readSeatPair(unitWorker,src,line,parts,live);
+          if(!pair||specSeats.test(text)&&pair!==text)return;
+          text=pair;
+        }
+        if(!(code?specCode:specSeats).test(text)||prior&&prior!==text)return;
+        prior=text;
+      }
+      if(shifted!==1)return code?prior:Number(prior.slice(0,-1));
+    }catch{return;}
+    finally{src.width=src.height=line.width=line.height=0;}
   }
   // Never encode these cells. Use the already loaded local language
   // model for two complete reads and keep the unit on a passenger count.
@@ -577,9 +743,17 @@
         balance(ctx,canvas.width,canvas.height,null,1.6);
         const {data}=await worker.recognize(canvas);
         const text=data.text.trim().replace(/\s/g,'');
-        if(!live()||!(data.confidence>=78)||first&&first!==text)return;
-        if(code?!/^(?:[A-Z]\d{2}|\d{3})-\d-\d{5}-\d{4}-\d{4}$/.test(text):
-          !/^(?:[1-9]|[1-5]\d|60)명$/.test(text))return;
+        if(!live()||first&&first!==text)return;
+        const valid=(code?specCode:specSeats).test(text);
+        if(!valid||!(data.confidence>=78)){
+          // Some modern forms put seats to the left of payload on the
+          // next row. The margin beside total weight cannot supply 명.
+          const alt=!code&&sheet.boxes[3]?.layout==='modern'&&!valid;
+          const target=alt?specRetryCell(sheet.boxes[3],key,true):cell;
+          if(!target||target.x<0||target.y<=sheet.boxes[2].y+sheet.boxes[2].height||
+             target.x+target.width>sheet.width*.6||target.y+target.height>sheet.height)return;
+          return retrySpecLine(bitmap,sheet,target,code,valid?text:first,live,alt?worker:null);
+        }
         first=text;
       }
       return code?first:Number(first.slice(0,-1));
@@ -924,6 +1098,45 @@
     return wideSuffix(ctx.getImageData(0,0,w,h),format.length);
   }
 
+  // A second local recognizer sees the VIN cell only. The save/attachment
+  // challenge below remains independent and never consults draft evidence.
+  async function readVinLine(bitmap,plan,cell,prior,pieces,live,draft){
+    const reader=window.SnoteLocalLine;
+    if(!reader?.read||prior.size>1)return;
+    const source=document.createElement('canvas'),line=document.createElement('canvas');
+    const options=[[56,1.18,1.35],[76,1.05,1.72],[48,1.09,0],[52,1.1,1.2],[68,1.35,1.15],[45,1.3,1.9],
+      [51,1.06,0],[61,1.5,1.32],[43,1.16,0,true],[74,.91,1.15]];
+    const hits=new Map(),partial=[];
+    try{
+      for(const [height,width,contrast,dilate=false] of options){
+        if(!live())return;
+        if(!drawVinVariant(source,line,bitmap,plan,cell,height,width,contrast,dilate,true))continue;
+        const read=await reader.read(line);
+        if(!live()||!read)return;
+        const raw=read.text.toUpperCase().replace(/\s/g,'');
+        if(/^[A-HJ-NPR-Z0-9]{8,12}\d{4}$/.test(raw)&&read.confidence>=.97&&read.minConfidence>=.7)partial.push(raw);
+        // O is excluded from VINs. Require an extra pass for this ambiguity.
+        const value=raw.replace(/O/g,'0');
+        if(!/^[A-HJ-NPR-Z0-9]{13}\d{4}$/.test(value)||!zc77Valid('vin',value)||
+           !(read.confidence>=.95&&read.minConfidence>=.45))continue;
+        if(prior.size&&!prior.has(value))return;
+        const vote=hits.get(value)||{strong:0,exact:0,total:0,clear:0};
+        hits.set(value,vote);
+        if(hits.size>1)return;
+        vote.total++;
+        if(raw===value)vote.exact++;
+        if(read.confidence>=.96&&read.minConfidence>=.5)vote.strong++;
+        if(read.confidence>=.98&&read.minConfidence>=.8)vote.clear++;
+        // A high score for isolated fragments is not the score for an
+        // entire VIN. Resolve disagreement only with extra full reads.
+        if(pieces.size&&(!pieces.has(value)||pieces.size>1)&&vote.clear<3)continue;
+        if(vote.strong>=2&&(vote.exact>=2||vote.total>=3))return value;
+      }
+      if(!prior.size&&!pieces.size&&!hits.size&&partial.length>=2)draft.vinFragments=partial;
+    }catch{/* An unavailable model must not prevent plate recognition. */}
+    finally{source.width=source.height=line.width=line.height=0;}
+  }
+
   // Return only independently repeated values. Verification uses the two identifiers alone.
   async function verifyIdentity(file,plan,expected,active,observed,draftFormat,missingSpecs){
     const fill=expected===null, unknown=fill?{}:'unknown', ids={};
@@ -968,7 +1181,7 @@
           }
           const wanted=clean(key,expected?.[key]),values=[],readings=[];
           const vin=key==='vin',compact=vin&&cell.height<20;
-          const plateReads=[];
+          const plateReads=[],strongVins=new Set(),segmentedVins=new Set();
           let invalidPlateReads=0,peakPlateScore=0;
           const alphabet=vinAlphabet;
           await worker.setParameters({tessedit_pageseg_mode:lib.PSM?.SINGLE_LINE||'7',
@@ -1049,6 +1262,7 @@
             }
             if(wanted&&v!==wanted)return 'mismatch';
             let confidence=result.data.confidence;
+            if(fill&&vin&&confidence>=78)strongVins.add(v);
             if(vin&&candidate&&v!==candidate){
               vinConflict=true;
               if(fill&&!compact&&pass===1&&zeroFirst&&confidence===0&&split<0){
@@ -1072,6 +1286,7 @@
               if(pieces){
                 rechecks++;
                 const joined=clean(key,pieces.text);
+                if(fill&&pieces.confidence>=78&&zc77Valid(key,joined))segmentedVins.add(joined);
                 if(zc77Valid(key,joined)&&joined!==v){
                   vinConflict=true;
                   if(wanted)return 'mismatch';
@@ -1125,9 +1340,14 @@
             if(!live())return unknown;
             if(plate)ids.plate=plate;
           }
+          if(fill&&vin&&!ids.vin&&missingSpecs?.readVin===true&&live()){
+            const line=await readVinLine(bitmap,plan,cell,strongVins,segmentedVins,live,ids);
+            if(!live())return unknown;
+            if(line)ids.vin=line;
+          }
           if(fill&&plan.localSheet&&ids.vin&&live()){
             if(vin)localCode=await readLocalCell(worker,bitmap,plan.localSheet,'specManagementNumber',live);
-            else if(localCode&&ids.plate){
+            else if(localCode){
               const seats=await readLocalCell(worker,bitmap,plan.localSheet,'seatingCapacity',live);
               if(seats&&live())ids.localSpecs={specManagementNumber:localCode,seatingCapacity:seats};
             }
@@ -1143,6 +1363,8 @@
             if(date&&live())ids.firstRegistrationDate=date;
             if(draftFormat&&live()&&draftFormatHint(bitmap,plan,canvas,ctx,draftFormat))ids.wideFormatLetter=true;
           }catch{/* Draft hints are optional. Preserve the two confirmed identifiers. */}
+        }
+        if(fill&&ids.vin&&live()){
           // Only purchase drafts request missing cells. Keep the Korean
           // plate model for 명, then switch back to English for the code.
           if(plan.boxes[3]&&missingSpecs){
@@ -1154,7 +1376,7 @@
               if(!live())return unknown;
               if(value)(ids.localSpecs??={})[field]=value;
             }
-            if(missingSpecs.fuelType===true&&plan.boxes[3].dividersY?.length===5&&live()){
+            if(ids.plate&&missingSpecs.fuelType===true&&plan.boxes[3].dividersY?.length===5&&live()){
               await worker.reinitialize?.(['kor'],1);
               if(!live())return unknown;
               const fuel=await readPrintedHybrid(worker,bitmap,plan,live,ids,missingSpecs.fuelType);
@@ -1173,7 +1395,7 @@
       // settles. Handle it here instead of throwing into the page.
       const interrupted=new Promise(resolve=>{
         onError=()=>resolve(incomplete());
-        timer=setTimeout(onError,18000);
+        timer=setTimeout(onError,fill&&missingSpecs?.readVin===true?36000:18000);
         watch=setInterval(()=>{if(!live())resolve(unknown);},180);
       });
       return await Promise.race([read(),interrupted]);

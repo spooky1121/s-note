@@ -1,0 +1,7 @@
+Local recognition of text lines in a registration document.
+PaddleOCR korean_PP-OCRv5_mobile_rec (Apache-2.0, see ppocr_LICENSE.txt).
+The ONNX weights are identical to the file pinned in services/registration-ocr/models.lock.json.
+alphabet.json is derived from the PostProcess dictionary in the associated pinned YAML.
+https://github.com/PaddlePaddle/PaddleOCR
+ONNX Runtime Web 1.22.0 (Microsoft, MIT) from the onnxruntime-web npm package.
+https://github.com/microsoft/onnxruntime/tree/v1.22.0

@@ -1034,6 +1034,49 @@ function clippedUnleaded(rows) {
   return null;
 }
 
+// Only recover a date from the right end of measured row ⑤. A legacy
+// two-line caption can place "(모델연도)" beside the code on a second
+// baseline. A revised caption can lose the final stroke of 월. Require
+// the printed year or month in its own box. Never return the adjoining code.
+function headerDate(rows,extra,leaks) {
+  const words=rows.flatMap(r=>r.words);
+  const labels=words.filter(w=>/모델연도|제작연원/u.test(w.text.replace(/\s/g,'')));
+  if(labels.length!==1)return;
+  const [caption]=labels;
+  const key=caption.text.replace(/\s/g,'');
+  const year=/^(?:5[형행]식및모델연도|\(?모델연도[)\]]?)$/u.test(key);
+  const month=/^(?:5|[^A-Z0-9가-힣])?형\s*식\s*및\s*제\s*작\s*연\s*원\s+([A-Z0-9-]{2,20})$/iu.exec(caption.text);
+  if ((!year && !month) || !(caption.confidence >= (year ? .8 : .9))) return;
+  const bands=rows.filter(r=>r.words.some(w=>Math.abs(w.cy-caption.cy)<=.95*Math.min(w.h,caption.h)));
+  const nearby=bands.flatMap(r=>r.words);
+  if(nearby.some(w=>w.sensitive) || bands.some(r=>TAX_CONTACT.test(r.text.replace(/\s/g,'')) ||
+      PERSONAL_LABEL.test(r.text) || /최초등록|원동기|검사기간|제작[연년]월/u.test(r.text.replace(/\s/g,''))))return;
+  const left=nearby.filter(w=>w.x1<caption.x0).sort((a,b)=>a.x0-b.x0);
+  if(!/^(?:[^A-Z0-9가-힣]?\d?)?차명\S/u.test(joinValue(left).replace(/\s/g,'')))return;
+  const right=nearby.filter(w=>w.x0>caption.x1).sort((a,b)=>a.x0-b.x0);
+  if(right.length!==(year?2:1))return;
+  const last=right.at(-1),code=right[0];
+  const format=year?code.text:month[1];
+  if(!/^(?:\d{2,6}|(?=.*[A-Z])(?=.*\d)[A-Z0-9](?:[A-Z0-9]|-(?=[A-Z0-9])){1,19})$/.test(format) ||
+     format.replace(/\D/g,'').length>=10 || EMBEDDED_VIN.test(format) || leaks(format))return;
+  const h=Math.min(caption.h,last.h);
+  const split=(caption.x0-left[0].x0)/(last.x1-left[0].x0);
+  if (split<.37 || split>.68 || nearby.some(w=>w!==caption && w.x0<=caption.x1 && w.x1>caption.x1 && Math.abs(w.cy-caption.cy)<.45*h)) return;
+  if(!(last.confidence>=.97) || Math.abs(last.cy-caption.cy)>.65*h ||
+     last.x0-caption.x1>18*h || last.x0-caption.x1<.3*h)return;
+  if(year){
+    if(!/^(?:19|20)\d{2}$/.test(last.text) || extra.modelYear!==last.text ||
+       !(extra.meta.confidence.modelYear>=.95 && code.confidence>=.95) ||
+       extra.meta.warnings.includes('VIN_YEAR_DIFFERS') ||
+       Math.abs(code.cy-last.cy)>.35*Math.min(code.h,h) || code.x0-caption.x1>3*h ||
+       last.x0-code.x1<.5*h || last.x0-code.x1>10*h)return;
+    return {modelYear:last.text};
+  }
+  if(!/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(last.text) || extra.modelYear)return;
+  if (extra.firstRegistrationDate && extra.firstRegistrationDate.slice(0,7)<last.text) return;
+  return {manufactureYear:last.text.slice(0,4),manufactureYearMonth:last.text};
+}
+
 function taxEvidence(rows, cells, extra, leaks, voltageCell) {
   const result = {
     model:null, manufacturer:null, origin:null, registrationFormat:null, modelYear:null, manufactureYear:null,
@@ -1132,6 +1175,10 @@ function taxEvidence(rows, cells, extra, leaks, voltageCell) {
         const first = /^((?:19|20)\d{2})[년./-](\d{1,2})[월./-](\d{1,2})[일.]?$/u.exec(compact);
         if (first) put('firstRegistrationDate', validDate(...first.slice(1)));
       }
+  }
+  if (!conflicts.size && !seen.has('modelYear') && !seen.has('manufactureYear')) {
+    const recovered=headerDate(rows,extra,leaks);
+    if (recovered) for (const [key,value] of Object.entries(recovered)) put(key,value);
   }
   // A vowel in the Korean rendering can be confused at small print
   // sizes. Require both the full English name and the LX platform code.
