@@ -7,6 +7,20 @@
   const limits = {title: 120, summary: 500, source: 80, url: 2048};
   const tracking = /^(?:utm_.*|fbclid|gclid|msclkid|dclid|igshid|mc_cid|mc_eid|_branch_match_id|_branch_referrer)$/i;
   const ttl = 10 * 60 * 1000;
+  // Direct, dated reading links are immediately available even on a first
+  // visit. Never treat them as today's feed or copy them into a company file.
+  const featured = [
+    {day:'2027-01-01', source:'서울경제', title:'한국소비자원, 중고차 피해구제 신청 69.8%가 성능·상태 고지와 불일치',
+      url:'https://www.sedaily.com/article/20133379'},
+    {day:'2026-12-30', source:'뉴스1', title:'케이카 12월 중고차 시세, 국산 2.0%·수입 2.2% 하락',
+      url:'https://www.news1.kr/industry/auto-industry/6402600'},
+    {day:'2026-12-29', source:'더드라이브', title:'리본카 조사, 전기차 구매 의향자 81.3%가 중고차도 고려',
+      url:'https://thedrive.co.kr/news/newsview.php?ncode=1065591609298805'},
+    {day:'2026-12-22', source:'정책브리핑', title:'겨울철 타이어 공기압과 마모도, 도로 살얼음 확인법',
+      url:'https://www.korea.kr/news/reporterView.do?newsId=148977047'},
+    {day:'2026-12-17', source:'국토교통부', title:'자율주행차 3천 대 실증과 2028년 로보택시 전환 계획',
+      url:'https://www.korea.kr/news/policyNewsView.do?newsId=148978229'}
+  ];
   const kst = time => new Date(time + 9 * 3600000).toISOString();
   let active = null;
 
@@ -65,9 +79,34 @@
     return result;
   }
 
+  function publicColumns(rows, syndicated = false) {
+    if (!Array.isArray(rows) || rows.length > 5) return [];
+    return rows.flatMap(row => {
+      try {
+        const { title, publishedAt } = row;
+        const url = articleURL(row.url);
+        if (typeof title !== 'string' || !title.trim() || [...title].length > 180 ||
+            /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(title) ||
+            typeof publishedAt !== 'string' || new Date(publishedAt).toISOString() !== publishedAt) return [];
+        if (syndicated && (row.publisher !== '국토교통부' ||
+            !/^https:\/\/www\.molit\.go\.kr\/USR\/NEWS\/m_71\/dtl\.jsp\?id=\d{1,16}$/.test(url.href))) return [];
+        const source = syndicated ? row.publisher : url.hostname.replace(/^www\./, '');
+        return [{title, url:url.href, source, day:kst(Date.parse(publishedAt)).slice(0, 10)}];
+      } catch { return []; }
+    });
+  }
+
   function response(value) {
     const {updatedAt, items} = value;
-    if (updatedAt === null && Array.isArray(items) && !items.length) return {updatedAt, items: []};
+    if (updatedAt === null && Array.isArray(items) && !items.length) {
+      const headlines = publicColumns(value.headlines, true);
+      if (headlines.length) return {updatedAt, items:[], columns:headlines, syndicated:true, status:'ready'};
+      const columns = publicColumns(value.columns);
+      const status = value.columnsConfigured === false ? 'unconfigured' :
+        value.columnsUnavailable === true || (value.columns?.length && !columns.length) ? 'provider-error' :
+        columns.length ? 'ready' : 'empty';
+      return {updatedAt, items: [], columns: status === 'ready' ? columns : [], status};
+    }
     if (typeof updatedAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(updatedAt)
       || !validDay(updatedAt.slice(0, 10)) || !Number.isFinite(Date.parse(updatedAt))) throw Error('updatedAt');
     return {updatedAt, items: normalize(items)};
@@ -84,14 +123,22 @@
     try {
       const entry = JSON.parse(root.sessionStorage.getItem(c.cacheKey));
       if (!Number.isSafeInteger(entry?.readAt) || entry.readAt > Date.now()) return;
-      c.data = response(entry.data);
+      const data = response(entry.data);
+      if (!data.items.length) return;
+      c.data = data;
       c.readAt = entry.readAt;
     } catch { /* Invalid or unavailable storage falls through to a bridge read. */ }
   }
 
   function accept(c, data) {
+    if (data.status === 'provider-error' && c.data?.columns?.length) {
+      data.columns = c.data.columns;
+      data.syndicated = c.data.syndicated;
+      data.status = 'provider-stale';
+    }
     c.data = data;
     c.readAt = Date.now();
+    if (!data.items.length) return forget(c);
     try { root.sessionStorage.setItem(c.cacheKey, JSON.stringify({readAt: c.readAt, data: c.data})); } catch {}
   }
 
@@ -116,6 +163,49 @@
     return control;
   }
 
+  function sourceLink(url, text) {
+    const link = node('a', 'link', text);
+    link.href = url;
+    link.rel = 'noopener noreferrer';
+    link.referrerPolicy = 'no-referrer';
+    link.target = '_blank';
+    return link;
+  }
+
+  function publicHeadlines(c, card) {
+    const live = c.data?.columns?.length;
+    const list = node('div', 'list');
+    list.dataset.newsSource = live ? (c.data.syndicated ? 'rss' : 'naver') : 'featured';
+    if (c.data?.status === 'provider-stale') card.append(errorBox(c.data.syndicated ?
+      '갱신이 지연되어 이전 기사를 표시합니다.' : '갱신이 지연되어 이전 칼럼을 표시합니다.'));
+    const attribution = live ? (c.data.syndicated ? '국토교통부 소식 · 주요 기사' : '네이버 뉴스 · 자동차 칼럼') : '주요 기사';
+    card.append(node('p', 'updated', attribution + (c.busy ? ' · 최신 소식 확인 중' : '')));
+    const articles = live ? c.data.columns.slice() : featured;
+    if (live && c.data.syndicated && articles.length < 5) {
+      articles.push(...featured.slice(0, 5 - articles.length));
+      articles.sort((a,b) => b.day.localeCompare(a.day));
+    }
+    for (const item of articles) {
+      const row = node('div', 'column');
+      const title = sourceLink(item.url, item.title + ' ↗');
+      const date = node('time', 'date', item.day.replaceAll('-', '.'));
+      date.dateTime = item.day;
+      const meta = node('span', 'meta');
+      meta.append(node('span', 'source', item.source), date);
+      row.append(title, meta);
+      list.append(row);
+    }
+    card.append(list);
+    if (!live && !c.busy && !c.failed) {
+      const note = node('div', 'updated');
+      if (c.context.canEdit) note.textContent = c.data.status === 'unconfigured' ?
+        '네이버 뉴스 검색이 설정되지 않았습니다. ' : c.data.status === 'provider-error' ?
+        '네이버 자동차 칼럼을 불러오지 못했습니다. ' : '상사 뉴스는 뉴스 관리에서 게시할 수 있습니다. ';
+      note.append(sourceLink('https://search.naver.com/search.naver?where=news&query=' + encodeURIComponent('자동차'), '자동차 뉴스 더 보기 ↗'));
+      card.append(note);
+    }
+  }
+
   function headline(item) {
     const row = node('details', 'item'), summary = node('summary', 'headline');
     const category = node('span', 'category', '[' + item.category + ']');
@@ -127,11 +217,7 @@
     meta.append(node('span', 'source', item.source), date);
     summary.append(category, title, meta);
     const body = node('div', 'body'), footer = node('div', 'footer');
-    const link = node('a', 'link', '원문 보기 ↗');
-    link.href = item.url;
-    link.rel = 'noopener noreferrer';
-    link.referrerPolicy = 'no-referrer';
-    link.target = '_blank';
+    const link = sourceLink(item.url, '원문 보기 ↗');
     link.setAttribute('aria-label', item.source + ' 원문 보기 · 새 창');
     footer.append(node('span', 'law', '법령 상태 · ' + item.lawStatus), link);
     body.append(node('p', 'summary', item.summary), footer);
@@ -259,9 +345,11 @@
     c.card = card;
     c.mode = mode;
     const items = c.data?.items || [];
-    c.host.dataset.carNewsState = c.busy ? 'loading' : c.failed ? (c.data ? 'stale' : 'error') : items.length ? 'ready' : 'empty';
+    const populated = items.length || c.data?.columns?.length;
+    c.host.dataset.carNewsState = c.busy ? 'loading' : c.failed ? (populated ? 'stale' : 'error') :
+      items.length ? 'ready' : c.data?.status || 'empty';
     c.host.setAttribute('aria-busy', String(c.busy));
-    const heading = node('h2', 'heading', '오늘의 자동차 뉴스');
+    const heading = node('h2', 'heading', items.length ? '오늘의 자동차 뉴스' : '자동차 뉴스');
     heading.id = 'snote-car-news-title';
     card.setAttribute('aria-labelledby', heading.id);
     head.append(heading);
@@ -287,13 +375,14 @@
       manager(c, card);
     } else {
       if (c.failed) {
-        const message = errorBox(c.data ? '업데이트를 확인할 수 없어 이전 목록을 표시합니다.' : '뉴스를 불러오지 못했습니다.');
+        const message = errorBox(populated ? '상사 뉴스를 갱신하지 못해 이전 목록을 표시합니다.' : '상사 뉴스를 불러오지 못했습니다.');
         message.append(button(c, 'retry', '다시 불러오기', () => load(c)));
         card.append(message);
       } else if (!c.busy) {
+        head.append(button(c, 'refresh', '새로고침', () => load(c)));
         if (c.context.canEdit === true) head.append(button(c, 'manage', '뉴스 관리', () => paint(c, 'manage')));
-        if (!items.length) card.append(errorBox('등록된 자동차 뉴스가 없습니다.'));
-      } else if (!c.data) card.append(errorBox('뉴스를 불러오는 중입니다.'));
+      }
+      if (!items.length && (!c.failed || populated || c.feedOffline)) publicHeadlines(c, card);
       if (items.length) {
         const list = node('div', 'list');
         if (items.length >= 3) list.dataset.many = '';
@@ -351,6 +440,7 @@
   async function load(c) {
     c.busy = true;
     c.failed = false;
+    c.feedOffline = false;
     c.conflict = false;
     paint(c);
     try {
@@ -363,9 +453,14 @@
         forget(c);
         c.data = null;
       }
+      c.feedOffline = error?.status >= 500 || error?.name === 'AbortError' || error?.name === 'TypeError';
       c.failed = true;
+    } finally {
+      // The dashboard can temporarily disconnect the host while loading.
+      // A skipped response must not leave this scope permanently busy.
+      c.busy = false;
+      if (!current(c)) c.readAt = 0;
     }
-    c.busy = false;
     paint(c);
   }
 
@@ -387,7 +482,7 @@
   function schedule(c) {
     c.busy = true;
     c.timer = root.setTimeout(() => {
-      if (!current(c)) return;
+      if (!current(c)) { c.busy = false; c.readAt = 0; return; }
       if (!c.data) cached(c);
       const age = Date.now() - c.readAt;
       if (c.data && age >= 0 && age < ttl) {
@@ -415,7 +510,7 @@
       if (active.host !== host) clear(active.host);
       active.host = host;
       const age = Date.now() - active.readAt;
-      if (!active.busy && !active.failed && active.mode === 'read' && (age < 0 || age >= ttl)) schedule(active);
+      if (!active.busy && !active.failed && active.mode === 'read' && (!active.data || age < 0 || age >= ttl)) schedule(active);
       return true;
     }
     reset();
@@ -425,5 +520,10 @@
     return true;
   }
 
+  root.addEventListener('online', () => {
+    const c = active;
+    if (c && !c.busy && c.mode === 'read' && current(c) &&
+        (c.failed || ['provider-error', 'provider-stale'].includes(c.data?.status))) void load(c);
+  });
   root.SnoteCarNews = Object.freeze({mount, reset});
 })(window);

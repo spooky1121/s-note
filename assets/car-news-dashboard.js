@@ -61,25 +61,40 @@
   }
   function attach() {
     if (!context()) return;
-    if (!root.SnoteCarNews) {
-      if (loading) return;
-      loading = true;
-      const style = document.createElement('link');
-      style.rel = 'stylesheet';
-      style.href = 'assets/car-news.css?v=2.408';
-      const script = document.createElement('script');
-      script.async = true;
-      script.src = 'assets/car-news.js?v=2.408';
-      script.onload = () => { if (root.SnoteCarNews) attach(); };
-      script.onerror = () => { loading = false; script.remove(); style.remove(); };
-      document.head.append(style, script);
-      return;
-    }
     let target = document.getElementById('snote-car-news');
     if (!target) {
       target = document.createElement('div');
       target.id = 'snote-car-news';
       home().append(target);
+    }
+    if (!root.SnoteCarNews) {
+      target.setAttribute('aria-busy', 'true');
+      target.textContent = '오늘의 자동차 뉴스를 불러오는 중입니다.';
+      if (loading) return;
+      loading = true;
+      const style = document.createElement('link');
+      style.rel = 'stylesheet';
+      style.href = 'assets/car-news.css?v=2.411';
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = 'assets/car-news.js?v=2.411';
+      script.onload = script.onerror = () => {
+        loading = false;
+        if (root.SnoteCarNews) return attach();
+        script.remove();
+        style.remove();
+        const host = document.getElementById('snote-car-news');
+        if (!host || !context()) return;
+        host.setAttribute('aria-busy', 'false');
+        host.dataset.carNewsState = 'error';
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = '자동차 뉴스 다시 불러오기';
+        retry.addEventListener('click', attach);
+        host.replaceChildren(retry);
+      };
+      document.head.append(style, script);
+      return;
     }
     root.SnoteCarNews.mount(target);
   }

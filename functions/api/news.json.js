@@ -1,5 +1,7 @@
 import { API_POLICIES, hardenAPIResponse, inspectAPIRequest, readBoundedBytes, securityResponse } from '../_shared/api-security.js';
 import { newsDocument } from '../_shared/car-news.mjs';
+import { onRequest as automotiveColumns } from './automotive-columns.js';
+import { automotiveHeadlines } from '../_shared/automotive-headlines.mjs';
 
 const PATH = '/api/news.json';
 const MAX_BYTES = API_POLICIES[PATH].maximum;
@@ -66,7 +68,28 @@ function missingObject(status, data) {
     (data?.code === 'NoSuchKey' || data?.error === 'NoSuchKey' || /^object not found$/i.test(data?.message || ''));
 }
 
-async function access(c, company, edit) {
+// The public feed is only a read-only supplement to a confirmed empty edition.
+// Never pass the incoming request, company, user or private bindings to it.
+async function emptyEdition(current, origin, env) {
+  const { NAVER_NEWS_CLIENT_ID, NAVER_NEWS_CLIENT_SECRET } = env;
+  let state = { columnsUnavailable: true };
+  try {
+    const response = await automotiveColumns({
+      request: new Request(new URL('/api/automotive-columns', origin)),
+      env: { NAVER_NEWS_CLIENT_ID, NAVER_NEWS_CLIENT_SECRET }
+    });
+    const { items, code } = await response.json();
+    if (response.ok && items.length) return { ...current, columns: items };
+    if (code === 'NEWS_NOT_CONFIGURED') state = { columnsConfigured: false };
+    else if (response.ok) state = {};
+  } catch { /* A provider outage must not block first-time publication. */ }
+  // Keep general news separate from Naver's editorial-only columns and from
+  // the company document. No user-provided URL or credentials reach the feed.
+  const headlines = await automotiveHeadlines();
+  return headlines.length ? { ...current, headlines } : { ...current, ...state };
+}
+
+async function access(c, company, edit, origin, env) {
   // zc_storage_read casts the first segment to UUID. This compact UUID is
   // outside the 36-character zc_storage_delete namespace, and snote-news can
   // never be the uploader UUID required by zc_storage_insert.
@@ -75,7 +98,7 @@ async function access(c, company, edit) {
   const { response, data } = await upstream(c, path, { headers: { 'Cache-Control': 'no-cache' } });
   if (!response.ok && !missingObject(response.status, data)) return unavailable();
   const current = response.ok ? newsDocument(data, { stored: true }) : { updatedAt: null, items: [] };
-  if (!edit) return reply(current);
+  if (!edit) return reply(current.items.length ? current : await emptyEdition(current, origin, env));
   if (edit.updatedAt !== current.updatedAt) return conflict();
 
   const previous = current.updatedAt ? Date.parse(current.updatedAt) : 0;
@@ -84,10 +107,12 @@ async function access(c, company, edit) {
   const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=0', 'x-upsert': String(response.ok) };
   // Never overwrite a concurrent first creation. Also send the version
   // precondition when Storage supplies a strong ETag for an existing file.
-  if (response.ok && etag?.startsWith('"')) headers['If-Match'] = etag;
+  if (!response.ok) headers['If-None-Match'] = '*';
+  else if (etag?.startsWith('"')) headers['If-Match'] = etag;
   const upload = await upstream(c, path, { body: saved, headers });
   if ([409, 412].includes(upload.response.status) ||
-      (upload.response.status === 400 && (String(upload.data?.statusCode) === '409' || upload.data?.error === 'Duplicate'))) return conflict();
+      (upload.response.status === 400 && (['409', '412'].includes(String(upload.data?.statusCode)) ||
+        ['Duplicate', 'ResourceAlreadyExists', 'PreconditionFailed'].includes(upload.data?.code || upload.data?.error)))) return conflict();
   if (!upload.response.ok || upload.data?.Key !== key) return unavailable();
   return reply(saved);
 }
@@ -110,6 +135,6 @@ export async function onRequest({ request, env = {} }) {
         return reply({ ok: false, code: 'INVALID_REQUEST', error: '뉴스 항목과 중복 여부를 확인해 주세요.' }, 400);
       }
     }
-    return await access(c, company, edit);
+    return await access(c, company, edit, new URL(request.url).origin, env);
   } catch { return unavailable(); }
 }

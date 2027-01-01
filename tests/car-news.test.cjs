@@ -58,7 +58,7 @@ test('reads only after mount, coalesces redraws and displays the latest five uni
   assert.deepEqual([...f.host.querySelectorAll('.snote-car-news-title')].map(e => e.textContent), [9, 6, 5, 4, 3].map(n => item(n).title));
   assert.match(f.query('h2').textContent, /오늘의 자동차 뉴스/);
   assert.match(f.query('.snote-car-news-updated').textContent, /2027\.01\.01 02:05 KST/);
-  assert.equal(f.query('button,form'), null);
+  assert.equal(f.query('button:not([data-car-news-action="refresh"]),form'), null);
   const row = f.query('details');
   assert.equal(row.open, false);
   f.query('summary').click();
@@ -100,6 +100,148 @@ test('cache survives a remount, expires in ten minutes, and survives invalid rep
   assert.match(f.host.textContent, /가상 소식 2/);
 });
 
+test('a missing edition never masks new posts in tab storage, and the reader can refresh immediately', async t => {
+  const f = fixture(t);
+  f.w.sessionStorage.setItem('snote.car-news.v1.scope-a', JSON.stringify({readAt: f.now, data: bundle()}));
+  f.read = () => bundle();
+  await f.mount();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.w.sessionStorage.length, 0);
+  assert.ok(f.query('a[href^="https://search.naver.com/"]'));
+  assert.equal(f.query('a').hostname,'www.sedaily.com');
+  assert.equal(f.action('manage'), null);
+  f.read = () => bundle(item(1));
+  f.action('refresh').click();
+  await f.flush();
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.state(), 'ready');
+  assert.match(f.host.textContent, /가상 소식 1/);
+});
+
+test('verified transport news supplements the reading list but never becomes an editable tenant post', async t => {
+  const f = fixture(t, true);
+  const news = {title:'자동차 안전 소식',publishedAt:stamp,publisher:'국토교통부',
+    url:'https://www.molit.go.kr/USR/NEWS/m_71/dtl.jsp?id=95092825'};
+  f.read = () => ({...bundle(),headlines:[news,{...news,url:'https://www.molit.go.kr.evil.example/story'},
+    {...news,title:'<img onerror=alert(1)>'},{...news,publisher:'가상기관'},{...news,url:news.url+'&next=foreign'}]});
+  await f.mount();
+  assert.equal(f.state(),'ready');
+  assert.equal(f.host.querySelectorAll('[data-news-source="rss"] a').length,5);
+  assert.equal(f.host.querySelectorAll('a[href^="https://www.molit.go.kr/"]').length,1);
+  assert.doesNotMatch(f.host.textContent,/onerror|가상기관/);
+  assert.equal(f.w.sessionStorage.length,0);
+  f.action('manage').click();
+  assert.equal(f.action('edit'),null);
+  assert.equal(f.query('a'),null);
+  f.action('add').click();f.fill(item(1));f.action('save').click();await f.flush();
+  assert.deepEqual(f.writes,[{updatedAt:null,items:[item(1)]}]);
+  assert.doesNotMatch(f.host.textContent,/자동차 안전 소식/);
+});
+
+test('editorial links are read-only, stripped of tracking, and never mixed with the company edition', async t => {
+  const f = fixture(t, true);
+  const column = {title: '전기차 칼럼', url: 'https://auto.example.org/story?utm_source=test', publishedAt: stamp};
+  f.read = () => ({...bundle(), columns: [column, {...column, url: 'javascript:alert(1)'}, {...column, title: '<img>'}]});
+  await f.mount();
+  assert.equal(f.state(), 'ready');
+  assert.equal(f.host.querySelectorAll('a').length, 1);
+  assert.equal(f.query('a').href, 'https://auto.example.org/story');
+  assert.match(f.host.textContent, /전기차 칼럼.*auto.example.org.*2027.01.01/);
+  assert.equal(f.w.sessionStorage.length, 0);
+  f.action('manage').click();
+  assert.equal(f.action('edit'), null);
+  f.action('add').click();
+  f.fill(item(1));
+  f.action('save').click();
+  await f.flush();
+  assert.deepEqual(f.writes, [{updatedAt: null, items: [item(1)]}]);
+  assert.doesNotMatch(f.host.textContent, /전기차 칼럼/);
+});
+
+test('a new dashboard can retry a read completed while the old host was detached', async t => {
+  const f = fixture(t), held = deferred();
+  await f.mount();
+  f.read = () => held.promise;
+  f.action('refresh').click();
+  assert.equal(f.state(), 'loading');
+  f.host.remove();
+  held.resolve(bundle(item(2)));
+  await f.flush();
+  f.host = f.host.cloneNode(false);
+  f.w.document.body.append(f.host);
+  f.read = () => bundle(item(3));
+  await f.mount();
+  assert.equal(f.state(), 'ready');
+  assert.match(f.host.textContent, /가상 소식 3/);
+});
+
+test('the initial render and a service outage retain five dated articles, never shared with the company editor', async t => {
+  const f = fixture(t, true), hold = deferred();
+  f.read = () => hold.promise;
+  await f.mount();
+  assert.equal(f.state(), 'loading');
+  const rows = () => [...f.host.querySelectorAll('[data-news-source="featured"] .snote-car-news-column')];
+  assert.equal(rows().length, 5);
+  const hrefs = rows().map(row => {
+    assert.match(row.querySelector('time').dateTime, /^\d{4}-\d\d-\d\d$/);
+    const a = row.querySelector('a');
+    assert.equal(a.protocol,'https:');
+    assert.equal(a.referrerPolicy,'no-referrer');
+    assert.ok(a.innerText || a.textContent);
+    return a.href;
+  });
+  assert.equal(new Set(hrefs).size,5);
+  hold.resolve(bundle());await f.flush();
+  assert.equal(rows().length,5);
+  f.action('manage').click();
+  assert.equal(rows().length,0);
+  assert.equal(f.action('edit'),null);
+  f.action('close').click();
+  f.read = () => {throw Object.assign(Error('private'),{status:503});};
+  f.action('refresh').click();await f.flush();
+  assert.equal(f.state(),'error');
+  assert.equal(rows().length,5);
+  assert.equal(f.action('manage'),null);
+  assert.equal(f.writes.length,0);
+  assert.equal(f.w.sessionStorage.length,0);
+  f.read = () => bundle(item(1));
+  f.action('retry').click();await f.flush();
+  assert.equal(rows().length,0);
+  assert.match(f.host.textContent,/가상 소식 1/);
+});
+
+test('distinguish missing configuration, confirmed empty, provider outage and private errors with scoped online recovery', async t => {
+  const f = fixture(t, true);
+  f.read = () => ({...bundle(), columnsConfigured: false});
+  await f.mount();
+  assert.equal(f.state(), 'unconfigured');
+  assert.match(f.host.textContent, /네이버 뉴스 검색이 설정되지/);
+  f.read = () => bundle();
+  f.action('refresh').click(); await f.flush();
+  assert.equal(f.state(), 'empty');
+  assert.match(f.host.textContent, /주요 기사/);
+  f.read = () => ({...bundle(), columnsUnavailable: true});
+  f.action('refresh').click(); await f.flush();
+  assert.equal(f.state(), 'provider-error');
+  assert.match(f.host.textContent, /네이버 자동차 칼럼을 불러오지/);
+  assert.ok(f.action('manage'));
+  const column = {title: '전기차 칼럼', url: 'https://auto.example.org/story', publishedAt: stamp};
+  f.read = () => ({...bundle(), columns: [column]});
+  f.w.dispatchEvent(new f.w.Event('online')); await f.flush();
+  assert.equal(f.state(), 'ready');
+  f.read = () => ({...bundle(), columnsUnavailable: true});
+  f.action('refresh').click(); await f.flush();
+  assert.equal(f.state(), 'provider-stale');
+  assert.match(f.host.textContent, /이전 칼럼/);
+  assert.equal(f.query('a').href, column.url);
+  f.read = () => { throw Object.assign(Error('private'), {status:403}); };
+  f.action('refresh').click(); await f.flush();
+  assert.equal(f.state(), 'error');
+  assert.match(f.host.textContent, /상사 뉴스를 불러오지/);
+  assert.equal(f.query('a'), null);
+  assert.equal(f.action('manage'), null);
+});
+
 test('invalid feeds never produce links or replace the initial empty state with editable data', async t => {
   const f = fixture(t, true);
   for (const patch of [
@@ -121,7 +263,7 @@ test('invalid feeds never produce links or replace the initial empty state with 
   f.action('retry').click();
   await f.flush();
   assert.equal(f.state(), 'empty');
-  assert.match(f.host.textContent, /등록된 자동차 뉴스가 없습니다/);
+  assert.match(f.host.textContent, /주요 기사/);
 });
 
 test('an admin can add, correct, and confirm removal, with bounded drafts and the expected version', async t => {

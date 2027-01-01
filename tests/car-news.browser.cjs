@@ -8,7 +8,7 @@ const home = '#snote-dashboard-home', news = '#snote-car-news';
 const article = n => ({title:'합성 자동차 소식 ' + n, category:['법률','시세','업계','리콜','세제'][n-1],
   source:'테스트 출처', summary:'가상 브리핑 요약 ' + n, lawStatus:n===1?'시행 중':'해당 없음',
   url:'https://article.example/' + n, publishedAt:'2027-01-0'+n});
-async function check(browser,width,role) {
+function newsBackend(role) {
   const state=backend(),read=state.from;
   state.from=(label,q)=>{
     const result=read(label,q);
@@ -20,6 +20,10 @@ async function check(browser,width,role) {
   const rpc=state.rpc;
   state.rpc=(label,q)=>q.name==='snote_company_purchase_rows' && state.valid(q.token)
     ? {data:{companyId:constants.COMPANY,owners:[],datasets:[]},error:null} : rpc(label,q);
+  return state;
+}
+async function check(browser,width,role) {
+  const state=newsBackend(role);
   const gate=deferred(), f=await boot(browser,state,'car-news-'+role,{width}), p=f.page;
   const urls=[],methods=[],errors=[];
   let fail=false,doc={updatedAt:'2027-01-05T02:00:00.000Z',items:[article(1),article(2),article(3),{...article(2),url:article(2).url+'?utm_source=test'}]};
@@ -32,6 +36,8 @@ async function check(browser,width,role) {
       }
       errors.push(url.origin);return r.abort();
     });
+    const newsScript=/\/assets\/car-news\.js(?:\?.*)?$/;
+    if(role==='dealer')await p.route(newsScript,r=>r.abort());
     await p.route(constants.ORIGIN+'/api/news.json',async r=>{
       const req=r.request(), method=req.method();
       methods.push(method);
@@ -50,10 +56,21 @@ async function check(browser,width,role) {
     await f.login();await dashboardReady(f);
     const panel=p.locator(news), wait=state=>p.locator(news+'[data-car-news-state="'+state+'"]').waitFor();
     await p.locator(home+'[data-state="ready"]').waitFor({timeout:5000});
+    if(role==='dealer'){
+      const retry=panel.getByRole('button',{name:'자동차 뉴스 다시 불러오기'});
+      await retry.waitFor();
+      assert.deepEqual(methods,[]);
+      await p.unroute(newsScript);
+      await retry.click();
+    }
     await wait('loading');
+    const featured = panel.locator('[data-news-source="featured"] a');
+    assert.equal(await featured.count(),5);
+    assert.ok(await featured.first().isVisible());
     const before=await p.locator(home).evaluate(el=>[...el.children].filter(e=>e.id!=='snote-car-news').map(e=>e.innerText));
     assert.ok(before.length>0);
     gate.resolve();await wait('ready');
+    assert.equal(await featured.count(),0);
     const items=panel.locator('details.snote-car-news-item');
     assert.equal(await items.count(),3);
     assert.match(await panel.locator('time.snote-car-news-updated').innerText(),/2027.01.05 11:00/);
@@ -101,7 +118,37 @@ async function check(browser,width,role) {
     assert.equal(methods.length,count+1);
     fail=false;doc={updatedAt:null,items:[]};
     await action('retry').click();await wait('empty');
+    assert.equal(await featured.count(),5);
+    assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if(process.env.NEWS_QA_DIR)await panel.screenshot({path:process.env.NEWS_QA_DIR+'/news-'+width+'.png'});
     assert.equal(await items.count(),0);assert.equal(await action('manage').isVisible(),role==='admin');
+    assert.equal(await panel.locator('a[href^="https://search.naver.com/"]').count(),1);
+    doc={updatedAt:null,items:[],columnsConfigured:false};
+    await action('refresh').click();await wait('unconfigured');
+    assert.equal(await featured.count(),5);
+    if(role==='admin')assert.match(await panel.innerText(),/네이버 뉴스 검색이 설정되지/);
+    doc={updatedAt:null,items:[],headlines:[{title:'자동차 안전 보도자료',publisher:'국토교통부',
+      url:'https://www.molit.go.kr/USR/NEWS/m_71/dtl.jsp?id=95092825',publishedAt:'2026-12-30T04:57:33.000Z'}]};
+    await action('refresh').click();await wait('ready');
+    assert.equal(await panel.locator('[data-news-source="rss"] a').count(),5);
+    assert.equal(await panel.locator('a[href^="https://www.molit.go.kr/"]').count(),1);
+    doc={updatedAt:null,items:[]};
+    await action('refresh').click();await wait('empty');
+    doc={updatedAt:null,items:[],columnsUnavailable:true};
+    await action('refresh').click();await wait('provider-error');
+    assert.equal(await featured.count(),5);
+    if(role==='admin')assert.match(await panel.innerText(),/네이버 자동차 칼럼을 불러오지/);
+    fail=true;
+    await action('refresh').click();await wait('error');
+    assert.equal(await featured.count(),5);
+    assert.match(await panel.innerText(),/상사 뉴스를 불러오지/);
+    assert.equal(await action('manage').count(),0);
+    fail=false;doc={updatedAt:null,items:[]};
+    doc.columns=[{title:'[칼럼] 전기차 시장의 변화',url:'https://auto.example.org/news',publishedAt:'2027-01-05T02:00:00.000Z'}];
+    await p.evaluate(()=>dispatchEvent(new Event('online')));await wait('ready');
+    assert.equal(await panel.locator('.snote-car-news-column a').getAttribute('href'),'https://auto.example.org/news');
+    assert.equal(await items.count(),0);
+    assert.deepEqual(urls,[article(3).url]);
     if(role==='admin'){
       await action('manage').click();await action('add').click();
       for(const [name,value] of Object.entries(article(4))){
@@ -124,8 +171,103 @@ async function check(browser,width,role) {
     throw error;
   } finally {gate.resolve();await f.finish();}
 }
+
+// Two distinct authenticated Chromium sessions use the deployed UI and API
+// handler. Hold both Storage writes until both have read the same revision.
+async function concurrentEditors(browser) {
+  const {onRequest}=await import('../functions/api/news.json.js');
+  const state=newsBackend('admin'), original=globalThis.fetch, sessions=new Set(), tabs=[], uploads=[];
+  const env={SUPABASE_URL:'https://synthetic.supabase.co',SUPABASE_PUBLISHABLE_KEY:'synthetic-public',SUPABASE_SERVICE_ROLE_KEY:'synthetic-private'};
+  const key='zc-vehicle-private/'+constants.COMPANY.replaceAll('-','')+'/snote-news/news.json';
+  let file=null,etag=null,barrier;
+  globalThis.fetch=async(input,opts)=>{
+    const url=new URL(input);
+    if(url.origin==='https://www.molit.go.kr')return new Response(null,{status:503});
+    const token=opts.headers.Authorization?.replace(/^Bearer /,'');
+    assert.equal(url.origin,env.SUPABASE_URL);
+    if(url.pathname==='/auth/v1/user'){
+      assert.ok(state.valid(token));
+      sessions.add(token);
+      return Response.json({id:constants.USER});
+    }
+    if(url.pathname==='/rest/v1/zc_members'){
+      assert.ok(state.valid(token));
+      return Response.json([{user_id:constants.USER,company_id:constants.COMPANY,active:true,role:'admin'}]);
+    }
+    assert.equal(url.pathname,'/storage/v1/object/'+key);
+    assert.equal(token,env.SUPABASE_SERVICE_ROLE_KEY);
+    if(opts.method==='GET')return file ? Response.json(file,{headers:{ETag:etag}}) :
+      Response.json({code:'NoSuchKey'},{status:404});
+    const row={headers:opts.headers,data:JSON.parse(opts.body)};
+    uploads.push(row);
+    if(uploads.length%2===0)barrier.resolve();
+    await barrier.promise;
+    if(opts.headers['x-upsert']==='false'&&file)return Response.json({error:'Duplicate'},{status:409});
+    if(file&&opts.headers['If-Match']!==etag)return Response.json({error:'PreconditionFailed'},{status:412});
+    file=row.data;
+    etag='"revision-'+uploads.length+'"';
+    return Response.json({Key:key});
+  };
+  try{
+    for(const label of ['A','B']){
+      const f=await boot(browser,state,'news-editor-'+label);
+      const panel=f.page.locator(news),action=name=>panel.locator('[data-car-news-action="'+name+'"]').first();
+      tabs.push({f,panel,action,label});
+      await f.page.route(constants.ORIGIN+'/api/news.json',async r=>{
+        const req=r.request();
+        const request=new Request(req.url(),{method:req.method(),headers:req.headers(),body:req.postData()});
+        const res=await onRequest({request,env});
+        await r.fulfill({status:res.status,contentType:'application/json',body:await res.text()});
+      });
+      await f.login();
+      await dashboardReady(f);
+      await action('manage').waitFor();
+    }
+    assert.equal(sessions.size,2);
+    for(const round of [0,1]){
+      barrier=deferred();
+      const prior=etag;
+      await Promise.all(tabs.map(async({panel,action,label})=>{
+        await action('manage').click();
+        await action(round?'edit':'add').click();
+        if(!round)for(const [name,value] of Object.entries(article(1))){
+          const el=panel.locator('[name='+name+']');
+          if(['category','lawStatus'].includes(name))await el.selectOption({label:value});
+          else await el.fill(value);
+        }
+        await panel.locator('[name=title]').fill('경합 테스트 '+round+label);
+      }));
+      const results=await Promise.all(tabs.map(async({f,action})=>{
+        const waiting=f.page.waitForResponse(r=>r.url().endsWith('/api/news.json')&&r.request().method()==='POST');
+        await action('save').click();
+        return (await waiting).status();
+      }));
+      assert.deepEqual([...results].sort(),[200,409]);
+      const winner=tabs[results.indexOf(200)],loser=tabs[results.indexOf(409)];
+      assert.equal(file.items[0].title,'경합 테스트 '+round+winner.label);
+      for(const row of uploads.slice(-2)){
+        assert.equal(row.headers['x-upsert'],String(!!round));
+        assert.equal(row.headers[round?'If-Match':'If-None-Match'],prior||'*');
+      }
+      await loser.action('retry').waitFor();
+      assert.equal(await loser.panel.locator('[name=title]').inputValue(),'경합 테스트 '+round+loser.label);
+      assert.equal(await loser.action('save').isDisabled(),true);
+      await loser.action('retry').click();
+      for(const tab of tabs)await tab.panel.getByText(file.items[0].title,{exact:true}).waitFor();
+    }
+    assert.equal(uploads.length,4);
+    console.log('passed overlapping create and update with two authenticated editor sessions');
+  }finally{
+    barrier?.resolve();
+    globalThis.fetch=original;
+    await Promise.all(tabs.map(({f})=>f.finish()));
+  }
+}
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--host-resolver-rules=MAP * ~NOTFOUND']});
-  try{for(const [width,role] of [[1280,'accountant'],[1440,'admin'],[390,'dealer'],[360,'admin']])await check(browser,width,role);}
+  try{
+    await concurrentEditors(browser);
+    for(const [width,role] of [[1280,'accountant'],[1440,'admin'],[390,'dealer'],[360,'admin']])await check(browser,width,role);
+  }
   finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
