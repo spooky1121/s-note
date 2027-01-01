@@ -457,8 +457,347 @@
       return code?first:Number(first.slice(0,-1));
     }finally{canvas.width=canvas.height=0;}
   }
+  // A plate can occupy a small part of the number cell. Measure ink and
+  // paper inside that cell only, keeping the whole identifier on one line.
+  function preparePlateLine(source,line,bitmap,plan,cell,height,low,high,stretch){
+    const scale=Math.min(5,height/cell.height);
+    source.width=Math.ceil((cell.width+16)*scale);source.height=Math.ceil((cell.height+16)*scale);
+    const ctx=source.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,source.width,source.height);ctx.scale(scale,scale);
+    if(!paint(ctx,bitmap,plan,cell,scale,8,8))return;
+    const {width:w,height:h}=source,pad=Math.ceil(8*scale);
+    const frame=ctx.getImageData(0,0,w,h),a=frame.data;
+    const gray=new Uint8ClampedArray(w*h).fill(255),bins=new Uint32Array(256);
+    for(let y=pad;y<h-pad;y++)for(let x=pad;x<w-pad;x++){
+      const i=y*w+x,p=i*4;
+      gray[i]=(a[p]+2*a[p+1]+a[p+2])>>2;
+      bins[gray[i]]++;
+    }
+    const count=(w-2*pad)*(h-2*pad);
+    let black=0,white=255;
+    for(let n=0;black<255&&(n+=bins[black])<count*.015;black++);
+    for(let n=0;white>0&&(n+=bins[white])<count*.29;white--);
+    const range=white-black;
+    if(range<20)return;
+    const from=black+range*low,to=white-range*high;
+    const columns=new Uint32Array(w);
+    let left=w,right=0,top=h,bottom=0;
+    for(let i=0;i<gray.length;i++){
+      const level=(gray[i]-from)*255/(to-from);
+      a[4*i]=a[4*i+1]=a[4*i+2]=level;
+      if(level<64){
+        const x=i%w,y=Math.floor(i/w);
+        columns[x]++;
+        left=Math.min(left,x);right=Math.max(right,x);
+        top=Math.min(top,y);bottom=Math.max(bottom,y);
+      }
+    }
+    // A distant ink speck may be interpreted as an extra character.
+    // Discard only an isolated trace far smaller than the main line.
+    const groups=[];
+    for(let x=0;x<w;x++)if(columns[x]>height*.06){
+      if(!groups.length||x-groups.at(-1).end>height*.7)groups.push({start:x,end:x,count:0});
+      const group=groups.at(-1);
+      group.end=x;group.count+=columns[x];
+    }
+    if(!groups.length)return;
+    if(groups.length>1){
+      groups.sort((a,b)=>b.count-a.count);
+      if(groups.length!==2||groups[1].count>=groups[0].count*.045)return;
+      left=Math.max(0,groups[0].start-Math.ceil(height*.07));
+      right=Math.min(w-1,groups[0].end+Math.ceil(height*.07));
+    }
+    const width=right-left+1,rows=bottom-top+1;
+    if(rows<8||width<rows*2)return;
+    ctx.putImageData(frame,0,0);
+    const margin=Math.ceil(height*.3),wide=Math.ceil(width*stretch);
+    line.width=wide+2*margin;line.height=rows+2*margin;
+    const out=line.getContext('2d');
+    out.fillStyle='#fff';out.fillRect(0,0,line.width,line.height);
+    out.imageSmoothingQuality='high';
+    out.drawImage(source,left,top,width,rows,margin,margin,wide,rows);
+    return {margin,wide};
+  }
+  // The middle Hangul syllable may split into two digits. Insert white
+  // gutters at the least-ink columns, preserving every pixel for a new OCR.
+  function spacePlateLine(line,spaced,{margin,wide},prefix,height){
+    const w=line.width,h=line.height;
+    const raw=line.getContext('2d').getImageData(0,0,w,h).data;
+    // The four trailing digits follow a syllable about 1.6 digits wide.
+    const digit=wide/(prefix+5.6);
+    const cut=k=>{
+      const middle=margin+digit*k;
+      let best=Infinity,pos=-1;
+      for(let x=Math.round(middle-.4*digit);x<=middle+.4*digit;x++){
+        let dark=Math.abs(x-middle)*15;
+        for(let y=0;y<h;y++)dark+=Math.max(0,210-raw[(y*w+x)*4]);
+        if(dark<best){best=dark;pos=x;}
+      }
+      return pos;
+    };
+    const first=cut(prefix),second=cut(prefix+1.6),gap=Math.ceil(height*.25);
+    spaced.width=w+2*gap;spaced.height=h;
+    const ctx=spaced.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,spaced.width,h);
+    for(const [x,end,i] of [[0,first,0],[first,second,1],[second,w,2]]){
+      ctx.drawImage(line,x,0,end-x,h,x+i*gap,0,end-x,h);
+    }
+  }
+  // Only an unfilled purchase draft can retry. Count each image size
+  // once, even if we read both the original and spaced layout.
+  async function readPlateDraft(worker,bitmap,plan,cell,prior,live,prefixHint){
+    const source=document.createElement('canvas'),line=document.createElement('canvas');
+    const spaced=document.createElement('canvas');
+    const scales=new Set();
+    const valid=v=>/^\d{2,3}[가-힣]\d{4}$/.test(v)&&zc77Valid('plate',v);
+    const clean=t=>t.trim().replace(/[.\s·-]/g,'');
+    let candidate='',confirmed=0,weakSplit=false;
+    try{
+      // A third confirmation after an initial conflict uses a larger
+      // rendering. Otherwise retry at a size between the first two.
+      const variants=[[56,.32,.26,.95],[88,.18,.18,1],[72,.32,.26,.95]];
+      for(const [size,low,high,stretch] of variants){
+        const height=confirmed===2?92:size;
+        if(!live())return;
+        const scale=Math.min(5,height/cell.height);
+        if(scales.has(scale))continue;
+        scales.add(scale);
+        const bounds=weakSplit&&confirmed===2
+          ? preparePlateLine(source,line,bitmap,plan,cell,height,.12,.08,1.1)
+          : preparePlateLine(source,line,bitmap,plan,cell,height,low,high,stretch);
+        if(!bounds)continue;
+        let {data}=await worker.recognize(line);
+        if(!live())return;
+        let value=clean(data.text);
+        if(valid(value)&&candidate&&candidate!==value)return;
+        if(!valid(value)||!(data.confidence>=78)){
+          const prefix=valid(value)?value.length-5:candidate?candidate.length-5:
+            // Eight digits can also be a three-digit prefix with the
+            // Hangul syllable flattened to one digit. Use only the length
+            // of an earlier structured read, never its digit values.
+            /^\d{8}$/.test(value)&&prefixHint===3?3:
+            /^\d{8,9}$/.test(value)?value.length-6:0;
+          if(!prefix)continue;
+          const whole=value;
+          spacePlateLine(line,spaced,bounds,prefix,height);
+          ({data}=await worker.recognize(spaced));
+          if(!live())return;
+          value=clean(data.text);
+          if(!valid(value)||value.length!==prefix+5)continue;
+          if(valid(whole)&&whole!==value){
+            // A low-contrast syllable can lose its top stroke. Require
+            // identical digit groups and three complete independent reads.
+            if(whole.replace(/[가-힣]/,'')!==value.replace(/[가-힣]/,''))return;
+            weakSplit=true;
+          }
+          if(/^\d{8,9}$/.test(whole)&&(!value.startsWith(whole.slice(0,prefix))||
+            !value.endsWith(whole.slice(-4))))return;
+        }
+        if(candidate&&candidate!==value)return;
+        if(!(data.confidence>=78))continue;
+        candidate=value;
+        // If the original scans disagreed, insist on a third full reading.
+        if(prior.length&&!prior.some(v=>v.length===candidate.length&&
+          [...v].filter((c,i)=>c!==candidate[i]).length<=1))return;
+        const conflict=weakSplit||prior.some(v=>v!==candidate);
+        if(++confirmed===(conflict?3:2))return candidate;
+      }
+    }finally{source.width=source.height=line.width=line.height=spaced.width=spaced.height=0;}
+  }
+  // Independent stroke test for the overprinted date on older certificates.
+  // The prototypes are synthetic serif numerals, drawn on a 20 x 32 grid.
+  // No image data, year from another field or calendar-based guessing.
+  function dateDigitShapes(){
+    const digits=Array.from({length:10},()=>new Float32Array(640));
+    for(let i=0;i<640;i++){
+      const x=i%20+.5,y=Math.floor(i/20)+.5;
+      const ink=(n,d)=>{digits[n][i]=Math.max(digits[n][i],Math.min(1,.5-d));};
+      function line(n,p,w=2.8){
+        for(let k=2;k<p.length;k+=2){
+          const u=x-p[k-2],v=y-p[k-1],a=p[k]-p[k-2],b=p[k+1]-p[k-1];
+          const t=Math.max(0,Math.min(1,(a*u+b*v)/(a*a+b*b)));
+          ink(n,Math.hypot(u-t*a,v-t*b)-w/2);
+        }
+      }
+      function ring(n,cy,rx,ry,stroke=2.25){
+        const core=(a,b)=>Math.hypot((x-10)/a,(y-cy)/b);
+        ink(n,Math.max((core(rx,ry)-1)*rx,(1-core(rx-stroke,ry-stroke))*(rx-stroke)));
+      }
+      ring(0,16,10,16,2.75);
+      line(1,[4,4,10,1,10,31],3);line(1,[4,31,16,31],1.5);
+      line(2,[2,8,3,4,7,1,13,1,17,4,18,8,16,13,11,18,6,23,2,30,17,30,19,26]);
+      line(3,[2,7,4,3,8,1,13,1,17,5,17,10,15,13,10,15,7,15,13,15,17,18,18,24,16,28,12,31,6,31,2,27,2,25]);
+      line(4,[14,32,14,1,1,21,20,21]);
+      line(5,[17,2,4,2,3,15,8,11,14,11,18,16,18,24,15,29,11,31,6,31,2,28,2,25]);
+      ring(6,21,9,11);line(6,[2,21,2,13,4,6,8,2,13,1,17,3,18,7]);
+      line(7,[1,6,2,2,19,2,12,15,9,24,8,32]);
+      ring(8,8,8,8);ring(8,23,9.5,9.5);
+      ring(9,11,9,11);line(9,[18,11,18,19,16,26,12,30,7,31,3,29,2,25]);
+    }
+    return digits;
+  }
+
+  function overprintedDate({data,width:w,height:h}){
+    if(h!==100||w<1050||w>1550||data?.length!==4*w*h)return;
+    const bins=new Uint32Array(256),ink=new Float32Array(w*h);
+    for(let i=0;i<ink.length;i++)bins[ink[i]=Math.round(data[4*i]*.299+data[4*i+1]*.587+data[4*i+2]*.114)]++;
+    function quantile(q){
+      let rest=w*h*q;
+      for(let i=0;i<256;i++)if((rest-=bins[i])<=0)return i;
+    }
+    const bg=quantile(.68),range=bg-quantile(.005);
+    if(range<60)return;
+    const columns=new Uint16Array(w),weights=new Float32Array(w);
+    for(let i=0;i<ink.length;i++){
+      const a=ink[i]=Math.max(0,Math.min(1,(bg-ink[i])/range));
+      weights[i%w]+=a;
+      if(a>.4)columns[i%w]++;
+    }
+    const runs=[];
+    for(let x=0;x<w;x++)if(columns[x]>1){
+      const prev=runs.at(-1);
+      if(!prev||x-prev[1]>15)runs.push([x,x+1]);
+      else prev[1]=x+1;
+    }
+    // Require one printed caption plus three separated digit/unit groups.
+    if(runs.length!==4)return;
+    const [label,year,month,day]=runs;
+    if(label[0]<w*.17||label[1]>w*.42||label[1]-label[0]<w*.15||
+      year[0]<w*.54||year[0]>w*.61||year[1]-year[0]<109||year[1]-year[0]>135||
+      month[0]<w*.73||month[0]>w*.79||day[0]<w*.85||day[0]>w*.91||
+      [month,day].some(([a,b])=>b-a<48||b-a>70))return;
+    const digits=dateDigitShapes();
+    // The preprinted unit overlaps the right-hand strokes. Compare the
+    // entire patch and a left-emphasised patch, without erasing strokes.
+    // Require both to choose the same digit with a clear runner-up gap.
+    const weightsLeft=Float32Array.from({length:640},(_,i)=>1+Math.max(0,1-(i%20)/14));
+    const size=digits.map(glyph=>glyph.reduce((s,a)=>s+a*a,0));
+    const leftSize=digits.map(glyph=>glyph.reduce((s,a,i)=>s+a*a*weightsLeft[i],0));
+    function read(x,y,width,height){
+      const scores=new Float32Array(10),left=new Float32Array(10),patch=new Float32Array(640);
+      // Vary the width and origin slightly to allow for ink and skew.
+      for(let dw=-1;dw<=1;dw++)
+      for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++){
+        let norm=0,leftNorm=0;
+        for(let j=0;j<32;j++){
+          const v=j*(height-1)/31,fy=Math.floor(v),t=v-fy;
+          const row=(y+dy+fy)*w+x+dx;
+          for(let i=0;i<20;i++){
+            const u=i*(width+dw-1)/19,fu=Math.floor(u),s=u-fu;
+            const k=row+fu;
+            const a=patch[j*20+i]=(1-t)*((1-s)*ink[k]+s*ink[k+1])+t*((1-s)*ink[k+w]+s*ink[k+w+1]);
+            norm+=a*a;leftNorm+=a*a*weightsLeft[j*20+i];
+          }
+        }
+        if(!norm)continue;
+        const penalty=.007*Math.hypot(dx,dy);
+        for(let n=0;n<10;n++){
+          let dot=0,weighted=0;
+          const glyph=digits[n];
+          for(let i=0;i<640;i++){
+            const a=patch[i]*glyph[i];
+            dot+=a;weighted+=a*weightsLeft[i];
+          }
+          scores[n]=Math.max(scores[n],dot/Math.sqrt(size[n]*norm)-penalty);
+          left[n]=Math.max(left[n],weighted/Math.sqrt(leftSize[n]*leftNorm)-penalty);
+        }
+      }
+      const best=Math.max(...scores),index=scores.indexOf(best),second=left[index];
+      scores[index]=left[index]=0;
+      if(best>=.71&&second>=.70&&best-Math.max(...scores)>=.015&&second-Math.max(...left)>=.04)
+        return String(index);
+    }
+    let result='',base;
+    for(const [x] of [year,month,day]){
+      let top=h,bottom=0;
+      for(let i=x;i<x+13;i++)for(let y=0;y<h;y++)if(ink[y*w+i]>.4){top=Math.min(top,y);bottom=Math.max(bottom,y);}
+      const height=bottom-top+1;
+      if(!base)base=height;
+      if(top<5||height<30||height>37||Math.abs(height-base)>2||bottom>94)return;
+      const first=x===year[0],pitch=first?(day[0]-month[0])*.16:base*.75;
+      const offset=!first&&Math.max(...weights.slice(x,x+11))>.78*height?4:0;
+      for(let j=0;j<(first?4:2);j++){
+        const d=read(x+Math.round(pitch*j-offset),top,Math.round(base*.61),height);
+        if(!d)return;
+        result+=d;
+      }
+    }
+    const value=result.slice(0,4)+'-'+result.slice(4,6)+'-'+result.slice(6);
+    const stamp=Date.parse(value+'T00:00:00Z');
+    if(result>='19800101'&&stamp<=Date.now()&&new Date(stamp).toISOString().slice(0,10)===value)return value;
+  }
+
+  function readDraftDate(bitmap,plan,canvas,ctx){
+    const cell=plan.boxes[0]?.date;
+    if(!cell)return;
+    const scale=100/cell.height,width=Math.ceil(cell.width*scale);
+    if(!(width>=1050&&width<=1550))return;
+    canvas.width=width;canvas.height=100;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,width,100);ctx.scale(scale,scale);
+    if(paint(ctx,bitmap,plan,cell,scale,0,0))return overprintedDate(ctx.getImageData(0,0,width,100));
+  }
+
+  // Compare the last ring of a hyphenated format to the zero in the
+  // adjoining 20xx model year. This is only a visual hint for a separate
+  // catalogue check. Never substitute a glyph in an identifier.
+  function wideSuffix({width:w,height:h,data},length){
+    function compare(threshold){
+      const runs=[];
+      const dark=(x,y)=>data[4*(y*w+x)+1]<threshold;
+      for(let x=Math.floor(.65*w);x<w*.975;x++){
+        let t=h,b=-1;
+        for(let y=0;y<h;y++)if(dark(x,y)){t=Math.min(t,y);b=y;}
+        if(b<=t)continue;
+        let r=runs.at(-1);
+        if(!r||x!==r.right){
+          r={x,right:x,top:t,bottom:b};
+          runs.push(r);
+        }
+        r.right++;r.top=Math.min(t,r.top);r.bottom=Math.max(b,r.bottom);
+      }
+      if(runs.length!==length+4)return false;
+      for(const r of runs){r.w=r.right-r.x;r.h=r.bottom-r.top+1;}
+      const [dash,letter,two,zero]=runs.slice(-6);
+      const height=zero.h;
+      if(height<28||height>h*.64||height<h*.20||two.x-letter.right<height*1.5||
+        dash.h>height*.17||dash.w<height*.32||dash.w>height*.75||
+        Math.abs((dash.top+dash.bottom-letter.top-letter.bottom)/2)>height*.16||
+        letter.x-dash.right>height*.35||zero.w<height*.5||zero.w>height*.70||
+        letter.w<height*.76||letter.w>height*.95||letter.w<zero.w*1.18)return false;
+      if(runs.slice(-5).some(r=>Math.abs(r.top-zero.top)>height*.16||Math.abs(r.h-height)>height*.1))return false;
+      // Both glyphs must have ink on all four sides and a clear centre.
+      for(const r of [letter,zero]){
+        for(const vertical of [true,false]){
+          const size=vertical?r.h:r.w;
+          let start=false,end=false;
+          for(let j=0;j<size;j++){
+            if(!dark(r.x+(vertical?r.w>>1:j),r.top+(vertical?j:r.h>>1)))continue;
+            if(j<size*.26)start=true;
+            else if(j>size*.74)end=true;
+            else return false;
+          }
+          if(!start||!end)return false;
+        }
+      }
+      return true;
+    }
+    return compare(100)&&compare(165);
+  }
+
+  function draftFormatHint(bitmap,plan,canvas,ctx,format){
+    const cell=plan.boxes[1],scale=3.2;
+    if(!cell||!(/^[A-Z][A-Z0-9]{2,11}-[A-Z]-0$/).test(format))return false;
+    const w=Math.ceil((cell.width+16)*scale),h=Math.ceil((cell.height+16)*scale);
+    if(!(w>=1500&&w<=5000&&h>=80&&h<=260))return false;
+    canvas.width=w;canvas.height=h;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.scale(scale,scale);
+    if(!paint(ctx,bitmap,plan,cell,scale,8,8))return false;
+    balance(ctx,w,h,null,1.6);
+    return wideSuffix(ctx.getImageData(0,0,w,h),format.length);
+  }
+
   // Return only independently repeated values. Verification uses the two identifiers alone.
-  async function verifyIdentity(file,plan,expected,active,observed){
+  async function verifyIdentity(file,plan,expected,active,observed,draftFormat){
     const fill=expected===null, unknown=fill?{}:'unknown', ids={};
     if(!active()||!fill&&!expected?.vin&&!expected?.plate)return unknown;
     const clean=(k,text)=>String(text||'').normalize('NFKC').trim().toUpperCase()
@@ -497,6 +836,8 @@
           }
           const wanted=clean(key,expected?.[key]),values=[],readings=[];
           const vin=key==='vin',compact=vin&&cell.height<20;
+          const plateReads=[];
+          let invalidPlateReads=0,peakPlateScore=0;
           const alphabet=vinAlphabet;
           await worker.setParameters({tessedit_pageseg_mode:lib.PSM?.SINGLE_LINE||'7',
             tessedit_char_whitelist:vin?alphabet:''});
@@ -569,7 +910,10 @@
                 break;
               }
             }
-            if(!zc77Valid(key,v))continue;
+            if(!zc77Valid(key,v)){
+              if(fill&&!vin&&v.length>=7)invalidPlateReads++;
+              continue;
+            }
             if(wanted&&v!==wanted)return 'mismatch';
             let confidence=result.data.confidence;
             if(vin&&candidate&&v!==candidate){
@@ -606,6 +950,10 @@
                 if(joined===v)confidence=Math.max(confidence,pieces.confidence);
               }
             }
+            if(fill&&!vin&&confidence>=78){
+              plateReads.push(v);
+              peakPlateScore=Math.max(peakPlateScore,confidence);
+            }
             if(pass===0)zeroFirst=confidence===0;
             candidate=v;
             if(!wanted&&values.length&&values[0]!==v){values.length=0;break;}
@@ -619,7 +967,15 @@
             }
             if(values.length===2)break;
           }
-          if(values.length===2)ids[key]=values[0];
+          // Repeated malformed strings followed by only borderline
+          // agreement can repeat the very same digit error on two scales.
+          const unstable=fill&&!vin&&invalidPlateReads>=3&&peakPlateScore<85;
+          if(values.length===2&&!unstable)ids[key]=values[0];
+          else if(fill&&!vin&&live()){
+            const plate=await readPlateDraft(worker,bitmap,plan,cell,plateReads,live,candidate.length-5);
+            if(!live())return unknown;
+            if(plate)ids.plate=plate;
+          }
           if(fill&&plan.localSheet&&ids.vin&&live()){
             if(vin)localCode=await readLocalCell(worker,bitmap,plan.localSheet,'specManagementNumber',live);
             else if(localCode&&ids.plate){
@@ -631,6 +987,13 @@
           // an unreadable plate so a conflicting VIN still wins over unknown.
           if(wanted&&ids[key]===wanted)match=true;
           else if(expected?.[key])missing=true;
+        }
+        if(fill&&ids.plate&&ids.vin&&live()){
+          try{
+            const date=readDraftDate(bitmap,plan,canvas,ctx);
+            if(date&&live())ids.firstRegistrationDate=date;
+            if(draftFormat&&live()&&draftFormatHint(bitmap,plan,canvas,ctx,draftFormat))ids.wideFormatLetter=true;
+          }catch{/* Draft hints are optional. Preserve the two confirmed identifiers. */}
         }
         if(fill)return ids;
         if(observed&&live())Object.assign(observed,ids);
@@ -652,6 +1015,83 @@
       try{await worker?.terminate();}catch{/* no reusable worker */}
     }
   }
+  // Older forms sometimes print all the numeric values several mm above
+  // or below the preprinted labels. Measure the recurring ink offset in
+  // the numeric columns only, staying inside the approved spec rectangle.
+  function offsetNumbers(bitmap,plan,spec,factor){
+    const cuts=spec.dividersY;
+    if(cuts?.length!==5||spec.rules.length!==15)return null;
+    const canvas=document.createElement('canvas');
+    const w=canvas.width=Math.floor(spec.width*factor),h=canvas.height=Math.floor(spec.height*factor);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.scale(factor,factor);
+    if(!paint(ctx,bitmap,plan,spec,factor,0,0))return null;
+    balance(ctx,w,h,null);
+    const img=ctx.getImageData(0,0,w,h),p=img.data;
+    const step=(cuts[4]-cuts[0])*factor/4;
+    if(step<10||cuts[0]*factor<step*.6||h-cuts[4]*factor<step)return null;
+    const cols=[];
+    for(let i=0;i<4;i++){
+      const rules=spec.rules.filter(r=>r[1]===cuts[i]).sort((a,b)=>a[0]-b[0]);
+      if(rules.length!==3)return null;
+      for(const left of [0,2]){
+        const x=Math.ceil((rules[left][0]+rules[left][2])*factor);
+        const end=left===0?Math.floor(rules[1][0]*factor):w;
+        if(x<0||end>w||end-x<w*.15||end-x>w*.34)return null;
+        cols.push({i,x,end:end-Math.round((end-x)*(left===0 ? .155 : i===2 ? .265 : .22))});
+      }
+    }
+    // A rule crosses almost the entire cell. Only remove a thin band
+    // near a measured separator. Subtract the local line intensity so the
+    // darker parts of crossing strokes remain visible.
+    const gray=(x,y)=>p[(y*w+x)*4+1];
+    const band=Math.round(step*.14);
+    for(const k of cuts){
+      const center=Math.round(k*factor);
+      for(let a=0;a<w;a+=Math.ceil(step*2)){
+        const b=Math.min(w,a+Math.ceil(step*2));
+        let lo=h,hi=-1;
+        for(let y=center-band;y<=center+band;y++){
+          let dark=0;
+          for(let x=a;x<b;x++)if(gray(x,y)<200)dark++;
+          if(dark>(b-a)*.6){lo=Math.min(lo,y);hi=y;}
+        }
+        if(hi<lo||hi-lo>step*.13)continue;
+        for(let y=lo-1;y<=hi+1;y++){
+          let avg=0;
+          for(let x=a;x<b;x++)avg+=gray(x,y);
+          avg/=b-a;
+          for(let x=a;x<b;x++){
+            const j=(y*w+x)*4;
+            p[j]=p[j+1]=p[j+2]=255-(avg-gray(x,y))*1.8;
+          }
+        }
+      }
+    }
+    // Treat the vertical ink distribution as a circle to keep both
+    // halves of glyphs straddling the edge together. Require agreement
+    // from five of the eight cells before adjusting any crop.
+    const shifts=[];
+    for(const {i,x,end} of cols){
+      const y0=cuts[i]*factor,dy=(cuts[i+1]-cuts[i])*factor;
+      let re=0,im=0,total=0;
+      for(let y=Math.ceil(y0);y<y0+dy;y++){
+        const t=2*Math.PI*((y-y0)/dy-.5);
+        let n=0;
+        for(let j=x;j<end;j++)if(gray(j,y)<155)n++;
+        if(n>(end-x)*.55)continue;
+        re+=n*Math.cos(t);im+=n*Math.sin(t);total+=n;
+      }
+      if(total>dy*dy*.025&&Math.hypot(re,im)>total*.38)
+        shifts.push(Math.atan2(im,re)/(2*Math.PI));
+    }
+    shifts.sort((a,b)=>a-b);
+    const shift=shifts[Math.floor(shifts.length/2)];
+    if(shifts.filter(d=>Math.abs(d-shift)<.105).length<5||Math.abs(shift)<.25||Math.abs(shift)>.485)return null;
+    ctx.putImageData(img,0,0);
+    return {canvas,cols,shift,step};
+  }
+
   async function compose(file,audit,active){
     const bitmap=await createImageBitmap(file), canvas=document.createElement('canvas');
     try{
@@ -704,7 +1144,7 @@
           if(x<0||extra<0||extra>width*.02)return null;
           const rules=spec.rules.filter(([,y,,h])=>y<end&&y+h>start)
             .map(([left,y,w,h])=>[left+extra,y-start,w,h]);
-          strips.push({codeRow:i===1,x,y:spec.y+start,width:spec.width+extra,height:end-start,map:spec.map,rules});
+          strips.push({specIndex:i-2,codeRow:i===1,x,y:spec.y+start,width:spec.width+extra,height:end-start,map:spec.map,rules});
         }
       }
       const gap=Math.max(8,Math.round(width*.014));
@@ -714,18 +1154,39 @@
       canvas.width=Math.ceil(w*factor);canvas.height=Math.ceil(h*factor);
       ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.scale(factor,factor);
+      const shifted=!audit&&spec&&offsetNumbers(bitmap,plan,spec,factor);
       let top=gap,codeRow;
       const layout=[];
       for(const r of strips){
         if(audit)layout.push({...r,top});
         if(r.codeRow)codeRow={top:Math.floor(top*factor),bottom:Math.ceil((top+r.height)*factor),right:Math.ceil((gap+r.width)*factor)};
         if(!paint(ctx,bitmap,plan,r,factor,gap,top))return null;
+        if(shifted&&r.specIndex>=0&&r.specIndex<4){
+          // Keep labels, units and untouched boxes in their original positions.
+          const {cols,canvas:source,shift}=shifted;
+          const sy=Math.round((r.y-spec.y+r.height*shift)*factor);
+          const sh=Math.round(r.height*factor);
+          for(const {i,x,end} of cols)if(i===r.specIndex&&(i===3 || (i===2&&x<source.width/2) || (i===1&&shift>.35))){
+            const dx=gap+spec.x-r.x+x/factor;
+            ctx.drawImage(source,x,sy,end-x,sh,dx,top,(end-x)/factor,r.height);
+          }
+        }
         if(r.rules){
           ctx.save();
           ctx.translate(gap,top);
           ctx.beginPath();ctx.rect(0,0,r.width,r.height);ctx.clip();
           for(const rule of r.rules)ctx.fillRect(...rule);
           ctx.restore();
+        }
+        if(shifted&&r.specIndex===4&&shifted.shift<0){
+          // Fuel can be printed across both the upper and left divider.
+          // Read its top line from the same verified table, before the
+          // vertical divider was removed from the label.
+          const {canvas:source,step,shift,cols}=shifted;
+          const x=Math.max(cols[6].end,Math.floor(cols[7].x-step*.7));
+          const sy=Math.round((r.y-spec.y)*factor+(shift-.15)*step);
+          const sh=Math.round(step*.80),dx=gap+spec.x-r.x+x/factor;
+          ctx.drawImage(source,x,sy,source.width-x,sh,dx,top,(source.width-x)/factor,sh/factor);
         }
         top+=r.height+gap;
       }
@@ -738,7 +1199,7 @@
       }
       if(audit)return {blob};
       masked.add(blob);
-      return {blob,hasSpecs:!!spec,identifiers:live=>verifyIdentity(file,plan,null,live),
+      return {blob,hasSpecs:!!spec,identifiers:(live,format)=>verifyIdentity(file,plan,null,live,null,format),
         verify:(expected,live,observed)=>verifyIdentity(file,plan,expected||{},live,observed)};
     }finally{bitmap.close();canvas.width=canvas.height=0;}
   }

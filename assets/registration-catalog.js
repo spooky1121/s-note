@@ -210,14 +210,37 @@
     if(!data.origin&&brand.origin){data.origin=brand.origin;derived.origin='차량분류표';}
     const input={category:category(data.vehicleType),year:2027,origin:'',make:data.manufacturer,
       name:data.model,format:data.registrationFormat,fuel:data.fuelType||''};
-    if(!data.origin&&!brand.ambiguousOrigin&&input.category&&input.format){
+    const wide=options.wideFormatLetter===true&&/^20\d{2}$/.test(data.modelYear)&&
+      /^[A-Z][A-Z0-9]{2,11}-[A-Z]-0$/.test(input.format);
+    if((!data.origin||wide)&&!brand.ambiguousOrigin&&input.category&&input.format){
       try{
-        const result=options.search?await options.search(input):await root.SnoteVehiclePriceLookup.verifiedSearch(
-          input,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules,
-          {use:['자가용','비사업용','비영업용'].includes(data.usage)?'private':['사업용','영업용'].includes(data.usage)?'business':''});
-        const rows=result.strict?(result.match?[result.match]:[]):exactRows(result,input,brand);
-        const found=one(new Set(rows.map(r=>origin(r.origin))))||noticeOrigin(result,input,brand,options.index);
-        if(found){data.origin=found;derived.origin='2027 고시 형식표';}
+        const search=options.search||(query=>root.SnoteVehiclePriceLookup.verifiedSearch(
+          query,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules,
+          {use:['자가용','비사업용','비영업용'].includes(data.usage)?'private':['사업용','영업용'].includes(data.usage)?'business':''}));
+        const result=await search(input);
+        // verifiedSearch returns a name-prefix page after a missing format.
+        // Only formatMissing from the original, unaliased query establishes
+        // absence. Neither an empty list nor a suggested row is evidence.
+        const direct=(r,q)=>!r.strict&&r.year===q.year&&r.rawFormat===q.format&&r.searchFormat===q.format&&
+          !r.match&&Array.isArray(r.candidates)&&Number.isSafeInteger(r.total)&&r.total>=r.candidates.length;
+        if(wide&&direct(result,input)&&result.formatMissing===true&&
+           !result.candidates.some(r=>key(r.format)===input.format||r.formatKey===input.format)){
+          const letter={...input,format:input.format.slice(0,-1)+'O'};
+          const official=await search(letter);
+          if(direct(official,letter)&&official.formatMissing===false&&official.total===1){
+            const [row]=exactRows(official,letter,brand);
+            const country=origin(row?.origin);
+            if(country&&(!data.origin||origin(data.origin)===country)){
+              data.registrationFormat=letter.format;
+              derived.registrationFormat='글자 폭 및 2027 고시 형식표';
+              if(!data.origin){data.origin=country;derived.origin='2027 고시 형식표';}
+            }
+          }
+        }else if(!data.origin){
+          const rows=result.strict?(result.match?[result.match]:[]):exactRows(result,input,brand);
+          const found=one(new Set(rows.map(r=>origin(r.origin))))||noticeOrigin(result,input,brand,options.index);
+          if(found){data.origin=found;derived.origin='2027 고시 형식표';}
+        }
       }catch{/* Missing reference data cannot invalidate a recognized field. */}
     }
     return {data,derived};

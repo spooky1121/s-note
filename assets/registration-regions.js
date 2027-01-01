@@ -22,7 +22,7 @@
     return lines;
   }
   function inclination(ink,w,h,wide=false) {
-    const end = Math.ceil(h*(w>h?.74:.49)), offset = Math.ceil(w*(wide?0.14:0.024));
+    const end = Math.ceil(h*(w>h?.74:.49)), offset = Math.ceil(w*(wide?(w>h?.24:.14):.024));
     const step = Math.max(3,Math.floor(w/96)), columns = [];
     for (let x=0; x<w; x+=step) {
       const ys = [];
@@ -139,7 +139,7 @@
     const start=offset(a,x);
     return y+(!b||y<=a.y?start:start+(offset(b,x)-start)*(y-a.y)/(b.y-a.y));
   }
-  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null) {
+  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null,compact=false) {
     const {slope,rows} = map?{slope:0,rows:map.map(r=>r.y)}:inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -166,6 +166,17 @@
         let count = 0;
         if (x > left+(automatic?.019:.03)*width && x < right-0.03*width) {
           for (let y=a; y<b; y++) if (at(x,y)||at(x-1,y)||at(x+1,y)) count++;
+          // At small sizes a glyph may fill the shortened interior
+          // without actually joining both horizontal rules.
+          if(compact&&count>=(b-a)*.9){
+            let direct=0,covered=0;
+            for(let y=top+1;y<bottom;y++){
+              if(at(x,y))direct++;
+              if(at(x,y)||at(x-1,y)||at(x+1,y))covered++;
+            }
+            const height=bottom-top-1;
+            if(direct<height*.56||covered<height*.96)count=0;
+          }
         }
         if (count >= (b-a)*0.9) { if (start < 0) start = x; }
         else if (start >= 0) {
@@ -410,30 +421,40 @@
       return options.length===1 ? options : [];
     }
     const matches = [];
+    let retryCompact=false;
     for (let i=0; i+5<rows.length; i++) {
       const lines = rows.slice(i,i+6);
       if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h?.36:.25)) continue;
       let [left,right] = span(lines[0]), width = right-left;
-      // On a folded sheet the crease may extend a rule into both
-      // margins. Use only a pair of measured borders that continues
-      // through every vehicle row and encloses the full five-split row.
-      let bordered=false;
-      if(automatic&&map&&w>h&&width>w*.8){
+      // A fold or shadow can extend a rule into either margin. Confirm
+      // the same outside border through all three vehicle rows before
+      // narrowing a span. No boundary is inferred from the page edge.
+      let leftBorder=false,rightBorder=false;
+      const vertical=(edge,top,bottom,tolerance=.012)=>{
+        const delta=Math.ceil(width*tolerance);
+        for(let x=Math.max(1,edge-delta);x<Math.min(w-1,edge+delta);x++){
+          let n=0;
+          for(let y=top+1;y<bottom;y++)if(at(x,y)||at(x-1,y)||at(x+1,y))n++;
+          if(n>=(bottom-top-1)*.93)return true;
+        }
+        return false;
+      };
+      if(automatic&&map&&width>w*.75){
         const cuts=dividers(left,right,lines[0],lines[1]);
-        if(cuts.length===7&&cuts[0]<.08&&cuts[6]>.92&&
-          [1,2].every(j=>{
-            const row=dividers(left,right,lines[j],lines[j+1]);
-            return near(row,cuts[0],.015)&&near(row,cuts[6],.015);
-          })){
-          right=left+Math.round(width*cuts[6]);
-          left+=Math.round(width*cuts[0]);
-          width=right-left;
-          bordered=true;
+        const first=cuts[0]<.08,last=cuts.at(-1)>.92;
+        if((first||last)&&cuts.length===5+Number(first)+Number(last)){
+          const x0=first?left+Math.round(width*cuts[0]):left;
+          const x1=last?left+Math.round(width*cuts.at(-1)):right;
+          if([0,1,2].every(j=>(!first||vertical(x0,lines[j],lines[j+1]))&&
+              (!last||vertical(x1,lines[j],lines[j+1])))){
+            left=x0;right=x1;width=right-left;leftBorder=first;rightBorder=last;
+          }
         }
       }
       if (width < w*0.55 || left > w*0.29 || right < w*0.71) continue;
       const pitch = (lines[3]-lines[0])/3;
       if (pitch < width*0.022 || pitch > width*0.066 || Math.abs(shifts[right]-shifts[left]) > pitch*0.43) continue;
+      if(automatic&&map&&!compact&&pitch<=36)retryCompact=true;
       // Some forms insert a merged 사용본거지 row between the VIN and
       // owner. Exclude all personal rows and still require both guards.
       const merged=v=>v.length>0&&v.length<=2&&near(v,.16,.07)&&v.every(x=>x<=.25);
@@ -463,8 +484,9 @@
         const inset=automatic&&k===ownerIndex&&(owner.length===4||splitOwner)&&address.length===2&&
           owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
         return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*(revised&&k===ownerIndex?2.25:1.33)
-          && (inset||Math.abs(a-left)<width*0.025||bordered&&a<=left)
-          && (Math.abs(b-right)<width*0.025||bordered&&b>=right);
+          && (inset||Math.abs(a-left)<width*0.025||leftBorder&&a<=left)
+          && (Math.abs(b-right)<width*0.025||rightBorder&&b>=right||
+            automatic&&map&&b>right&&b-right<width*.05&&vertical(right,lines[k],y,.025));
       })) continue;
       const [first,modelRow,third] = lines.slice(1,4).map((y,k)=>dividers(left,right,lines[k],y));
       // In compact digital scans a tall glyph can span most of row ④.
@@ -522,6 +544,8 @@
       if(!specs.length&&localCells?.length===1)header[2].localSpecs=localCells[0];
       matches.push([...header,...specs]);
     }
+    if(!matches.length&&retryCompact)
+      return find(ink,w,h,specsOnly,automatic,map,local,true);
     return matches.length===1 ? matches[0] : [];
   }
   function near(points,expected,tolerance) {
@@ -600,7 +624,9 @@
       // When a thin rule is blurred, a nearby dark value can lower the
       // local paper estimate enough to break the rule. A final, narrower
       // window recovers faint strokes. All row and privacy guards still apply.
-      for(const [contrast,radius] of [[11],[6],[21],[4,Math.max(3,Math.round(W/280))],[5,3]]){
+      const levels=[[11],[6],[21],[4,Math.max(3,Math.round(W/280))],[5,3]];
+      if(W<H&&W<=1100)levels.push([4,6]);
+      for(const [contrast,radius] of levels){
         const ink=adaptive(gray,W,H,contrast,radius);
         let dark=0;
         for(const v of ink)dark+=v;

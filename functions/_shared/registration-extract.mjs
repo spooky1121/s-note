@@ -159,6 +159,19 @@ function detectForm(text) {
   if (/자동차\s*등\s*록\s*증/u.test(text)) return 'C';
   return '';
 }
+// When the printed unit letters cover the second digits of both the
+// month and day, an apparently valid 1월 1일 can be all that survives.
+// Hold only the widely spaced, oversized cells of an overprinted form.
+// Plain text, normal spacing and fully legible days remain unchanged.
+function ambiguousDateCells(band) {
+  if (band?.words.length!==3) return false;
+  const [year,month,day] = band.words;
+  if (!/^(?:19|20)\d{2}년$/u.test(year.text) || month.text!=='1월' || !/^[1-3]일$/u.test(day.text)) return false;
+  const h = Math.min(year.h,month.h,day.h);
+  return month.x0-year.x1>.75*h && day.x0-month.x1>.75*h &&
+    month.x1-month.x0>=1.5*h && day.x1-day.x0>=1.5*h;
+}
+
 function validDate(y, m, d) {
   const year = Number(y), month = Number(m), day = Number(d);
   if (!(year >= 1980 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31)) return '';
@@ -287,7 +300,7 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
   // from the first inspection row only when that row is clearly the table's first row and a fully
   // readable month or day agrees (month compared with month, day with day); otherwise a candidate.
   const firstBand = labelBand(rows, words, new RegExp(label('최초등록일'), 'u'));
-  const DATE_IN = /((?:19|20)\d{2})\s*[년.\-/]?\s*(\d{1,2})(?![\d?])\s*[월.\-/]?\s*(\d{1,2})(?![\d?])/u;
+  const DATE_IN = /((?:19|20)\d{2})\s*[년.\-/]?\s*(\d{1,2})(?![\d?])\s*[월.\-/]?\s*(\d{1,2})(?![\d?]|\s*[년월])/u;
   // With word boxes the cell decides first; text lines are only the strict second look below
   // (line boundaries kept, the date right after the label, one date, no owner data).
   let firstText = firstBand ? firstBand.text : '';
@@ -297,12 +310,12 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
     // line where one complete valid date follows the 최초등록일 label directly. Lines with birth
     // dates or other owner data, another label before the date, or a second date are not used.
     for (const l of [...rows.map(r => r.text), ...text.split('\n')]) {
-      const m = /최\s*초\s*등\s*록\s*일\s*(?:자)?\s*[:：]?\s*((?:19|20)\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?(?![\d?])/u.exec(l);
+      const m = /최\s*초\s*등\s*록\s*일\s*(?:자)?\s*[:：]?\s*((?:19|20)\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})\s*일?(?![\d?]|\s*[년월])/u.exec(l);
       if (!m || PERSONAL.test(l) || (l.match(/(?:19|20)\d{2}\s*[년.\-/]\s*\d{1,2}\s*[월.\-/]\s*\d{1,2}/gu) || []).length !== 1) continue;
       if (validDate(m[1], m[2], m[3])) { firstFull = m; firstText = m[0]; firstFrom = 'textLine'; break; }
     }
   }
-  const firstDate = firstFull ? validDate(firstFull[1], firstFull[2], firstFull[3]) : '';
+  const firstDate = firstFull && !ambiguousDateCells(firstBand) ? validDate(firstFull[1], firstFull[2], firstFull[3]) : '';
   const firstYear = ((/((?:19|20)\d{2})/u.exec(firstText) || [])[1]) || '';
   const table = inspections(rows);
   if (firstDate) {
@@ -572,7 +585,84 @@ function isolatedTaxCell(row, rows) {
   return key + ' ' + row.text + suffix;
 }
 
+// On older forms the use caption sits between ② and ④. If the label
+// itself was damaged, require those two neighbours in the same column
+// and an explicit value. ③ can be stacked directly above 용도.
+function positionedUsage(row, rows) {
+  const [a,b] = row.words, h = Math.min(a.h,b.h);
+  if (!(b.confidence>=.95) || !HEADER_USE.test(b.text) || !/^③|^3\s*용\s*도$/u.test(a.original)) return;
+  const caption = a.original.replace(/\s/g,'');
+  if (caption==='3용도' && a.confidence>=.8) return '용도 '+b.text;
+  const i = rows.indexOf(row), stacked = caption==='③';
+  const prev = rows[i-1], next = rows[i+(stacked?2:1)];
+  if (!prev || !next || !/^2차종/u.test(prev.text.replace(/\s/g,'')) ||
+      !/^4차명/u.test(next.text.replace(/\s/g,'')) ||
+      [prev,next].some(r => Math.abs(r.cy-row.cy)>3.5*h || r.words.some(w=>w.sensitive) ||
+         Math.abs(r.words[0].x0-a.x0)>h || TAX_CONTACT.test(r.text.replace(/\s/g,'')))) return;
+  if (stacked) {
+    const lower = rows[i+1], [label] = lower.words;
+    if (lower.words.length!==1 || label.sensitive || label.text!=='용도' || lower.cy-row.cy>1.3*h ||
+        label.x0>a.x0 || label.x1<a.x1 || label.x1>=b.x0) return;
+  } else if (!/^③[\\|]도$/u.test(caption)) return;
+  return '용도 '+b.text;
+}
+const HEADER_USE = /^(?:자가용|영업용|비영업용|사업용|비사업용|관용)$/u;
+
+// Scope OCR repairs to complete measured header cells. Keep missing
+// digits, free-form model names and ordinary code characters untouched.
+function positionedHeader(row, rows) {
+  const words = row.words;
+  if (words.length < 2 || words.length > 12 || words.some(w=>w.sensitive)) return;
+  const a = words.at(-2), b = words.at(-1), h = Math.min(a.h,b.h);
+  if (Math.abs(a.cy-b.cy)>.4*h || b.x0<=a.x1 || b.x0-a.x1>10*h) return;
+  if (words.length===2) {
+    const usage = positionedUsage(row, rows);
+    if (usage) return usage;
+    if (!(a.confidence>=.9 && b.confidence>=.95)) return;
+    const caption = a.original.replace(/\s/g,'');
+    if (/^1원동기(?:의)?형식$/u.test(caption) && /^(?=.*[A-Z])[A-Z0-9]{1,8}$/u.test(b.original))
+      return '원동기형식 '+b.original;
+    // Only the closing parenthesis may be absent. Both axle labels
+    // and codes still have to pass the ordinary dual-motor validator.
+    if (/^⑦원동기(?:의)?형식$/u.test(caption) && /^[A-Z0-9]{2,4}\(전축\)[A-Z0-9]{2,4}\(후축$/u.test(b.text.replace(/\s/g,'')))
+      return '원동기형식 '+b.text+')';
+    return;
+  }
+  // A single blurred vowel in the size/class cell (승 read as 송).
+  // Require the complete split ② caption and a single printed class.
+  const left = words.at(-3);
+  if (words.length===3 && /^②차$/u.test(left.original.replace(/\s/g,'')) && a.text==='종' &&
+      left.x1<a.x0 && Math.abs(left.cy-a.cy)<=.4*h && left.confidence>=.75 && a.confidence>=.75 &&
+      b.confidence>=.85 && /^(?:경형|소형|중형|대형)송용$/u.test(b.text)) return '차종 '+b.text.replace('송용','승용');
+  if (!/^(?:④|4)\s*차/u.test(words[0].original) || !(b.confidence>=.95)) return;
+  const name = words.slice(0,-2).map(w=>w.original).join(' ');
+  const suffix = ' '+b.original;
+  if (left.x1+.4*h<a.x0 && Math.abs(left.cy-a.cy)<=.4*h && a.confidence>=.9) {
+    if (/^S형\s*식\s*및\s*제\s*작\s*[연년]\s*월\s+[A-Z0-9][A-Z0-9-]{0,24}$/u.test(a.original) &&
+        /^(?:19|20)\d{2}[-.](?:0[1-9]|1[0-2])$/u.test(b.original) && /차\s*명\s+\S/u.test(name))
+      return name+' '+a.original.slice(1)+suffix;
+    if (words.length===4 && /^④차$/u.test(words[0].original) && left.confidence>=.95 &&
+        /^명[가-힣]{2,12}\([A-Za-z ]{2,24}\)$/u.test(left.original) &&
+        /^(?:⑤|5)형식및모델연도[A-Z0-9-]{1,25}$/u.test(a.original.replace(/\s/g,'')) && /^(?:19|20)\d{2}$/u.test(b.text))
+      return '차명 '+left.original.slice(1)+' '+a.original+suffix;
+  }
+  if (!(left.confidence>=.9 && Math.abs(left.cy-a.cy)<=.4*h) || !/^(?:19|20)\d{2}$/u.test(b.text)) return;
+  // The left vertical rule sometimes attaches to the caption as 1.
+  // Do not delete a distinct prefix: demand substantial box overlap,
+  // a separately read complete LX code and the bilingual platform name.
+  if (/^(?:5|⑤)형식\s*및\s*모델연도\s+1$/u.test(left.original) && left.x1-a.x0>.4*h &&
+      /[팔펠펄팰]리세이드\s*\(PALISADE\)/iu.test(name) && /^LX\d[A-Z0-9-]+$/u.test(a.text) && a.confidence>=.95)
+    return name.slice(0,-1).trimEnd()+' '+a.text+suffix;
+  // A dash and an artificial gap inside one word are unambiguous.
+  // Preserve genuine boundaries between distinct words.
+  if (/^5형식및모델연도$/u.test(left.text.replace(/\s/g,'')) && left.x1<=a.x0 && a.confidence>=.85 &&
+      /^[A-Z0-9]+(?:\s*[-‐‑‒–—−﹣]\s*[A-Z0-9]+){1,5}$/u.test(a.text))
+    return name+' '+a.text.replace(/\s*[-‐‑‒–—−﹣]\s*/gu,'-')+suffix;
+}
+
 function taxLine(row, rows) {
+  const header = positionedHeader(row, rows);
+  if (header) return header;
   const isolated = isolatedTaxCell(row, rows);
   if (isolated) return isolated;
   let line = '';
@@ -776,6 +866,57 @@ function labelledCells(rows, text) {
   return cells;
 }
 
+// The two quantity columns are printed back to back. A token such as
+// "1998cc18" ends with the next box number only if the power caption
+// actually follows. Keep the boundaries of numeric tokens intact.
+function pairedMeasurements(rows, data, extra, put) {
+  const masses = [], shared = [];
+  for (const row of rows) {
+    if (row.words.length > 40 || row.words.some(w=>w.sensitive) || row.text.length>220) continue;
+    const text = row.text.replace(/\s+/g,'');
+    if (TAX_CONTACT.test(text) || PERSONAL_LABEL.test(text)) continue;
+    // A figure printed as one token cannot be assembled from two
+    // unrelated numeric words, even if both are on the same line.
+    const hasNumber = digits => row.words.some(w=>w.text.match(/\d+/g)?.includes(digits));
+    const weight = /^(?:1[45]?|[45])?높이(?:\d{3,4}m{0,2}(?:1[56]?|[56]|©)?|\d{3}\(m5)총중량([1-9]\d{2,4})(kg?|ks|kc|kξ)$/iu.exec(text);
+    const payload = /^(?:1[69]?|[69])?승차정원\d{1,2}명(?:17|20|[1270])?최대적재량(0|[1-9]\d{0,4})(kg?|ks|kc|kξ)$/iu.exec(text);
+    const mass = weight || payload;
+    if (mass && hasNumber(mass[1])) {
+      const value = int(mass[1],weight?300:0,60000);
+      const key = weight?'grossWeightKg':'maxPayloadKg';
+      const last = row.words.at(-1);
+      if (value !== null && /^kg$/i.test(mass[2])) put(key,value);
+      if (value !== null) masses.push({key,value,last,row});
+    }
+    const cc = /^(?:1[78]?|[78])?배기량([1-9]\d{2,4})cc(?:18|[18B])?정격출력\d{2,4}\/\d{3,5}/iu.exec(text);
+    if (cc && hasNumber(cc[1])) put('displacementCc',int(cc[1],50,20000));
+    // A damaged power value to the right cannot invalidate a separate
+    // four-digit token confirmed in both parses with a complete cc unit.
+    const isolated = /^(?:1[78]?|[78])?배기량([1-9]\d{3})cc(?:18|[18])?정격출력/iu.exec(text);
+    if (isolated && extra.displacementCc===Number(isolated[1]) &&
+        row.words.some(w=>w.text===isolated[1] && w.confidence>=.95)) put('displacementCc',extra.displacementCc);
+    // In the new form the two lines of the caption may be reversed.
+    // The paired Ah legend is not a second amount. Require a combustion
+    // fuel before accepting the shared battery/displacement box.
+    const both = /^(?:구동축전지용량)?(?:1[78]?|[78])?배기량또는(?:구동축전지용량)?([1-9]\d{2,4})cc[,.]\(Ah\)[,.]\[A[hIl]\]?$/iu.exec(text);
+    if (both && hasNumber(both[1])) shared.push(Number(both[1]));
+  }
+  if (data.fuelType && !/^(전기|수소)/u.test(data.fuelType) && !/^(전기|수소)/u.test(extra.fuelType || ''))
+    for (const value of shared) put('displacementCc',int(value,50,20000));
+  // The right-hand 'g' in both kg units may be clipped by the table
+  // border. Only a pair of aligned mass cells can corroborate this.
+  // No guessing of digits, including O/0, or conversion of other units.
+  if (masses.length!==2 || masses[0].key!=='grossWeightKg' || masses[1].key!=='maxPayloadKg' ||
+      !data.specManagementNumber || !data.seatingCapacity || masses[0].value<=masses[1].value) return;
+  const [gross,load] = masses;
+  const h = Math.max(gross.last.h,load.last.h);
+  if (Math.abs(gross.last.x1-load.last.x1)>h || load.row.cy-gross.row.cy>10*h) return;
+  for (const {key,value,row} of masses) {
+    const words = row.words.filter(w=>w.text.match(/\d+/g)?.includes(String(value)));
+    if (words.length===1 && words[0].confidence>=.79 && (extra[key]==null || value===extra[key])) put(key,value);
+  }
+}
+
 function taxEvidence(rows, cells, extra, leaks) {
   const result = {
     model:null, manufacturer:null, origin:null, registrationFormat:null, modelYear:null, manufactureYear:null,
@@ -847,7 +988,7 @@ function taxEvidence(rows, cells, extra, leaks) {
         const typeValue = /\s+\[$/u.test(value) ? compact.slice(0,-1) : compact;
         const type = /^(경형|소형|중형|대형)?(승용|승합|화물|특수|이륜)(?:자동차|차)?$/u.exec(typeValue);
         if (type) put('vehicleType', type.slice(1).filter(Boolean).join(' '));
-      } else if (key === '용도' && /^(?:자가용|영업용|비영업용|사업용|비사업용|관용)$/u.test(compact)) put('usage', compact);
+      } else if (key === '용도' && HEADER_USE.test(compact)) put('usage', compact);
       else if (key.startsWith('연료')) put('fuelType', printedFuel(compact));
       else if (/^(?:원동기|엔진)/u.test(key)) {
         const axles = /^([A-Z0-9]{2,4})\(전축\)([A-Z0-9]{2,4})\(후축\)$/iu.exec(compact);
@@ -871,10 +1012,18 @@ function taxEvidence(rows, cells, extra, leaks) {
   }
   // A vowel in the Korean rendering can be confused at small print
   // sizes. Require both the full English name and the LX platform code.
-  if (/^[팔펠]리세이드\s*\(PALISADE\)$/iu.test(result.model || '') &&
+  if (/^[팔펠펄]리세이드\s*\(PALISADE\)$/iu.test(result.model || '') &&
       /^LX\d[A-Z0-9-]+$/u.test(result.registrationFormat || '') && !conflicts.size &&
       (!result.manufacturer || /^(?:현대(?:자동차)?|Hyundai)$/iu.test(result.manufacturer))) {
     result.model = '팰'+result.model.slice(1);
+  }
+  // The Korean hybrid designation and the IG platform must agree
+  // before correcting a clipped D in the duplicate English name.
+  if (!conflicts.size && /^그랜저\s*하이브리드\s*\(GRANDEUR\s*HYBRII\)$/iu.test(result.model || '') &&
+      /^IG\d[A-Z0-9-]+$/u.test(result.registrationFormat || '') &&
+      (!result.manufacturer || /^(?:현대(?:자동차)?|Hyundai)$/iu.test(result.manufacturer)) &&
+      (!result.fuelType || /^(?:휘발유|하이브리드)/u.test(result.fuelType))) {
+    result.model = result.model.replace(/\(GRANDEUR\s*HYBRII\)$/iu,'(GRANDEUR HYBRID)');
   }
   // Some Mercedes-Benz certificates omit the space between the two
   // three-digit engine blocks. Do not accept arbitrary six-digit text.
@@ -897,6 +1046,45 @@ function taxEvidence(rows, cells, extra, leaks) {
   }
   // Earlier layouts place the printed fuel immediately above its label.
   if (!seen.has('fuelType') && extra.fuelType && TAX_FUEL.test(extra.fuelType)) put('fuelType', extra.fuelType);
+  // On older forms a vertical rule can cut through the first syllable.
+  // The remaining fuel name and the efficiency caption must be in the
+  // same column, directly above one another. Exclude free text.
+  if (!seen.has('fuelType') && result.specManagementNumber && result.seatingCapacity) {
+    for (let i=1;i<rows.length;i++) {
+      const row=rows[i], above=rows[i-1];
+      const word=above.words[0], efficiency=row.words.at(-1);
+      if (above.words.length!==1 || word.sensitive || !(word.confidence>=.85) ||
+          row.words.some(w=>w.sensitive) || !/기통수.*연료의[종좋]류/u.test(row.text.replace(/\s/g,'')) ||
+          !/^\(연비:\d{1,2}\.\d{1,2}km\/L\)?$/iu.test(efficiency.text.replace(/\s/g,'')) ||
+          efficiency.cy-word.cy>2*word.h ||
+          efficiency.cy<=word.cy || word.x1>efficiency.x1+word.h) continue;
+      const value=word.text.replace(/\s/g,'');
+      if (/하이브리드/u.test(result.model || '') && /^[하한]이브리드\((?:휘|:?리)발유\+전기\)$/u.test(value) &&
+          word.x0<efficiency.x0 && efficiency.x0-word.x0<6*word.h)
+        put('fuelType','하이브리드(휘발유+전기)');
+      if (Math.abs(word.x0-efficiency.x0)<=word.h && /^(?:후|:?ᄃ)?발유\(무연\)$/u.test(value)) put('fuelType','휘발유(무연)');
+    }
+  }
+  // Do not autocorrect arbitrary Korean names. The high-roof version
+  // has an independent YP body code and a licensed van seating count.
+  if (!conflicts.size && /^카니발\s*하이리부진$/u.test(result.model || '') &&
+      /^YPH[A-Z0-9]+-[A-Z0-9]+$/u.test(result.registrationFormat || '') &&
+      result.vehicleType==='중형 승합' && result.seatingCapacity===11 &&
+      result.fuelType==='경유' && result.engineType==='D4HB' &&
+      (!result.manufacturer || /^(?:기아(?:자동차)?|KIA)$/iu.test(result.manufacturer)))
+    result.model=result.model.replace('하이리부진','하이리무진');
+  pairedMeasurements(rows,result,extra,put);
+  // Suppress an implausible engine size when the engine code agrees
+  // in both parses of the document. Never substitute a nominal displacement.
+  const size=/^[BN]\d{2}[BD](15|16|20|25|30)[A-Z]?$/.exec(result.engineType || '');
+  if (size && result.model?.startsWith('BMW ') && result.engineType===extra.engineType &&
+      extra.meta.confidence.engineType>=.95 && result.displacementCc!=null &&
+      Math.abs(result.displacementCc-Number(size[1])*100)>Number(size[1])*15) {
+    result.displacementCc=null;
+    extra.displacementCc=null;
+    delete extra.meta.source.displacementCc;
+    delete extra.meta.confidence.displacementCc;
+  }
   // A battery value shares this box with engine displacement. Never report
   // it on electric/hydrogen vehicles, or if two fuel cells conflict.
   if ([result.fuelType, extra.fuelType].some(v => /^(?:전기|수소)/u.test(v)) ||
