@@ -203,6 +203,12 @@
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
        const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted);
        if(!valid())return;
+       if(!crop.hasSpecs&&local.localSpecs&&local.vin&&local.plate&&!conflicts.size&&
+          !raw.seatingCapacity&&!raw.specManagementNumber&&
+          (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)){
+         raw.seatingCapacity=local.localSpecs.seatingCapacity;
+         raw.specManagementNumber=local.localSpecs.specManagementNumber;
+       }
        for(const key of ['plate','vin']){
          if(!ids[key]&&local[key])ids[key]=clean(key,local[key]);
        }
@@ -223,7 +229,7 @@
      if(!hasVehicleFields)status('일부 항목만 인식해 사진은 첨부하지 않았습니다. 입력값을 확인하세요.','error');
      else if(!conflicts.size)classify(ui.model.value,ui.review.read().make);
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
-     if(!crop.hasSpecs)ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
+     if(!crop.hasSpecs&&(!raw.seatingCapacity||!raw.specManagementNumber))ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
      updateAddSummary();
      if(hasVehicleFields&&!conflicts.size&&valid()){recognized=ids;original=file;verify=crop.verify;}
    }catch(error){

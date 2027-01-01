@@ -49,7 +49,7 @@
   // Trace long rules across short overlapping strips. A tilted or folded
   // page can have a different slope on every row. Only curve fits that
   // extend across both sides of the table are used as coordinate maps.
-  function trace(ink,w,h,left,right,top,bottom){
+  function trace(ink,w,h,left,right,top,bottom,follow=false){
     const mid=Math.round((left+right)/2),half=Math.round((right-left)/2);
     const step=Math.max(9,Math.round(w/65)),n=Math.floor((half-step)/step);
     if(n<5)return [];
@@ -103,12 +103,31 @@
       const k=((r-b*p/size)*B-(q-a*p/size)*C)/den;
       const base=(p-m*a-k*b)/size;
       if(Math.abs(m)>step*n*.18||Math.abs(k)>step*n*.12||
-         pts.some(([x,y])=>Math.abs(base+x*(m+x*k)-y)>2))continue;
+         pts.some(([x,y])=>Math.abs(base+x*(m+x*k)-y)>(follow?Math.max(3,w*.006):2)))continue;
+      if(follow){
+        // A phone lens or curled page may make the local slope change
+        // near both edges. Interpolate only between measured segments
+        // of the same long rule. Keep the polynomial for flatter scans.
+        const xs=pts.map(([x,y])=>[Math.round(mid+x*n*step),y]).sort((a,b)=>a[0]-b[0]);
+        if(xs.some(([x,y],i)=>i&&Math.abs(y-xs[i-1][1])>(x-xs[i-1][0])*.22))continue;
+        const offsets=new Float32Array(w);
+        for(let x=0,i=1;x<w;x++){
+          if(i+1<xs.length&&xs[i][0]<x)i++;
+          const [x0,y0]=xs[i-1],[x1,y1]=xs[i];
+          offsets[x]=y0+(x-x0)*(y1-y0)/(x1-x0)-Math.round(center);
+        }
+        lines.push({y:Math.round(center),offsets});
+        continue;
+      }
       lines.push({y:Math.round(base),mid,drift:m/(step*n),bend:k/(step*n)**2});
     }
     return lines;
   }
   function offset(rule,x){
+    if(rule.offsets){
+      const i=Math.max(0,Math.min(Math.floor(x),rule.offsets.length-2));
+      return rule.offsets[i]+(x-i)*(rule.offsets[i+1]-rule.offsets[i]);
+    }
     const dx=x-rule.mid;
     return dx*(rule.drift+dx*rule.bend);
   }
@@ -120,7 +139,7 @@
     const start=offset(a,x);
     return y+(!b||y<=a.y?start:start+(offset(b,x)-start)*(y-a.y)/(b.y-a.y));
   }
-  function find(ink,w,h,specsOnly,automatic=false,map=null) {
+  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null) {
     const {slope,rows} = map?{slope:0,rows:map.map(r=>r.y)}:inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -129,7 +148,8 @@
     function span(y) {
       let a = 0, b = 0, start = 0, last = -w;
       for (let x=0; x<w; x++) {
-        if (!at(x,y) && !at(x,y-1) && !at(x,y+1)) continue;
+        if (!at(x,y) && !at(x,y-1) && !at(x,y+1) &&
+            !(map?.[0]?.offsets&&(at(x,y-2)||at(x,y+2)))) continue;
         if (x-last > w*0.018) start = x;
         if (x-start > b-a) { a=start; b=x; }
         last = x;
@@ -175,7 +195,7 @@
         }
       }
     }
-    function specifications(left,right,end,pitch,corrected=false) {
+    function specifications(left,right,end,pitch,corrected=false,localCells=null) {
       if(automatic){
         // Printed editions move the boundary between 제원 and 검사. Find
         // horizontal candidates in the common interior first, then require
@@ -206,9 +226,73 @@
             if(x-first>width*.022)break;
             out.push(Math.round((first+x-1)/2));
             first=-1;
-            if(out.length===10)break;
           }
+          // Small print can fill the inset and obscure the right border
+          // among many short strokes. Scan to the end, then require each
+          // candidate in a crowded row to span the full cell height.
+          if(out.length>=10)return rows[i]=out.filter(x=>fullDivider(x,a,b));
           return out;
+        }
+        // Tall glyphs in the management number can run through the
+        // inset region. Retain faint rules with isolated missing pixels.
+        function fullDivider(x,top,bottom){
+          let n=0,lastGap=-1,isolated=true;
+          for(let y=top+1;y<bottom;y++){
+            if(at(x,y)||at(x-1,y)||at(x+1,y))n++;
+            else{
+              if(lastGap===y-1)isolated=false;
+              lastGap=y;
+            }
+          }
+          return n>=(bottom-top-1)*(isolated?.88:.94);
+        }
+        // Local, full-frame opt-in only. Never return this partial table as
+        // a specification box. The upload path still requires both borders.
+        if(localCells&&!corrected&&left<=width*.035&&right>=w-width*.035){
+          const tol=Math.max(2,Math.floor(width*.004));
+          const full=i=>edges(i).filter(x=>fullDivider(x,lines[i],lines[i+1]));
+          // x=0 must also be ink at the actual edge before deskewing.
+          function reachesEdge(y){
+            const rawY=Math.floor((.5-w/2)*Math.sin(local.tilt)+(y+shifts[0]+.5-h/2)*Math.cos(local.tilt)+h/2);
+            return stroke(0,y)&&[-1,0,1].some(delta=>local.ink[(rawY+delta)*w]);
+          }
+          function covers(y,start,stop,min){
+            let n=0;
+            for(let x=start;x<stop;x++)if(stroke(x,y))n++;
+            return n>=(stop-start)*min;
+          }
+          for(let i=0;i+6<lines.length&&lines[i]<=last;i++){
+            const ys=lines.slice(i,i+7);
+            if(ys[0]<end+width*.14||!ys.every(reachesEdge))continue;
+            const unit=(ys[5]-ys[1])/4;
+            if(unit<pitch*.6||unit>pitch*1.2||ys[1]-ys[0]<unit||ys[1]-ys[0]>1.7*unit||
+              ys[6]-ys[5]<unit*1.15||ys[6]-ys[5]>2.1*unit||
+              !ys.slice(2,6).every((y,j)=>Math.abs(y-ys[j+1]-unit)<unit*.15))continue;
+            const rows=Array.from({length:6},(_,j)=>full(i+j));
+            const corner=Math.ceil(width*.02),pad=Math.max(3,Math.ceil(width*.004));
+            // Require one continuous border. A second vertical line beyond
+            // a blank gutter cannot bound these same seven horizontal rules.
+            const ends=rows[0].filter(x=>x>width*.42&&x<width*.57&&
+              rows.every(row=>row.filter(u=>Math.abs(u-x)<=tol).length===1)&&
+              ys.every(y=>covers(y,0,x,.91)&&covers(y,0,corner,.85)&&covers(y,x-corner,x,.85)));
+            if(ends.length!==1)continue;
+            const edge=ends[0];
+            if(ys.some(y=>covers(y,edge+pad,edge+pad+corner,.25)))continue;
+            const [code,...pairs]=rows.map(row=>row.filter(x=>x<edge-tol));
+            if(code.length>1||pairs.some(row=>row.length!==3))continue;
+            const [a,b,c]=pairs[0];
+            if(a<edge*.16||a>edge*.28||b<edge*.40||b>edge*.53||c<edge*.66||c>edge*.81||
+              (code.length&&Math.abs(code[0]-a)>tol)||
+              !pairs.every(row=>row.every((x,k)=>Math.abs(x-pairs[0][k])<=tol)))continue;
+            // The label may have no stroke on the management row. Use
+            // the intersection of the five observed value-column starts.
+            const start=Math.max(...pairs.map(row=>row[0]),...code);
+            const stop=Math.min(...rows.map(row=>row.find(x=>Math.abs(x-edge)<=tol)));
+            const specManagementNumber=crop(start,stop,ys[0],ys[1]);
+            const seatingCapacity=crop(pairs[3][0],pairs[3][1],ys[4],ys[5]);
+            if(specManagementNumber.height>=14&&seatingCapacity.height>=12)
+              localCells.push({specManagementNumber,seatingCapacity});
+          }
         }
         const options=[];
         // Management number, then five pairs on older forms. The newer
@@ -242,7 +326,9 @@
             const border=x=>Math.abs(x-rightEdge)<width*.019;
             const end=row.find(x=>border(x)&&near(nearby,x,width*.009));
             if(!end)return [];
-            const inside=row.filter(x=>x<end&&(k===0||near(nearby,x,width*.009)));
+            const inside=row.filter(x=>x<end&&(k===0?
+              Math.abs(x-leftEdge)<width*.019||fullDivider(x,group[k],group[k+1]):
+              near(nearby,x,width*.009)));
             // A multi-column row next to a wide one also needs the other
             // paired neighbour to confirm its two internal dividers.
             const shared=n===3&&pattern[k+1]!==3?
@@ -327,7 +413,24 @@
     for (let i=0; i+5<rows.length; i++) {
       const lines = rows.slice(i,i+6);
       if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h?.36:.25)) continue;
-      const [left,right] = span(lines[0]), width = right-left;
+      let [left,right] = span(lines[0]), width = right-left;
+      // On a folded sheet the crease may extend a rule into both
+      // margins. Use only a pair of measured borders that continues
+      // through every vehicle row and encloses the full five-split row.
+      let bordered=false;
+      if(automatic&&map&&w>h&&width>w*.8){
+        const cuts=dividers(left,right,lines[0],lines[1]);
+        if(cuts.length===7&&cuts[0]<.08&&cuts[6]>.92&&
+          [1,2].every(j=>{
+            const row=dividers(left,right,lines[j],lines[j+1]);
+            return near(row,cuts[0],.015)&&near(row,cuts[6],.015);
+          })){
+          right=left+Math.round(width*cuts[6]);
+          left+=Math.round(width*cuts[0]);
+          width=right-left;
+          bordered=true;
+        }
+      }
       if (width < w*0.55 || left > w*0.29 || right < w*0.71) continue;
       const pitch = (lines[3]-lines[0])/3;
       if (pitch < width*0.022 || pitch > width*0.066 || Math.abs(shifts[right]-shifts[left]) > pitch*0.43) continue;
@@ -342,15 +445,26 @@
       const ownerIndex=extra?4:3;
       const owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
       const address=revised?[]:dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
-      if (owner.length<3 || owner.length>4 || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
-      if (revised ? owner.length!==4||owner[0]>.10 : !merged(address)) continue;
+      // Tall strokes inside the two-line owner label can resemble rules.
+      // Accept these only with both left dividers continuing
+      // into the address row and the other three aligned to the VIN row.
+      const splitOwner=automatic&&extra&&!revised&&owner.length>=5&&owner.length<=7&&address.length===2&&
+        owner[0]<.10&&address.every((x,k)=>Math.abs(owner[k]-x)<.015)&&
+        Math.abs(owner[2]-.50)<.065&&Math.abs(owner.at(-1)-.66)<.07&&
+        owner.slice(3,-1).every(x=>x>owner[2]+.02&&x<owner.at(-1)-.02);
+      // A double stroke beside the last owner label on revised forms
+      // still needs all three corresponding vehicle dividers below.
+      const doubleStroke=revised&&owner.length===5&&owner[4]-owner[3]<.018;
+      if (owner.length<3 || (owner.length>4&&!splitOwner&&!doubleStroke) || !near(owner,0.50,0.07) || !near(owner,0.66,0.08)) continue;
+      if (revised ? (owner.length!==4&&!doubleStroke)||owner[0]>.10 : !merged(address)) continue;
       if (!lines.slice(1).every((y,k)=>{
         const [a,b] = span(y);
         // A merged left heading can interrupt just the internal owner rule.
-        const inset=automatic&&k===ownerIndex&&owner.length===4&&address.length===2&&
+        const inset=automatic&&k===ownerIndex&&(owner.length===4||splitOwner)&&address.length===2&&
           owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
         return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*(revised&&k===ownerIndex?2.25:1.33)
-          && (inset||Math.abs(a-left)<width*0.025) && Math.abs(b-right)<width*0.025;
+          && (inset||Math.abs(a-left)<width*0.025||bordered&&a<=left)
+          && (Math.abs(b-right)<width*0.025||bordered&&b>=right);
       })) continue;
       const [first,modelRow,third] = lines.slice(1,4).map((y,k)=>dividers(left,right,lines[k],y));
       // In compact digital scans a tall glyph can span most of row ④.
@@ -361,6 +475,7 @@
       if (second.length<3 || second.length>4 || third.length!==3) continue;
       if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
       if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
+      if((splitOwner||doubleStroke)&&![owner[1],owner[2],owner.at(-1)].every((x,j)=>Math.abs(x-third[j])<.025))continue;
       // For audits exclude the registration number and VIN (left of the
       // actual middle rules) and keep the labelled specification table.
       const split=row=>Math.ceil(left+width*row[1]);
@@ -387,15 +502,24 @@
       }
       const headMap=map;
       map=null;
-      let specs=specifications(left,right,lines.at(-1),pitch);
+      const localCells=local&&automatic&&specsOnly&&extra&&!revised&&h>w?[]:null;
+      let specs=specifications(left,right,lines.at(-1),pitch,false,localCells);
       if(automatic&&!specs.length&&h>w){
         const y=lines.at(-1);
         map=trace(ink,w,h,Math.round(left+width*.035),Math.round(left+width*.395),
           Math.max(1,Math.round(y-pitch)),Math.min(h-1,Math.round(y+width*.78)));
         if(map.length>=7)specs=specifications(left,right,y,pitch,true);
+        if(!specs.length){
+          // A curled bottom rule may rise at the last corner. Follow
+          // it to the edge, retaining both border and coverage checks.
+          map=trace(ink,w,h,Math.max(0,Math.round(left-width*.01)),Math.round(left+width*.51),
+            Math.max(1,Math.round(y-pitch)),Math.min(h-1,Math.round(y+width*.78)),true);
+          if(map.length>=7)specs=specifications(left,right,y,pitch,true);
+        }
       }
       map=headMap;
       if(revised&&specs[0]?.layout!=='modern')continue;
+      if(!specs.length&&localCells?.length===1)header[2].localSpecs=localCells[0];
       matches.push([...header,...specs]);
     }
     return matches.length===1 ? matches[0] : [];
@@ -461,7 +585,7 @@
     }
     return out;
   }
-  function plan(image,{specsOnly=false}={}){
+  function plan(image,{specsOnly=false,localOnly=false}={}){
     const {width,height,data}=image||{};
     const w=Math.min(width,height), h=Math.max(width,height);
     if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
@@ -487,7 +611,9 @@
           const {slope,score}=inclination(ink,W,H,true);
           let tilt=score?Math.atan(slope/W):0;
           let inkPage=tilt?deskew(ink,W,H,tilt):ink;
-          let boxes=score?find(inkPage,W,H,specsOnly,true):[];
+          // The caller must explicitly pass the entire original frame.
+          const local=localOnly===true&&specsOnly&&!sideways&&!reverse&&Math.abs(tilt)<.01?{ink,tilt}:null;
+          let boxes=score?find(inkPage,W,H,specsOnly,true,null,local):[];
           if(!boxes.length){
             const rules=()=>trace(inkPage,W,H,Math.round(W*.08),Math.round(W*.92),
               Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)));
@@ -497,7 +623,14 @@
               tilt=Math.atan(sorted[Math.floor(sorted.length/2)]);
               if(tilt){inkPage=deskew(ink,W,H,tilt);map=rules();}
             }
-            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map);
+            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map,score?local:null);
+            if(!boxes.length&&radius===undefined&&contrast<=11){
+              // The outer ends of a bowed rule can fall outside the global
+              // fit. Re-read the wider span and retain the same row guards.
+              const curves=trace(inkPage,W,H,Math.round(W*.02),Math.round(W*.98),
+                Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)),true);
+              if(curves.length>=6)boxes=find(inkPage,W,H,specsOnly,true,curves,score?local:null);
+            }
           }
           if(boxes.length)matches.push({width:W,height:H,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
         }

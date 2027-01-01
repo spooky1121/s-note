@@ -9,15 +9,25 @@ const both={plate,vin},twice=text=>[[text,78],[text,90]];
 
 // Exercise the public purchase/verify API with synthetic cells and scripted
 // local OCR responses. No real document, account or network is involved.
-async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,switchFailure}={}){
+async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure}={}){
+  const enlarged=[];
   const row=(y,height=24)=>({x:210,y,width:200,height,numberCell:{x:80,y,width:124,height}});
   const boxes=[{...row(80),date:{x:210,y:50,width:200,height:24}},
     {x:10,y:110,width:400,height:24},row(140,vinHeight)];
   const ctx={
     save(){},restore(){},scale(){},translate(){},rotate(){},beginPath(){},rect(){},clip(){},
-    drawImage(){},fillRect(){},putImageData(){},
+    drawImage(image){
+      if(image.getContext&&this.imageSmoothingQuality==='high')enlarged.push(image.width);
+    },
+    fillRect(){},putImageData(){},
     getImageData(x,y,w,h){
       const data=new Uint8ClampedArray(w*h*4).fill(255);
+      if(faint&&x===0&&w>200){
+        for(let row=Math.floor(.3*h);row<.7*h;row++)for(let col=0;col<w;col+=8){
+          const i=(row*w+col)*4;
+          data.fill(110,i,i+3);
+        }
+      }
       // Two closed loops in the bounding box of an OCR-misread glyph.
       if(x===90&&y===20&&w===12&&h===20){
         for(let row=1;row<19;row++)for(let col=1;col<11;col++){
@@ -28,8 +38,8 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     }
   };
   const window={addEventListener(){}},calls={plate:[],vin:[]},observed={};
-  const models=[],passes=[];
-  let vinCanvas;
+  const models=[],passes=[],modes=[],broadReads=[];
+  let vinCanvas,alphabet='';
   const fullWidths=[];
   let active=true,terminated=false,key,expire,workerError;
   const worker={
@@ -43,12 +53,19 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
         return new Promise(()=>{});
       }
     },
-    async setParameters(params){key=params.tessedit_char_whitelist?'vin':'plate';},
+    async setParameters(params){
+      if('tessedit_char_whitelist' in params){
+        alphabet=params.tessedit_char_whitelist;
+        key=alphabet?'vin':'plate';
+      }
+      if(params.tessedit_pageseg_mode)modes.push(params.tessedit_pageseg_mode);
+    },
     async recognize(canvas){
       passes.push([key,models.at(-1)]);
       if(key==='vin')vinCanvas??=canvas;
       if(key==='vin'&&canvas===vinCanvas)fullWidths.push(canvas.width);
       const i=calls[key].push(canvas.width)-1;
+      if(/[IOQ]/.test(alphabet))broadReads.push(i);
       const [text,confidence,symbols]=(key==='plate'?plates:vins)[i]||['',0];
       if(cancel&&key==='vin'&&i===1)active=false;
       return {data:{text,confidence,symbols}};
@@ -60,7 +77,10 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
     setTimeout:fn=>{expire=fn;return setTimeout(fn,2000);},
     document:{createElement:()=>({getContext:()=>ctx,toBlob:done=>done({size:100})})},
     createImageBitmap:async()=>({width:420,height:600,close(){}}),
-    SnoteRegistrationRegions:{paperFrames:()=>[],plan:()=>({width:420,height:600,angle:0,boxes})},
+    SnoteRegistrationRegions:{paperFrames:()=>[],plan:(_,opts)=>({
+      width:420,height:600,angle:0,boxes:opts.localOnly&&localSpecs?
+        [boxes[0],boxes[1],{...boxes[2],y:boxes[2].y+shift,localSpecs}]:boxes
+    })},
     loadVinOcrEngine:async()=>({createWorker:async(langs,oem,options)=>{
       models.push(langs.join('+'));
       assert.equal(options.langPath,'/assets/vendor/registration-ocr-1');
@@ -77,7 +97,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   if(switchFailure==='worker')assert.equal(typeof workerError,'function');
   assert.equal(terminated,true);
   assert.equal(new Set(fullWidths).size,fullWidths.length);
-  return {result,observed,calls,models,passes};
+  return {result,observed,calls,models,passes,modes,enlarged,broadReads};
 }
 
 test('both saved identifiers require two confident reads of each cell',async()=>{
@@ -230,4 +250,142 @@ test('subdividing a weak VIN confirms the same full string at two scales or leav
   const partial=group();
   partial[2]=['',98];
   assert.deepEqual(await attempt([...group(),...partial]),{plate});
+});
+
+const word=(v,score)=>[v,score,[...v].map((text,i)=>({text,confidence:94,
+  bbox:{x0:18+i*12,y0:20,x1:29+i*12,y1:40}}))];
+const parts=(v,score=90,cuts=[0,9,11,17])=>cuts.slice(1).map((end,i)=>[v.slice(cuts[i],end),score]);
+const draft=async(vins,extra={})=>(await check({fill:true,plates:twice(plate),vins,...extra})).result;
+
+test('strong individual symbols still need two independent readings of every VIN segment',async()=>{
+  const line=[word(vin,45),...parts(vin)];
+  assert.deepEqual(await draft([...line,...line]),both);
+  assert.deepEqual(await draft([...line,word(vin,45),...parts(vin,77)]),{plate});
+  assert.deepEqual(await draft([...line,word(vin,45),...parts(otherVin)]),{plate});
+  const malformed=word(vin,45);
+  malformed[2][8].bbox.x1=1000;
+  assert.deepEqual(await draft([malformed,malformed]),{plate});
+});
+
+test('a narrow row can split smaller groups and returns to line mode after each single glyph',async()=>{
+  const first=[word(vin,40),...parts(vin,50)];
+  const small=[word(vin,40),...parts(vin,84,[0,2,3,6,8,9,17])];
+  const input={fill:true,plates:twice(plate),vinHeight:18,vins:[...first,...first,...small,...small]};
+  const {result,modes}=await check(input);
+  assert.deepEqual(result,both);
+  assert.deepEqual(modes,['7','10','7','10','7','10','7','10','7','7']);
+  assert.deepEqual((await check({...input,vins:input.vins.slice(0,-1)})).result,{plate});
+});
+
+test('a draft can resolve one initial weak conflict only with two independent full confirmations',async()=>{
+  const weak=[word(otherVin,55),...parts(vin,71)];
+  const reads=[...weak,[vin,78],[vin,85]];
+  assert.deepEqual(await draft(reads),both);
+  assert.deepEqual(await draft([...weak,[vin,85],[vin,77]]),{plate});
+  assert.deepEqual(await draft([...weak,[vin,98],[otherVin,91],...twice(vin)]),{plate});
+  assert.deepEqual(await draft([word(otherVin,70),...reads.slice(1)]),{plate});
+  const verify=await check({plates:twice(plate),vins:reads});
+  assert.equal(verify.result,'mismatch');
+  assert.equal(verify.calls.vin.length,1);
+});
+
+test('a draft with an uncertain serial needs two complete segment checks and the entire VIN',async()=>{
+  const changed=vin.slice(0,-1)+(vin.endsWith('1')?'2':'1');
+  const first=[word(changed,0),...parts(vin)];
+  const retry=(v,score=90)=>[word(v,0),...parts(vin,score,[0,3,6,8,9,11,17])];
+  assert.deepEqual(await draft([...first,...retry(changed),...retry(vin)]),both);
+  assert.deepEqual(await draft([...first,...retry(changed),...retry(changed)]),{plate});
+  assert.deepEqual(await draft([...first,...retry(changed),...retry(vin,77)]),{plate});
+  assert.deepEqual(await draft([...first,...retry(otherVin),...retry(vin)]),{plate});
+});
+
+test('estimating ink levels on a faint row still requires two strong full readings',async()=>{
+  const weak=[[vin,0],[vin,0]];
+  const scan=async last=>check({fill:true,plates:twice(plate),faint:true,vins:[...weak,...last]});
+  const {result,calls}=await scan(twice(vin));
+  assert.deepEqual(result,both);
+  assert.equal(calls.vin.length,4);
+  assert.notEqual(calls.vin[2],calls.vin[3]);
+  assert.deepEqual((await scan([[vin,80],[vin,77]])).result,{plate});
+  assert.deepEqual((await scan([[vin,80],[otherVin,89],...twice(vin)])).result,{plate});
+});
+
+test('unclear lines can retry with a high-quality enlargement without counting a weak read',async()=>{
+  const weak=[word(vin,35),...parts(vin,65)];
+  const tries=[...weak,...weak,...weak,...weak];
+  const scan=last=>check({fill:true,plates:twice(plate),vins:[...tries,...last]});
+  const {result,enlarged}=await scan(twice(vin));
+  assert.deepEqual(result,both);
+  assert.ok(enlarged.length>0);
+  assert.deepEqual((await scan([[vin,78],[vin,77]])).result,{plate});
+  assert.deepEqual((await scan([[vin,78],[otherVin,97]])).result,{plate});
+});
+
+test('inconsistent zero-score lines only recover a draft after two matching enlarged lines',async()=>{
+  const first=[otherVin,0],second=[vin,0],strong=twice(vin);
+  const scan=(vins,options={})=>check({fill:true,plates:twice(plate),faint:true,vins,...options});
+  const {result,calls}=await scan([first,second,...strong]);
+  assert.deepEqual(result,both);
+  assert.equal(calls.vin.length,4);
+  assert.notEqual(calls.vin[2],calls.vin[3]);
+  const changed=vin.slice(0,-1)+(vin.endsWith('1')?'2':'1');
+  for(const vins of [
+    [first,second,[vin,90]],
+    [first,second,[vin,92],[vin,77]],
+    [first,second,[vin,90],[otherVin,89]],
+    [first,second,...twice(changed)],
+    [first,[changed,0],...strong],
+    [[otherVin,1],second,...strong],
+    [first,[vin,10],...strong]
+  ])assert.deepEqual((await scan(vins)).result,{plate});
+  const saved=await scan([first,second,...strong],{fill:false});
+  assert.equal(saved.result,'mismatch');
+  assert.equal(saved.calls.vin.length,1);
+});
+
+test('an omitted VIN glyph needs matching reference positions and two complete independent rereads',async()=>{
+  const i=7,left=vin.slice(0,i),right=vin.slice(i+1),short=[left+right,0];
+  const uncertain=word(left+'O'+right,90);
+  const split=(glyph=vin[i],score=90)=>[uncertain,[left,89],[glyph,score],[right,91]];
+  const scan=(vins,extra={})=>check({fill:true,plates:twice(plate),faint:true,vins,...extra});
+  const reads=[short,short,...split(),...split()];
+  const {result,broadReads}=await scan(reads);
+  assert.deepEqual(result,both);
+  // Only the two positioning reads can use the broader alphabet.
+  assert.deepEqual(broadReads,[2,6]);
+  const changed=vin[i]==='1'?'2':'1';
+  for(const vins of [
+    [short,short,...split()],
+    [short,short,...split(),...split(changed)],
+    [short,short,...split(),...split('O')],
+    [short,short,...split(),...split(vin[i],77)],
+    [short,short,uncertain,[otherVin.slice(0,i),99],[vin[i],91],[right,91],...split()],
+    [short,[otherVin.slice(0,i)+right,0],...split(),...split()]
+  ])assert.deepEqual((await scan(vins)).result,{plate});
+  assert.deepEqual((await scan(reads,{vinHeight:20})).broadReads,[]);
+  const verified=await scan([short,short],{fill:false});
+  assert.equal(verified.result,'unknown');
+  assert.deepEqual(verified.broadReads,[]);
+});
+
+
+test('only aligned local cells with a printed unit and two matching reads can populate a clipped draft',async()=>{
+  const localSpecs={specManagementNumber:{x:40,y:290,width:150,height:20},
+    seatingCapacity:{x:40,y:400,width:54,height:16}};
+  const code='A01-1-00001-0001-0001';
+  const run=(codes,seats,shift=0)=>check({fill:true,localSpecs,shift,
+    vins:[...twice(vin),...codes],plates:[...twice(plate),...seats]});
+  const good=await run(twice(code),twice('7 명'));
+  assert.equal(good.result.localSpecs.seatingCapacity,7);
+  assert.equal(good.result.localSpecs.specManagementNumber,code);
+  for(const [codes,seats,shift] of [
+    [twice(code),twice('73')],[twice(code),twice('7')],[twice(code),twice('61명')],
+    [twice(code),[['7명',78],['5명',88]]],[twice(code),[['7명',88],['7명',77]]],
+    [twice(code.slice(1)),twice('7명')],[[[code,90],[code.slice(0,-1)+'2',80]],twice('7명')],
+    [twice(code),twice('7명'),13]
+  ])assert.deepEqual((await run(codes,seats,shift)).result,both);
+  const verified=await check({localSpecs,vins:twice(vin),plates:twice(plate)});
+  assert.equal(verified.result,'match');
+  assert.deepEqual(verified.observed,both);
+  assert.equal(verified.passes.length,4);
 });
