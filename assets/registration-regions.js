@@ -1106,6 +1106,9 @@
       const specManagementNumber=cell(a[0],right[0],0,receding?3:4,Math.max(2,Math.floor((lines[1]-lines[0])*.12)));
       const seatingCapacity=cell(a[3],b[3],4,receding?3:4,receding?3:2);
       if(receding)seatingCapacity.receding=true;
+      // Keep a one-pixel inset from all four measured rules for a local
+      // retry when the standard margin clips a low-resolution count/unit.
+      else if(unit<24)seatingCapacity.interior=cell(a[3],b[3],4,1,1);
       if(specManagementNumber.height>=14&&seatingCapacity.height>=12)
         hits.push({specManagementNumber,seatingCapacity});
     }
