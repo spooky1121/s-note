@@ -333,6 +333,11 @@
          if(retryOrder.specFirst)missingSpecs.specFirst=true;
          if(retryOrder.verifyField)missingSpecs.verifyField=retryOrder.verifyField;
        }
+       // Two-digit counts on low-resolution forms need both the full
+       // numeral and its unit, independently of an identifier guess.
+       const separateCount=missingSpecs?.seatingCapacity&&raw.specManagementNumber&&raw.model&&
+         raw.registrationFormat&&(!raw.vehicleType||raw.vehicleType.includes('승합'));
+       if(separateCount)missingSpecs.separateCount=true;
        const trailer=raw.seatingCapacity==null&&!raw.engineType&&raw.vehicleType==='소형 특수'&&
          /(?:트레일러|trailer)$/i.test(raw.model?.trim()||'');
        const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat,
@@ -375,6 +380,15 @@
              raw.maxPayloadKg=0;
              layoutSource='표선 아래로 밀린 정원과 적재량 대조';
            }
+         }
+       }
+       if(separateCount&&raw.seatingCapacity==null&&!local.restoredVin&&!conflicts.size&&
+          Number.isInteger(local.seatHint)&&local.seatHint>=10&&local.seatHint<=60){
+         if(local.plate&&local.vin&&(!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)){
+           raw.seatingCapacity=local.seatHint;
+           layoutSource='두 자리 정원과 단위를 두 배율로 대조';
+         }else if(!ids.vin&&!local.vin&&!by('new-vin').value){
+           layoutSource='승차정원 '+local.seatHint+'명 후보 · 차대번호 미확인으로 자동 입력 보류';
          }
        }
        // Local overprint recovery is draft-only and cannot override

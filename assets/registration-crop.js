@@ -786,6 +786,89 @@
        !/^(?:[1-9]|[1-5]\d|60)$/.test(count.text.trim()))return;
     return count.text.trim()+unit.text.trim();
   }
+  // Low-resolution traditional forms can have two narrow numerals and a
+  // distant preprinted unit. Only remove measured blank paper, leaving both
+  // complete ink groups inside the original value cell. No glyph templates.
+  async function readSeparatedSeat(bitmap,sheet,live){
+    const spec=sheet.boxes[3],cuts=spec?.dividersY;
+    if(cuts?.length!==5||spec.layout==='modern'||spec.map||!window.SnoteLocalLine?.read)return;
+    const cell=specRetryCell(spec,'seatingCapacity');
+    if(!cell||cell.height>40||cell.width<3*cell.height||cell.width>9*cell.height||
+       cell.x<0||cell.y<=sheet.boxes[2].y+sheet.boxes[2].height||
+       cell.x+cell.width>sheet.width*.6||cell.y+cell.height>sheet.height)return;
+    const step=cell.height+4;
+    for(let i=0;i<3;i++){
+      const height=cuts[i+1]-cuts[i];
+      if(Math.abs(height-step)>step*.12)return;
+      const row=spec.rules.filter(([,y,,h])=>y<=cuts[i]&&y+h>=cuts[i+1]).sort((a,b)=>a[0]-b[0]);
+      if(row.length!==3||Math.abs(spec.x+row[0][0]+row[0][2]-cell.x)>step*.2||
+         Math.abs(spec.x+row[1][0]-cell.x-cell.width)>step*.2)return;
+    }
+    const src=document.createElement('canvas'),line=document.createElement('canvas');
+    const ctx=src.getContext('2d',{willReadFrequently:true});
+    let prior;
+    try{
+      for(const f of [2,3]){
+        if(!live())return;
+        const w=src.width=cell.width*f,h=src.height=cell.height*f;
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.scale(f,f);
+        if(!paint(ctx,bitmap,sheet,cell,f,0,0))return;
+        const frame=ctx.getImageData(0,0,w,h),a=frame.data;
+        const parts=prepareSpecLine(src,line,false,f>=3);
+        if(parts?.length!==2)return;
+        const [[l,r],[u,v]]=parts;
+        if(l<w*.35||r>w*.75||u<w*.82||v<w*.92||u-r<=h||r-l<h*.4||r-l>h*1.1)return;
+        const gray=new Uint8ClampedArray(w*h);
+        for(let i=0;i<gray.length;i++)gray[i]=(a[4*i]+2*a[4*i+1]+a[4*i+2])>>2;
+        const sorted=gray.slice().sort(),lo=sorted[Math.floor(w*h*.01)],hi=sorted[Math.floor(w*h*.8)];
+        if(hi-lo<40)return;
+        // Demand two unobstructed components with matching baselines.
+        const runs=[];
+        for(let x=0;x<=r;x++){
+          let top=h,bottom=-1,ink=0;
+          for(let y=0;y<h;y++)if(gray[y*w+x]<(lo+hi)*.5){
+            top=Math.min(top,y);bottom=y;ink++;
+          }
+          if(ink<h*.08)continue;
+          let band=runs.at(-1);
+          if(!band||x>band.end+1)runs.push(band={start:x,top:h,bottom:-1});
+          band.end=x;band.top=Math.min(band.top,top);band.bottom=Math.max(band.bottom,bottom);
+        }
+        if(runs.length!==2||runs.some(b=>b.top<h*.06||b.bottom>=h*.94||
+          b.bottom-b.top<h*.4||b.bottom-b.top>h*.8||b.end-b.start<h*.07||b.end-b.start>h*.45)||
+          Math.abs(runs[0].bottom-runs[1].bottom)>h*.10||Math.abs(runs[0].top-runs[1].top)>h*.10)return;
+        const offset=Math.round(f*1.25);
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const i=y*w+x;
+          const blur=(gray[Math.max(0,y-offset)*w+x]+gray[Math.min(h-1,y+offset)*w+x]+
+                      gray[y*w+Math.max(0,x-offset)]+gray[y*w+Math.min(w-1,x+offset)])/4;
+          a[4*i]=a[4*i+1]=a[4*i+2]=(gray[i]+.5*(gray[i]-blur)-lo)*255/(hi-lo);
+        }
+        ctx.putImageData(frame,0,0);
+        const start=l-Math.round(h*.375),mid=r+1+Math.round(h*.5),tail=u-Math.round(h*.5);
+        if(mid>tail||start<0)return;
+        line.width=mid-start+w-tail+Math.round(h*.25);line.height=h;
+        const target=line.getContext('2d');
+        target.fillStyle='#fff';target.fillRect(0,0,line.width,h);
+        target.drawImage(src,start,0,mid-start,h,0,0,mid-start,h);
+        target.drawImage(src,tail,0,w-tail,h,mid-start,0,w-tail,h);
+        const joined=await window.SnoteLocalLine.read(line);
+        if(!live()||!joined||!/^\d{2} ?명$/.test(joined.text)||!Array.isArray(joined.scores)||joined.scores.length!==joined.text.length)return;
+        // CTC may emit a literal space for the measured gap. Score the
+        // three printed characters, never omit a digit or a unit glyph.
+        const score=joined.scores.filter((_,i)=>joined.text[i]!==' ');
+        const count=joined.text.slice(0,2);
+        if(!specSeats.test(joined.text.replace(' ',''))||prior&&prior!==count||
+           score.length!==3||!score.every(s=>Number.isFinite(s)&&s>=.9&&s<=1)||score[0]+score[1]+score[2]<2.91)return;
+        line.width=r+1-start+Math.round(h*.375);line.height=h;
+        target.drawImage(src,start,0,line.width,h,0,0,line.width,h);
+        const number=await window.SnoteLocalLine.read(line);
+        if(!live()||number?.text!==count||!(number.confidence>=.97&&number.minConfidence>=.95))return;
+        prior=count;
+      }
+      return Number(prior);
+    }finally{src.width=src.height=line.width=line.height=0;}
+  }
   // The numeric overprint may straddle the next rule. A circular offset
   // alone then cannot tell "half a row down" from "half a row up". Require
   // long values in every preceding left column, the same offset in the
@@ -2850,6 +2933,12 @@
               if(fuel)(ids.localSpecs??={}).fuelType=fuel;
             }
           }
+        }
+        if(fill&&plan.boxes[3]&&missingSpecs?.separateCount===true&&missingSpecs.seatingCapacity===true&&
+           !ids.restoredVin&&ids.localSpecs?.seatingCapacity==null&&live()){
+          const count=await readSeparatedSeat(bitmap,plan,live);
+          if(!live())return unknown;
+          if(count)ids.seatHint=count;
         }
         if(fill&&missingSpecs?.trailer===true&&ids.plate&&ids.vin&&!ids.restoredVin&&live()&&
            ids.localSpecs?.seatingCapacity==null&&specialCode.test(ids.localSpecs?.specManagementNumber||'')){
