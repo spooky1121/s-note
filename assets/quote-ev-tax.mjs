@@ -1,9 +1,33 @@
 // Customer quotation only. Sale-price 7% estimate, not dealer inventory tax
 // or a determination of the actual taxable base/acquisition date.
-export const EV_QUOTE_CAP_WON = 1400000;
-export const EV_QUOTE_CONFIRMED_THROUGH = '2026-12-31';
-export const EV_QUOTE_PROVISIONAL_THROUGH = '2027-12-31';
+// 지방세특례제한법 제66조제4항, 법률 제22178호 부칙 제1조·제4조.
+// https://www.law.go.kr/LSW/lsRvsDocListP.do?chrClsCd=010102&lsId=011178
+// Statutory amounts and the reviewed vehicle list have separate timelines.
+export const EV_QUOTE_LIST = Object.freeze({
+ notice:'2026-160', effectiveFrom:'2026-12-18', verifiedThrough:'2027-01-01',
+ source:'https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000289946',
+ ecoVersion:'ec215e99a11564f4a2b9ef12d80d1548a623fa2bbdb44dc804aba9975b53065b'
+});
 const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T00:00:00Z'))&&new Date(x+'T00:00:00Z').toISOString().slice(0,10)===x;
+export function evQuoteCapWon(acquiredOn){
+ if(!validDate(acquiredOn)||acquiredOn<'2026-01-01')return 0;
+ if(acquiredOn<='2026-12-31')return 1_400_000;
+ if(acquiredOn<='2027-12-31')return 900_000;
+ if(acquiredOn<='2029-12-31')return 700_000;
+ return 0;
+}
+export function evQuoteListCovers(date,ecoVersion){
+ return ecoVersion===EV_QUOTE_LIST.ecoVersion&&validDate(date)&&
+  date>=EV_QUOTE_LIST.effectiveFrom&&date<=EV_QUOTE_LIST.verifiedThrough;
+}
+// A registry lookup must use all certified specifications on the acquisition
+// day. Do not carry a list entry forward to a date outside its validity.
+export function activeQuoteBev(eco,date){
+ return eco?.status==='가능'&&eco.technology==='BEV'&&!!eco.source&&
+  validDate(eco.effectiveFrom)&&eco.effectiveFrom<=date&&
+  (eco.excludedFrom===null||validDate(eco.excludedFrom)&&date<eco.excludedFrom);
+}
+export const conflictingEvFuel=fuel=>/하이브리드|휘발유|경유|LPG|수소|HYBRID|GASOLINE|DIESEL|HEV|FCEV/i.test(fuel||'');
 const norm=x=>typeof x==='string'?x.normalize('NFKC').trim().replace(/\s+/gu,' ').toUpperCase():'';
 const makes=new Map([
  ['테슬라','테슬라'],['TESLA','테슬라'],['현대','현대자동차'],['현대자동차','현대자동차'],['HYUNDAI','현대자동차'],['제네시스','현대자동차'],['GENESIS','현대자동차'],['기아','기아'],['KIA','기아'],
@@ -34,14 +58,20 @@ function modelNorm(make,x){
  if(make==='테슬라')s=s.replace(/^모델\s*([3YSX])(?= |$)/,'MODEL $1').replace(/롱\s*레인지/g,'LONG RANGE').replace(/퍼포먼스/g,'PERFORMANCE').replace(/스탠다드\s*레인지\s*플러스/g,'STANDARD RANGE PLUS').replace(/스탠다드\s*레인지/g,'STANDARD RANGE');
  return s;
 }
-export function quoteEvTax({baseWon,quoteOn,identity,catalog,manualDeduction=false}){
+export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,catalog,manualDeduction=false}){
  const fail=status=>({status,discountWon:0,netWon:null});
- if(!Number.isSafeInteger(baseWon)||baseWon<0||baseWon>1e12||!validDate(quoteOn))return fail('invalid');
+ if(!Number.isSafeInteger(baseWon)||baseWon<0||baseWon>1e12||!validDate(acquiredOn))return fail('invalid');
  if(manualDeduction)return fail('manual');
- if(quoteOn<'2026-12-18'||quoteOn>EV_QUOTE_PROVISIONAL_THROUGH)return fail('law-review');
- if(catalog?.reviewed!==true||catalog.notice!=='2026-160'||catalog.powertrain!=='BEV'||catalog.effectiveFrom!=='2026-12-18'||catalog.verifiedThrough!==EV_QUOTE_CONFIRMED_THROUGH||!Array.isArray(catalog.rows))return fail('catalog-review');
+ const capWon=evQuoteCapWon(acquiredOn);
+ if(!capWon)return fail('law-review');
+ if(!evQuoteListCovers(acquiredOn,catalog?.registry?.versions?.eco)||catalog.reviewed!==true||
+    catalog.notice!==EV_QUOTE_LIST.notice||catalog.powertrain!=='BEV'||catalog.effectiveFrom!==EV_QUOTE_LIST.effectiveFrom||
+    catalog.verifiedThrough!==EV_QUOTE_LIST.verifiedThrough||!Array.isArray(catalog.rows)||
+    typeof catalog.registry.matchEco!=='function')return fail('catalog-review');
  const make=makes.get(norm(identity?.make));
  if(!make)return fail('identity-review');
+ if(identity.technology&&identity.technology!=='BEV'||identity.category&&identity.category!=='passenger'||
+    identity.use&&identity.use!=='private'||identity.legalException||conflictingEvFuel(identity.fuel))return fail('scope-review');
  if(identity.vehicleType&&!['승용','승용차','비영업용 승용','비영업용 승용차'].includes(identity.vehicleType))return fail('scope-review');
  const grade=modelNorm(make,identity.grade),subgrade=modelNorm(make,identity.subgrade);
  const bases=[identity.model,identity.group,identity.generation].map(x=>modelNorm(make,x)).filter(Boolean);
@@ -53,20 +83,21 @@ export function quoteEvTax({baseWon,quoteOn,identity,catalog,manualDeduction=fal
    candidates.add([base,grade,subgrade].filter(Boolean).join(' '));
   }else if(!subgrade)candidates.add(base);
  }
- // The quote date is only an estimate of timing. The approved snapshot is
- // frozen for 2027; never mark an unpromulgated amount as actual tax.
- const asOf=quoteOn>EV_QUOTE_CONFIRMED_THROUGH?EV_QUOTE_CONFIRMED_THROUGH:quoteOn;
  const matched=catalog.rows.filter(r=>norm(r.make)===make&&candidates.has(norm(r.model))&&ordinary(make,norm(r.model)));
  if(matched.length===0)return fail('not-listed');
  const names=new Set(matched.map(r=>norm(r.model)));
- if(names.size!==1||matched.some(r=>!validDate(r.from)||r.from>asOf||r.until!==null&&(!validDate(r.until)||r.until<=asOf)))return fail('identity-review');
- const gross100=BigInt(baseWon)*7n,cap100=BigInt(EV_QUOTE_CAP_WON)*100n;
+ if(names.size!==1||matched.some(r=>!validDate(r.from)||r.from>acquiredOn||r.until!==null&&(!validDate(r.until)||r.until<=acquiredOn)))return fail('identity-review');
+ // Name-only legacy rows cannot establish the specifications of this car.
+ const eco=catalog.registry.matchEco({...identity,make,model:matched[0].model,technology:'BEV',transferDate:acquiredOn});
+ if(!activeQuoteBev(eco,acquiredOn))return fail('identity-review');
+ const gross100=BigInt(baseWon)*7n,cap100=BigInt(capWon)*100n;
  const net100=gross100>cap100?gross100-cap100:0n;
  const grossWon=Number(gross100/1000n*10n),netWon=Number(net100/1000n*10n);
- return {status:'estimate',provisional:quoteOn>EV_QUOTE_CONFIRMED_THROUGH,grossWon,discountWon:grossWon-netWon,netWon,notice:catalog.notice,model:matched[0].model};
+ return {status:'estimate',provisional:false,grossWon,discountWon:grossWon-netWon,netWon,notice:catalog.notice,model:matched[0].model};
 }
 export async function loadQuoteEvCatalog(){
- const r=await fetch(new URL('./quote-ev-catalog.json?v=2026-160',import.meta.url),{cache:'no-cache'});
+ const r=await fetch(new URL('./quote-ev-catalog.json?v=20270101',import.meta.url),{cache:'no-cache'});
  if(!r.ok)throw Error('EV catalog unavailable');
- return r.json();
+ const {loadQuoteRegistry}=await import('./quote-registry.mjs');
+ return {...await r.json(),registry:await loadQuoteRegistry()};
 }

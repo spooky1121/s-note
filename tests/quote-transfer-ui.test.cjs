@@ -10,7 +10,7 @@ function setup(t, options = {}) {
   const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>');
   const {document} = window;
   const registry = {
-    regions:['가상도'], versions:{eco:'eco-v1',bond:'bond-v1'},
+    regions:['가상도'], versions:{eco:options.ecoVersion || 'eco-v1',bond:'bond-v1'},
     matchEco:options.matchEco || (input => ({status:input.model === '가상차' && input.technology === 'BEV' ? '가능' : '확인 필요',reason:'합성 자료'})),
     calculateBond:options.calculateBond || (input => ({
       faceWon:input.region === '가상도' ? 500000 : null,
@@ -190,8 +190,9 @@ test('registry periods use acquisition for the tax indicator and registration fo
 });
 
 test('only a confirmed registry row in the verified period reduces tax, with no duplicate manual relief',async t=>{
-  const {ui,input,window}=setup(t,{matchEco:v=>({
-    status:v.tires || '확인 필요',technology:'BEV',source:'합성 제원표',reason:'합성'
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,window}=setup(t,{ecoVersion:manifest.eco,matchEco:v=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:v.tires || '확인 필요',technology:'BEV',source:'합성 제원표',reason:'합성'
   })});
   await ui.start({saleWon:30000000});
   input('category','passenger'); input('use','private'); input('technology','BEV');
@@ -214,7 +215,18 @@ test('only a confirmed registry row in the verified period reduces tax, with no 
   assert.equal(ui.snapshot().taxWon,0);
   assert.equal(ui.snapshot().tax.discountWon,700000);
   input('acquiredOn','2027-01-01');
-  assert.equal(ui.snapshot().taxWon,700000);
+  assert.equal(ui.snapshot().taxWon,0);
+  ui.setSale(40000000);
+  assert.equal(ui.snapshot().taxWon,1900000);
+  assert.equal(ui.snapshot().bondWon,444000);
+  assert.equal(ui.snapshot().evStatus,'확정');
+  label.value='전기차 감면';ui.syncDeduction();
+  assert.equal(ui.snapshot().taxWon,2800000);
+  assert.equal(ui.snapshot().tax.discountWon,0);
+  label.value='증지대';ui.syncDeduction();
+  assert.equal(ui.snapshot().taxWon,1900000);
+  input('acquiredOn','2027-01-02');
+  assert.equal(ui.snapshot().taxWon,2800000);
   assert.equal(ui.snapshot().evStatus,'유력');
   input('saleWon','');
   assert.equal(ui.snapshot().taxWon,null);

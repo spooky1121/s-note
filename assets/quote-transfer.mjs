@@ -1,5 +1,5 @@
 // Customer transfer estimates in whole won, before any relief.
-import {EV_QUOTE_CAP_WON,EV_QUOTE_CONFIRMED_THROUGH} from './quote-ev-tax.mjs';
+import {EV_QUOTE_LIST,activeQuoteBev,conflictingEvFuel,evQuoteCapWon,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
 import policy from './quote-rules/tax.mjs';
 const {noncommercial_passenger:passenger, noncommercial_light:light,
   noncommercial_van_truck_special:other, commercial} = policy.ratesBp;
@@ -142,15 +142,18 @@ export function calculateQuoteTransfer(input = {}, lookup = null) {
 
 // Only a unique, active BEV registry record in the verified legal period
 // can reduce the customer quote. A reference price match is insufficient.
-export function quoteRelief(input, eco, grossWon, manualEV = false) {
+export function quoteRelief(input, eco, grossWon, manualEV = false, ecoVersion) {
   const {acquiredOn,technology,category,use} = input;
-  const eligible = technology === 'BEV' && category === 'passenger' && use === 'private' &&
-    eco.status === '가능' && eco.technology === 'BEV' && !!eco.source &&
-    acquiredOn >= '2026-12-18' && acquiredOn <= EV_QUOTE_CONFIRMED_THROUGH &&
-    !input.legalException && !/하이브리드|휘발유|경유|LPG|수소|HYBRID/i.test(input.fuel || '');
+  const capWon = evQuoteCapWon(acquiredOn);
+  const eligible = capWon > 0 && evQuoteListCovers(acquiredOn,ecoVersion) &&
+    technology === 'BEV' && category === 'passenger' && use === 'private' &&
+    activeQuoteBev(eco,acquiredOn) && !input.legalException && !conflictingEvFuel(input.fuel);
   if (eligible) {
-    return {eco:{...eco,status:'확정',reason:manualEV ? '직접 입력한 감면을 사용합니다.' : '인증 제원·취득일·감면 기준 일치'},
-      discountWon:!manualEV && positiveWon(grossWon) ? Math.min(grossWon,EV_QUOTE_CAP_WON) : 0};
+    const source = acquiredOn < '2027-01-01' ? '지방세특례제한법 제66조제4항 (2026)' :
+      '지방세특례제한법 제66조제4항 (법률 제22178호)';
+    return {eco:{...eco,status:'확정',source:eco.source+' · '+source+' · 산업통상부고시 제'+EV_QUOTE_LIST.notice+'호',
+        reason:manualEV ? '직접 입력한 감면을 사용합니다.' : '인증 제원·취득일·감면 기준 일치'},
+      discountWon:!manualEV && positiveWon(grossWon) ? Math.min(grossWon,capWon) : 0};
   }
   if (eco.status === '가능' || eco.status === '유력')
     eco = {...eco,status:'유력',reason:'감면 요건 또는 적용 기간 미확정 · 감면 미적용'};

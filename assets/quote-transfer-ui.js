@@ -3,7 +3,7 @@
   'use strict';
   if (typeof module === 'object' && module.exports) module.exports = create;
   else window.SnoteQuoteTransferUI = create(document,
-    () => import('./quote-transfer.mjs?v=2.413'),
+    () => import('./quote-transfer.mjs?v=2.421'),
     () => import('./quote-registry.mjs'));
 })(function createQuoteTransferUI(document, loadTax, loadRules) {
   'use strict';
@@ -204,7 +204,7 @@
     // equals the sum of the printed amounts. No lookup is needed to quote.
     const sale = input.saleWon;
     const grossWon = sale == null ? null : Math.round(sale * 7 / 100);
-    const relief = s.engine?.quoteRelief?.(input,eco,grossWon,s.manualEV);
+    const relief = s.engine?.quoteRelief?.(input,eco,grossWon,s.manualEV,s.registry?.versions?.eco);
     const discountWon = relief?.discountWon ?? 0;
     if (relief) eco = relief.eco;
     const tax = {baseWon:sale,baseSource:'sale',ratePercent:7,grossWon,discountWon,
