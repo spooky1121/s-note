@@ -10,8 +10,8 @@ const dialog = html.slice(html.indexOf('<div id="zc-auto-reg-overlay"'), html.in
 const script = read('assets/registration-tax-review.js');
 
 // Existing dialog markup only. No uploads, calls, storage or embedded scripts.
-function fixture(t) {
-  const {window} = new JSDOM(dialog, {runScripts:'outside-only'});
+function fixture(t, url) {
+  const {window} = new JSDOM(dialog, {url, runScripts:'outside-only'});
   t.after(() => window.close());
   window.eval(script);
   const field = key => window.document.getElementById('zc-auto-reg-' + key);
@@ -139,4 +139,55 @@ test('preserves printed single-character and dual axle motor codes', t => {
     api.populate({engineType});
     assert.equal(api.read().engineType, '');
   }
+});
+
+test('a third-position importer letter survives review without converting similar glyphs', t => {
+  const {api,type,field} = fixture(t);
+  const imported = '07Z-2-00001-0002-1219';
+  api.populate({specManagementNumber:imported});
+  assert.equal(api.read().specManagementNumber,imported);
+  for (const value of ['07I','07O','07Q','17Z','0Z7']) {
+    type('tax-specManagementNumber',value+imported.slice(3));
+    assert.equal(api.read().specManagementNumber,'');
+    assert.equal(field('tax-specManagementNumber').getAttribute('aria-invalid'),'true');
+  }
+});
+
+test('wizard assistance survives photo removal without making the empty inline review tax evidence', t => {
+  const {window} = fixture(t, 'https://s-note.kr');
+  const panel = window.document.createElement('div');
+  panel.id = 'overlay';
+  panel.className = 'open';
+  panel.innerHTML = '<div class="purchase-registration-vehicle-grid"></div>' +
+    ['year','plate','vin','registration-format','manufacture-year-month'].map(id => '<input id="new-'+id+'">').join('');
+  window.document.body.append(panel);
+  Object.assign(window, {
+    currentUser:{role:'dealer'}, snote220RegistrationSession:1, zcAutoRegPendingFile:null,
+    SnotePurchaseRegistration:{mode:()=>'purchase', isPending:()=>false, isSaving:()=>false},
+    snote98Choice:()=>'', updateAddSummary(){},
+    SnotePurchaseTax:{prefill(){assert.fail('an empty inline review must preserve wizard valuation');}}
+  });
+  window.eval(read('assets/purchase-document.js'));
+  const doc = window.SnotePurchaseDocument;
+  doc.start(panel,true);
+  doc.offer({size:1},true);
+  const format = panel.querySelector('#new-registration-format');
+  format.value = 'TEST';
+  for (const remove of [false,true]) {
+    if (remove) panel.querySelector('[data-doc="remove"]').click();
+    assert.equal(format.value,'TEST');
+    assert.equal(doc.validate(),undefined);
+    assert.equal(doc.facts(),null);
+    assert.deepEqual({...doc.facts({forSave:true})},{assisted:true});
+    assert.equal(doc.independent({}),false);
+  }
+  const fuel = panel.querySelector('#purchase-doc-tax-fuel');
+  fuel.value = '전기';
+  fuel.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.equal(doc.facts({forSave:true}).assisted,true);
+  assert.equal(doc.facts({forSave:true}).fuel,'전기');
+  doc.start(panel,true);
+  doc.offer({size:1},false);
+  assert.equal(doc.facts({forSave:true}),null);
+  assert.equal(doc.independent({}),true);
 });

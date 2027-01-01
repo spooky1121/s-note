@@ -3,7 +3,7 @@
   'use strict';
   if (typeof module === 'object' && module.exports) module.exports = create;
   else window.SnoteQuoteTransferUI = create(document,
-    () => import('./quote-transfer.mjs?v=2.413'),
+    () => import('./quote-transfer.mjs?v=2.421'),
     () => import('./quote-registry.mjs'));
 })(function createQuoteTransferUI(document, loadTax, loadRules) {
   'use strict';
@@ -34,6 +34,7 @@
       ['discountPercent','할인율 (%)','decimal'], ['feeWon','은행 수수료 (원)','won'], ['bankVerified','당일 은행 조건 확인','checkbox']
     ],'여기에서 계산한 실제 은행 비용은 비교용입니다. 견적서에 반영하려면 공채 매입액을 직접 수정하세요.'],
     ['전기차 감면 대조', [
+      ['registrationCompared','차명·차대번호·형식을 등록증 원본과 대조함','checkbox'],
       ['efficiency','인증 효율'], ['voltage','전압 (V)'], ['capacity','배터리 용량 (Ah)'], ['rangeKm','1회 충전 주행거리 (km)'],
       ['drive','구동 방식'], ['tires','앞 타이어 규격'], ['fuelCellKw','연료전지 최고출력 (kW)']
     ],'전기차 목록은 고객 취득일, 공채는 이전등록일로 대조합니다. 제원과 적용 기간 및 감면 기준이 모두 확정된 경우에만 차감합니다.']
@@ -77,6 +78,7 @@
       const group = element('fieldset'), grid = element('div',null,'snote-transfer-grid');
       group.append(element('legend',title),grid);
       for (const [key, caption, kind = 'text', placeholder] of fields) {
+        if (key === 'registrationCompared' && !s.assisted) continue;
         const choices = typeof kind === 'object';
         const label = element('label'), control = element(choices ? 'select' : 'input');
         control.id = 'quote-transfer-' + key;
@@ -162,6 +164,11 @@
         render(s);
       }
       input.addEventListener('input', () => override(number(input.value)), {signal:s.abort.signal});
+      // Keep the focused numeric field in place until the click. Blurring it
+      // on mouse-down can move a scaled mobile sheet away from the pointer.
+      reset.addEventListener('mousedown', event => {
+        if (event.button === 0 && document.activeElement === input) event.preventDefault();
+      });
       reset.addEventListener('click', () => { override(undefined); input.focus(); });
     }
   }
@@ -187,7 +194,11 @@
     const ordinary = input.technology === 'ordinary';
     // Being in the environmental registry alone does not establish eligibility
     // for a battery-electric vehicle benefit. Bond eligibility has its own date.
-    const lookupEco = date => s.registry?.matchEco({...input,model:input.name,transferDate:date}) || hold;
+    // Do not let a non-empty malformed displacement turn into a blank
+    // (the normal value for a BEV) when parsing numeric controls.
+    const invalidCc = input.cc == null && s.controls.cc.value.trim() !== '';
+    const lookupEco = date => invalidCc ? hold :
+      s.registry?.matchEco({...input,model:input.name,transferDate:date}) || hold;
     const transferEco = ordinary ? {status:'일반'} : lookupEco(input.transferDate);
     const electric = ['BEV','BEV_BUS'].includes(input.technology);
     let eco;
@@ -195,6 +206,8 @@
       eco = {status:'불가능',reason:'순수 전기차 대상이 아닙니다.'};
     } else if (!electric) {
       eco = {status:unknown,reason:input.technology ? '수소차 감면 기준을 별도로 확인하세요.' : '동력 구분을 확인하세요.'};
+    } else if (input.manufactureYear == null && s.controls.manufactureYear.value.trim() !== '') {
+      eco = {status:unknown,reason:'제작연도를 확인하세요.'};
     } else if (!input.acquiredOn) {
       eco = {status:unknown,reason:'고객 취득일을 확인하세요.'};
     } else {
@@ -204,7 +217,7 @@
     // equals the sum of the printed amounts. No lookup is needed to quote.
     const sale = input.saleWon;
     const grossWon = sale == null ? null : Math.round(sale * 7 / 100);
-    const relief = s.engine?.quoteRelief?.(input,eco,grossWon,s.manualEV);
+    const relief = s.engine?.quoteRelief?.(input,eco,grossWon,s.manualEV,s.registry?.versions?.eco,s.renewal);
     const discountWon = relief?.discountWon ?? 0;
     if (relief) eco = relief.eco;
     const tax = {baseWon:sale,baseSource:'sale',ratePercent:7,grossWon,discountWon,
@@ -257,6 +270,7 @@
     s.controls.priorUse.parentElement.hidden = basis.history !== 'dealer';
     s.controls.annualUses.parentElement.hidden = basis.history !== 'changed';
     const tech = basis.technology;
+    if (s.assisted) s.controls.registrationCompared.parentElement.hidden = tech !== 'BEV';
     s.controls.efficiency.closest('fieldset').hidden = !tech || tech === 'ordinary';
     for (const key of ['voltage','capacity']) s.controls[key].parentElement.hidden = !tech.startsWith('BEV');
     for (const key of ['drive','tires']) s.controls[key].parentElement.hidden = tech.includes('BUS');
@@ -268,7 +282,12 @@
       (comparison.assessment.ok ? ' · 등록 기준 참고액 ' + money(comparison.assessment.taxWon) : '');
     s.notes.bond.textContent = '공채 매입액 ' + money(values.bondWon) + ' · ' + guides.bondWon +
       (comparison.bankCost.costWon != null ? ' · 은행 비용 참고액 ' + money(comparison.bankCost.costWon) : '');
-    s.notes.eco.textContent = eco.status === unknown ? '' : '전기차 감면 ' + eco.status + ' · ' + eco.reason;
+    const projection = !Object.hasOwn(s.manual,'taxWon') && eco.projection;
+    s.notes.eco.textContent = projection ?
+      projection.asOf+' 고시 목록 기준 감면 후 예상 취득세 '+money(projection.taxWon)+
+      ' · 실제 취득일에 다시 확인하세요. 견적 합계에는 감면을 적용하지 않았습니다.' :
+      eco.dateConflict || eco.pendingComparison ? eco.reason :
+      eco.status === unknown ? '' : '전기차 감면 ' + eco.status + ' · ' + eco.reason;
     s.snapshot = {
       ...values, comparison, saleWon:basis.saleWon, evStatus:eco.status, guides, basis, estimated, manual:{...s.manual},
       versions:{...tax.versions,...s.registry?.versions}, valuation:s.lookup?.valuation ?? null,
@@ -289,6 +308,9 @@
   }
 
   function changed(s,key) {
+    if (s.assisted && ['make','name','format','model','technology'].includes(key)) {
+      s.controls.registrationCompared.checked = false;
+    }
     if (key === 'vatWon' || key === 'saleWon') s.controls.vatConfirmed.checked = false;
     if (key === 'standardWon' || lookupFields.has(key)) s.controls.standardConfirmed.checked = false;
     if (key !== 'bankVerified') s.controls.bankVerified.checked = false;
@@ -301,9 +323,13 @@
     render(s);
   }
 
+  function isEvReliefLabel(value) {
+    const key = String(value || '').normalize('NFKC').replace(/\s+/gu,'');
+    return /^(?:전기(?:자동)?차|EV)(?:취득세)?감면(?:액|금액)?$/iu.test(key);
+  }
   function manualEV() {
     return ['stamp','insurance','platefee','sellingfee','fee'].some(key =>
-      /^전기차감면(?:액|금액)?$/.test((get('quote-'+key+'-label')?.value || '').replace(/\s+/gu,'')));
+      isEvReliefLabel(get('quote-'+key+'-label')?.value));
   }
   function syncDeduction() {
     if (!session || session.manualEV === manualEV()) return;
@@ -327,6 +353,11 @@
   async function start({car = {}, identity = {}, saleWon, onChange}) {
     reset();
     const s = session = {
+      // Shared contract projections omit registration evidence. Require the
+      // original instead of reading private source data. A local comparison
+      // in the open detail form also matters before the vehicle is saved.
+      assisted:/^sc:/i.test(car.id || '') || !!car.registrationEvidence?.assisted ||
+        document.defaultView.SnoteRegistrationDetail?.needsComparison?.(car) === true,
       details:get('quote-transfer-details'), controls:{}, rows:{}, notes:{}, manual:{},
       trim:{grade:identity.grade ?? car.grade, subgrade:identity.subgrade ?? car.subgrade, generation:identity.generation ?? car.generation},
       abort:new document.defaultView.AbortController(), revision:0, manualEV:manualEV(), onChange
@@ -338,7 +369,14 @@
       loadTax().catch(() => null).then(engine => {
         if (session !== s) return;
         s.engine = engine;
-        return lookup(s);
+        const pending = engine?.loadQuoteRenewal?.(s.abort.signal);
+        const initial = lookup(s);
+        if (!pending) return initial;
+        return Promise.all([initial,pending.then(receipt => {
+          if (session !== s || !receipt) return;
+          s.renewal = receipt;
+          render(s);
+        })]);
       }),
       loadRules().then(async rules => {
         const registry = await rules.loadQuoteRegistry();
@@ -363,5 +401,5 @@
     session.controls.saleWon.value = format(won);
     changed(session,'saleWon');
   }
-  return Object.freeze({start,setSale,reset,syncDeduction,snapshot:() => session?.snapshot ?? null});
+  return Object.freeze({start,setSale,reset,isEvReliefLabel,syncDeduction,snapshot:() => session?.snapshot ?? null});
 });

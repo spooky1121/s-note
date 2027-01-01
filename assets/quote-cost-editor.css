@@ -8,10 +8,13 @@
 #quote-paper .snote-quote-cost-label:focus{opacity:1}
 #quote-paper .snote-quote-cost-guide{font-size:inherit;font-weight:400}
 #quote-paper .snote-quote-cost-control:focus{background:#edf4ff;outline:1px solid #b5cde9;outline-offset:2px;z-index:2}
+#quote-paper #quote-ev-fee-warning{box-sizing:border-box;margin:6px 0 0;padding:6px 10px;border-left:3px solid #b45309;background:#fff6e5;color:#803c09;font-size:clamp(13px,calc(12px / var(--snote-document-scale,1)),26px);font-weight:700;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+#quote-paper #quote-ev-fee-warning[hidden],#quote-paper.snote-image-capture-root #quote-ev-fee-warning{display:none!important}
 @media screen and (max-width:680px){
  #quote-paper .snote-quote-cost-control:focus{font-size:calc(16px / var(--snote-document-scale,1));line-height:1.4;min-height:calc(32px / var(--snote-document-scale,1));padding:calc(3px / var(--snote-document-scale,1));box-shadow:0 0 0 1px #7fa9d5;background:#fff}
 }
 @media print{
+ #quote-paper #quote-ev-fee-warning{display:none!important}
  #quote-paper .snote-quote-cost-control{display:none!important}
  #quote-paper .snote-quote-cost-mirror{visibility:visible!important;overflow:visible!important}
  #quote-paper :is(.snote-quote-cost-label-cell,.snote-quote-cost-guide-cell){padding-top:1px;padding-bottom:1px;vertical-align:middle}

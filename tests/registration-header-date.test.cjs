@@ -10,7 +10,7 @@ const source=fs.readFileSync(require.resolve('../assets/registration-crop.js'),'
 const functions=source.slice(source.indexOf('  function dateDigitShapes('),source.indexOf('  function readDraftDate('));
 const {read,glyphs}=vm.runInNewContext(functions+';({read:overprintedDate,glyphs:dateDigitShapes()})');
 
-function strip(date,{light=0,missing=-1,extra=false,shift=0,ambiguous=false}={}){
+function strip(date,{light=0,missing=-1,extra=false,shift=0,ambiguous=false,raised=false,partial=false}={}){
   const width=1220,height=100,data=new Uint8ClampedArray(width*height*4).fill(255);
   function pixel(x,y,v){
     const p=(y*width+x)*4;
@@ -20,6 +20,13 @@ function strip(date,{light=0,missing=-1,extra=false,shift=0,ambiguous=false}={})
   for(let y=40;y<78;y++){
     for(let x=270;x<490;x+=12)pixel(x,y,1);
     if(extra)pixel(558,y,1);
+    if(raised){
+      for(const x of [822,969,1119]){
+        if(partial&&x===969)continue;
+        pixel(x,y,1);pixel(x+15,y,1);pixel(x+30,y,1);
+      }
+      continue;
+    }
     for(const x of [710,920,1070]){
       const edge=x+(x===710?97:42);
       pixel(edge+13,y,1);
@@ -50,4 +57,14 @@ test('a competing stroke, empty slot or additional column never completes a date
     assert.equal(read(strip('20230328',opts)),undefined);
   }
   assert.equal(read({width:1220,height:100,data:new Uint8ClampedArray(128)}),undefined);
+});
+
+
+test('three raised units need coherent heights and eight independently readable date digits',()=>{
+  const shifted=(digits,changes={})=>read(strip(digits,{raised:true,shift:19,...changes}));
+  assert.equal(shifted('20240229'),'2024-02-29');
+  assert.equal(shifted('20250229'),undefined);
+  for(const changes of [{partial:true},{shift:0},{extra:true},{missing:5},{ambiguous:true}]){
+    assert.equal(shifted('20230328',changes),undefined);
+  }
 });

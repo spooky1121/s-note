@@ -139,7 +139,7 @@
     const start=offset(a,x);
     return y+(!b||y<=a.y?start:start+(offset(b,x)-start)*(y-a.y)/(b.y-a.y));
   }
-  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null,compact=false) {
+  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null,compact=false,recovery=false) {
     const {slope,rows} = map?{slope:0,rows:map.map(r=>r.y)}:inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -424,7 +424,7 @@
     let retryCompact=false;
     for (let i=0; i+5<rows.length; i++) {
       const lines = rows.slice(i,i+6);
-      if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h?.36:.25)) continue;
+      if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h ? .36 : recovery ? .29 : .25)) continue;
       let [left,right] = span(lines[0]), width = right-left;
       // A fold or shadow can extend a rule into either margin. Confirm
       // the same outside border through all three vehicle rows before
@@ -464,8 +464,21 @@
       const revised=extra&&!(rows[i+6]-lines[5]<=pitch*1.33);
       if(extra&&!revised)lines.push(rows[i+6]);
       const ownerIndex=extra?4:3;
-      const owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
-      const address=revised?[]:dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+      let owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
+      let address=revised?[]:dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+
+      // A receding page can put the measured outer edge inside the
+      // first-row span. Ignore *only* that edge, only for matching
+      // owner/address rows with two other continuing left dividers.
+      let insetPair=false;
+      if(recovery&&extra&&!revised&&owner.length===5&&address.length===3&&
+        owner[0]>.019&&owner[0]<.036&&owner[1]-owner[0]>.027&&owner[1]<.10&&
+        owner[2]>.11&&owner[2]<.22&&address.every((x,j)=>Math.abs(owner[j]-x)<.012)){
+        const edge=left+width*owner[0];
+        insetPair=lines.slice(4).every(y=>Math.abs(span(y)[0]-edge)<width*.012)&&
+          [4,5].every(k=>vertical(edge,lines[k],lines[k+1],.009));
+        if(insetPair){owner=owner.slice(1);address=address.slice(1);}
+      }
       // Tall strokes inside the two-line owner label can resemble rules.
       // Accept these only with both left dividers continuing
       // into the address row and the other three aligned to the VIN row.
@@ -484,7 +497,7 @@
         const inset=automatic&&k===ownerIndex&&(owner.length===4||splitOwner)&&address.length===2&&
           owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
         return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*(revised&&k===ownerIndex?2.25:1.33)
-          && (inset||Math.abs(a-left)<width*0.025||leftBorder&&a<=left)
+          && (inset||(insetPair&&k>=3)||Math.abs(a-left)<width*0.025||leftBorder&&a<=left)
           && (Math.abs(b-right)<width*0.025||rightBorder&&b>=right||
             automatic&&map&&b>right&&b-right<width*.05&&vertical(right,lines[k],y,.025));
       })) continue;
@@ -495,9 +508,15 @@
         near(first,x,.014)&&near(third,x,.014)):modelRow;
       if (first.length!==5 || !near(first,0.80,0.06) || !near(first,0.89,0.05)) continue;
       if (second.length<3 || second.length>4 || third.length!==3) continue;
-      if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
+      // An older narrow model column must repeat in all three vehicle rows
+      // and the owner row, with both address dividers independently aligned.
+      const shifted=recovery&&extra&&!revised&&owner.length===4&&address.length===2&&
+        second.length===3&&first[1]>.425&&first[1]<.45&&first[2]>.575&&first[2]<.60&&
+        [first,second,third].every(row=>row[0]>.135&&row[0]<.18&&row.slice(0,3).every((x,j)=>Math.abs(x-owner[j+1])<.012))&&
+        address.every((x,j)=>Math.abs(owner[j]-x)<.012)&&lines.every(y=>{const [a,b]=span(y);return Math.abs(a-left)<.06*width&&Math.abs(b-right)<.01*width;});
+      if(!shifted&&![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07)))continue;
       if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
-      if((splitOwner||doubleStroke)&&![owner[1],owner[2],owner.at(-1)].every((x,j)=>Math.abs(x-third[j])<.025))continue;
+      if((splitOwner||doubleStroke||insetPair)&&![owner[1],owner[2],owner.at(-1)].every((x,j)=>Math.abs(x-third[j])<.025))continue;
       // For audits exclude the registration number and VIN (left of the
       // actual middle rules) and keep the labelled specification table.
       const split=row=>Math.ceil(left+width*row[1]);
@@ -507,6 +526,7 @@
         crop(specsOnly?split(third):left,right,lines[2],lines[3])
       ]:[crop(left,right,lines[0],lines[3])];
       if(header.some(box=>box.height<8||box.width<16))continue;
+      const digital=revised&&first[1]<.47&&pitch<width*.033;
       if(automatic){
         [first,second,third].forEach((row,i)=>rules(header[i],left,right,lines.slice(i,i+2),[row]));
         header[0].usageX=Math.round(left+first[3]*width);
@@ -518,7 +538,6 @@
         }
         // Only the right-hand first-registration date line just above the
         // first rule. Do not include the document number on the left.
-        const digital=revised&&first[1]<.47&&pitch<width*.033;
         const date=crop(digital?Math.round(left+width*.38):split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
         if(date.y>=0&&date.height>=8)header[0].date=date;
       }
@@ -541,11 +560,15 @@
       }
       map=headMap;
       if(revised&&specs[0]?.layout!=='modern')continue;
+      if(h>w&&lines[0]>h*.25&&!digital)continue;
+      if(shifted&&specs.length!==1)continue;
+      if(recovery&&extra&&!revised&&!specs.length&&owner.length>=4&&address.length===2)
+        header[2].legacyHeader=true;
       if(!specs.length&&localCells?.length===1)header[2].localSpecs=localCells[0];
       matches.push([...header,...specs]);
     }
     if(!matches.length&&retryCompact)
-      return find(ink,w,h,specsOnly,automatic,map,local,true);
+      return find(ink,w,h,specsOnly,automatic,map,local,true,recovery);
     return matches.length===1 ? matches[0] : [];
   }
   function near(points,expected,tolerance) {
@@ -609,11 +632,65 @@
     }
     return out;
   }
-  function plan(image,{specsOnly=false,localOnly=false}={}){
+  // Keep only existing ink supported by a long stroke in the same row
+  // or column. Never extend a line across a blank or introduce new ink.
+  function ruleInk(ink,w,h,fraction){
+    const out=new Uint8Array(ink.length),minimum=Math.max(6,Math.round(w*fraction));
+    for(const vertical of [false,true]){
+      const count=vertical?w:h,steps=vertical?h:w;
+      const dx=vertical?w:1,dy=vertical?1:w;
+      for(let y=1;y<count-1;y++){
+        let first=0,solid=0;
+        const start=y*dy;
+        for(let x=0;x<=steps;x++){
+          const i=start+x*dx;
+          if(x<steps&&(ink[i]||ink[i-dy]||ink[i+dy])){
+            solid+=ink[i];continue;
+          }
+          if(x-first>=minimum&&solid>(x-first)*.25)
+            for(let k=start+first*dx;k<i;k+=dx)out[k]=ink[k];
+          first=x+1;solid=0;
+        }
+      }
+    }
+    return out;
+  }
+  // A second interpolation can separate thin borders from the nearby
+  // labels. Trace on this single sheet directly, before rotating pixels.
+  // The regular header, owner/address and complete spec checks all apply.
+  function tracedGrid(data,w,h){
+    let match=null,orientation;
+    // The larger retry is only for fine, continuous rules. Limit it to a
+    // single mask. Fainter lines are handled on the cheaper first pass.
+    const settings=h>1300?[[9,.020]]:[[8,0],[9,.020],[6,.024],[5,.017,3],[4,0,6]];
+    for(const [contrast,length,radius] of settings){
+      const raw=adaptive(data,w,h,contrast,radius);
+      let dark=0;
+      for(let i=0;i<raw.length;i++)dark+=raw[i];
+      if(dark<w*6||dark>raw.length*.35)continue;
+      const ink=length?ruleInk(raw,w,h,length):raw;
+      for(const reverse of [false,true]){
+        if(reverse)ink.reverse();
+        const map=trace(ink,w,h,Math.round(w*.02),Math.round(w*.98),
+          Math.floor(h*.025),Math.ceil(h*.52),true);
+        if(map.length<6)continue;
+        const boxes=find(ink,w,h,true,true,map,null,false,true);
+        if(!boxes.length)continue;
+        if(orientation!==undefined&&orientation!==reverse)return null;
+        orientation=reverse;
+        if(boxes.length===4)match={width:w,height:h,angle:reverse?Math.PI:0,boxes};
+      }
+      if(match)return match;
+    }
+    return null;
+  }
+  function plan(image,{specsOnly=false,localOnly=false,purchase=false,traceOnly=false}={}){
+    const recovery=purchase===true&&specsOnly===true;
     const {width,height,data}=image||{};
     const w=Math.min(width,height), h=Math.max(width,height);
     if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
         ||!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||data.length!==w*h)return null;
+    if(traceOnly)return recovery&&width<height?tracedGrid(data,w,h):null;
     // A folded certificate can fill a landscape frame. Try both
     // aspect ratios locally, regardless of EXIF orientation.
     let partial=null;
@@ -639,7 +716,7 @@
           let inkPage=tilt?deskew(ink,W,H,tilt):ink;
           // The caller must explicitly pass the entire original frame.
           const local=localOnly===true&&specsOnly&&!sideways&&!reverse&&Math.abs(tilt)<.01?{ink,tilt}:null;
-          let boxes=score?find(inkPage,W,H,specsOnly,true,null,local):[];
+          let boxes=score?find(inkPage,W,H,specsOnly,true,null,local,false,recovery):[];
           if(!boxes.length){
             const rules=()=>trace(inkPage,W,H,Math.round(W*.08),Math.round(W*.92),
               Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)));
@@ -649,13 +726,13 @@
               tilt=Math.atan(sorted[Math.floor(sorted.length/2)]);
               if(tilt){inkPage=deskew(ink,W,H,tilt);map=rules();}
             }
-            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map,score?local:null);
+            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map,score?local:null,false,recovery);
             if(!boxes.length&&radius===undefined&&contrast<=11){
               // The outer ends of a bowed rule can fall outside the global
               // fit. Re-read the wider span and retain the same row guards.
               const curves=trace(inkPage,W,H,Math.round(W*.02),Math.round(W*.98),
                 Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)),true);
-              if(curves.length>=6)boxes=find(inkPage,W,H,specsOnly,true,curves,score?local:null);
+              if(curves.length>=6)boxes=find(inkPage,W,H,specsOnly,true,curves,score?local:null,false,recovery);
             }
           }
           if(boxes.length)matches.push({width:W,height:H,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
@@ -768,5 +845,144 @@
     }
     return frames;
   }
-  return Object.freeze({detect,plan,paperFrames,mappedY});
+  // Legacy registration only. This lookup never returns an upload strip.
+  // It uses the already confirmed header projected into the original image.
+  function localLegacyCells(image,guide){
+    const {width:w,height:h,data}=image||{}, {x,y,span,pitch}=guide||{};
+    if(![w,h,x,y,span].every(Number.isInteger)||!Number.isFinite(pitch)||
+       !(data instanceof Uint8Array)||w*h!==data.length||w<640||h>1600||
+       w>=h||w/h<.6||w/h>.82||x<0||x>w*.16||x+span>w||span<w*.73||
+       y<h*.08||y>h*.21||pitch<span*.033||pitch>span*.048)return;
+    const inset=guide.inset===true;
+    if(inset&&(span<w*.90||x>w*.07))return;
+    // Follow the same sheet down from the address rows. Reject broad
+    // dark gaps and sudden changes in background across the page.
+    let prior=0;
+    const step=Math.max(5,Math.round(span*.012)),stop=Math.floor(y+span*.50);
+    for(let top=Math.ceil(y+6.5*pitch);top<stop;top+=step){
+      let total=0,n=0;
+      for(let v=top;v<top+step;v+=2)for(let i=x+step;i<x+span-step;i+=step){
+        total+=data[v*w+i];n++;
+      }
+      const light=total/n;
+      if(light<112||prior&&Math.abs(light-prior)>36)return;
+      prior=light;
+    }
+    const ink=adaptive(data,w,h,9);
+    const map=trace(ink,w,h,Math.round(x+span*.04),Math.round(x+span*(inset?.53:.42)),
+      Math.round(y+.375*span),Math.min(h-1,Math.round(y+.9*span)),true);
+    const hits=[];
+    for(let k=0;k+6<map.length;k++){
+      const rows=map.slice(k,k+7),lines=rows.map(r=>r.y),unit=(lines[5]-lines[1])/4;
+      if(lines[0]-y<span*.51||lines[0]-y>span*.64||unit<pitch*.53||unit>pitch*.94||
+        lines[1]-lines[0]<unit*1.09||lines[1]-lines[0]>unit*1.7||
+        lines[6]-lines[5]<unit*1.15||lines[6]-lines[5]>unit*2.1||
+        lines.slice(2,6).some((v,i)=>Math.abs(v-lines[i+1]-unit)>unit*.20))continue;
+      const cuts=lines.slice(1).map((end,j)=>{
+        const start=lines[j],out=[];
+        let first=-1;
+        for(let i=Math.max(1,Math.floor(x-.08*span));i<x+span*.565;i++){
+          let hit=0;
+          for(let v=start+1;v<end;v++){
+            const n=Math.round(mappedY(rows,i,v))*w+i;
+            if(ink[n]||ink[n-1]||ink[n+1])hit++;
+          }
+          if(hit>=(end-start-1)*.84){if(first<0)first=i;}
+          else if(first>=0){
+            if(i-first<span*.022)out.push(Math.round((i+first-1)/2));
+            first=-1;
+          }
+        }
+        return out;
+      });
+      // Three inner dividers must repeat over all five pairs. The two
+      // outer borders and the gutter before inspection span all six rows.
+      function chain(lo,hi,start,sloped=false){
+        const candidates=[];
+        for(const end of cuts.at(-1)){
+          if(end<x+span*lo||end>x+span*hi)continue;
+          const run=[end];
+          for(let j=4;j>=start;j--){
+            const options=cuts[j].filter(a=>Math.abs(a-run[0])<span*.010);
+            if(options.length!==1)break;
+            run.unshift(options[0]);
+          }
+          if(run.length===6-start&&(sloped||Math.max(...run)-Math.min(...run)<span*.022))candidates.push(run);
+        }
+        return candidates.length===1?candidates[0]:null;
+      }
+      function insetBorder(){
+        // The left edge can lean inwards. Follow the measured stroke
+        // from the code row through every pair. Reject ambiguous paths.
+        let runs=cuts[0].filter(v=>v>x+.025*span&&v<x+.075*span).map(v=>[v]);
+        for(let i=1;i<cuts.length;i++){
+          runs=runs.flatMap(run=>cuts[i].filter(u=>Math.abs(u-run.at(-1))<span*.006)
+            .map(u=>[...run,u]));
+          if(runs.length>4)return;
+        }
+        return runs.length===1?runs[0]:null;
+      }
+      // The code row is taller. On a receding sheet its left stroke can
+      // span several columns. Follow the slope of the five adjacent edges
+      // and require the first boundary itself for the full row height.
+      function recedingEdge(){
+        const lower=chain(-.025,.025,1,true);
+        if(!lower)return;
+        const centers=lines.slice(1).map((t,i)=>(t+lines[i])/2);
+        const slope=(lower[4]-lower[0])/(centers[5]-centers[1]);
+        if(Math.abs(slope)<.09||Math.abs(slope)>.25||
+          lower.some((u,i)=>Math.abs(u-lower[0]-slope*(centers[i+1]-centers[1]))>2))return;
+        const candidates=[];
+        const start=Math.round(lower[0]+slope*(centers[0]-centers[1]));
+        for(let col=start-3;col<=start+3;col++){
+          let count=0;
+          for(let v=lines[0]+1;v<lines[1];v++){
+            const i=Math.round(col+slope*(v-centers[0]));
+            if(i<1||i>=w-1)return;
+            const n=Math.round(mappedY(rows,i,v))*w+i;
+            if(ink[n]||ink[n-1]||ink[n+1])count++;
+          }
+          if(count>=(lines[1]-lines[0]-1)*.93)candidates.push(col);
+        }
+        if(!candidates.length||candidates.at(-1)-candidates[0]!==candidates.length-1)return;
+        return [candidates.at(-1),...lower];
+      }
+      let left=inset?insetBorder():chain(-.065,.025,0);
+      const receding=!left&&!inset;
+      if(receding)left=recedingEdge();
+      const right=inset?chain(.495,.53,0):chain(.425,.485,0);
+      const next=inset?chain(.53,.56,0):chain(.486,.54,0);
+      const shift=inset?.04:0;
+      const a=chain(.045+shift,.145+shift,1),b=chain(.17+shift,.26+shift,1),c=chain(.29+shift,.392+shift,1);
+      if(!left||!right||!next||!a||!b||!c)continue;
+      if(!right.every((r,i)=>next[i]-r>span*.016&&next[i]-r<span*.044&&
+        r-left[i]>span*.44&&r-left[i]<span*.54))continue;
+      if(!a.every((u,i)=>{
+        const l=left[i+1],d=right[i+1]-l;
+        return u>l+d*.16&&u<l+d*.33&&b[i]>l+d*.40&&b[i]<l+d*.56&&
+          c[i]>l+d*.63&&c[i]<l+d*.81&&b[i]-u>d*.12&&c[i]-b[i]>d*.12;
+      }))continue;
+      if(cuts[0].some(u=>u>left[0]+span*.04&&u<right[0]-span*.02&&Math.abs(u-a[0])>span*.009))continue;
+      if(!rows.every((r,i)=>{
+        const from=left[Math.min(i,5)],to=right[Math.min(i,5)];
+        const q=[0,0,0,0];
+        for(let u=from;u<to;u++){
+          const v=Math.round(mappedY(rows,u,r.y)),p=v*w+u;
+          if(ink[p]||ink[p-w]||ink[p+w]||ink[p-2*w]||ink[p+2*w])
+            q[Math.floor(4*(u-from)/(to-from))]++;
+        }
+        return Math.min(...q)>(to-from)*.15;
+      }))continue;
+      function cell(l,r,j,pad,dy){
+        return {x:l+pad,y:lines[j]+dy,width:r-l-2*pad,height:lines[j+1]-lines[j]-2*dy,map:rows};
+      }
+      const specManagementNumber=cell(a[0],right[0],0,receding?3:4,Math.max(2,Math.floor((lines[1]-lines[0])*.12)));
+      const seatingCapacity=cell(a[3],b[3],4,receding?3:4,receding?3:2);
+      if(receding)seatingCapacity.receding=true;
+      if(specManagementNumber.height>=14&&seatingCapacity.height>=12)
+        hits.push({specManagementNumber,seatingCapacity});
+    }
+    if(hits.length===1)return hits[0];
+  }
+  return Object.freeze({detect,plan,paperFrames,mappedY,localLegacyCells});
 });

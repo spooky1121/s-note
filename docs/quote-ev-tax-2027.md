@@ -1,11 +1,11 @@
-> 이 문서는 v2.409 이전 방식의 기록입니다. 신규 고객 견적에는 [고객 견적용 친환경차·공채 기준](quote-rules.md)이 적용되며 전기차 감면액을 자동 차감하지 않습니다.
+# 전기차 취득세 감면 보조 계산 경로
 
-# Quote EV acquisition-tax estimate (2026-12-31)
+고객 견적 화면은 [고객 견적용 친환경차·공채 기준](quote-rules.md)을 따른다. v2.409 이전의 차명 목록 보조 함수 `quoteEvTax`는 화면 합계를 계산하지 않는다.
 
-- Customer sales quote only. Inventory purchase-tax and taxable-base data are unchanged.
-- Existing quote is an ordinary non-business passenger-car estimate (sale price × 7%). It is not an actual tax assessment.
-- Local Tax Special Treatment Restriction Act Art. 66(4): verified maximum KRW 1,400,000 through 2026-12-31. For 2027, user requested the same cap as a provisional quote assumption until promulgation is verified. The printed amount is labelled provisional and registration date must be checked.
-- Official Ministry of Trade, Industry and Resources notice 2026-160 (2026-12-18), Appendix 5, sheet 2: 883 source rows, of which 732 were active on 2026-12-31. See the JSON for source URL and original XLSX SHA-256. Exclusion and effective dates are respected. The list contains model names, not registration-format codes. Manufacturer + model/trim exact matching after limited aliases; only recognizable ordinary passenger BEV families; no fuzzy matches, trucks, microcars, mixed-powertrain names, or conflicting dated entries. Unmatched vehicles retain existing quote behavior. Existing manual EV deduction disables the automatic estimate.
-- Both own and shared quotes use the same totals function. No tax data is stored to vehicles. If catalog loading fails, retain existing estimate.
-- On official 2027 promulgation: update the date/cap rules, verified catalog if superseded, labels, tests and cache version. Do not infer legal eligibility from this estimate.
-- Run `node tests/quote-ev-tax.test.mjs`; test uses real catalog and synthetic quote form fields, not customer data. Browser/production tax assessment not certified.
+- 같은 고시의 확인일 갱신은 [고객 견적 재검증 절차](quote-rules.md#고객-견적의-동일-고시-재검증)를 따른다. 두 경로 모두 `assets/quote-ev-tax.mjs`에서 고객 취득일별 법정 상한과 목록 확인 기간을 따로 조회한다. 2027년 임시 상한은 폐기했다.
+- 구 함수의 `quoteOn`은 이전 호출 형식과의 호환을 위해 받는다. 고객 취득일 `acquiredOn`이 있으면 우선 사용한다. 실제 견적 화면에서는 취득일이 비어 있으면 감면하지 않는다.
+- 개인 차량과 공유 차량의 견적 모두 `quote-transfer-ui.js`에서 `quoteRelief`를 호출한다. 두 날짜가 있고 이전등록일이 고객 취득일보다 빠르면 화면에는 날짜가 맞지 않는 이유를 안내하고 구 함수는 `date-review`를 반환한다. 두 경로 모두 이때 자동 차감액은 0원이다. 법률 제22178호 제66조제4항 개정 내용과 부칙 제1조·제4조에 따른 취득일별 상한 및 적용 한계는 [고객 견적 기준](quote-rules.md)에 정리했다.
+- 수동 감면을 비용으로 넣으면 화면은 비용 항목명으로 이를 확인한다. 구 함수에는 호출자가 `manualDeduction: true`를 전달해야 한다. 이 처리는 자동 감면과 수동 감면을 함께 빼는 것을 막으며 매입취득세나 기존 저장 차량을 수정하지 않는다.
+- `loadQuoteEvCatalog()`는 산업통상부고시 제2026-160호의 전기차 차명 목록과 검증된 인증 제원표를 함께 읽는다. 차명 후보가 있어도 인증 제원이 누락되거나 일치하지 않으면 차감하지 않는다. 기존 보조 계산의 10원 단위 처리 방식은 유지한다.
+- 2027년 1월 1일 기준 별표 5의 전기차 883행 중 732행이 유효하다. 같은 제원의 원본 행을 합친 CSV에서는 858행 중 707행이 유효하다. 제조사·차명·적용일·제외일은 원본 행 번호를 기준으로 대조한다.
+- 검증 명령은 `node tests/quote-ev-tax.test.mjs` 및 `node tests/quote-ev-2027.browser.cjs`이다. 브라우저 시험은 합성 계정과 차량, 실제 내장 제원표를 사용한다.

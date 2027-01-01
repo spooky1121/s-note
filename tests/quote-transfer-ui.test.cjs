@@ -7,10 +7,10 @@ const createUI = require('../assets/quote-transfer-ui.js');
 function setup(t, options = {}) {
   const rows = ['acquisition','bond'].map(key =>
     '<tr><td></td><td></td><td><input id="quote-' + key + '" aria-label="' + key + '"></td></tr>');
-  const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>');
+  const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>', {runScripts:'outside-only'});
   const {document} = window;
   const registry = {
-    regions:['가상도'], versions:{eco:'eco-v1',bond:'bond-v1'},
+    regions:['가상도'], versions:{eco:options.ecoVersion || 'eco-v1',bond:'bond-v1'},
     matchEco:options.matchEco || (input => ({status:input.model === '가상차' && input.technology === 'BEV' ? '가능' : '확인 필요',reason:'합성 자료'})),
     calculateBond:options.calculateBond || (input => ({
       faceWon:input.region === '가상도' ? 500000 : null,
@@ -190,11 +190,13 @@ test('registry periods use acquisition for the tax indicator and registration fo
 });
 
 test('only a confirmed registry row in the verified period reduces tax, with no duplicate manual relief',async t=>{
-  const {ui,input,window}=setup(t,{matchEco:v=>({
-    status:v.tires || '확인 필요',technology:'BEV',source:'합성 제원표',reason:'합성'
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,window}=setup(t,{ecoVersion:manifest.eco,matchEco:v=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:v.tires || '확인 필요',technology:'BEV',source:'합성 제원표',reason:'합성'
   })});
   await ui.start({saleWon:30000000});
   input('category','passenger'); input('use','private'); input('technology','BEV');
+  input('make','테슬라'); input('name','Model 3 Long Range');
   input('acquiredOn','2026-12-31');
   for (const status of ['유력','확인 필요','불가능']) {
     input('tires',status);
@@ -214,9 +216,138 @@ test('only a confirmed registry row in the verified period reduces tax, with no 
   assert.equal(ui.snapshot().taxWon,0);
   assert.equal(ui.snapshot().tax.discountWon,700000);
   input('acquiredOn','2027-01-01');
-  assert.equal(ui.snapshot().taxWon,700000);
+  assert.equal(ui.snapshot().taxWon,0);
+  ui.setSale(40000000);
+  assert.equal(ui.snapshot().taxWon,1900000);
+  assert.equal(ui.snapshot().bondWon,444000);
+  assert.equal(ui.snapshot().evStatus,'확정');
+  input('transferDate','2026-12-31');
+  assert.equal(ui.snapshot().taxWon,2800000);
+  assert.equal(ui.snapshot().evStatus,'확인 필요');
+  const text = window.document.querySelector('.snote-transfer-result').textContent;
+  assert.match(text,/이전등록일이 고객 취득일보다 빠릅니다/);
+  assert.doesNotMatch(text,/확인 필요/);
+  assert.equal(ui.snapshot().basis.acquiredOn,'2027-01-01');
+  assert.equal(ui.snapshot().bondWon,444000);
+  input('transferDate','2027-01-01');
+  assert.equal(ui.snapshot().taxWon,1900000);
+  for(const value of ['전기차 감면','전기차 취득세 감면','전기 자동차 취득세 감면액','ＥＶ 취득세 감면 금액']){
+    label.value=value;ui.syncDeduction();
+    assert.equal(ui.snapshot().taxWon,2800000);
+    assert.equal(ui.snapshot().tax.discountWon,0);
+    label.value='할인';ui.syncDeduction();
+    assert.equal(ui.snapshot().taxWon,1900000);
+  }
+  for(const value of ['차량 할인','취득세 감면','전기차 할인','전기차 감면 확인비','수수료']){
+    assert.equal(ui.isEvReliefLabel(value),false);
+  }
+  input('acquiredOn','2027-01-02');
+  assert.equal(ui.snapshot().taxWon,2800000);
+  assert.equal(ui.snapshot().evStatus,'확인 필요');
+  input('transferDate','');
   assert.equal(ui.snapshot().evStatus,'유력');
   input('saleWon','');
   assert.equal(ui.snapshot().taxWon,null);
   assert.equal(ui.snapshot().bondWon,null);
+});
+
+test('an inferred registration needs fresh original comparison before BEV relief, and the comparison cannot replace legal eligibility',async t=>{
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,get}=setup(t,{ecoVersion:manifest.eco,matchEco:v=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:v.tires || '가능',technology:'BEV',source:'합성 제원표',reason:'합성'
+  })});
+  const car={registrationEvidence:{assisted:true,make:'테슬라',name:'Model 3 Long Range',format:'003',
+    category:'passenger',use:'private',technology:'BEV'}};
+  const open=async()=>{await ui.start({saleWon:40000000,car});input('acquiredOn','2027-01-01');};
+  await open();
+  const check=(won,discount)=>{
+    assert.equal(ui.snapshot().taxWon,won);
+    assert.equal(ui.snapshot().tax.discountWon,discount);
+    assert.equal(ui.snapshot().bondWon,444000);
+  };
+  check(2800000,0);
+  assert.equal(ui.snapshot().eco.pendingComparison,true);
+  input('registrationCompared',true);
+  check(1900000,900000);
+  input('tires','유력');
+  check(2800000,0);
+  input('tires','가능');
+  for(const key of ['name','make','format','model','technology']){
+    input('registrationCompared',true);
+    check(1900000,900000);
+    input(key,get(key).value);
+    assert.equal(get('registrationCompared').checked,false);
+    check(2800000,0);
+  }
+  input('registrationCompared',true);
+  await open();
+  check(2800000,0);
+  await ui.start({saleWon:40000000});
+  assert.equal(get('registrationCompared'),null);
+});
+
+test('shared and unsaved assisted quotes need fresh comparison without reading private evidence',async t=>{
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,get,window}=setup(t,{ecoVersion:manifest.eco,matchEco:()=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:'가능',technology:'BEV',source:'합성 제원표'
+  })});
+  const open=async(car,identity=car)=>{
+    await ui.start({car,identity,saleWon:40000000});
+    for (const [key,value] of Object.entries({technology:'BEV',category:'passenger',use:'private',acquiredOn:'2027-01-01'}))
+      input(key,value);
+  };
+  function check(tax){
+    assert.equal(ui.snapshot().taxWon,tax);
+    assert.equal(ui.snapshot().bondWon,444000);
+  }
+  // Shared document projections intentionally omit the registration record.
+  const shared=Object.freeze({id:'sc:00000000-0000-4000-8000-000000000001',make:'테슬라',model:'Model 3 Long Range'});
+  await open(shared);
+  check(2800000);
+  assert.equal(ui.snapshot().eco.pendingComparison,true);
+  input('registrationCompared',true);
+  check(1900000);
+  input('acquiredOn','2027-01-02');
+  check(2800000);
+  await open(shared);
+  check(2800000);
+  assert.equal(get('registrationCompared').checked,false);
+
+  const car=Object.freeze({id:'owned',make:shared.make,model:shared.model,
+    costs:Object.freeze({acquisitionTax:0}),inventoryAcquisitionTax:Object.freeze({mode:'confirmed'})});
+  const detail=window.document.createElement('section');
+  detail.innerHTML='<div id="zc-auto-reg-overlay"><div class="zc71-fields"></div></div>'+
+    ['model','registrationFormat','manufactureYearMonth'].map(k=>'<input id="zc-auto-reg-'+k+'">').join('')+
+    '<div class="vehicle-vin-field"><button id="detail-vin-autofill"></button></div>'+
+    '<input id="detail-registration-format"><input id="detail-manufacture-year-month">';
+  window.document.body.append(detail);
+  const view={car};
+  Object.assign(window,{currentUser:{role:'dealer'},snoteVehicleViewContext:()=>view,
+    snoteVehicleSameView:v=>v===view,canManageCar:row=>row===car,isAccountant:()=>false});
+  for(const script of ['registration-tax-review','registration-detail']){
+    window.eval(require('node:fs').readFileSync(require.resolve('../assets/'+script+'.js'),'utf8'));
+  }
+  const api=window.SnoteRegistrationDetail;
+  api.bind(car);
+  const field=detail.querySelector('#detail-registration-format');
+  field.value='EX-3';
+  // The main form owns the format. The separate review may have no other edits.
+  api.populate({data:{registrationFormat:field.value},assisted:true});
+  await open(car,{...car,registrationFormat:field.value});
+  check(2800000);
+  assert.equal(get('registrationCompared').checked,false);
+  input('registrationCompared',true);
+  check(1900000);
+  const patch=api.patch(car);
+  assert.equal(patch.registrationEvidence.assisted,true);
+  assert.equal(patch.registrationEvidence.format,'EX-3');
+  assert.deepEqual(Object.keys(patch),['registrationEvidence']);
+  api.reset();
+  await open({...car,...patch});
+  check(2800000);
+  await open(car);
+  assert.equal(get('registrationCompared'),null);
+  check(1900000);
+  assert.equal(car.costs.acquisitionTax,0);
+  assert.equal(car.inventoryAcquisitionTax.mode,'confirmed');
 });

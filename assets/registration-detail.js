@@ -25,7 +25,7 @@
   const inputs = Object.fromEntries(Object.keys(review.read()).map(k=>[k,k==='name'?field('model'):control(k)]).filter(([,el])=>el));
   const dateKeys = ['modelYear','firstRegistrationDate'];
   const norm = value => String(value ?? '').normalize('NFKC').replace(/\s/g,'').toUpperCase();
-  let owner, initial, initialInput;
+  let owner, initial, initialInput, assisted=false;
   function allowed(){
     return owner && snoteVehicleSameView(owner) && ['admin','dealer'].includes(currentUser?.role) &&
       !window.SnoteSharedVehicleDetail?.active() && canManageCar(owner.car);
@@ -48,7 +48,7 @@
   }
   for (const k of ['registrationFormat','manufactureYearMonth'])field(k).addEventListener('input',sync);
   function reset(){
-    owner=initial=initialInput=null;
+    owner=initial=initialInput=null;assisted=false;
     toggle.hidden=true;
     expand(false);
     field('model').value='';
@@ -75,6 +75,10 @@
     if(toggle.hidden)expand(false);
     return !panel.hidden&&Object.entries(review.read()).some(([key,v])=>key!=='manufactureYear'&&(v===''||v==null));
   }
+  // A quote can open directly from the current draft before patch() runs.
+  function needsComparison(car){
+    return assisted && owner?.car===car && !!allowed();
+  }
   function patch(car){
     if(!allowed()||car!==owner.car||!initial)return null;
     const data=review.read(), changes={};
@@ -89,8 +93,12 @@
       invalid?.focus();
       throw Error('자동차 등록증 추출 항목의 형식과 상충값을 확인해 주세요.');
     }
-    if(!changed.length||!car.registrationEvidence&&!changed.some(k=>inputs[k]))return null;
+    // The shared format control can be the only change on a legacy car.
+    // Preserve its comparison marker without touching the purchase record.
+    if(!changed.length||!car.registrationEvidence&&!changed.some(k=>inputs[k])&&
+       !(assisted&&changes.format))return null;
     const result={...car.registrationEvidence,...changes};
+    if(assisted)result.assisted=true;
     // Format and production month are shared with the existing edit form.
     // Include them even when the scan confirmed an already filled control.
     for(const key of ['format','manufactureYearMonth'])if(data[key])result[key]=data[key];
@@ -103,8 +111,9 @@
     }
     return patch;
   }
-  function populate({data,derived},zero){
+  function populate({data,derived,assisted:compared},zero){
     if(!allowed())return false;
+    if(compared)assisted=true;
     const before=review.read(), kept=Object.entries(inputs).filter(([,input])=>input.value!=='').map(([k,input])=>[k,input.value]);
     review.populate(data,zero,derived);
     if(data.model)field('model').value=data.model;
@@ -140,5 +149,5 @@
   }
   reset();
   for(const event of ['snote:auth-reset','pagehide'])window.addEventListener(event,reset);
-  window.SnoteRegistrationDetail=Object.freeze({bind,update,reset,populate,patch,prepare,verified,sync});
+  window.SnoteRegistrationDetail=Object.freeze({bind,update,reset,populate,patch,prepare,verified,sync,needsComparison});
 })();

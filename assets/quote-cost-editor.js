@@ -20,8 +20,9 @@
  const lookup=new Map();
  for(const preset of presets)for(const label of [preset.label,...preset.aliases])lookup.set(normalize(label),preset);
  const states=new Map();
- let committing=false;
- const presetFor=value=>lookup.get(normalize(value))||null;
+ let committing=false,warning;
+ const presetFor=value=>lookup.get(normalize(value))||
+  (window.SnoteQuoteTransferUI?.isEvReliefLabel?.(value)?lookup.get('전기차감면'):null);
  const canonical=value=>presetFor(value)?.label||'custom:'+normalize(value);
  const negative=value=>/^[-−]/u.test(String(value||'').trimStart());
  function bound(control,limit){
@@ -34,7 +35,23 @@
   state.guide.setAttribute('aria-label',`${state.label.value||state.defaultLabel} 안내`);
   state.amount.setAttribute('aria-label',state.label.value||state.defaultLabel);
  }
- function totals(){if(typeof window.updateQuoteTotals==='function')window.updateQuoteTotals();window.SnoteDocumentViewport?.refresh();}
+ function warnEvRelief(){
+  if(!warning)return;
+  let missing=false,charged=0;
+  for(const {label,amount} of states.values()){
+   if(presetFor(label.value)?.label!=='전기차 감면')continue;
+   if(!/\d/u.test(amount.value))missing=true;
+   else if(/[1-9]/u.test(amount.value))charged++;
+  }
+  const notes=[];
+  if(missing)notes.push('전기차 감면액이 비어 있습니다. 자동 감면은 적용되지 않습니다.');
+  if(charged>1)notes.push('전기차 감면이 여러 번 차감됩니다. 중복 항목을 확인해 주세요.');
+  if(charged&&Object.hasOwn(window.SnoteQuoteTransferUI?.snapshot?.()?.manual||{},'taxWon'))
+   notes.push('직접 입력한 취득세에 전기차 감면이 이미 포함됐는지 확인해 주세요.');
+  const text=notes.join(' ');
+  if(warning.textContent!==text){warning.textContent=text;warning.hidden=!text;}
+ }
+ function totals(){if(typeof window.updateQuoteTotals==='function')window.updateQuoteTotals();warnEvRelief();window.SnoteDocumentViewport?.refresh();}
  function commit(state){
   if(state.composing)return false;
   bound(state.label,24);bound(state.guide,60);
@@ -87,13 +104,22 @@
     else if(negative(event.data)||event.inputType==='insertFromPaste')state.autoMinus=false;
    },true);
   }
+  const costs=paper.querySelector('.q8-cost-section');
+  if(costs){
+   warning=document.createElement('p');warning.id='quote-ev-fee-warning';warning.hidden=true;
+   warning.setAttribute('role','status');warning.setAttribute('aria-atomic','true');
+   warning.setAttribute('data-html2canvas-ignore','true');costs.append(warning);
+   costs.addEventListener('input',event=>{if(!event.isComposing)warnEvRelief();});
+   costs.addEventListener('compositionend',warnEvRelief);
+   costs.addEventListener('click',event=>{if(event.target.closest('.snote-quote-estimate-reset'))warnEvRelief();});
+  }
  }
  function reset(){
   install();
   for(const state of states.values()){
    state.label.value=state.defaultLabel;state.guide.value=state.defaultGuide;state.canonical=state.defaultLabel;state.autoMinus=false;state.composing=false;sync(state);
   }
-  window.SnoteDocumentViewport?.refresh();
+  warnEvRelief();window.SnoteDocumentViewport?.refresh();
  }
  function commitAll(){
   install();if(committing)return;committing=true;

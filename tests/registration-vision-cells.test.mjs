@@ -271,3 +271,146 @@ test('a clipped high-roof van badge needs matching body code, seats and fuel',()
   assert.equal(badge('YYAB9-Z',11),'카니발 하이리부진');
   assert.equal(badge('YPHAB9-Z',11,'휘발유'),'카니발 하이리부진');
 });
+
+test('a voltage in the printed cylinder column disqualifies a battery capacity even if fuel OCR fails',()=>{
+  const old=[['17배기량','127','18정격출력','170/4000'],['21기동수','635','기통2연료의 종류','6.1']];
+  const recent=[['18배기량또는','구동축전지 용량','183','cc, (Ah), [Ah]'],
+    ['20기통수'],['(구동축전지정격전압)','365 기통, (V), [kW]'],
+    ['21연료의종류및에너지소비효율','저기','5.4']];
+  for(const lines of [old,recent]){
+    for(const input of [{pages:[page(lines)]},{text:lines.map(row=>row.join(' ')).join('\n')}]){
+      const {extra,e}=read(input);
+      assert.equal(e.displacementCc,null);
+      assert.equal(extra.displacementCc,null);
+      assert.equal(extra.cylinderCount,null);
+      assert.equal(extra.meta.source.displacementCc,undefined);
+      assert.equal(extra.meta.confidence.displacementCc,undefined);
+      assert.equal(e.fuelType,null);
+    }
+  }
+  const motor=read({pages:[page([['17배기량','998cc'],['21기통수','3기통','22연료의 종류','휘발유']])]});
+  assert.equal(motor.e.displacementCc,998);
+  const noisy=read({pages:[page([['배기량','1998cc'],['승차정원','5명'],['기통수','4기통'],['비고','635기통']])]});
+  assert.equal(noisy.e.displacementCc,1998);
+});
+
+test('a damaged unleaded badge requires the two labelled fuel baselines, cc and no conflicts',()=>{
+  const grid=(name='희발유(무연)',rate='(연비: 12.0 km/L)',caption='연료의종류',volume='1998cc',model='승용가상차')=>{
+    const doc=page([['차명',model],['제원관리번호',code],['승차정원','5명'],['배기량',volume],
+      ['21기통수','4기통22'+caption,name],[[rate,-55]]]);
+    const fuel=doc.blocks[1].paragraphs[0].words[0].boundingBox.vertices;
+    const cost=doc.blocks[0].paragraphs[0].words[0].boundingBox.vertices;
+    const dx=fuel[0].x-cost[0].x;
+    for(const pt of cost)pt.x+=dx;
+    return read({pages:[doc]}).e.fuelType;
+  };
+  assert.equal(grid(),'휘발유(무연)');
+  for(const args of [['희발유'],['참고발유(무연)'],[undefined,'(연비: 9.5 km/kWh)'],
+    [undefined,undefined,'비고'],[undefined,undefined,undefined,'200Ah'],
+    [undefined,undefined,undefined,undefined,'가상차 하이브리드']])
+    assert.equal(grid(...args),null);
+});
+
+test('an imported car may have a printed letter in the third position only in the supported importer class',()=>{
+  // 국토교통부고시 제2025-755호 별표 1·4. Invented examples only.
+  const imported = '07Z-2-00001-0002-1219';
+  const parse = text => read({text:'⑪제원관리번호 '+text});
+  for (const value of [imported,imported.replace('Z','J'),imported.replace('Z','P')]) {
+    const {extra,e} = parse(value);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,value);
+  }
+  for (const value of ['07I','07O','07Q','17Z','0Z7','0ZP'].map(s=>s+imported.slice(3)).concat([
+    imported.replace('-2-','-1-'),imported.replace('-1219','-1519'),imported.replace('-1219','-0219'),
+    imported.slice(0,-1),imported+'1',imported+' 연락처',imported+'\n제원관리번호 '+code
+  ])) {
+    const {extra,e} = parse(value);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,null);
+  }
+});
+
+test('a fused approval caption or displaced marker needs a single strong separately measured code',()=>{
+  const scan = (top,caption,options={})=>{
+    const {value=code,score=.98,dx=0,dy=0,other,text}=options;
+    const words = [];
+    function add(word,x,right,y,confidence=.98){
+      words.push({symbols:[...word].map(text=>({text})),confidence,boundingBox:{vertices:box(x,right,y)}});
+    }
+    add(top,20,160,40,options.labelScore);
+    if (caption) {
+      if (Array.isArray(caption)) add(caption[0],0,18,62);
+      add(typeof caption==='string'?caption:caption[1],22,166,62,options.captionScore);
+    }
+    add(value,206+dx,408+dx,(caption?62:40)+dy,score);
+    if (other) add(other,420,500,62);
+    return read({text,pages:[{blocks:[{paragraphs:[{words}]}]}]});
+  };
+  const exact = '(형식승인번호)';
+  for (const [top,caption] of [
+    ['12제원관리번호형식승인번호',null],['제원관리번호',['11',exact]],['제원관리번호','1제원승인번호)'],
+    ['재원관리번호',exact],['0제원관리번호',exact],['02제원관리번호',exact]
+  ]) {
+    const {extra,e} = scan(top,caption);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,code);
+  }
+  for (const [top,caption,options] of [
+    ['재원관리번호','(기타)',{}],['제원관리번호','1제원승인번호)',{score:.97}],
+    ['12제원관리번호형식승인번호',null,{score:.94}],['재원관리번호',exact,{captionScore:.65}],
+    ['재원관리번호',exact,{labelScore:.75}],['재원관리번호',exact,{value:code.slice(1)}],
+    ['재원관리번호',exact,{other:'소유자'}],['재원관리번호',exact,{other:'연락처'}],
+    ['재원관리번호',exact,{other:code}],['재원관리번호',exact,{dy:80}],['재원관리번호',exact,{dx:250}],
+    ['재원관리번호',exact,{dx:-80}],['재원관리번호',exact,{text:'제원관리번호 '+code.slice(0,-1)+'5'}]
+  ]) {
+    const {extra,e} = scan(top,caption,options);
+    for (const record of [extra,e]) assert.equal(record.specManagementNumber,null);
+  }
+  assert.equal(read({text:'재원관리번호\n(형식승인번호) '+code}).e.specManagementNumber,null);
+});
+
+function headerWords(lines) {
+  const words=lines.flatMap(([y,parts])=>parts.map(([s,x,c=.98,h=24])=>{
+    const vertices=[{x,y},{x:x+12*s.length,y},{x:x+12*s.length,y:y+h},{x,y:y+h}];
+    return {confidence:c,boundingBox:{vertices},symbols:[...s].map(text=>({text}))};
+  }));
+  return read({pages:[{blocks:[{paragraphs:[{words}]}]}],text:''}).e;
+}
+
+test('measured split manufacture headings keep code, year-month and Korean model independent',()=>{
+  const line=[['④',5],['차',25],['명짚',102],['랭글러',154],['⑤',385],['형식',410],['및',450],
+    ['제작',470],['연',505],['JL74',593],['2023-02',810]];
+  for(const last of ['연','연원','연월']) {
+    const row=line.map(([s,x])=>[s==='연'?last:s,x]);
+    const e=headerWords([[100,row]]);
+    assert.equal(e.registrationFormat,'JL74');
+    assert.equal(e.manufactureYearMonth,'2023-02');
+    assert.equal(e.modelYear,null);
+    assert.equal(e.model,'짚 랭글러');
+  }
+  for (const date of ['2023-13','2023-00','2023-02-18','2023','2023-2?']) {
+    const e=headerWords([[100,[...line.slice(0,-1),[date,810]]]]);
+    assert.equal(e.manufactureYearMonth,null);
+  }
+  const other=headerWords([[100,line.slice(0,-1)],[175,[['최초등록일',450],['2023-02',810]]]]);
+  assert.equal(other.manufactureYearMonth,null);
+});
+
+test('model-year caption split onto an upper line must be inside the empty column',()=>{
+  const title=[['④',5],['차',32],['명',103],['BMW',160],['X5',209],['2F91',620],['2018',805]];
+  const head=[['형식',420],['및',465],['연식',508]];
+  const e=headerWords([[80,head],[100,title]]);
+  assert.equal(e.registrationFormat,'2F91');
+  assert.equal(e.modelYear,'2018');
+  assert.equal(e.model,'BMW X5');
+  for (const caption of [[30,head],[80,head.map(([s,x])=>[s,x+260])]]) {
+    assert.equal(headerWords([caption,[100,title]]).registrationFormat,null);
+  }
+});
+
+test('a tall detached edge after a full year is not an extra digit in box five',()=>{
+  const title=[['④',2],['차',32],['GV70',189],['⑤',370],['형식',400],['및',438],['모델',470],
+    ['연도',505],['JK2',600],['-',639],['A',655],['2025',820]];
+  const e=headerWords([[90,[...title,['1',945,.62,41]]]]);
+  assert.equal(e.model,'GV70');
+  assert.equal(e.modelYear,'2025');
+  assert.equal(e.registrationFormat,'JK2-A');
+  assert.equal(headerWords([[90,[...title,['1',870]]]]).modelYear,null);
+});

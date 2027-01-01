@@ -8,10 +8,11 @@
   'use strict';
   // Check docs/inventory-acquisition-tax.md before extending or replacing a period.
   const rules = Object.freeze({
-    id: 'kr-inventory-2025-v1', reviewedOn: '2026-12-30', from: '2025-01-01',
-    inventoryUntil: '2027-12-31', lightUntil: '2027-12-31', electricUntil: '2026-12-31',
+    id: 'kr-inventory-2025-v1', reviewedOn: '2027-01-01', from: '2025-01-01',
+    inventoryUntil: '2027-12-31', lightUntil: '2027-12-31', electricUntil: '2029-12-31',
+    electricVerifiedThrough: '2027-01-01',
     minimumBaseWon: 500000, exemptionWon: 2000000, remainingPercent: 15,
-    electricCapWon: 1400000, lightPassengerCapWon: 750000,
+    lightPassengerCapWon: 750000,
     nonBusiness: Object.freeze({passenger:7, van:5, truck:5, special:5, lightPassenger:4, lightVan:4, lightTruck:4}),
     businessRate: 4
   });
@@ -61,6 +62,13 @@
     const standardApplied = !exception && standardWon != null && actual < standardWon;
     return {baseWon:standardApplied ? standardWon : actual, standardApplied};
   }
+  // 지방세특례제한법 제66조제4항, 법률 제22178호. A checked
+  // eligibility declaration is separate from the statutory maximum.
+  function electricCapWon(acquiredOn) {
+    if (!date(acquiredOn) || acquiredOn < rules.from || acquiredOn > rules.electricUntil) return 0;
+    if (acquiredOn <= '2026-12-31') return 1400000;
+    return acquiredOn <= '2027-12-31' ? 900000 : 700000;
+  }
   function calculate(input) {
     const {category, use, acquiredOn} = input;
     if (!date(acquiredOn)) throw Error('매입 날짜를 확인해 주세요.');
@@ -81,15 +89,16 @@
     if (baseWon <= rules.minimumBaseWon) { best = 0n; relief = 'minimum'; }
     if (input.stock === true && acquiredOn <= rules.inventoryUntil)
       consider(limited, exempt ? 'stockExempt' : 'stock85');
-    if (input.electric === true && acquiredOn <= rules.electricUntil)
-      consider(gross - BigInt(rules.electricCapWon) * 10000n, 'electric');
+    if (input.electric === true && acquiredOn <= rules.electricVerifiedThrough)
+      consider(gross - BigInt(electricCapWon(acquiredOn)) * 10000n, 'electric');
     if (input.lightRelief === true && acquiredOn <= rules.lightUntil) {
       if (category === 'lightPassenger' && use === 'private')
         consider(gross - BigInt(rules.lightPassengerCapWon) * 10000n, 'lightPassenger');
       if (category === 'lightVan' || category === 'lightTruck') consider(limited, 'lightCommercial');
     }
-    return Object.freeze({ruleId:rules.id, acquiredOn, rate, baseWon, standardApplied, gross100:Number(gross100),
+    const ruleId = acquiredOn < '2027-01-01' ? rules.id : 'kr-inventory-2027-v2';
+    return Object.freeze({ruleId, acquiredOn, rate, baseWon, standardApplied, gross100:Number(gross100),
       relief, amountWon:Number(best / 100000n * 10n)});
   }
-  return Object.freeze({calculate, rateFor, date, validWon, categories, exceptions, isLight, rules});
+  return Object.freeze({calculate, electricCapWon, rateFor, date, validWon, categories, exceptions, isLight, rules});
 });
