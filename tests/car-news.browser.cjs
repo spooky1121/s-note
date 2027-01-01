@@ -22,15 +22,58 @@ function newsBackend(role) {
     ? {data:{companyId:constants.COMPANY,owners:[],datasets:[]},error:null} : rpc(label,q);
   return state;
 }
+// Decode real bundled photos, including any lazy-loaded below the fold.
+// Inspect the closed summaries and the actual outbound anchors, not their wrappers.
+async function checkTiles(panel,width,count,kind) {
+  const tiles=panel.locator('.snote-car-news-list .snote-car-news-column a, .snote-car-news-list .snote-car-news-item summary');
+  await panel.page().mouse.move(0,0);
+  assert.equal(await tiles.count(),count,kind);
+  const sources=new Set();
+  for(let i=0;i<count;i++){
+    const tile=tiles.nth(i),image=tile.locator('img');
+    assert.equal(await image.count(),1,kind+' image '+i);
+    await image.scrollIntoViewIfNeeded();
+    const photo=await image.evaluate(async img=>{
+      await img.decode();
+      return {url:img.currentSrc,alt:img.getAttribute('alt'),width:img.naturalWidth,height:img.naturalHeight};
+    });
+    const url=new URL(photo.url);
+    assert.equal(url.origin,constants.ORIGIN);
+    assert.match(url.pathname,/^\/assets\/news\/[\w-]+\.webp$/);
+    assert.equal(photo.alt,'');
+    assert.ok(photo.width>0&&photo.height>0&&await image.isVisible(),kind+' decoded image '+i);
+    assert.ok(await tile.locator('.snote-car-news-title').isVisible(),kind+' visible headline '+i);
+    sources.add(url.pathname);
+  }
+  if(kind==='featured')assert.equal(sources.size,5,'different photos for the five featured stories');
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1),kind+' viewport fit');
+  const positions=await tiles.evaluateAll(nodes=>nodes.map(n=>{
+    const {left,right,top,bottom,width}=n.getBoundingClientRect();
+    return {left,right,top,bottom,width};
+  }));
+  const [a,b,c]=positions;
+  if(width>1000&&count>1){
+    assert.ok(b.left>=a.right-1&&Math.abs(a.top-b.top)<2,kind+' desktop columns');
+  }else if(width<=390&&(count===5||count===3)){
+    assert.ok(b.top>=a.bottom-1&&a.width>b.width*1.8,kind+' full-width lead story');
+    assert.ok(c.left>=b.right-1&&Math.abs(b.top-c.top)<2,kind+' two narrow columns');
+  }
+  if(process.env.NEWS_QA_DIR&&kind!=='featured'){
+    await panel.screenshot({path:process.env.NEWS_QA_DIR+'/news-'+kind+'-'+width+'.png',animations:'disabled'});
+  }
+}
 async function check(browser,width,role) {
   const state=newsBackend(role);
   const gate=deferred(), f=await boot(browser,state,'car-news-'+role,{width}), p=f.page;
   const urls=[],methods=[],errors=[];
   let fail=false,doc={updatedAt:'2027-01-05T02:00:00.000Z',items:[article(1),article(2),article(3),{...article(2),url:article(2).url+'?utm_source=test'}]};
   try {
+    p.on('request',req=>{
+      if(new URL(req.url()).pathname.startsWith('/assets/news/')&&req.headers().referer)errors.push('photo request sent a referrer');
+    });
     await f.context.route('**/*',r=>{
       const url=new URL(r.request().url());
-      if(url.origin==='https://article.example'){
+      if(url.origin==='https://article.example'||url.origin==='https://auto.example.org'){
         urls.push(url.href);
         return r.fulfill({contentType:'text/html',body:'<title>Mock source</title>'});
       }
@@ -77,6 +120,7 @@ async function check(browser,width,role) {
     assert.match(await items.first().innerText(),/업계.*|합성 자동차 소식 3/);
     assert.ok(await panel.evaluate(el=>el.parentElement.lastElementChild===el));
     await p.evaluate(()=>document.fonts.ready);
+    await checkTiles(panel,width,3,'tenant-3');
     const [a,b]=await items.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
     if(width>1000)assert.ok(b[0]>a[0]&&b[1]===a[1],'desktop horizontal');
     else assert.ok(b[1]>a[1]&&b[0]===a[0],'narrow stacked');
@@ -85,6 +129,12 @@ async function check(browser,width,role) {
     const top=items.first(),link=top.locator('a');
     assert.equal(await link.isVisible(),false);await top.locator('summary').click();
     assert.match(await top.innerText(),/가상 브리핑 요약 3/);
+    await top.locator('summary').press('Enter');
+    assert.equal(await link.isVisible(),false);
+    await top.locator('summary').press('Space');
+    assert.equal(await link.isVisible(),true);
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.NEWS_QA_DIR)await panel.screenshot({path:process.env.NEWS_QA_DIR+'/news-open-'+width+'.png',animations:'disabled'});
     assert.equal(await link.getAttribute('target'),'_blank');assert.deepEqual(urls,[]);
     const opened=f.context.waitForEvent('page');
     await link.click();const popup=await opened;await popup.waitForLoadState();
@@ -119,6 +169,7 @@ async function check(browser,width,role) {
     fail=false;doc={updatedAt:null,items:[]};
     await action('retry').click();await wait('empty');
     assert.equal(await featured.count(),5);
+    await checkTiles(panel,width,5,'featured');
     assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     if(process.env.NEWS_QA_DIR)await panel.screenshot({path:process.env.NEWS_QA_DIR+'/news-'+width+'.png'});
     assert.equal(await items.count(),0);assert.equal(await action('manage').isVisible(),role==='admin');
@@ -132,6 +183,7 @@ async function check(browser,width,role) {
     await action('refresh').click();await wait('ready');
     assert.equal(await panel.locator('[data-news-source="rss"] a').count(),5);
     assert.equal(await panel.locator('a[href^="https://www.molit.go.kr/"]').count(),1);
+    await checkTiles(panel,width,5,'rss');
     doc={updatedAt:null,items:[]};
     await action('refresh').click();await wait('empty');
     doc={updatedAt:null,items:[],columnsUnavailable:true};
@@ -149,6 +201,15 @@ async function check(browser,width,role) {
     assert.equal(await panel.locator('.snote-car-news-column a').getAttribute('href'),'https://auto.example.org/news');
     assert.equal(await items.count(),0);
     assert.deepEqual(urls,[article(3).url]);
+    await checkTiles(panel,width,1,'naver');
+    const photo=panel.locator('.snote-car-news-column a img');
+    await photo.scrollIntoViewIfNeeded();
+    const box=await photo.boundingBox(),articleWindow=f.context.waitForEvent('page');
+    await p.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    const original=await articleWindow;await original.waitForLoadState();
+    assert.equal(original.url(),doc.columns[0].url);
+    assert.equal(await original.evaluate(()=>window.opener===null&&document.referrer===''),true);
+    await original.close();
     if(role==='admin'){
       await action('manage').click();await action('add').click();
       for(const [name,value] of Object.entries(article(4))){
@@ -157,6 +218,14 @@ async function check(browser,width,role) {
         else await input.fill(value);
       }
       await action('save').click();await wait('ready');assert.equal(await items.count(),1);
+      await checkTiles(panel,width,1,'tenant-1');
+      for(const size of [2,4,5]){
+        doc.items=Array.from({length:size},(_,i)=>article(i+1));
+        doc.items[0].title='주행안전'.repeat(30);
+        doc.items[0].source='출처'.repeat(40);
+        await action('refresh').click();await wait('ready');
+        await checkTiles(panel,width,size,'tenant-'+size);
+      }
     }
     await p.evaluate(()=>window.dispatchEvent(new Event('snote:auth-reset')));
     assert.equal(await panel.count(),0);

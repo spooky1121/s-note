@@ -45,6 +45,40 @@ function fixture(t, canEdit = false) {
   return f;
 }
 
+function photos(f, count) {
+  const images = [...f.host.querySelectorAll('img')];
+  assert.equal(images.length, count);
+  assert.equal(f.host.querySelectorAll('.snote-car-news-caption').length, 1);
+  assert.equal(f.query('.snote-car-news-caption').textContent, 'AI 생성 대표 이미지');
+  return images.map(img => {
+    const url = new URL(img.src);
+    assert.equal(url.origin, f.w.location.origin);
+    assert.match(url.pathname, /^\/assets\/news\/(inspection|market|charging|winter|autonomous|keys|factory|finance|drive)\.webp$/);
+    assert.equal(url.search + url.hash, '');
+    assert.equal(img.alt, '');
+    assert.equal(img.getAttribute('loading'), 'lazy');
+    assert.equal(img.getAttribute('referrerpolicy'), 'no-referrer');
+    assert.equal(img.hasAttribute('srcset') || img.hasAttribute('onerror'), false);
+    return url.pathname.split('/').pop().split('.')[0];
+  });
+}
+
+test('tiles use fixed local topics, ignore incoming image paths and keep presentation out of the editor and cache', async t => {
+  const f = fixture(t, true);
+  f.read = () => bundle(
+    item(1, {category:'시세'}),
+    item(2, {category:'세제'}),
+    item(3, {category:'리콜'}),
+    item(4, {title:'완성차 공장 생산량 발표'}),
+    item(5, {title:'전기차 충전망 확대', photo:'https://private.example.org/ad.gif', imageUrl:'https://private.example.org/pixel'})
+  );
+  await f.mount();
+  assert.deepEqual(photos(f,5), ['charging','factory','inspection','finance','market']);
+  assert.doesNotMatch(f.w.sessionStorage.getItem('snote.car-news.v1.scope-a'), /\.webp|private\.example/);
+  f.action('manage').click();
+  assert.equal(f.query('img,.snote-car-news-caption,[data-board]'),null);
+});
+
 test('reads only after mount, coalesces redraws and displays the latest five unique titles and sources', async t => {
   const f = fixture(t);
   const newest = item(9, {url: 'https://www.news.example.org/story/?z=2&utm_source=x&a=1#g'});
@@ -87,7 +121,7 @@ test('cache survives a remount, expires in ten minutes, and survives invalid rep
   assert.equal(f.state(), 'stale');
   assert.match(f.host.textContent, /가상 소식 1/);
   assert.doesNotMatch(f.host.textContent, /가상 소식 2/);
-  assert.equal(f.query('img'), null);
+  assert.deepEqual(photos(f,1), ['finance']);
   f.read = () => { throw Error('private error'); };
   f.w.SnoteCarNews.reset();
   await f.mount();
@@ -127,6 +161,7 @@ test('verified transport news supplements the reading list but never becomes an 
   await f.mount();
   assert.equal(f.state(),'ready');
   assert.equal(f.host.querySelectorAll('[data-news-source="rss"] a').length,5);
+  assert.equal(new Set(photos(f,5)).size,5);
   assert.equal(f.host.querySelectorAll('a[href^="https://www.molit.go.kr/"]').length,1);
   assert.doesNotMatch(f.host.textContent,/onerror|가상기관/);
   assert.equal(f.w.sessionStorage.length,0);
@@ -146,6 +181,7 @@ test('editorial links are read-only, stripped of tracking, and never mixed with 
   assert.equal(f.state(), 'ready');
   assert.equal(f.host.querySelectorAll('a').length, 1);
   assert.equal(f.query('a').href, 'https://auto.example.org/story');
+  assert.deepEqual(photos(f,1), ['charging']);
   assert.match(f.host.textContent, /전기차 칼럼.*auto.example.org.*2027.01.01/);
   assert.equal(f.w.sessionStorage.length, 0);
   f.action('manage').click();
@@ -182,6 +218,7 @@ test('the initial render and a service outage retain five dated articles, never 
   assert.equal(f.state(), 'loading');
   const rows = () => [...f.host.querySelectorAll('[data-news-source="featured"] .snote-car-news-column')];
   assert.equal(rows().length, 5);
+  assert.deepEqual(photos(f,5), ['inspection','market','charging','winter','autonomous']);
   const hrefs = rows().map(row => {
     assert.match(row.querySelector('time').dateTime, /^\d{4}-\d\d-\d\d$/);
     const a = row.querySelector('a');

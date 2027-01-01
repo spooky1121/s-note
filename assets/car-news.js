@@ -10,15 +10,15 @@
   // Direct, dated reading links are immediately available even on a first
   // visit. Never treat them as today's feed or copy them into a company file.
   const featured = [
-    {day:'2027-01-01', source:'서울경제', title:'한국소비자원, 중고차 피해구제 신청 69.8%가 성능·상태 고지와 불일치',
+    {photo:'inspection', day:'2027-01-01', source:'서울경제', title:'한국소비자원, 중고차 피해구제 신청 69.8%가 성능·상태 고지와 불일치',
       url:'https://www.sedaily.com/article/20133379'},
-    {day:'2026-12-30', source:'뉴스1', title:'케이카 12월 중고차 시세, 국산 2.0%·수입 2.2% 하락',
+    {photo:'market', day:'2026-12-30', source:'뉴스1', title:'케이카 12월 중고차 시세, 국산 2.0%·수입 2.2% 하락',
       url:'https://www.news1.kr/industry/auto-industry/6402600'},
-    {day:'2026-12-29', source:'더드라이브', title:'리본카 조사, 전기차 구매 의향자 81.3%가 중고차도 고려',
+    {photo:'charging', day:'2026-12-29', source:'더드라이브', title:'리본카 조사, 전기차 구매 의향자 81.3%가 중고차도 고려',
       url:'https://thedrive.co.kr/news/newsview.php?ncode=1065591609298805'},
-    {day:'2026-12-22', source:'정책브리핑', title:'겨울철 타이어 공기압과 마모도, 도로 살얼음 확인법',
+    {photo:'winter', day:'2026-12-22', source:'정책브리핑', title:'겨울철 타이어 공기압과 마모도, 도로 살얼음 확인법',
       url:'https://www.korea.kr/news/reporterView.do?newsId=148977047'},
-    {day:'2026-12-17', source:'국토교통부', title:'자율주행차 3천 대 실증과 2028년 로보택시 전환 계획',
+    {photo:'autonomous', day:'2026-12-17', source:'국토교통부', title:'자율주행차 3천 대 실증과 2028년 로보택시 전환 계획',
       url:'https://www.korea.kr/news/policyNewsView.do?newsId=148978229'}
   ];
   const kst = time => new Date(time + 9 * 3600000).toISOString();
@@ -172,50 +172,116 @@
     return link;
   }
 
+  // Only shipped photos may load. No publisher thumbnails, remote metadata or
+  // tenant-controlled paths are fetched when the dashboard opens.
+  const themes = [
+    [/자율주행|로보택시|무인차/, 'autonomous'],
+    [/겨울|폭설|결빙|타이어|살얼음|빙판|스노우/, 'winter'],
+    [/전기차|전기자동차|배터리|충전|전동화|\bEV\b/i, 'charging'],
+    [/정비|점검|성능|리콜|수리|검사|결함|사고/, 'inspection'],
+    [/세금|세제|세율|취득세|자동차세|금융|할부|보험|지원금|보조금|법률/, 'finance'],
+    [/생산|공장|제조|수출|산업|업계/, 'factory'],
+    [/시세|가격|중고차|매매|판매/, 'market'],
+    [/계약|구매|출고|인도|명의|이전|인수/, 'keys'],
+    [/운전|주행|시승|도로|교통|여행/, 'drive']
+  ];
+  function photosFor(rows) {
+    const used = new Set(rows.filter(row => featured.includes(row)).map(row => row.photo));
+    const neutral = ['drive', 'market', 'keys', 'inspection', 'factory'];
+    return rows.map(row => {
+      if (featured.includes(row)) return row.photo;
+      const subject = row.title.replace(/\s/g, '');
+      const match = value => themes.find(([pattern, id]) => !used.has(id) && pattern.test(value))?.[1];
+      const photo = match(subject) || match(row.category || '') || neutral.find(id => !used.has(id));
+      used.add(photo);
+      return photo;
+    });
+  }
+
+  function tileFace(target, item, photo) {
+    const media = node('span', 'media'), img = document.createElement('img');
+    img.alt = '';
+    img.width = 506;
+    img.height = 334;
+    img.setAttribute('loading', 'lazy');
+    img.setAttribute('decoding', 'async');
+    img.setAttribute('referrerpolicy', 'no-referrer');
+    img.src = '/assets/news/' + photo + '.webp';
+    media.append(img);
+    if (item.category) media.append(node('span', 'category', '[' + item.category + ']'));
+    const copy = node('span', 'copy'), title = node('span', 'title', item.title);
+    title.title = item.title;
+    const meta = node('span', 'meta'), source = node('span', 'source', item.source);
+    const badge = node('span', 'badge', Array.from(item.source)[0].toUpperCase());
+    badge.setAttribute('aria-hidden', 'true');
+    badge.dataset.tone = Array.from(item.source).reduce((sum, ch) => sum + ch.codePointAt(0), 0) % 6;
+    source.title = item.source;
+    const day = item.day || item.publishedAt;
+    const date = node('time', 'date');
+    date.dateTime = day;
+    date.title = day;
+    date.append(node('span', 'year', day.slice(0, 4) + '.'), day.slice(5).replace('-', '.'));
+    meta.append(badge, source, date);
+    copy.append(title, meta);
+    target.append(media, copy);
+  }
+
+  function tiles(card, articles, feed) {
+    const list = node('div', 'list'), photos = photosFor(articles);
+    list.dataset.size = articles.length;
+    if (feed) list.dataset.newsSource = feed;
+    articles.forEach((item, i) => {
+      if (!feed) return list.append(headline(item, photos[i]));
+      const row = node('div', 'column'), link = sourceLink(item.url);
+      link.setAttribute('aria-label', item.title + ' · ' + item.source + ' · ' + item.day + ' · 새 창');
+      tileFace(link, item, photos[i]);
+      row.append(link);
+      list.append(row);
+    });
+    card.dataset.board = '';
+    const credit = node('div', 'credit');
+    credit.append(node('span', 'caption', 'AI 생성 대표 이미지'));
+    card.append(list, credit);
+    return credit;
+  }
+
   function publicHeadlines(c, card) {
     const live = c.data?.columns?.length;
-    const list = node('div', 'list');
-    list.dataset.newsSource = live ? (c.data.syndicated ? 'rss' : 'naver') : 'featured';
     if (c.data?.status === 'provider-stale') card.append(errorBox(c.data.syndicated ?
       '갱신이 지연되어 이전 기사를 표시합니다.' : '갱신이 지연되어 이전 칼럼을 표시합니다.'));
     const attribution = live ? (c.data.syndicated ? '국토교통부 소식 · 주요 기사' : '네이버 뉴스 · 자동차 칼럼') : '주요 기사';
-    card.append(node('p', 'updated', attribution + (c.busy ? ' · 최신 소식 확인 중' : '')));
+    card.querySelector('h2').after(node('span', 'updated', attribution + (c.busy ? ' · 최신 소식 확인 중' : '')));
     const articles = live ? c.data.columns.slice() : featured;
     if (live && c.data.syndicated && articles.length < 5) {
       articles.push(...featured.slice(0, 5 - articles.length));
       articles.sort((a,b) => b.day.localeCompare(a.day));
     }
-    for (const item of articles) {
-      const row = node('div', 'column');
-      const title = sourceLink(item.url, item.title + ' ↗');
-      const date = node('time', 'date', item.day.replaceAll('-', '.'));
-      date.dateTime = item.day;
-      const meta = node('span', 'meta');
-      meta.append(node('span', 'source', item.source), date);
-      row.append(title, meta);
-      list.append(row);
-    }
-    card.append(list);
+    const credit = tiles(card, articles, live ? (c.data.syndicated ? 'rss' : 'naver') : 'featured');
     if (!live && !c.busy && !c.failed) {
       const note = node('div', 'updated');
       if (c.context.canEdit) note.textContent = c.data.status === 'unconfigured' ?
         '네이버 뉴스 검색이 설정되지 않았습니다. ' : c.data.status === 'provider-error' ?
         '네이버 자동차 칼럼을 불러오지 못했습니다. ' : '상사 뉴스는 뉴스 관리에서 게시할 수 있습니다. ';
       note.append(sourceLink('https://search.naver.com/search.naver?where=news&query=' + encodeURIComponent('자동차'), '자동차 뉴스 더 보기 ↗'));
-      card.append(note);
+      credit.prepend(note);
     }
   }
 
-  function headline(item) {
+  function headline(item, photo) {
     const row = node('details', 'item'), summary = node('summary', 'headline');
-    const category = node('span', 'category', '[' + item.category + ']');
-    category.dataset.category = item.category;
-    const title = node('span', 'title', item.title);
-    title.title = item.title;
-    const meta = node('span', 'meta'), date = node('time', 'date', item.publishedAt.replaceAll('-', '.'));
-    date.dateTime = item.publishedAt;
-    meta.append(node('span', 'source', item.source), date);
-    summary.append(category, title, meta);
+    if (photo) {
+      tileFace(summary, item, photo);
+    } else {
+      // The editor's text-only briefing preview stays independent of the board.
+      const category = node('span', 'category', '[' + item.category + ']');
+      category.dataset.category = item.category;
+      const title = node('span', 'title', item.title);
+      title.title = item.title;
+      const meta = node('span', 'meta'), date = node('time', 'date', item.publishedAt.replaceAll('-', '.'));
+      date.dateTime = item.publishedAt;
+      meta.append(node('span', 'source', item.source), date);
+      summary.append(category, title, meta);
+    }
     const body = node('div', 'body'), footer = node('div', 'footer');
     const link = sourceLink(item.url, '원문 보기 ↗');
     link.setAttribute('aria-label', item.source + ' 원문 보기 · 새 창');
@@ -308,7 +374,7 @@
       }
       input.readOnly = true;
       status.textContent = '기존 ' + c.data.items.length + '건을 아래 ' + rows.length + '건으로 교체합니다. 제목을 눌러 요약을 확인하세요.';
-      preview.replaceChildren(...rows.map(headline));
+      preview.replaceChildren(...rows.map(row => headline(row)));
       const back = button(c, 'back', '다시 작성', () => {
         preview.replaceChildren();
         input.readOnly = false;
@@ -383,12 +449,7 @@
         if (c.context.canEdit === true) head.append(button(c, 'manage', '뉴스 관리', () => paint(c, 'manage')));
       }
       if (!items.length && (!c.failed || populated || c.feedOffline)) publicHeadlines(c, card);
-      if (items.length) {
-        const list = node('div', 'list');
-        if (items.length >= 3) list.dataset.many = '';
-        for (const item of items) list.append(headline(item));
-        card.append(list);
-      }
+      if (items.length) tiles(card, items);
     }
     c.host.replaceChildren(card);
     if (mode === 'edit') card.querySelector('input').focus();
