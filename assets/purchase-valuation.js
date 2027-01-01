@@ -219,7 +219,11 @@
         }else text+=standard.value?' · 직접 입력한 시가표준액 적용 중':' · 확인한 시가표준액을 입력하세요.';
         el('override').hidden=false;
         show('override',autoStandard?'확인한 시가표준액 직접 입력':'DB 시가표준액 다시 적용');
-      }catch(error){clearAuto();text+=' · 차량 형식/과표 확인 필요 · '+error.message;}
+      }catch(error){
+        clearAuto();
+        if (state==='unknown' && error.code==='HISTORY_REQUIRED') info.needsHistory=true;
+        text+=' · 차량 형식/과표 확인 필요 · '+error.message;
+      }
       show('value',text);
       info.standardSource=autoStandard?(initial?'initialPrice':'db'):standard.value?'manual':null;
       return info;

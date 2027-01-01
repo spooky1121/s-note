@@ -3,7 +3,7 @@
 (()=>{
  'use strict';
  const by=id=>document.getElementById(id);
- let ui,job,active=false,loaded=false,last='',actor,session,recognized;
+ let ui,job,active=false,loaded=false,last='',actor,session,recognized,original,verify,attachedIds;
  const permitted=()=>location.origin==='https://s-note.kr';
  const automatic=new Map(),catalogFields=['make','group','generation','grade'];
  const status=(message,state='')=>{ui.status.textContent=message;ui.status.dataset.state=state;};
@@ -13,11 +13,11 @@
  }
  function disarm(){
    ui.file.value='';ui.file.disabled=true;
-   ui.consent.checked=false;ui.pick.disabled=true;
+   ui.pick.disabled=!permitted();
  }
  function cancel(){
    if(job){job.controller.abort();job=null;}
-   recognized=null;
+   recognized=original=verify=attachedIds=null;
    if(ui)disarm();
  }
  function stop(){
@@ -26,28 +26,55 @@
  }
  function picture(file){
    ui.remove.hidden=!file;
-   ui.consent.disabled=!permitted();
+   ui.attach.hidden=!original;
+   ui.attach.textContent=zcAutoRegPendingFile?'원본 첨부 취소':'원본도 첨부';
+   ui.attach.setAttribute('aria-pressed',String(!!zcAutoRegPendingFile));
    ui.pick.textContent=file?'사진 변경':'이미지 등록';
+   ui.pick.disabled=!permitted();
  }
  function mount(panel){
    const box=document.createElement('section'),facts=document.createElement('details');
    box.id='purchase-doc';facts.id='purchase-doc-facts';
    box.innerHTML=`<input type="file" hidden disabled accept="image/jpeg,image/png,image/webp" aria-label="자동차 등록증 이미지">
-   <div class="doc-main"><div class="doc-copy"><strong>자동차 등록증</strong>
-   <p id="purchase-doc-notice">사진을 선택하면 이 기기에서 읽고 차량번호·차대번호를 포함한 차량 정보와 제원만 S-NOTE 서버를 거쳐 Google Vision에 한 번 보냅니다. 차량 등록 시 원본을 S-NOTE 비공개 저장소에 보관합니다.</p>
-   <label><input type="checkbox" autocomplete="off" aria-describedby="purchase-doc-notice">이번 사진의 열람·전송 및 자동 분석에 동의합니다.</label></div>
-   <div class="doc-tools"><button type="button" data-doc="pick" disabled>이미지 등록</button><button type="button" data-doc="remove" hidden>삭제</button></div></div>
+   <div class="doc-main"><strong>자동차 등록증 자동 분석</strong>
+   <div class="doc-tools"><button type="button" data-doc="pick" aria-describedby="purchase-doc-notice" disabled>이미지 등록</button><button type="button" data-doc="attach" hidden>원본도 첨부</button><button type="button" data-doc="remove" hidden>삭제</button></div></div>
+   <p id="purchase-doc-notice">사진을 선택하면 차량 정보와 제원만 잘라 S-NOTE를 통해 Google Vision으로 보냅니다. 차량번호와 차대번호는 이 기기에서 읽습니다. 원본 첨부는 선택 사항입니다.</p>
    <p role="status"></p>`;
    facts.innerHTML=`<summary>등록증 인식값 확인 및 수정</summary><div class="doc-model"><label>등록증 차명<input maxlength="85" autocomplete="off" id="purchase-doc-model"></label><button type="button">분류표 대조</button></div>`;
    panel.prepend(box);panel.querySelector('.purchase-registration-vehicle-grid').after(facts);
    const field=k=>by(({registrationFormat:'new-registration-format',manufactureYearMonth:'new-manufacture-year-month'})[k]||'purchase-doc-'+k);
    const review=SnoteRegistrationTaxReview.create(facts.querySelector('.doc-model'),field,'purchase-doc-');
    const button=k=>box.querySelector('[data-doc="'+k+'"]');
-   ui={box,facts,review,model:field('model'),file:box.querySelector('[type=file]'),consent:box.querySelector('[type=checkbox]'),
+   ui={box,facts,review,model:field('model'),file:box.querySelector('[type=file]'),attach:button('attach'),
      pick:button('pick'),remove:button('remove'),status:box.querySelector('[role=status]')};
-   const {file,pick,remove,consent}=ui;
-   const allowed=()=>permitted()&&current()&&consent.checked;
-   consent.onchange=e=>{pick.disabled=!e.isTrusted||!allowed();};
+   const {file,pick,remove,attach}=ui;
+   const allowed=()=>permitted()&&current();
+   attach.onclick=async e=>{
+     if(!e.isTrusted||!allowed()||job||!original)return;
+     if(zcAutoRegPendingFile){
+       zcAutoRegPendingFile=attachedIds=null;
+       picture(original);
+       return status('원본 첨부를 취소했습니다. 인식값은 유지됩니다.');
+     }
+     const expected={plate:identifier('plate',by('new-plate').value),vin:identifier('vin',by('new-vin').value)};
+     if(!expected.plate&&!expected.vin||mismatch(recognized,false))
+       return status('원본 대조를 위해 차량번호와 차대번호를 확인하고 입력하세요.','error');
+     const task=job={controller:new AbortController()};
+     const live=()=>job===task&&allowed()&&!zcAutoRegPendingFile;
+     status('이 기기에서 차량번호와 차대번호를 대조하고 있습니다.');
+     try{
+       const result=await verify(expected,live);
+       if(!live())return;
+       if(result!=='match'||changedSince(expected))
+         return status(result==='mismatch'?'번호가 일치하지 않아 원본을 첨부하지 않았습니다.':'번호를 확인할 수 없습니다. 차량번호와 차대번호를 모두 입력하고 다시 시도하세요.','error');
+       attachedIds=expected;zcAutoRegPendingFile=original;
+       status('번호가 일치합니다. 차량 저장 시 등록증 원본도 첨부합니다.','done');
+     }catch{
+       if(live())status('번호 대조에 실패해 원본을 첨부하지 않았습니다.','error');
+     }finally{
+       if(job===task){job=null;picture(original);}
+     }
+   };
    pick.onclick=e=>{
      if(!e.isTrusted||!allowed())return;
      file.disabled=false;file.click();
@@ -83,6 +110,19 @@
    picture(zcAutoRegPendingFile);
    status(!permitted()?'자동 분석은 운영 S-NOTE에서만 가능합니다.':zcAutoRegPendingFile?'등록증 1장 첨부됨':'');
  }
+ // Keep a legacy wizard photo local until the same explicit ID check as
+ // inline registration succeeds. Opening or closing the form never queues it.
+ function offer(file){
+   if(!current()||!permitted()||job||!file?.size||original)return;
+   original=file;recognized={};
+   verify=async(expected,live)=>{
+     const scan=await SnoteRegistrationCrop.purchase(file,live);
+     if(!live()||!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))return 'unknown';
+     return scan.verify(expected,live);
+   };
+   picture(file);
+   status('인식값을 가져왔습니다. 원본은 번호를 대조한 뒤 별도로 첨부할 수 있습니다.');
+ }
  function replace(file){
    cancel();
    // Only a completed, matching scan may enter the save queue.
@@ -94,9 +134,11 @@
      node.value='';
    }
    if(allAuto&&automatic.has(by('new-make')))fillVehicleSelect('make');
-   automatic.clear();ui.review.reset();ui.facts.open=false;
+   automatic.clear();
+   loaded=ui.review.reset({keepEdits:true})||!!ui.model.value;
+   ui.facts.open=loaded;
    if(last)SnotePurchaseTax.prefill({category:'',use:''});
-   last='';loaded=false;picture(file);status('');updateAddSummary();
+   last='';picture(file);status('');updateAddSummary();
  }
  function write(node,value){
    if(!value||node.value&&node.value!==automatic.get(node))return;
@@ -123,6 +165,12 @@
  function identifier(key,value){
    return String(value||'').normalize('NFKC').toUpperCase().replace(key==='plate'?/[\s.·-]/g:/\s/g,'');
  }
+ function changedSince(values){
+   for(const key of ['plate','vin']){
+     const field=by('new-'+key);
+     if(identifier(key,field.value)!==values[key])return field;
+   }
+ }
  function mismatch(ids,allowBlank){
    for(const key of ['plate','vin']){
      const field=by('new-'+key),value=identifier(key,field.value);
@@ -138,7 +186,7 @@
    try{
      const crop=await SnoteRegistrationCrop.purchase(file,valid);
      if(!valid())return;
-     if(!crop?.blob?.size)return status('등록증을 구분하지 못해 전송하거나 첨부하지 않았습니다. 한 장만 크게 찍거나 직접 입력하세요.','error');
+     if(!crop?.blob?.size||!SnoteRegistrationCrop.masked(crop.blob))return status('등록증을 구분하지 못해 전송하거나 첨부하지 않았습니다. 한 장만 크게 찍거나 직접 입력하세요.','error');
      timer=setTimeout(()=>controller.abort(),60000);
      const fields=await snote334RecognizeVisionFields(crop.blob,valid,controller.signal,undefined,true);
      if(!valid())return;
@@ -148,11 +196,17 @@
      const ids={plate:clean('plate',fields.plate),vin:clean('vin',fields.vin)};
      if(Object.keys(ids).some(k=>conflicts.has(k)||fields[k]&&(!ids[k]||identifier(k,fields[k])!==ids[k])))
        return status('차량번호 또는 차대번호가 불명확해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
-     const raw={...e,model:clean('model',e.model||fields.model),registrationFormat:clean('registrationFormat',e.registrationFormat||fields.registrationFormat),
-       manufactureYearMonth:clean('manufactureYearMonth',e.manufactureYearMonth||fields.manufactureYearMonth)};
-     for(const k of conflicts)delete raw[k];
-     const identified=ids.plate||ids.vin||raw.model&&raw.registrationFormat;
-     if(!identified&&!raw.model&&!raw.registrationFormat&&!raw.specManagementNumber&&!raw.manufactureYearMonth)
+     const raw=SnoteRegistrationComparison.reviewFields(fields);
+     if(fields.taxEvidence&&crop.identifiers&&(!ids.plate||!ids.vin)){
+       status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
+       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted);
+       if(!valid())return;
+       for(const key of ['plate','vin']){
+         if(!ids[key]&&local[key])ids[key]=clean(key,local[key]);
+       }
+     }
+     const hasVehicleFields=!!(ids.plate||ids.vin||raw.model&&raw.registrationFormat);
+     if(!hasVehicleFields&&!raw.model&&!raw.registrationFormat&&!raw.specManagementNumber&&!raw.manufactureYearMonth)
        return status('차량을 식별하지 못해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
      const {data,derived}=await SnoteRegistrationCatalog.enrich(raw);
      if(!valid())return;
@@ -164,24 +218,24 @@
      write(by('new-year'),clean('year',data.modelYear));
      if(by('new-year').value)data.modelYear=by('new-year').value;
      ui.review.populate(data,fields.payloadZeroCandidate,derived);loaded=true;ui.facts.open=true;
-     if(!identified)status('일부 항목만 인식해 사진은 첨부하지 않았습니다. 입력값을 확인하세요.','error');
+     if(!hasVehicleFields)status('일부 항목만 인식해 사진은 첨부하지 않았습니다. 입력값을 확인하세요.','error');
      else if(!conflicts.size)classify(ui.model.value,ui.review.read().make);
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
      if(!crop.hasSpecs)ui.status.textContent+=' 제원표를 구분하지 못했습니다. 누락된 제원을 직접 확인하세요.';
      updateAddSummary();
-     if(identified&&valid()){recognized=ids;zcAutoRegPendingFile=file;}
+     if(hasVehicleFields&&!conflicts.size&&valid()){recognized=ids;original=file;verify=crop.verify;}
    }catch(error){
      if(valid())status(error.name==='AbortError'?'분석 시간이 초과됐습니다. 다시 시도하세요.':'이미지를 분석하지 못했습니다. 사진과 로그인 상태를 확인하세요.','error');
    }finally{
      clearTimeout(timer);
-     if(job===task){job=null;picture(zcAutoRegPendingFile);}
+     if(job===task){job=null;picture(original||zcAutoRegPendingFile);}
    }
  }
  function facts(){return current()&&loaded?ui.review.read():null;}
  function validate(){
    if(!current())return;
    if(job)return {message:'등록증 분석이 끝나면 다음 단계로 진행하세요.',field:ui.remove};
-   const changed=recognized&&mismatch(recognized,false);
+   const changed=attachedIds&&changedSince(attachedIds)||recognized&&mismatch(recognized,false);
    if(changed)return {message:'등록증 인식값과 차량번호 또는 차대번호가 다릅니다. 값을 복원하거나 등록증을 삭제하고 직접 입력하세요.',field:changed};
    const evidence=facts();if(!evidence)return;
    if(!evidence.make)evidence.make=snote98Choice('make');
@@ -194,5 +248,5 @@
    if(key!==last){SnotePurchaseTax.prefill(evidence);last=key;}
  }
  for(const event of ['snote:auth-reset','pagehide'])addEventListener(event,()=>{if(active)zcAutoRegPendingFile=null;stop();});
- window.SnotePurchaseDocument=Object.freeze({start,stop,validate,facts});
+ window.SnotePurchaseDocument=Object.freeze({start,stop,offer,validate,facts});
 })();

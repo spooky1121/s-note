@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.413" data-snote-ui="2026">
+<html lang="ko" data-snote-release="2.414" data-snote-ui="2026">
 <head>
 <meta charset="utf-8" />
   <script src="assets/service-location.js?v=2.369"></script>
-<meta name="snote-deployment" content="2.413" />
+<meta name="snote-deployment" content="2.414" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -13,7 +13,7 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.413">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.414">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
 <link rel="preload" as="script" href="snote-app-cloud.js?v=2.407">
 
@@ -3673,7 +3673,7 @@ button, input, select, textarea { font-family: inherit; }
 <div id="zc-auto-reg-overlay" class="zc71-screen" hidden>
   <section class="zc71-dialog zc71-auto" role="dialog" aria-modal="true" aria-labelledby="zc-auto-reg-title">
     <div class="zc71-wizard-header">
-      <div><p class="zc71-eyebrow">DOCUMENT AUTO-REGISTRATION · STEP 01</p><h2 id="zc-auto-reg-title">자동차 등록증으로 자동 등록</h2><p class="zc71-description">차명은 ‘차명’ 오른쪽, 연식은 ‘최초등록일’ 옆의 날짜를 기준으로 분석합니다. 결과는 등록증 원본과 대조해 주세요.</p></div>
+      <div><p class="zc71-eyebrow">DOCUMENT AUTO-REGISTRATION · STEP 01</p><h2 id="zc-auto-reg-title">자동차 등록증으로 자동 등록</h2><p class="zc71-description">차량 정보와 제원만 잘라 Google Vision으로 보냅니다. 표를 찾지 못하면 보낼 영역을 직접 확인해 주세요. 원본 첨부는 다음 단계에서 선택할 수 있습니다.</p></div>
       <button type="button" class="zc71-x" onclick="closeAutoRegistration({animate:true})" aria-label="닫기">×</button>
     </div>
     <div class="zc71-flow"><span class="active">01 · 사진 업로드</span><span>02 · 정보 확인</span><span>03 · 차량 등록</span></div>
@@ -3733,7 +3733,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/vehicle-year-label.js?v=2.316"></script>
 <script src="assets/manufacturer-icons.js?v=2.397"></script>
 <script src="assets/vehicle-model-images.js?v=2.394"></script>
-<script src="snote-app-core.js?v=2.413" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.414" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4718,7 +4718,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.413" defer></script>
+<script src="assets/release-info.js?v=2.414" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.362">
 <script src="assets/encar-ad-input.js?v=2.362" defer></script>
 <script src="assets/encar-id.js?v=2.363" defer></script>
@@ -4746,25 +4746,27 @@ document.addEventListener('click',async event=>{
 <link rel="stylesheet" href="assets/purchase-registration-success.css?v=2.120">
 <link rel="stylesheet" href="assets/inventory-acquisition-tax.css?v=2.403">
 <script src="assets/inventory-acquisition-tax.js?v=2.403" defer></script>
-<script src="assets/registration-catalog.js?v=2.403" defer></script>
+<script src="assets/registration-catalog.js?v=2.414" defer></script>
 <script src="assets/vehicle-price-lookup.js?v=2.403" defer></script>
-<script src="assets/vehicle-standard-value.js?v=2.403" defer></script>
-<script src="assets/purchase-valuation.js?v=2.403" defer></script>
-<link rel="stylesheet" href="assets/registration-tax-review.css?v=2.403">
+<script src="assets/vehicle-standard-value.js?v=2.414" defer></script>
+<script src="assets/purchase-valuation.js?v=2.414" defer></script>
+<link rel="stylesheet" href="assets/registration-tax-review.css?v=2.414">
 <link rel="stylesheet" href="assets/registration-audit.css?v=2.407">
-<link rel="stylesheet" href="assets/registration-crop.css?v=2.403">
-<script src="assets/registration-regions.js?v=2.410" defer></script>
+<link rel="stylesheet" href="assets/registration-crop.css?v=2.414">
+<script src="assets/registration-regions.js?v=2.414" defer></script>
 <script src="assets/registration-zero.js?v=2.403" defer></script>
-<script src="assets/registration-crop.js?v=2.410" defer></script>
-<script src="assets/registration-tax-review.js?v=2.403" defer></script>
-<script src="assets/registration-comparison.js?v=2.406" defer></script>
+<script src="assets/registration-crop.js?v=2.414" defer></script>
+<script src="assets/registration-tax-review.js?v=2.414" defer></script>
+<script src="assets/registration-comparison.js?v=2.414" defer></script>
 <script src="assets/registration-audit.js?v=2.407" defer></script>
 <link rel="stylesheet" href="assets/registration-batch.css?v=2.407">
 <script src="assets/registration-summary.js?v=2.407" defer></script>
 <script src="assets/registration-batch.js?v=2.407" defer></script>
-<script src="assets/inventory-acquisition-tax-ui.js?v=2.413" defer></script>
-<link rel="stylesheet" href="assets/purchase-document.css?v=2.410">
-<script src="assets/purchase-document.js?v=2.410" defer></script>
+<script src="assets/inventory-acquisition-tax-ui.js?v=2.414" defer></script>
+<link rel="stylesheet" href="assets/purchase-document.css?v=2.414">
+<script src="assets/purchase-document.js?v=2.414" defer></script>
+<link rel="stylesheet" href="assets/registration-detail.css?v=2.414">
+<script src="assets/registration-detail.js?v=2.414" defer></script>
 <script src="assets/purchase-registration.js?v=2.403" defer></script>
 <script src="assets/purchase-registration-success.js?v=2.262" defer></script>
 <link rel="stylesheet" href="assets/registration-duplicate.css?v=2.163">

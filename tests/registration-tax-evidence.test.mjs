@@ -25,6 +25,67 @@ function page(text) {
   return { blocks:[{paragraphs:[{words}]}] };
 }
 
+test('a joined usage or type label requires a closed value and a cell boundary', () => {
+  const e=evidence('②차종중형승용 ③용도자가용');
+  assert.equal(e.vehicleType,'중형 승용');
+  assert.equal(e.usage,'자가용');
+  assert.equal(evidence('[용도 비사업용').usage,'비사업용');
+  assert.equal(evidence('② 차종 소형승용 [').vehicleType,'소형 승용');
+  assert.equal(evidence('② 차종 소형승용 [부가설명]').vehicleType,null);
+  for(const invalid of ['자가용','임시용도자가용','용도자가용지','용도자가용 임시','소유자 용도자가용','용도자가용\n용도사업용'])
+    assert.equal(evidence(invalid).usage,null);
+});
+
+test('recognize flattened and partial field numbers only on their printed specification labels', () => {
+  const spec='B97-8-54321-8765-9001';
+  for (const [number,weight,displacement,seats,payload,fuel] of [
+    ['12','16','17','19','20','22'], ['11','15','18','16','17','21'],
+    ['1②','①6','①7','1','②0','2'], ['①','5','1','6','2','1']
+  ]) {
+    const text=[
+      '7원동기형식 ZX9', number+'제원관리번호 '+spec,
+      '높이 1752 mm '+weight+'총중량 2432 kg', displacement+'배기량 1567 cc',
+      seats+'승차정원 7명 '+payload+'최대적재량 100 kg', fuel+'연료의종류 경유'
+    ].join('\n');
+    for (const annotation of [{text},{pages:[page(text)]}]) {
+      const r=extractRegistrationReport(annotation,{},true).taxEvidence;
+      assert.equal(r.engineType,'ZX9');
+      assert.equal(r.specManagementNumber,spec);
+      assert.equal(r.grossWeightKg,2432);
+      assert.equal(r.displacementCc,1567);
+      assert.equal(r.seatingCapacity,7);
+      assert.equal(r.maxPayloadKg,100);
+      assert.equal(r.fuelType,'경유');
+    }
+  }
+  assert.equal(evidence('높이 1752 mm 15 총종량 2432 kg').grossWeightKg,2432);
+  for (const line of ['15 총종량 2432 kg','높이 1752 mm 15 총종량 2432 cc',
+    '높이 1752 mm 29총중량 2432 kg','참조16총중량 2432 kg','소유자 16총중량 2432 kg']) {
+    assert.equal(evidence(line).grossWeightKg,null,line);
+  }
+  assert.equal(evidence('12제원관리번호 123456-1234567').specManagementNumber,null);
+  assert.equal(evidence('1배기량 1567 c').displacementCc,null);
+  assert.equal(evidence('18배기량 367 Ah').displacementCc,null);
+  assert.equal(evidence('16총중량 2100 kg\n15총중량 2180 kg').grossWeightKg,null);
+});
+
+test('a format touching its combined caption needs a separately printed date', () => {
+  const old=evidence('④차명 Test 5 ⑤형식및모델연도ZZ-72T 2024');
+  assert.equal(old.model,'Test 5');
+  assert.equal(old.registrationFormat,'ZZ-72T');
+  assert.equal(old.modelYear,'2024');
+  assert.equal(old.manufactureYearMonth,null);
+  const current=evidence('⑤형식 및 제작연월0008 2024-03');
+  assert.equal(current.registrationFormat,'0008');
+  assert.equal(current.manufactureYearMonth,'2024-03');
+  assert.equal(current.modelYear,null);
+  assert.equal(evidence('⑤형식및모델연도778 405 2024').registrationFormat,'778 405');
+  for(const text of ['⑤형식및모델연도782024','⑤형식및모델연도ZX-42024','⑤형식및제작연월AB1 2024-13',
+    '원동기형식및모델연도ZX-4 2024','⑤형식및모델연도1234567890123 2024','⑤형식및모델연도ABCDEFGHIJKLM1234 2024']) {
+    assert.equal(evidence(text).registrationFormat,null,text);
+  }
+});
+
 test('labelled cells keep numeric format, original name and all three years independent', () => {
   assert.deepEqual(evidence(certificate), expected);
   const other = certificate.replace('Long Range', 'RWD');
@@ -67,6 +128,148 @@ test('specification numbers need the precise labelled format and cannot carry pe
     assert.equal(evidence(line).specManagementNumber, null, line);
   }
   assert.equal(evidence('형식 제원관리번호 001-0-00022-0123-0045').specManagementNumber, '001-0-00022-0123-0045');
+});
+
+test('Vision may join a printed label directly to a date, fuel, specification code or measurement', () => {
+  const text = [
+    '최초등록일자2024년02월29일', '⑫제원관리번호A08-1-00115-0237-1321',
+    '⑯차량총중량2,335㎏', '⑰배기량 또는 구동축전지 용량1,998cc, (Ah), [Ah]',
+    '⑲승차정원5명⑳최대적재량0kg', '㉒연료의종류휘발유(무연)'
+  ].join('\n');
+  for (const annotation of [{text}, {pages:[page(text)]}]) {
+    const r = extractRegistrationReport(annotation, {}, true).taxEvidence;
+    assert.equal(r.firstRegistrationDate,'2024-02-29');
+    assert.equal(r.specManagementNumber,'A08-1-00115-0237-1321');
+    assert.equal(r.grossWeightKg,2335);
+    assert.equal(r.displacementCc,1998);
+    assert.equal(r.seatingCapacity,5);
+    assert.equal(r.maxPayloadKg,0);
+    assert.equal(r.fuelType,'휘발유(무연)');
+    assert.equal(r.manufactureYear,null);
+    assert.equal(r.modelYear,null);
+  }
+  assert.equal(evidence('최초등록일2023-02-29').firstRegistrationDate,null);
+  assert.equal(evidence('최초등록일2024-01-01\n최초등록일2024-02-01').firstRegistrationDate,null);
+  assert.equal(evidence('배기량499cc\n연료의종류전기').displacementCc,null);
+  assert.equal(evidence('배기량 또는 구동축전지 용량450Ah').displacementCc,null);
+  assert.equal(evidence('소유자 제원관리번호A08-1-00115-0237-1321').specManagementNumber,null);
+  assert.equal(evidence('최대적재량O㎏').maxPayloadKg,null);
+  const adjacent=evidence('승차정원5명최대적재량0kg');
+  assert.equal(adjacent.seatingCapacity,5);
+  assert.equal(adjacent.maxPayloadKg,0);
+});
+
+test('off-baseline value cells require an unambiguous adjacent label and explicit measurement unit', () => {
+  const read = (pairs, offset=13) => {
+    const words = [];
+    for (const [i,[label,value]] of pairs.entries()) {
+      for (const [text,x,y,w] of [[label,0,i*100,120],...[].concat(value).map((t,j)=>[t,160+j*80,i*100+offset,70])]) {
+        words.push({symbols:[...text].map(text=>({text})), boundingBox:{vertices:[{x,y},{x:x+w,y},{x:x+w,y:y+20},{x,y:y+20}]}});
+      }
+    }
+    return extractRegistrationReport({pages:[{blocks:[{paragraphs:[{words}]}]}]}, {}, true).taxEvidence;
+  };
+  const pairs = [['최초등록일:','2025-01-11'],['제원관리번호','A08-1-00115-0237-1321'],
+    ['총중량',['2,335','kg']],['승차정원','5명'],['연료의 종류','경유'],['배기량','1,998㏄']];
+  for (const delta of [-13,13]) {
+    const r=read(pairs,delta);
+    assert.equal(r.firstRegistrationDate,'2025-01-11');
+    assert.equal(r.specManagementNumber,'A08-1-00115-0237-1321');
+    assert.equal(r.grossWeightKg,2335);
+    assert.equal(r.seatingCapacity,5);
+    assert.equal(r.fuelType,'경유');
+    assert.equal(r.displacementCc,1998);
+  }
+  assert.equal(read([['승차정원','5']]).seatingCapacity,null);
+  const angled=read([['형식및모델연도',['AB7-T','2023']]]);
+  assert.equal(angled.registrationFormat,'AB7-T');
+  assert.equal(angled.modelYear,'2023');
+  assert.equal(read([['⑤형식및모델연도',['AB7-T','2023']]]).registrationFormat,'AB7-T');
+  assert.equal(read([['⑯총중량','2,335kg']]).grossWeightKg,2335);
+  assert.equal(read([['형식 및 제작연월',['AB7-T','2023-09']]]).manufactureYearMonth,'2023-09');
+  assert.equal(read([['형식및모델연도',['AB7-T','2023']]],40).registrationFormat,null);
+  assert.equal(read([['원동기형식',['AB7-T','2023']]]).registrationFormat,null);
+  assert.equal(read([['제원관리번호 (형식승인번호)','012-1-54321-8765-9001']]).specManagementNumber,'012-1-54321-8765-9001');
+  assert.equal(read([['배기량 또는 구동축전지 용량','1,256 cc, (Ah), [Ah]']]).displacementCc,1256);
+  assert.equal(read([['총중량','2,335kg']],40).grossWeightKg,null);
+  assert.equal(read([['배기량','450Ah']]).displacementCc,null);
+  assert.equal(read([['최초등록일:','생년월일 2020-01-01']]).firstRegistrationDate,null);
+  assert.equal(read([['총중량','2,335kg'],['총중량','2400kg']]).grossWeightKg,null);
+  assert.equal(read([['소유자 승차정원','5명']]).seatingCapacity,null);
+});
+
+test('printed fuel legends distinguish a hybrid displacement from a shared electric battery cell', () => {
+  for (const [volume,line,fuel,cc] of [
+    [1584,'㉑ 연료의종류및에너지소비효율 하이브리드(휘발유+전기) 13.3 km/L,(km/kWh),[km/kg]','하이브리드(휘발유+전기)',1584],
+    [241,'㉑ 연료의 종류 및 에너지 소비 효율 전기 5.8 km/L, (km/kWh), [km/kg]','전기',null],
+    [1497,'연료의 종류 휘발유(무연) (연비: 14.3 km/L)','휘발유(무연)',1497],
+    [1817,'연료의 종류 휘발유 ( 무연 ) ( 연비 : 12.4 km / L )','휘발유(무연)',1817]
+  ]) {
+    const text = '⑱ 배기량 또는 구동축전지 용량   '+volume+' cc, (Ah), [Ah]\n'+line;
+    for (const annotation of [{text},{pages:[page(text)]}]) {
+      const {taxEvidence:r}=extractRegistrationReport(annotation, {}, true);
+      assert.equal(r.fuelType,fuel);
+      assert.equal(r.displacementCc,cc);
+    }
+  }
+  assert.equal(evidence('연료의종류및에너지소비효율 경유 이외 11.9 km/L').fuelType,null);
+  assert.equal(evidence('연료의 종류 하이브리드(휘발유+전기').fuelType,'하이브리드(휘발유+전기)');
+  assert.equal(evidence('연료의 종류 하이브리드(휘발유+기타').fuelType,null);
+  assert.equal(evidence('연료의 종류 하이브리드(휘발유+전기 추가문구').fuelType,null);
+});
+
+test('compact numeric engine blocks need a matching vehicle context and separate, reliable grid cells',()=>{
+  const header='차명 Mercedes-Benz C200\n형식 및 모델연도 205042 2019\n';
+  const read=(suffix,{prefix=header,confidence=.98,overlap}={})=>{
+    const doc=page(prefix+suffix);
+    const words=doc.blocks[0].paragraphs[0].words;
+    for(const w of words)w.confidence=confidence;
+    if(overlap!=null)for(const corner of words.at(-1).boundingBox.vertices)corner.x-=15+overlap;
+    return extractRegistrationReport({pages:[doc]}, {}, true).taxEvidence;
+  };
+  const code='원동기형식 264915';
+  assert.equal(read(code).engineType,'264 915');
+  assert.equal(read(code,{overlap:.3}).engineType,'264 915');
+  assert.equal(read(code,{overlap:1}).engineType,null);
+  assert.equal(read(code+' |').engineType,'264 915');
+  assert.equal(read(code+' | 123').engineType,null);
+  assert.equal(read('⑦ 원동기형식 654920').engineType,'654 920');
+  assert.equal(read(code,{confidence:.4}).engineType,null);
+  assert.equal(read(code,{prefix:''}).engineType,null);
+  assert.equal(read(code,{prefix:header.replace('Mercedes-Benz','Other')}).engineType,null);
+  assert.equal(read(code,{prefix:header.replace('205042','AB-42')}).engineType,null);
+  assert.equal(evidence(header+code).engineType,null);
+  for(const value of ['850312','264915 추가','264915-1','264915 1234567','264915 주소','264915\n생년월일 264915']){
+    assert.equal(read('원동기형식 '+value).engineType,null);
+  }
+  const conflict=read(code+'\n원동기형식 654920');
+  assert.equal(conflict.engineType,null);
+  assert.ok(conflict.conflicts.includes('engineType'));
+});
+
+test('paired axles, short engine codes and legacy approval captions stay in their own cells', () => {
+  for (const [input,expected] of [
+    ['303 812','303 812'],['7','7'],['K','K'],['7M2(전축) 7M5(후축)','7M2(전축) 7M5(후축)'],
+    ['7M2 ( 전축 ) 7M5 ( 후축 )','7M2(전축) 7M5(후축)'],['7M2(전축) 7M5(전축)',null],
+    ['712(전축) 729(후축)',null],['303812',null],['123456-1234567',null]
+  ]) assert.equal(evidence('⑦ 원동기형식 '+input).engineType,expected);
+  for (const [code,field] of [
+    ['012-1-54321-8765-9001','⑤ 형식 및 모델연도 321 057    2020'],
+    ['A12-1-54321-8765-9002','⑤ 형식 및 제작연월 003 2020-04']
+  ]) {
+    const text = ['최초등록일 : 2021 년 04 월 18 일',field,'제원관리번호 ( 형식 승인 번호 ) '+code,'최대적재량 0 kg'].join('\n');
+    const r=extractRegistrationReport({pages:[page(text)]},{},true).taxEvidence;
+    const old=field.includes('모델연도');
+    assert.equal(r.firstRegistrationDate,'2021-04-18');
+    assert.equal(r.registrationFormat,old?'321 057':'003');
+    assert.equal(r.modelYear,old?'2020':null);
+    assert.equal(r.manufactureYear,old?null:'2020');
+    assert.equal(r.manufactureYearMonth,old?null:'2020-04');
+    assert.equal(r.specManagementNumber,code);
+    assert.equal(r.maxPayloadKg,0);
+  }
+  assert.equal(evidence('제원관리번호 (형식승인번호) 123456-1234567').specManagementNumber,null);
+  assert.equal(evidence('최대적재량 kg').maxPayloadKg,null);
 });
 
 test('reject wrong units, conflicting masses, implausible values and EV battery capacities', () => {
@@ -200,6 +403,35 @@ test('the opt-in response uses the same authorized Vision call and never changes
   assert.equal(calls.filter(p => p.endsWith('images:annotate')).length, 3);
 });
 
+test('only fully corroborated bilingual vehicle names are normalized, while VINs stay excluded',()=>{
+  const model='Mercedes-Benz GLC300 e 4MATIC';
+  assert.equal(evidence('차명 '+model).model,model);
+  for (const raw of ['Mercedes-Benz KNAABCD01AA123456','Mercedes-Benz KNAABCD01 AA123456',model+' KNAABCD01AA123456']) {
+    assert.equal(evidence('차명 '+raw).model,null);
+  }
+  const name='팔리세이드(PALISADE)';
+  assert.equal(evidence('차명 '+name+'\n형식 LX7EDC-52').model,'팰리세이드(PALISADE)');
+  assert.equal(evidence('차명 '+name+'\n형식 ABC').model,name);
+  assert.equal(evidence('차명 팔리세이드\n형식 LX7EDC-52').model,'팔리세이드');
+  assert.equal(evidence('제작사 기타\n차명 '+name+'\n형식 LX7EDC-52').model,name);
+  const combined=evidence('차명 A6 45 TFSI 형스 및 제작연월 F2 2018-06');
+  assert.equal(combined.model,'A6 45 TFSI');
+  assert.equal(combined.registrationFormat,'F2');
+  assert.equal(combined.manufactureYearMonth,'2018-06');
+  assert.equal(evidence('형스 및 제작연월 F2').registrationFormat,null);
+});
+
+test('the flattened circled heading number is not a model suffix',()=>{
+  for (const name of ['K5','아이오닉 5']) {
+    for (const header of ['5형식','⑤형식','형식']) {
+      const e=evidence('차명 '+name+' '+header+' 및 모델연도 DL3 2022');
+      assert.equal(e.model,name);
+      assert.equal(e.registrationFormat,'DL3');
+      assert.equal(e.modelYear,'2022');
+    }
+  }
+});
+
 test('a combined heading and measured character gap can separate a numeric format from its model year',()=>{
   function extract(heading, gap) {
     const doc=page(heading+' 32025');
@@ -213,6 +445,7 @@ test('a combined heading and measured character gap can separate a numeric forma
   assert.equal(extract('형식 및 모델연도',7).registrationFormat,'3');
   assert.equal(extract('형식 및 모델연도',7).modelYear,'2025');
   assert.equal(extract('형식 및 모델연도',0).registrationFormat,null);
+  assert.deepEqual(extract('형식 및 모델연도',0).conflicts,['registrationFormat']);
   assert.equal(extract('형식',7).registrationFormat,'32025');
   assert.equal(evidence('형식 및 모델연도 32025').registrationFormat,null);
 });

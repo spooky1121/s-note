@@ -1,10 +1,9 @@
-// Only cropped vehicle cells go to OCR. A purchase scan and an admin audit
-// have separate permissions: audit crops exclude both identifiers and must
-// still be reviewed. Never fall back to sending a full scan.
+// Only cropped vehicle cells go to OCR. Exclude both identifiers and
+// the owner rows. Reviewed audit images have separate permissions.
 (() => {
   'use strict';
   const reviewed=new WeakSet(),layouts=new WeakMap();
-  let proposed=new WeakSet(),approvedAudit=new WeakSet();
+  let proposed=new WeakSet(),approvedAudit=new WeakSet(),masked=new WeakSet();
   let cancel=()=>{},epoch=0;
   // Estimate paper brightness in small tiles. Keep anti-aliased character
   // edges and colour, including when one side of a photo is in shadow.
@@ -14,16 +13,21 @@
     for(let y=0;y<h;y+=step)for(let x=0;x<w;x+=step){
       const bottom=Math.min(h,y+step),right=Math.min(w,x+step);
       hist.fill(0);
+      let count=0;
       for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
         const p=(j*w+i)*4;
-        hist[(pixels[p]+2*pixels[p+1]+pixels[p+2])>>2]++;
+        const lum=(pixels[p]+2*pixels[p+1]+pixels[p+2])>>2;
+        // Synthetic white gutters and erased lines must not contribute to
+        // paper brightness. Otherwise they leave dark bars over the labels.
+        if(lum<254){hist[lum]++;count++;}
       }
-      let paper=0,remaining=(bottom-y)*(right-x)*.70;
+      if(!count)continue;
+      let paper=0,remaining=count*.84;
       while(paper<255&&(remaining-=hist[paper])>0)paper++;
-      const gain=255/Math.max(100,paper);
+      const gain=255/Math.max(110,paper);
       for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
         const p=(j*w+i)*4;
-        for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-155)*1.23+155;
+        for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-224)*1.46+224;
       }
     }
     ctx.putImageData(frame,0,0);
@@ -48,6 +52,18 @@
     const scene=read({width,height,cx:width/2,cy:height/2,tilt:0});
     let frames=SnoteRegistrationRegions.paperFrames(scene.image);
     const visiblePaper=frames.length>0;
+    // A brightness gradient may split a single sheet into overlapping
+    // rectangles. Only accept a full-frame match with one complete grid.
+    if(frames.length===2){
+      const [a,b]=frames,{width:w,height:h}=scene.image;
+      const overlap=(Math.min(a.cx+a.width/2,b.cx+b.width/2)-Math.max(a.cx-a.width/2,b.cx-b.width/2))*
+        (Math.min(a.cy+a.height/2,b.cy+b.height/2)-Math.max(a.cy-a.height/2,b.cy-b.height/2));
+      if(Math.abs(a.tilt)+Math.abs(b.tilt)<.04&&overlap>.02*w*h&&
+        (Math.min(a.width,b.width)>.97*w||Math.min(a.height,b.height)>.97*h)){
+        const whole=check(scene);
+        if(whole?.boxes.length===4)return whole;
+      }
+    }
     if(!visiblePaper){
       const original=check(scene);
       if(original)return original;
@@ -70,32 +86,185 @@
       if(!visiblePaper&&i%2===0)i++;
     }
     // Already tightly framed scans still use the original local detector.
-    return found||(visiblePaper&&frames.length===1?check(scene):null);
+    if(visiblePaper&&frames.length===1&&found?.boxes.length!==4){
+      const whole=check(scene);
+      if(!found||whole?.boxes.length===4&&Math.cos(found.angle-whole.angle)>.995)return whole;
+    }
+    return found;
   }
-  async function compose(file,specsOnly,active){
+  function paint(ctx,bitmap,plan,r,factor,gap,top){
+    const {width,height,angle,scale,cx,cy}=plan;
+    ctx.save();
+    ctx.beginPath();ctx.rect(gap,top,r.width,r.height);ctx.clip();
+    if(r.map){
+      // Invert the measured row curvature back into the source. The
+      // scratch buffer never goes to the encoder and is cleared per row.
+      const scratch=document.createElement('canvas');
+      const {mappedY}=SnoteRegistrationRegions;
+      const left=Math.floor(gap*factor),right=Math.ceil((gap+r.width)*factor);
+      const xs=[],ys=[];
+      let low=height,high=0;
+      for(let column=left;column<right;column++){
+        const x=r.x+(column+.5)/factor-gap;
+        const a=mappedY(r.map,x,r.y),b=mappedY(r.map,x,r.y+r.height);
+        if(a<0||b>height||b-a<r.height*.7||b-a>r.height*1.3){ctx.restore();return false;}
+        low=Math.min(low,a);high=Math.max(high,b);
+        xs.push(a);ys.push(b);
+      }
+      scratch.width=right-left;scratch.height=Math.ceil((high-low)*factor);
+      const src=scratch.getContext('2d');
+      src.scale(factor,factor);
+      src.translate(width/2-r.x+gap-left/factor,height/2-low);
+      src.rotate(angle);
+      src.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
+      ctx.setTransform(1,0,0,1,0,0);
+      for(let i=0;i<xs.length;i++){
+        ctx.drawImage(scratch,i,(xs[i]-low)*factor,1,(ys[i]-xs[i])*factor,
+          i+left,top*factor,1,r.height*factor);
+      }
+      scratch.width=scratch.height=0;
+    }else{
+      ctx.translate(gap-r.x+width/2,top-r.y+height/2);
+      ctx.rotate(angle);
+      ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
+    }
+    ctx.restore();
+    return true;
+  }
+  // Read only the two identifier cells locally. In a new purchase there
+  // may be no identifiers yet. Return only independently repeated values.
+  async function verifyIdentity(file,plan,expected,active,observed){
+    const fill=expected===null, unknown=fill?{}:'unknown', ids={};
+    if(!active()||!fill&&!expected?.vin&&!expected?.plate)return unknown;
+    const clean=(k,text)=>String(text||'').normalize('NFKC').trim().toUpperCase()
+      .replace(k==='plate'?/[.\s·-]/g:/\s/g,'');
+    let worker,timer,stopped=false,watch;
+    const live=()=>!stopped&&active();
+    const read=async()=>{
+      const lib=await loadVinOcrEngine();
+      if(!live())return unknown;
+      const instance=await lib.createWorker(['kor','eng'],1,{logger:()=>{}});
+      if(!live()){await instance.terminate();return unknown;}
+      worker=instance;
+      const bitmap=await createImageBitmap(file);
+      const canvas=document.createElement('canvas');
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});
+      let match=false,missing=false;
+      try{
+        for(const [key,index] of [['plate',0],['vin',2]]){
+          const cell=plan.boxes[index].numberCell;
+          if(!live()||!cell)return unknown;
+          const wanted=clean(key,expected?.[key]),values=[],readings=[];
+          await worker.setParameters({tessedit_pageseg_mode:lib.PSM?.SINGLE_LINE||'7',
+            tessedit_char_whitelist:key==='vin'?'ABCDEFGHJKLMNPRSTUVWXYZ0123456789':''});
+          // Oversized VIN glyphs can lose the distinction between 5 and S.
+          // Start small, then enlarge the same isolated cell if necessary.
+          const vin=key==='vin',heights=vin?[48,56,64,80,96]:[105,132,80];
+          let lastScale=0,candidate='';
+          for(const [pass,height] of heights.entries()){
+            if(!live())return unknown;
+            // Reserve larger retries for consistent readings. Two separate
+            // high-confidence passes are still required to return any VIN.
+            if(pass>=3&&(!candidate||!values.length&&readings.length<2))break;
+            const scale=Math.min(height===132?5:4,height/cell.height);
+            if(vin&&scale===lastScale)break;
+            lastScale=scale;
+            canvas.width=Math.ceil((cell.width+16)*scale);canvas.height=Math.ceil((cell.height+16)*scale);
+            ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(scale,scale);
+            if(!paint(ctx,bitmap,plan,cell,scale,8,8))return unknown;
+            // A dark VIN cell against the white margin can be mistaken
+            // for an extra letter on the final, lower-resolution pass.
+            if(vin||pass<2)balance(ctx,canvas.width,canvas.height);
+            const result=await worker.recognize(canvas);
+            if(!live())return unknown;
+            const v=clean(key,result?.data?.text);
+            if(!zc77Valid(key,v))continue;
+            if(wanted&&v!==wanted)return 'mismatch';
+            if(vin&&candidate&&v!==candidate)break;
+            candidate=v;
+            if(!wanted&&values.length&&values[0]!==v){values.length=0;break;}
+            if(!wanted)missing=true;
+            if(result.data.confidence>=70)readings.push(v);
+            if(result.data.confidence>=78)values.push(v);
+            if(values.length===2)break;
+          }
+          if(values.length===2)ids[key]=values[0];
+          // Every saved identifier needs two confirmed reads. Continue after
+          // an unreadable plate so a conflicting VIN still wins over unknown.
+          if(wanted&&ids[key]===wanted)match=true;
+          else if(expected?.[key])missing=true;
+        }
+        if(fill)return ids;
+        if(observed&&live())Object.assign(observed,ids);
+        return match&&!missing?'match':unknown;
+      }finally{bitmap.close();canvas.width=canvas.height=0;}
+    };
+    try{
+      return await Promise.race([read(),new Promise(resolve=>{
+        timer=setTimeout(()=>resolve(unknown),18000);
+        watch=setInterval(()=>{if(!live())resolve(unknown);},180);
+      })]);
+    }catch{return unknown;}
+    finally{
+      stopped=true;clearTimeout(timer);clearInterval(watch);
+      try{await worker?.terminate();}catch{/* no reusable worker */}
+    }
+  }
+  async function compose(file,audit,active){
     const bitmap=await createImageBitmap(file), canvas=document.createElement('canvas');
     try{
       if(!active())return null;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
-      const plan=locate(bitmap,canvas,ctx,specsOnly);
+      const plan=locate(bitmap,canvas,ctx,true);
       if(!plan||!active())return null;
 
       // Keep each labelled row intact. Stack with white gutters so Vision
       // cannot read a neighbouring cell from another strip on the same line.
-      const {boxes,width,height,angle,scale,cx,cy}=plan;
+      const {boxes,width,height,scale}=plan;
       // Never send partial tables, ambiguous boundaries or arbitrary
       // manual selections through the stored-document audit bridge.
-      if(specsOnly){
-        const [first,second,third,spec]=boxes;
-        if(boxes.length!==4||!first.date||first.date.x!==first.x||
-          first.date.y+first.date.height>first.y||first.y+first.height>second.y||
-          second.y+second.height>third.y||third.y+third.height>=spec.y||
-          first.x<second.x+second.width*.42||third.x<second.x+second.width*.42||
-          spec.x+spec.width>second.x+second.width*.52||
-          [first.date,...boxes].some(r=>!(r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
-            r.x+r.width<=width&&r.y+r.height<=height)))return null;
+      const [first,second,third,spec]=boxes;
+      const date=first?.date;
+      // Recheck the measured identifier cuts independently of the
+      // recognition result. Never trust a proposed crop or whole page.
+      function separated(row){
+        const cell=row?.numberCell;
+        return cell&&cell.x>second.x+second.width*.08&&cell.width>second.width*.19&&
+          cell.y===row.y&&cell.height===row.height&&cell.x+cell.width<=row.x-4&&
+          row.x-(cell.x+cell.width)<width*.02;
       }
-      const strips=boxes[0].date?[boxes[0].date,...boxes]:boxes;
+      if(!third||boxes.length>4||!date||audit&&!spec||!separated(first)||!separated(third)||
+        Math.abs(first.x-third.x)>second.width*.028||
+        date.x<second.x+second.width*.37||date.x>first.x||
+        date.y+date.height>first.y||first.y+first.height>second.y||
+        second.y+second.height>third.y||
+        first.x<second.x+second.width*.42||third.x<second.x+second.width*.42||
+        spec&&(third.y+third.height>=spec.y||spec.x+spec.width>second.x+second.width*.60)||
+        [date,...boxes].some(r=>!(r.x>=0&&r.y>=0&&r.width>0&&r.height>0&&
+          r.x+r.width<=width&&r.y+r.height<=height)))return null;
+      const strips=[date];
+      if(!audit&&first.usageX>first.x+first.width*.45&&first.usageX<first.x+first.width*.8){
+        const cut=first.usageX-first.x;
+        strips.push({...first,width:cut},{...first,x:first.usageX,width:first.width-cut,
+          rules:first.rules.map(([x,...rule])=>[x-cut,...rule])});
+      }else strips.push(first);
+      strips.push(second,third);
+      // Isolate the specification lines in the same request. Keep units
+      // beside the values and remove only measured rules, never a fixed
+      // fraction of the image. Audits keep their original layout metadata.
+      if(spec&&audit)strips.push(spec);
+      else if(spec){
+        const cuts=[0,...spec.dividersY,spec.height];
+        for(let i=1;i<cuts.length;i++){
+          const start=cuts[i-1]+(i>1?1:0),end=cuts[i]-(i<cuts.length-1?1:0);
+          if(end-start<5)return null;
+          const x=spec.rowStarts[i-1],extra=spec.x-x;
+          if(x<0||extra<0||extra>width*.02)return null;
+          const rules=spec.rules.filter(([,y,,h])=>y<end&&y+h>start)
+            .map(([left,y,w,h])=>[left+extra,y-start,w,h]);
+          strips.push({x,y:spec.y+start,width:spec.width+extra,height:end-start,map:spec.map,rules});
+        }
+      }
       const gap=Math.max(8,Math.round(width*.014));
       const w=Math.max(...strips.map(r=>r.width))+gap*2;
       const h=strips.reduce((n,r)=>n+r.height+gap,gap);
@@ -106,13 +275,8 @@
       let top=gap;
       const layout=[];
       for(const r of strips){
-        if(specsOnly)layout.push({...r,top});
-        ctx.save();
-        ctx.beginPath();ctx.rect(gap,top,r.width,r.height);ctx.clip();
-        ctx.translate(gap-r.x+width/2,top-r.y+height/2);
-        ctx.rotate(angle);
-        ctx.drawImage(bitmap,-cx*scale,-cy*scale,bitmap.width*scale,bitmap.height*scale);
-        ctx.restore();
+        if(audit)layout.push({...r,top});
+        if(!paint(ctx,bitmap,plan,r,factor,gap,top))return null;
         if(r.rules){
           ctx.save();
           ctx.translate(gap,top);
@@ -125,11 +289,14 @@
       balance(ctx,canvas.width,canvas.height);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.95));
       if(!active()||!blob?.size||blob.size>6*1024*1024)return null;
-      if(specsOnly){
+      if(audit){
         proposed.add(blob);
         layouts.set(blob,{strips:layout,factor,gap});
       }
-      return {blob,hasSpecs:boxes.length===4};
+      if(audit)return {blob};
+      masked.add(blob);
+      return {blob,hasSpecs:!!spec,identifiers:live=>verifyIdentity(file,plan,null,live),
+        verify:(expected,live,observed)=>verifyIdentity(file,plan,expected||{},live,observed)};
     }finally{bitmap.close();canvas.width=canvas.height=0;}
   }
   async function choose(file,{specsOnly=false}={}){
@@ -243,6 +410,7 @@
     // Geometry only. Local recognition never grants OCR transmission permission.
     layout:blob=>proposed.has(blob)?layouts.get(blob):undefined,
     purchase:(file,active)=>compose(file,false,active),
+    masked:blob=>masked.delete(blob),
     async propose(file){
       const ticket=epoch;
       return (await compose(file,true,()=>epoch===ticket))?.blob||null;
@@ -253,6 +421,6 @@
     },
     consume:blob=>approvedAudit.delete(blob),
     approved:blob=>reviewed.has(blob)||approvedAudit.has(blob),
-    cancel(){epoch++;proposed=new WeakSet();approvedAudit=new WeakSet();cancel();cancel=()=>{};}});
+    cancel(){epoch++;proposed=new WeakSet();approvedAudit=new WeakSet();masked=new WeakSet();cancel();cancel=()=>{};}});
   window.addEventListener('snote:auth-reset',()=>window.SnoteRegistrationCrop.cancel());
 })();

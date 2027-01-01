@@ -14,9 +14,13 @@ async function run(db,width) {
   const f=await W.setup(width),p=f.page, el=id=>p.locator('#'+id);
   let calls=0,queries=0,failLookup=false;
   try {
-    const verifyUpload=await require('./purchase-document-storage.cjs')(f);
+    await require('./purchase-document-storage.cjs')(f);
     await p.exposeFunction('fixtureDb',async q=>{queries++;if(failLookup)throw Error('fixture lookup failure');return read(db)(q);});
     await p.evaluate(()=>{
+      // Keep both the current form and the wizard prefill in the previous
+      // tax year until the test explicitly crosses the Jan 1 boundary.
+      snotePurchaseDay=()=>'2026-12-31';
+      document.getElementById('new-purchase-date').value=snotePurchaseDay();
       const client=__encarFixtureState.client, prior=client.rpc;
       client.rpc=async(name,args)=>name==='snote_vehicle_price_lookup'?{data:await fixtureDb(args.q),error:null}:prior(name,args);
     });
@@ -162,7 +166,7 @@ async function run(db,width) {
     await el('purchase-registration-next').click();
     await W.currentStep(p,3);
     const {row}=await W.completeAndWait(p);
-    if(width===1440)await verifyUpload(row.id);
+    assert.equal(await p.evaluate(()=>registrationUploads.length),0,'A manual crop without verified IDs cannot attach an original');
     assert.equal(row.costs.acquisitionTax,357000);assert.equal(row.inventoryAcquisitionTax.appliedBaseWon,34000000);
     const meta=row.inventoryAcquisitionTax.valuation;
     assert.equal(row.registrationDates.acquiredOn,'2027-01-01');

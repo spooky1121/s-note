@@ -141,7 +141,14 @@
       input.electric=false;
       if (likely) input.standardWon=null;
     }
-    const priceEstimate=evReview && !standardOnly && !exception;
+    // A registration photo can provide the legal category and use even
+    // when a standard cannot be established. Estimate at the stated price
+    // only, without any relief or a guess about the previous vehicle use.
+    const documentEstimate=mode==='auto' && valuation?.requiresReview && !valuation.standardSource &&
+      !valuation.calculation && (!valuation.selection || valuation.needsHistory) && !noDeclaration && !exception &&
+      basis==='price' && priceWon>0 && !input.stock && !input.lightRelief && !input.electric &&
+      !!window.SnotePurchaseDocument?.facts?.();
+    const priceEstimate=(evReview && !standardOnly && !exception) || documentEstimate;
     let quote;
     s.error = null;
     try {
@@ -168,7 +175,7 @@
       }
     }
     if (mode === 'auto') field.value = field.dataset.lastValidMoney = quote ? quote.amountWon.toLocaleString('ko-KR') : '';
-    const label = mode === 'auto' ? (quote ? (priceEstimate?'자동계산 · 전기차 감면 미적용':likely?'자동계산 · 유력':'자동계산') : '확인 필요') : mode === 'confirmed' ? '고지액 확정' : '직접입력';
+    const label = mode === 'auto' ? (quote ? (priceEstimate?(evReview?'자동계산 · 전기차 감면 미적용':'자동계산 · 매입가 기준 잠정액'):likely?'자동계산 · 유력':'자동계산') : '확인 필요') : mode === 'confirmed' ? '고지액 확정' : '직접입력';
     setText(badge, label);
     badge.classList.toggle('is-auto', mode === 'auto' && !!quote);
     get('confirm').disabled = !field.value.trim();

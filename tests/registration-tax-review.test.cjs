@@ -128,3 +128,15 @@ test('implausible OCR values, invalid dates, exponent notation and missing capac
   assert.equal(api.read().displacementCc,1598);
   assert.match(field('tax-count').textContent,/ 2\/16개 입력/);
 });
+
+test('preserves printed single-character and dual axle motor codes', t => {
+  const {api} = fixture(t);
+  for (const engineType of ['7','N','256 820','7M2(전축) 7M5(후축)']) {
+    api.populate({engineType});
+    assert.equal(api.read().engineType, engineType);
+  }
+  for (const engineType of ['3456789','7M2(전축) AB(후축)','123(전축) 7M5(후축)']) {
+    api.populate({engineType});
+    assert.equal(api.read().engineType, '');
+  }
+});

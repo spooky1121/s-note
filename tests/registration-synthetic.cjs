@@ -92,6 +92,6 @@ async function checkCrops(p,scene,data){
   for(const part of [pixels.purchase,pixels.audit]){
     assert(part.ink>300);assert.equal(part.red,0,'No owner/address/inspection marks sent to OCR');
   }
-  assert(pixels.purchase.blue>300);assert.equal(pixels.audit.blue,0);assert.equal(pixels.approved,false);
+  assert.equal(pixels.purchase.blue,0);assert.equal(pixels.audit.blue,0);assert.equal(pixels.approved,false);
 }
 module.exports={attach,checkCrops};

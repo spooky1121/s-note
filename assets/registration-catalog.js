@@ -10,6 +10,44 @@
   const key=x=>clean(x).toUpperCase().replace(/\s+/gu,'').replace(/^([A-Z]{1,3})-클래(스?)$/u,'$1클래$2');
   const origin=x=>['domestic','국산'].includes(x)?'국산':['imported','외산','수입'].includes(x)?'외산':'';
   const one=s=>s.size===1?[...s][0]:'';
+  // Registration certificates sometimes use a bilingual title or a badge
+  // instead of the catalogue's group name. Derive aliases from that same
+  // catalogue row. They select a family, never a generation or a trim.
+  function certificateTitles(row,make,group,model,titles){
+    const family=key(group),english=key(row.model_group_eng_name);
+    const badge=clean(row.grade||row.badge_value).toUpperCase();
+    if(!family||!english)return;
+    if(/[가-힣]/u.test(family)){
+      titles.push(family+'('+english+')');
+      if(key(model)==='그랜드'+family)titles.push('그랜드'+family+'(GRAND'+english+')');
+      if(key(model).includes('하이브리드'))titles.push(family+'하이브리드('+english+'HYBRID)');
+      const style=/(?:^| )((?:하이)?리무진)(?=$|[ (])/u.exec(badge);
+      if(style)titles.push(family+style[1]);
+    }
+    // The official Korean spelling of Jeep can be attached directly to
+    // both the name and the variant. Accept only a whole listed badge word.
+    if(make==='지프'&&key(row.manufacturer_eng_name)==='JEEP'){
+      for(const prefix of ['짚','지프']){
+        titles.push(prefix+family);
+        for(const part of badge.split(' ')){
+          if(/^(?:[가-힣]{2,}|\d\.\d)$/u.test(part))titles.push(prefix+family+part);
+        }
+      }
+    }
+    // A compact Mercedes badge must actually exist for this class. A
+    // class letter by itself or a shared numeric prefix is insufficient.
+    if(make==='벤츠'){
+      const code=/^(?:AMG )?([A-Z]{1,3}) *(\d{2,3}[A-Z]?)(?: |$)/.exec(badge);
+      if(code&&family===code[1]+'클래스'&&english===code[1]+'-CLASS')titles.push(code[1]+code[2]);
+    }
+    if(make==='BMW'){
+      const code=/^(?:GT )?(M?([1-8])\d{2}[A-Z]{1,2})(?: |$)/.exec(badge);
+      if(!code)return;
+      const title='BMW'+code[1];
+      if(family===code[2]+'시리즈'&&english===code[2]+'-SERIES')titles.push(title);
+      if(english==='GRANTURISMO')titles.push(title+english,title+'GT');
+    }
+  }
   function create(rows){
     const names=new Map(),brands=new Map();
     for(const row of rows){
@@ -18,9 +56,12 @@
       if(!brands.has(make))brands.set(make,new Set());
       const labels=brands.get(make);
       for(const brand of [make,row.manufacturer_eng_name])if(key(brand))labels.add(key(brand));
+      if(make==='지프'&&key(row.manufacturer_eng_name)==='JEEP')labels.add('짚');
       const source=origin(row.origin||row.vehicle_origin);
       const group=row.group||row.model_group_value;
-      const titles=[group,row.model||row.model_value,row.model_group_eng_name,row.model_eng_name];
+      const model=row.model||row.model_value;
+      const titles=[group,model,row.model_group_eng_name,row.model_eng_name];
+      certificateTitles(row,make,group,model,titles);
       // Require a complete, delimited class code. "GLA" is a token in
       // GLA-Class, not in Gladiator. Keep collisions in the same maker set.
       const code=/^([A-Z]{3})클래스$/.exec(key(group))?.[1];
@@ -53,6 +94,9 @@
           if(at>=end||(!at&&starts.length>1&&end===1))continue;
           const k=key(words.slice(at,end).join(''));
           if(!make&&/^\d+$/.test(k)&&end!==words.length)continue;
+          // An unlisted GT variant must not fall back to the ordinary
+          // series just because its leading engine badge is shared.
+          if(/^BMWM?\d{3}[A-Z]{1,2}$/.test(k)&&/^(?:GT|GRAN *TURISMO)(?: |$)/.test(words.slice(end).join(' ')))continue;
           for(const [m,entry] of names.get(k)||[]){
             if(make&&m!==make)continue;
             if(!hits.has(m))hits.set(m,{origins:new Set(),groups:new Set()});
@@ -100,7 +144,9 @@
     const exact=[],models=new Set();
     for(const row of group){
       const g=norm(row.model);
-      for(const title of titles)if(title===g||title.startsWith(g)&&title.slice(g.length)===norm(row.grade+ (row.subgrade||'')))models.add(row.model);
+      // The original generation often has exactly the family name. Seeing
+      // the latter alone doesn't establish that the car is the oldest one.
+      if(g!==norm(row.group))for(const title of titles)if(title===g||title.startsWith(g)&&title.slice(g.length)===norm(row.grade+ (row.subgrade||'')))models.add(row.model);
       if(!row.grade)continue;
       const grade=norm(row.grade+(row.subgrade||''));
       const labels=[row.model,row.group,row.model_group_eng_name].filter(Boolean).map(norm);
@@ -124,6 +170,31 @@
       brand.labels.includes(key(r.make))&&(!input.origin||r.origin===input.origin)&&
       (!r.eco||!input.fuel||key(r.fuel)===key(input.fuel)));
   }
+  // The notice often omits the repeated maker or a bilingual caption.
+  // This can establish origin only, never a price or an official row ID.
+  // Require a complete response for the exact format, unanimous origin
+  // and a matching full title, not simply a shared brand or model prefix.
+  function noticeOrigin(result,input,brand,index){
+    const rows=result?.candidates;
+    if(!brand.group||result?.strict||result?.formatMissing||!rows?.length||rows.length!==result.total||
+       !rows.every(r=>r.kind==='format'&&r.category===input.category&&clean(r.format)===clean(input.format)))return '';
+    const country=one(new Set(rows.map(r=>origin(r.origin))));
+    if(!country)return '';
+    const title=clean(input.name),names=new Set([key(title)]);
+    const [prefix,...rest]=title.split(' ');
+    if(rest.length&&brand.labels.includes(key(prefix)))names.add(key(rest.join(' ')));
+    const bilingual=/^([가-힣 ]+)\s*\([A-Z ]+\)$/iu.exec(title);
+    if(bilingual){
+      // A single compact token cannot fall back to a matching first word.
+      const exact=index?index.match(key(title)):classify(key(title));
+      if(exact?.make===brand.make&&exact.group===brand.group)names.add(key(bilingual[1]));
+    }
+    const fuel=key(input.fuel);
+    const matches=rows.some(r=>brand.labels.includes(key(r.make))&&names.has(key(r.name))&&
+      (r.eco ? !!fuel&&(key(r.fuel)===fuel||key(r.fuel)==='하이브리드'&&/^하이브리드\((?:휘발유|경유|LPG|엘피지)\+전기\)$/u.test(fuel))
+        : !fuel||/^(?:휘발유(?:\(무연\))?|가솔린|경유|디젤|LPG|엘피지)$/u.test(fuel)));
+    return matches?country:'';
+  }
   async function enrich(fields,options={}){
     const data={...fields},derived={};
     if(!data.model||data.conflicts?.length)return {data,derived};
@@ -145,7 +216,7 @@
           input,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules,
           {use:['자가용','비사업용','비영업용'].includes(data.usage)?'private':['사업용','영업용'].includes(data.usage)?'business':''});
         const rows=result.strict?(result.match?[result.match]:[]):exactRows(result,input,brand);
-        const found=one(new Set(rows.map(r=>origin(r.origin))));
+        const found=one(new Set(rows.map(r=>origin(r.origin))))||noticeOrigin(result,input,brand,options.index);
         if(found){data.origin=found;derived.origin='2027 고시 형식표';}
       }catch{/* Missing reference data cannot invalidate a recognized field. */}
     }
