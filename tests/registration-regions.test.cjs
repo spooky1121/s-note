@@ -281,3 +281,39 @@ test('crowded specification rows must still have the two outer borders and all m
     if(!missing)assert.ok(found.boxes[3].x+found.boxes[3].width<480);
   }
 });
+
+test('narrow legacy columns require a separate purchase request, two matching left rules, and complete specs',()=>{
+  const first=[.15,.44,.59,.80,.89], an=[.15,.44,.59];
+  const sheet=(owner=[.06,...an],address=[.06,.15],specs=true)=>synthetic({specs,rows:[first,an,an,[.15],owner,address]});
+  const image=sheet(),options={specsOnly:true,purchase:true};
+  assert.equal(plan(image,{specsOnly:true}),null);
+  assert.equal(plan(image,{purchase:true}),null);
+  const found=plan(image,options);
+  assert.equal(found?.boxes.length,4);
+  safe(image,found.boxes);
+  for(const box of [found.boxes[0],found.boxes[2]]){
+    assert.ok(box.x>430);
+    assert.ok(box.numberCell.x+box.numberCell.width<=box.x-4);
+  }
+  assert.ok(found.boxes[2].y+found.boxes[2].height<268);
+  for(const wrong of [sheet(undefined,undefined,false),sheet(undefined,[.06,.20]),sheet([.06,.15,.46,.59])]){
+    assert.equal(plan(wrong,options),null);
+  }
+});
+
+test('a receding outer border is distinct from an extra internal divider',()=>{
+  const sheet=(end,extra=true)=>{
+    const image=synthetic({specs:true,rows:[...main.slice(0,3),[.16],[.06,.16,.50,.66],[.06,.16]]});
+    for(let y=300;y<=364;y++){
+      if(extra)image.data[y*image.width+80]=245;
+      if(extra&&[300,332,364].includes(y))image.data.fill(245,y*image.width+80,y*image.width+100);
+      if(y<=end)image.data[y*image.width+100]=70;
+    }
+    return image;
+  };
+  const good=sheet(364),options={specsOnly:true,purchase:true};
+  const found=plan(good,options);
+  assert.equal(found?.boxes.length,4);
+  safe(good,found.boxes);
+  assert.equal(plan(sheet(364,false),options),null);
+});

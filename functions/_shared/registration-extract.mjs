@@ -265,6 +265,19 @@ export const REGISTRATION_EXTRA_KEYS = Object.freeze(['formType', 'documentNumbe
 
 // Keep the six established fields and the v2.365 extra object stable. Only
 // new purchases request the additional, allowlisted registration evidence.
+// On both certificate layouts a fixed "기통" legend can follow battery
+// voltage. OCR may miss 전기 or turn it into 저기. A 3–4 digit count in
+// this particular cell excludes combustion specs, but never proves fuel
+// type or tax eligibility. Do not search unrelated notes for numbers.
+function voltageInCylinderCell(rows,text) {
+  const lines = rows.length ? rows.map(r=>r.words.some(w=>w.sensitive)?'':r.text) : text.split(/\r?\n/u);
+  return lines.some(line=>{
+    if(line.length>150 || PERSONAL_LABEL.test(line))return false;
+    return /^(?:(?:2[01]?|[01])?기[통동]수(?:\(구동축전지정격전압\))?|\(구동축전지정격전압\))[1-9]\d{2,3}기통(?:$|[,.(]|(?:2[12]?|[12])?연료)/u
+      .test(line.replace(/\s/g,''));
+  });
+}
+
 export function extractRegistrationDetails(annotation, base = {}) {
   return extractRegistrationReport(annotation, base).extra;
 }
@@ -408,7 +421,8 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
   // written right after the number decides whether it is displacement or battery capacity.
   const displacementBand = labelBand(rows, words, new RegExp(label('배기량'), 'u'), false, true);
   const batteryCell = new RegExp(NUM + String.raw`\s*(?:Ah|kWh|V)(?![a-z])`, 'iu').test(displacementBand?.text || '');
-  const electric = /^(?:전기|수소)/u.test(out.fuelType || '') || unit === 'km/kWh' || unit === 'km/kg' || batteryCell;
+  const voltageCell = voltageInCylinderCell(rows,text);
+  const electric = voltageCell || /^(?:전기|수소)/u.test(out.fuelType || '') || unit === 'km/kWh' || unit === 'km/kg' || batteryCell;
   if (out.fuelEfficiency !== null && (!unit || (electric && unit === 'km/L'))) { out.fuelEfficiency = null; delete source.fuelEfficiency; delete confidence.fuelEfficiency; }
   else if (unit) out.fuelEfficiencyUnit = unit;
 
@@ -474,7 +488,7 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
     for (const [key,cell] of entries) {
       if (cell) set(key,cell.fixed.value,cell.used,cell.fallback ? 'textLine' : 'ocr');
     }
-    if (includeTaxEvidence) report.taxEvidence = taxEvidence(rows, cells, out, leaks);
+    if (includeTaxEvidence) report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell);
   } catch { /* An optional cell must not discard the existing OCR result. */ }
   return report;
 }
@@ -916,6 +930,34 @@ function labelledCells(rows, text) {
   return cells;
 }
 
+// A shared cc / Ah cell without a readable fuel is ambiguous. On a
+// split caption require the complete table sequence, a separate printed
+// cylinder count and PS/rpm measurement, all in the same value column.
+function confirmedCylinderVolume(rows,extra) {
+  const volume=extra.displacementCc;
+  if (!(volume>=1000 && volume<=9999 && extra.meta.confidence.displacementCc>=.85 &&
+        extra.ratedPowerUnit==='PS' && extra.meta.confidence.ratedPower>=.85 &&
+        extra.ratedPowerRpm && !extra.fuelType &&
+        !/^(?:km\/kWh|km\/kg)$/iu.test(extra.fuelEfficiencyUnit || ''))) return;
+  const compact=r=>r.text.replace(/\s/g,'');
+  const labels=rows.filter(r=>/배기량/u.test(compact(r)));
+  if (labels.length!==1) return;
+  const start=rows.indexOf(labels[0]), block=rows.slice(start,start+6);
+  if (block.length!==6 || block.some((r,i)=>r.words.length>4 || r.words.some(w=>w.sensitive) ||
+        i>0 && r.cy-block[i-1].cy>4*Math.max(r.h,block[i-1].h))) return;
+  const [cc,capacity,power,count,voltage,cell]=block.map(compact);
+  const found=/^(?:18|[18])?배기량또는([1-9]\d{3})cc[,.]\(Ah\)[,.]\[Ah\]?$/iu.exec(cc);
+  if (!found || +found[1]!==volume || capacity!=='구동축전지용량' ||
+      !/^(?:19|[19])?정격출력\d{2,4}\/\d{3,5}PS\/rpm[,.]\(kW\/rpm\)[,.]\[kW\/rp[mr]\]?$/iu.test(power) ||
+      !/^(?:20|[20])?기통수$/u.test(count) ||
+      !/^\(구동축전지정격전압\)(?:[2-9]|1[0-6])기통[,.]?\(V\)[,.]\[k[WV]\]?$/iu.test(voltage) ||
+      cell!=='[연료전지최고출력]') return;
+  if (!block[0].words.some(w=>w.confidence>=.85 && w.text.match(/\d+/g)?.includes(found[1]))) return;
+  const edges=[block[0],block[2],block[4]].map(r=>r.words.at(-1));
+  if (edges.some(w=>!(w.confidence>=.80) || Math.abs(w.x1-edges[0].x1)>w.h)) return;
+  return volume;
+}
+
 // The two quantity columns are printed back to back. A token such as
 // "1998cc18" ends with the next box number only if the power caption
 // actually follows. Keep the boundaries of numeric tokens intact.
@@ -967,7 +1009,32 @@ function pairedMeasurements(rows, data, extra, put) {
   }
 }
 
-function taxEvidence(rows, cells, extra, leaks) {
+// The divider in older certificates sometimes erases the first glyph
+// of 휘발유(무연). Require the complete unambiguous suffix in the fuel
+// column immediately above the efficiency, plus combustion evidence.
+// The caption can share the baseline of either the value or the efficiency.
+function clippedUnleaded(rows) {
+  for(let i=1;i<rows.length;i++){
+    const upper=rows[i-1].words,lower=rows[i].words;
+    const word=upper.at(-1);
+    if(!word || !(word.confidence>=.85) || !/^(?:후|희|디|ᄃ|11)?발유\(무연\)$/u.test(word.text.replace(/\s/g,'')))continue;
+    const all=[...upper,...lower];
+    if(all.some(w=>w.sensitive)||all.length>16)continue;
+    const start=lower.findIndex(w=>/^\(연비/u.test(w.text.replace(/\s/g,'')));
+    if(start<0 || (upper.length>1 && start>0))continue;
+    const line=ws=>ws.map(w=>w.text).join('').replace(/\s/g,'');
+    const heading=line([...upper.slice(0,-1),...lower.slice(0,start)]);
+    if(!/^(?:21?|1)?기통수\d{1,2}기통(?:22?)?연료의종류$/u.test(heading))continue;
+    if(!/^\(연비:\d{1,2}\.\d{1,2}k(?:m|E)?\/[LI]\)?$/iu.test(line(lower.slice(start))))continue;
+    const efficiency=lower[start],dy=efficiency.cy-word.cy;
+    if(dy<.4*word.h || dy>2*word.h ||
+       Math.abs(word.x0-efficiency.x0)>word.h || word.x1>lower.at(-1).x1+word.h)continue;
+    return '휘발유(무연)';
+  }
+  return null;
+}
+
+function taxEvidence(rows, cells, extra, leaks, voltageCell) {
   const result = {
     model:null, manufacturer:null, origin:null, registrationFormat:null, modelYear:null, manufactureYear:null,
     manufactureYearMonth:null, firstRegistrationDate:null, vehicleType:null, usage:null, fuelType:null,
@@ -1130,6 +1197,12 @@ function taxEvidence(rows, cells, extra, leaks) {
       (!result.manufacturer || /^(?:기아(?:자동차)?|KIA)$/iu.test(result.manufacturer)))
     result.model=result.model.replace('하이리부진','하이리무진');
   pairedMeasurements(rows,result,extra,put);
+  if (!seen.has('fuelType') && !seen.has('displacementCc') && !voltageCell && !conflicts.size &&
+      result.specManagementNumber && result.seatingCapacity)
+    put('displacementCc',confirmedCylinderVolume(rows,extra));
+  if (!seen.has('fuelType') && !voltageCell && !conflicts.size &&
+      result.specManagementNumber && result.seatingCapacity && result.displacementCc &&
+      !/하이브리드|HYBRID|전기차/iu.test(result.model || '')) put('fuelType',clippedUnleaded(rows));
   // Suppress an implausible engine size when the engine code agrees
   // in both parses of the document. Never substitute a nominal displacement.
   const size=/^[BN]\d{2}[BD](15|16|20|25|30)[A-Z]?$/.exec(result.engineType || '');
@@ -1145,7 +1218,8 @@ function taxEvidence(rows, cells, extra, leaks) {
   // it on electric/hydrogen vehicles, or if two fuel cells conflict.
   if ([result.fuelType, extra.fuelType].some(v => /^(?:전기|수소)/u.test(v)) ||
       (seen.has('fuelType') && !result.fuelType)) result.displacementCc = null;
-  if (!conflicts.size && result.model?.startsWith('BMW ')) corroborateBmwCells(rows,result,extra,put);
+  if (voltageCell) result.displacementCc = null;
+  else if (!conflicts.size && result.model?.startsWith('BMW ')) corroborateBmwCells(rows,result,extra,put);
   if (result.firstRegistrationDate !== extra.firstRegistrationDate || extra.meta.source.firstRegistrationDate === 'inspection') result.firstRegistrationDate = null;
   if (conflicts.size) {
     for (const key of conflicts) result[key] = null;

@@ -250,14 +250,23 @@
      const ids=crop.identifiers?{plate:'',vin:''}:reported;
      if(crop.identifiers&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
-       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat);
+       const missingSpecs=crop.hasSpecs&&!conflicts.size?{
+         seatingCapacity:raw.seatingCapacity==null||raw.seatingCapacity==='',
+         specManagementNumber:raw.specManagementNumber==null||raw.specManagementNumber===''
+       }:null;
+       const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat,missingSpecs);
        wideFormatLetter=local.wideFormatLetter===true;
        if(!valid())return;
-       if(!crop.hasSpecs&&local.localSpecs&&local.vin&&local.plate&&!conflicts.size&&
-          !raw.seatingCapacity&&!raw.specManagementNumber&&
+       if(local.localSpecs&&local.vin&&local.plate&&!conflicts.size&&
           (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)){
-         raw.seatingCapacity=local.localSpecs.seatingCapacity;
-         raw.specManagementNumber=local.localSpecs.specManagementNumber;
+         if(missingSpecs){
+           for(const key of ['seatingCapacity','specManagementNumber']){
+             if(missingSpecs[key]&&local.localSpecs[key])raw[key]=local.localSpecs[key];
+           }
+         }else if(!crop.hasSpecs&&!raw.seatingCapacity&&!raw.specManagementNumber){
+           raw.seatingCapacity=local.localSpecs.seatingCapacity;
+           raw.specManagementNumber=local.localSpecs.specManagementNumber;
+         }
        }
        // Local overprint recovery is draft-only and cannot override
        // printed evidence, conflicting identifiers or a production date.

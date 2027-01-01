@@ -271,3 +271,42 @@ test('a clipped high-roof van badge needs matching body code, seats and fuel',()
   assert.equal(badge('YYAB9-Z',11),'카니발 하이리부진');
   assert.equal(badge('YPHAB9-Z',11,'휘발유'),'카니발 하이리부진');
 });
+
+test('a voltage in the printed cylinder column disqualifies a battery capacity even if fuel OCR fails',()=>{
+  const old=[['17배기량','127','18정격출력','170/4000'],['21기동수','635','기통2연료의 종류','6.1']];
+  const recent=[['18배기량또는','구동축전지 용량','183','cc, (Ah), [Ah]'],
+    ['20기통수'],['(구동축전지정격전압)','365 기통, (V), [kW]'],
+    ['21연료의종류및에너지소비효율','저기','5.4']];
+  for(const lines of [old,recent]){
+    for(const input of [{pages:[page(lines)]},{text:lines.map(row=>row.join(' ')).join('\n')}]){
+      const {extra,e}=read(input);
+      assert.equal(e.displacementCc,null);
+      assert.equal(extra.displacementCc,null);
+      assert.equal(extra.cylinderCount,null);
+      assert.equal(extra.meta.source.displacementCc,undefined);
+      assert.equal(extra.meta.confidence.displacementCc,undefined);
+      assert.equal(e.fuelType,null);
+    }
+  }
+  const motor=read({pages:[page([['17배기량','998cc'],['21기통수','3기통','22연료의 종류','휘발유']])]});
+  assert.equal(motor.e.displacementCc,998);
+  const noisy=read({pages:[page([['배기량','1998cc'],['승차정원','5명'],['기통수','4기통'],['비고','635기통']])]});
+  assert.equal(noisy.e.displacementCc,1998);
+});
+
+test('a damaged unleaded badge requires the two labelled fuel baselines, cc and no conflicts',()=>{
+  const grid=(name='희발유(무연)',rate='(연비: 12.0 km/L)',caption='연료의종류',volume='1998cc',model='승용가상차')=>{
+    const doc=page([['차명',model],['제원관리번호',code],['승차정원','5명'],['배기량',volume],
+      ['21기통수','4기통22'+caption,name],[[rate,-55]]]);
+    const fuel=doc.blocks[1].paragraphs[0].words[0].boundingBox.vertices;
+    const cost=doc.blocks[0].paragraphs[0].words[0].boundingBox.vertices;
+    const dx=fuel[0].x-cost[0].x;
+    for(const pt of cost)pt.x+=dx;
+    return read({pages:[doc]}).e.fuelType;
+  };
+  assert.equal(grid(),'휘발유(무연)');
+  for(const args of [['희발유'],['참고발유(무연)'],[undefined,'(연비: 9.5 km/kWh)'],
+    [undefined,undefined,'비고'],[undefined,undefined,undefined,'200Ah'],
+    [undefined,undefined,undefined,undefined,'가상차 하이브리드']])
+    assert.equal(grid(...args),null);
+});

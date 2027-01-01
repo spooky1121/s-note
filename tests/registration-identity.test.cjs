@@ -9,11 +9,12 @@ const both={plate,vin},twice=text=>[[text,78],[text,90]];
 
 // Exercise the public purchase/verify API with synthetic cells and scripted
 // local OCR responses. No real document, account or network is involved.
-async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure}={}){
+async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vinHeight=24,faint=false,localSpecs,shift=0,switchFailure,spec,missingSpecs}={}){
   const enlarged=[];
   const row=(y,height=24)=>({x:210,y,width:200,height,numberCell:{x:80,y,width:124,height}});
   const boxes=[{...row(80),date:{x:210,y:50,width:200,height:24}},
     {x:10,y:110,width:400,height:24},row(140,vinHeight)];
+  if(spec)boxes.push(spec);
   const ctx={
     save(){},restore(){},scale(){},translate(){},rotate(){},beginPath(){},rect(){},clip(){},
     drawImage(image){
@@ -93,7 +94,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
   const api=window.SnoteRegistrationCrop,live=()=>active;
   const scan=await api.purchase({},live);
   assert.ok(api.masked(scan.blob));
-  const result=fill?{...await scan.identifiers(live)}:await scan.verify(expected,live,observed);
+  const result=fill?{...await scan.identifiers(live,undefined,missingSpecs)}:await scan.verify(expected,live,observed);
   if(switchFailure==='worker')assert.equal(typeof workerError,'function');
   assert.equal(terminated,true);
   assert.equal(new Set(fullWidths).size,fullWidths.length);
@@ -368,6 +369,23 @@ test('unclear lines can retry with a high-quality enlargement without counting a
   assert.deepEqual((await scan([[vin,78],[otherVin,97]])).result,{plate});
 });
 
+test('trimmed VIN retries require repeated full lines and two fresh complete confirmations',async()=>{
+  const weak=[[vin,45],[vin,45]], blank=Array(10).fill(['',0]);
+  const attempt=(last,head=weak,fill=true)=>check({fill,plates:twice(plate),faint:true,vins:[...head,...blank,...last]});
+  const strong=twice(vin);
+  const recovered=await attempt(strong);
+  assert.deepEqual(recovered.result,both);
+  assert.notEqual(recovered.calls.vin.at(-1),recovered.calls.vin.at(-2));
+  for(const last of [[strong[0]],[strong[0],[vin,77]],[[otherVin,89],...strong]]){
+    assert.deepEqual((await attempt(last)).result,{plate});
+  }
+  const grouped=(score=78)=>[word(vin,45),...parts(vin,score,[0,3,7,11,17])];
+  assert.deepEqual((await attempt([...grouped(),...grouped()])).result,both);
+  assert.deepEqual((await attempt([...grouped(),...grouped(77)])).result,{plate});
+  assert.deepEqual((await attempt(strong,[...weak,[otherVin,88]])).result,{plate});
+  assert.deepEqual((await attempt(strong,weak,false)).result,'unknown');
+});
+
 test('inconsistent zero-score lines only recover a draft after two matching enlarged lines',async()=>{
   const first=[otherVin,0],second=[vin,0],strong=twice(vin);
   const scan=(vins,options={})=>check({fill:true,plates:twice(plate),faint:true,vins,...options});
@@ -416,6 +434,50 @@ test('an omitted VIN glyph needs matching reference positions and two complete i
 });
 
 
+function lowerTable(modern=false){
+  const cols=modern?[1,3,3,3,1,1,1,1]:[1,3,3,3,3,3];
+  return {x:10,y:270,width:200,height:cols.length*24,layout:modern?'modern':undefined,
+    dividersY:cols.slice(1).map((_,i)=>24*(i+1)),rowStarts:cols.map(()=>10),
+    rules:cols.flatMap((count,i)=>[42,98,148].slice(0,count).map(x=>[x,24*i,4,24]))};
+}
+
+test('each missing value in a full grid is independently retried in a live purchase draft only',async()=>{
+  const code='A01-1-00001-0001-0001';
+  for(const modern of [false,true]){
+    const spec=lowerTable(modern),vins=[...twice(vin),...twice(code)],plates=[...twice(plate),...twice('7 명')];
+    const run=missingSpecs=>check({spec,fill:true,missingSpecs,vins,plates});
+    const seats=await run({seatingCapacity:true});
+    assert.deepEqual({...seats.result.localSpecs},{seatingCapacity:7});
+    assert.equal(seats.calls.vin.length,2);
+    assert.equal(seats.calls.plate[2],3*(16+(modern?48:52)));
+    const number=await run({specManagementNumber:true});
+    assert.deepEqual({...number.result.localSpecs},{specManagementNumber:code});
+    assert.equal(number.calls.plate.length,2);
+    assert.equal(number.calls.vin[2],2*(16+154));
+    assert.equal((await run()).passes.length,4);
+    assert.equal((await check({spec,vins,plates})).passes.length,4);
+  }
+});
+
+test('ambiguous, partial or unsupported readings cannot fill a missing cell or erase its neighbour',async()=>{
+  const code='A01-1-00001-0001-0001',missingSpecs={specManagementNumber:true,seatingCapacity:true};
+  const run=(numbers,seats,spec=lowerTable())=>check({spec,fill:true,missingSpecs,
+    vins:[...twice(vin),...numbers],plates:[...twice(plate),...seats]});
+  for(const seats of [twice('7'),twice('61명'),[['7명',90],['5명',90]],[['7명',95],['7명',77]]]){
+    assert.deepEqual({...(await run(twice(code),seats)).result.localSpecs},{specManagementNumber:code});
+  }
+  for(const numbers of [twice(code.slice(1)),[[code,89],[code.slice(0,-1)+'2',93]]]){
+    assert.deepEqual({...(await run(numbers,twice('7명'))).result.localSpecs},{seatingCapacity:7});
+  }
+  const noDivider=lowerTable();
+  noDivider.rules.shift();
+  assert.equal((await run(twice(code),[],noDivider)).result.localSpecs.specManagementNumber,code);
+  noDivider.rules[0][0]+=10;
+  noDivider.rules=noDivider.rules.filter(r=>r[1]!==96);
+  assert.equal((await run(twice(code),twice('7명'),noDivider)).passes.length,4);
+  assert.deepEqual((await check({spec:lowerTable(),missingSpecs,fill:true,vins:twice(vin)})).result,{vin});
+});
+
 test('only aligned local cells with a printed unit and two matching reads can populate a clipped draft',async()=>{
   const localSpecs={specManagementNumber:{x:40,y:290,width:150,height:20},
     seatingCapacity:{x:40,y:400,width:54,height:16}};
@@ -454,4 +516,19 @@ test('a faint syllable can be recovered only with fixed digits at three scales',
   assert.deepEqual((await scan([soft,good,good])).result,{vin});
   assert.deepEqual((await scan([soft,good,good,good])).result,both);
   assert.deepEqual((await scan([['111나1112',70],good,good,good])).result,{vin});
+});
+
+test('a failed segmentation never votes or replaces a successful first pass',async()=>{
+  const low=word(vin,0);
+  low[2][3].confidence=68;
+  const split=(v,score)=>parts(v,score,[0,3,4,17]);
+  const scan=(vins,options={})=>draft(vins,{faint:true,...options});
+  const failed=[low,...split(otherVin,0)];
+  assert.deepEqual(await scan([...failed,...twice(vin)]),both);
+  assert.deepEqual(await scan([...failed,[vin,90]]),{plate});
+  assert.deepEqual(await scan([...failed,[vin,90],[otherVin,95]]),{plate});
+  assert.deepEqual(await scan([...failed,...twice(otherVin)]),{plate});
+  assert.deepEqual(await scan([low,...split(otherVin,55),...twice(vin)]),{plate});
+  assert.deepEqual(await scan([low,...split(vin,91),[vin,95]]),both);
+  assert.deepEqual(await scan([...failed,...twice(vin)],{cancel:true}),{});
 });

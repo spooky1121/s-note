@@ -139,7 +139,7 @@
     const start=offset(a,x);
     return y+(!b||y<=a.y?start:start+(offset(b,x)-start)*(y-a.y)/(b.y-a.y));
   }
-  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null,compact=false) {
+  function find(ink,w,h,specsOnly,automatic=false,map=null,local=null,compact=false,recovery=false) {
     const {slope,rows} = map?{slope:0,rows:map.map(r=>r.y)}:inclination(ink,w,h);
     if (rows.length < 6) return [];
     const shifts = Int16Array.from({length:w},(_,x)=>Math.round(slope*(x/w-0.5)));
@@ -424,7 +424,7 @@
     let retryCompact=false;
     for (let i=0; i+5<rows.length; i++) {
       const lines = rows.slice(i,i+6);
-      if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h?.36:.25)) continue;
+      if (lines[0] < h*0.035 || lines[0] > h*(automatic&&w>h ? .36 : recovery ? .29 : .25)) continue;
       let [left,right] = span(lines[0]), width = right-left;
       // A fold or shadow can extend a rule into either margin. Confirm
       // the same outside border through all three vehicle rows before
@@ -464,8 +464,21 @@
       const revised=extra&&!(rows[i+6]-lines[5]<=pitch*1.33);
       if(extra&&!revised)lines.push(rows[i+6]);
       const ownerIndex=extra?4:3;
-      const owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
-      const address=revised?[]:dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+      let owner=dividers(left,right,lines[ownerIndex],lines[ownerIndex+1]);
+      let address=revised?[]:dividers(left,right,lines[ownerIndex+1],lines[ownerIndex+2]);
+
+      // A receding page can put the measured outer edge inside the
+      // first-row span. Ignore *only* that edge, only for matching
+      // owner/address rows with two other continuing left dividers.
+      let insetPair=false;
+      if(recovery&&extra&&!revised&&owner.length===5&&address.length===3&&
+        owner[0]>.019&&owner[0]<.036&&owner[1]-owner[0]>.027&&owner[1]<.10&&
+        owner[2]>.11&&owner[2]<.22&&address.every((x,j)=>Math.abs(owner[j]-x)<.012)){
+        const edge=left+width*owner[0];
+        insetPair=lines.slice(4).every(y=>Math.abs(span(y)[0]-edge)<width*.012)&&
+          [4,5].every(k=>vertical(edge,lines[k],lines[k+1],.009));
+        if(insetPair){owner=owner.slice(1);address=address.slice(1);}
+      }
       // Tall strokes inside the two-line owner label can resemble rules.
       // Accept these only with both left dividers continuing
       // into the address row and the other three aligned to the VIN row.
@@ -484,7 +497,7 @@
         const inset=automatic&&k===ownerIndex&&(owner.length===4||splitOwner)&&address.length===2&&
           owner[0]<.1&&Math.abs(owner[0]-address[0])<.015&&Math.abs((a-left)/width-owner[0])<.015;
         return y-lines[k] >= pitch*0.70 && y-lines[k] <= pitch*(revised&&k===ownerIndex?2.25:1.33)
-          && (inset||Math.abs(a-left)<width*0.025||leftBorder&&a<=left)
+          && (inset||(insetPair&&k>=3)||Math.abs(a-left)<width*0.025||leftBorder&&a<=left)
           && (Math.abs(b-right)<width*0.025||rightBorder&&b>=right||
             automatic&&map&&b>right&&b-right<width*.05&&vertical(right,lines[k],y,.025));
       })) continue;
@@ -495,9 +508,15 @@
         near(first,x,.014)&&near(third,x,.014)):modelRow;
       if (first.length!==5 || !near(first,0.80,0.06) || !near(first,0.89,0.05)) continue;
       if (second.length<3 || second.length>4 || third.length!==3) continue;
-      if (![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07))) continue;
+      // An older narrow model column must repeat in all three vehicle rows
+      // and the owner row, with both address dividers independently aligned.
+      const shifted=recovery&&extra&&!revised&&owner.length===4&&address.length===2&&
+        second.length===3&&first[1]>.425&&first[1]<.45&&first[2]>.575&&first[2]<.60&&
+        [first,second,third].every(row=>row[0]>.135&&row[0]<.18&&row.slice(0,3).every((x,j)=>Math.abs(x-owner[j+1])<.012))&&
+        address.every((x,j)=>Math.abs(owner[j]-x)<.012)&&lines.every(y=>{const [a,b]=span(y);return Math.abs(a-left)<.06*width&&Math.abs(b-right)<.01*width;});
+      if(!shifted&&![first,second,third].every(v=>near(v,0.16,0.065) && near(v,0.50,0.065) && near(v,0.66,0.07)))continue;
       if (!third.every(x=>near(first,x,0.025) && near(second,x,0.025))) continue;
-      if((splitOwner||doubleStroke)&&![owner[1],owner[2],owner.at(-1)].every((x,j)=>Math.abs(x-third[j])<.025))continue;
+      if((splitOwner||doubleStroke||insetPair)&&![owner[1],owner[2],owner.at(-1)].every((x,j)=>Math.abs(x-third[j])<.025))continue;
       // For audits exclude the registration number and VIN (left of the
       // actual middle rules) and keep the labelled specification table.
       const split=row=>Math.ceil(left+width*row[1]);
@@ -507,6 +526,7 @@
         crop(specsOnly?split(third):left,right,lines[2],lines[3])
       ]:[crop(left,right,lines[0],lines[3])];
       if(header.some(box=>box.height<8||box.width<16))continue;
+      const digital=revised&&first[1]<.47&&pitch<width*.033;
       if(automatic){
         [first,second,third].forEach((row,i)=>rules(header[i],left,right,lines.slice(i,i+2),[row]));
         header[0].usageX=Math.round(left+first[3]*width);
@@ -518,7 +538,6 @@
         }
         // Only the right-hand first-registration date line just above the
         // first rule. Do not include the document number on the left.
-        const digital=revised&&first[1]<.47&&pitch<width*.033;
         const date=crop(digital?Math.round(left+width*.38):split(first),right,Math.max(0,lines[0]-Math.round(pitch*1.15)),lines[0]);
         if(date.y>=0&&date.height>=8)header[0].date=date;
       }
@@ -541,11 +560,13 @@
       }
       map=headMap;
       if(revised&&specs[0]?.layout!=='modern')continue;
+      if(h>w&&lines[0]>h*.25&&!digital)continue;
+      if(shifted&&specs.length!==1)continue;
       if(!specs.length&&localCells?.length===1)header[2].localSpecs=localCells[0];
       matches.push([...header,...specs]);
     }
     if(!matches.length&&retryCompact)
-      return find(ink,w,h,specsOnly,automatic,map,local,true);
+      return find(ink,w,h,specsOnly,automatic,map,local,true,recovery);
     return matches.length===1 ? matches[0] : [];
   }
   function near(points,expected,tolerance) {
@@ -609,7 +630,8 @@
     }
     return out;
   }
-  function plan(image,{specsOnly=false,localOnly=false}={}){
+  function plan(image,{specsOnly=false,localOnly=false,purchase=false}={}){
+    const recovery=purchase===true&&specsOnly===true;
     const {width,height,data}=image||{};
     const w=Math.min(width,height), h=Math.max(width,height);
     if(!Number.isInteger(w)||!Number.isInteger(h)||w<360||h>1600||w/h<.45
@@ -639,7 +661,7 @@
           let inkPage=tilt?deskew(ink,W,H,tilt):ink;
           // The caller must explicitly pass the entire original frame.
           const local=localOnly===true&&specsOnly&&!sideways&&!reverse&&Math.abs(tilt)<.01?{ink,tilt}:null;
-          let boxes=score?find(inkPage,W,H,specsOnly,true,null,local):[];
+          let boxes=score?find(inkPage,W,H,specsOnly,true,null,local,false,recovery):[];
           if(!boxes.length){
             const rules=()=>trace(inkPage,W,H,Math.round(W*.08),Math.round(W*.92),
               Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)));
@@ -649,13 +671,13 @@
               tilt=Math.atan(sorted[Math.floor(sorted.length/2)]);
               if(tilt){inkPage=deskew(ink,W,H,tilt);map=rules();}
             }
-            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map,score?local:null);
+            if(map.length>=6)boxes=find(inkPage,W,H,specsOnly,true,map,score?local:null,false,recovery);
             if(!boxes.length&&radius===undefined&&contrast<=11){
               // The outer ends of a bowed rule can fall outside the global
               // fit. Re-read the wider span and retain the same row guards.
               const curves=trace(inkPage,W,H,Math.round(W*.02),Math.round(W*.98),
                 Math.floor(H*.025),Math.ceil(H*(W>H?.75:.52)),true);
-              if(curves.length>=6)boxes=find(inkPage,W,H,specsOnly,true,curves,score?local:null);
+              if(curves.length>=6)boxes=find(inkPage,W,H,specsOnly,true,curves,score?local:null,false,recovery);
             }
           }
           if(boxes.length)matches.push({width:W,height:H,angle:(sideways?-Math.PI/2:0)+(reverse?Math.PI:0)-tilt,boxes});
