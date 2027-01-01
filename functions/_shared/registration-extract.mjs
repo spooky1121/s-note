@@ -298,6 +298,39 @@ function voltageInCylinderCell(rows,text) {
   });
 }
 
+// On older sheets the printed 기통 and cc legends stay in place for
+// electric vehicles. Vision sometimes puts the voltage on the neighbouring
+// baseline. Require the actual cylinder label and unit, an aligned voltage
+// between them and a separate electricity/hydrogen word in the fuel column.
+// This is a veto on engine measurements, never evidence for a tax benefit.
+function splitVoltage(rows) {
+  return rows.some((row,i)=>{
+    if (!/^(?:\d{1,2})?기[통동]수(?:[1-9]\d{2,3}|["'])?기통(?:\d{1,2})?(?:연료|$)/u.test(row.text.replace(/\s/g,''))) return false;
+    const labels=row.words.filter(w=>/^기(?:통|동)수?$/u.test(w.text));
+    if (labels.length!==2 || labels[1].text!=='기통') return false;
+    const [label,unit]=labels;
+    const nearby=rows.slice(Math.max(0,i-2),i+3).filter(r=>Math.abs(r.cy-row.cy)<=1.7*row.h);
+    if (nearby.some(r=>r.words.some(w=>w.sensitive) || /유의|경우|비고|하이브리드|휘발유|경유|[+]/u.test(r.text.replace(/\s/g,'')))) return false;
+    const words=nearby.flatMap(r=>r.words);
+    const fuel=words.find(w=>/^연료/u.test(w.text) && w.x0>unit.x1);
+    if (!fuel || !words.some(w=>/^(?:전기|수소)$/u.test(w.text) && w.x0>fuel.x1 && w.confidence>=.6)) return false;
+    return words.some(w=>/^[1-9]\d{2,3}$/.test(w.text) && w.confidence>=.9 &&
+      w.x0>label.x1 && Math.abs(w.cy-unit.cy)<=row.h &&
+      w.x1>=unit.x0-1.5*row.h && w.x1<=unit.x0+.25*row.h);
+  });
+}
+
+// An explicit EV badge in the labelled model cell can survive when both
+// fuel and voltage are lost. Never equate HEV or PHEV with a pure EV.
+function electricBadge(cells) {
+  return cells.some(({key,value})=>{
+    if (!key?.endsWith('차명')) return false;
+    const name=norm(value).trim();
+    return !/HEV|HYBRID|하이브리드|플러그인/iu.test(name.replace(/[\s-]/g,'')) &&
+      /(?:^|[가-힣\s(-])(?:EV|BEV|FCEV)\d?(?=$|[\s)-])/iu.test(name);
+  });
+}
+
 export function extractRegistrationDetails(annotation, base = {}) {
   return extractRegistrationReport(annotation, base).extra;
 }
@@ -445,7 +478,7 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
   // written right after the number decides whether it is displacement or battery capacity.
   const displacementBand = labelBand(rows, words, new RegExp(label('배기량'), 'u'), false, true);
   const batteryCell = new RegExp(NUM + String.raw`\s*(?:Ah|kWh|V)(?![a-z])`, 'iu').test(displacementBand?.text || '');
-  const voltageCell = voltageInCylinderCell(rows,text);
+  const voltageCell = voltageInCylinderCell(rows,text) || splitVoltage(rows);
   const electric = voltageCell || /^(?:전기|수소)/u.test(out.fuelType || '') || unit === 'km/kWh' || unit === 'km/kg' || batteryCell;
   if (out.fuelEfficiency !== null && (!unit || (electric && unit === 'km/L'))) { out.fuelEfficiency = null; delete source.fuelEfficiency; delete confidence.fuelEfficiency; }
   else if (unit) out.fuelEfficiencyUnit = unit;
@@ -512,8 +545,16 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
     for (const [key,cell] of entries) {
       if (cell) set(key,cell.fixed.value,cell.used,cell.fallback ? 'textLine' : 'ocr');
     }
+    const badged = !out.fuelType && electricBadge(cells);
+    if (badged) {
+      for (const key of ['displacementCc','cylinderCount']) {
+        out[key]=null;
+        delete source[key];
+        delete confidence[key];
+      }
+    }
     if (includeTaxEvidence) {
-      const evidence = report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell);
+      const evidence = report.taxEvidence = taxEvidence(rows, cells, out, leaks, voltageCell || badged);
       // A four-digit value alone in a modern box ⑤ has no printed month.
       // Keep the observation separate from every tax field. Only the device
       // can compare it with the year character of the locally read VIN.

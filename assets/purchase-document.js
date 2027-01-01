@@ -310,7 +310,7 @@
        return status('차량번호 또는 차대번호가 불명확해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
      const raw=SnoteRegistrationComparison.reviewFields(fields);
      const before={...raw};
-     let retryOrder={},reviewedSeat=false,regionConflict='';
+     let retryOrder={},reviewedSeat=false,regionConflict='',layoutSource='';
      const recheckSeat=raw.recheckSeat===true&&Number.isInteger(raw.seatingCapacity)&&
        raw.seatingCapacity>0&&raw.seatingCapacity<=60;
      delete raw.recheckSeat;
@@ -333,8 +333,10 @@
          if(retryOrder.specFirst)missingSpecs.specFirst=true;
          if(retryOrder.verifyField)missingSpecs.verifyField=retryOrder.verifyField;
        }
+       const trailer=raw.seatingCapacity==null&&!raw.engineType&&raw.vehicleType==='소형 특수'&&
+         /(?:트레일러|trailer)$/i.test(raw.model?.trim()||'');
        const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted,raw.registrationFormat,
-         conflicts.size?null:{...missingSpecs,readVin:true,...(sessionLearning?{trackRegion:true}:{}),...(raw.modelYear?{modelYear:raw.modelYear}:{})});
+         conflicts.size?null:{...missingSpecs,readVin:true,...(trailer?{trailer:true}:{}),...(sessionLearning?{trackRegion:true}:{}),...(raw.modelYear?{modelYear:raw.modelYear}:{})});
        if(local.directVin)before.vin=local.vin;
        reviewedSeat=!!local.localSpecs?.reviewedSeat;
        const comparison=local.regionCheck;
@@ -354,8 +356,25 @@
              if((key!=='fuelType'||local.plate)&&missingSpecs[key]&&local.localSpecs[key])raw[key]=local.localSpecs[key];
            }
          }else if(!crop.hasSpecs&&!raw.seatingCapacity&&!raw.specManagementNumber){
-           if(local.localSpecs.seatingCapacity&&local.localSpecs.specManagementNumber)raw.seatingCapacity=local.localSpecs.seatingCapacity;
+           if(local.localSpecs.seatingCapacity&&(local.localSpecs.specManagementNumber||
+              local.localSpecs.offset&&local.plate&&!local.restoredVin))raw.seatingCapacity=local.localSpecs.seatingCapacity;
            if((local.plate||local.localSpecs.seatingCapacity)&&local.localSpecs.specManagementNumber)raw.specManagementNumber=local.localSpecs.specManagementNumber;
+         }
+         // Inferred row assignments are local draft candidates. Never let
+         // one teach the next scan or replace an existing value.
+         const parts=local.localSpecs;
+         if(trailer&&parts.trailerZero&&local.plate&&!local.restoredVin&&raw.seatingCapacity==null&&
+            raw.specManagementNumber&&raw.specManagementNumber===parts.specManagementNumber){
+           layoutSource='피견인 특수차의 인쇄된 0명 대조 · 세액 계산에서 정원 제외';
+           raw.seatingCapacity=0;
+         }
+         if(local.plate&&!local.restoredVin&&parts.seatingCapacity&&raw.seatingCapacity===parts.seatingCapacity&&
+            !before.seatingCapacity&&(parts.offset||parts.overlap)){
+           layoutSource=parts.overlap?'단위와 겹친 정원 숫자 분리':'표선 아래로 밀린 정원 숫자 대조';
+           if(parts.offset&&parts.maxPayloadKg===0&&raw.maxPayloadKg==null&&raw.grossWeightKg&&raw.specManagementNumber){
+             raw.maxPayloadKg=0;
+             layoutSource='표선 아래로 밀린 정원과 적재량 대조';
+           }
          }
        }
        // Local overprint recovery is draft-only and cannot override
@@ -381,6 +400,11 @@
      const compatible=()=>valid()&&!controller.signal.aborted&&!mismatch(ids,true)&&
        (!ui.model.value||ui.model.value===data.model)&&
        (!by('new-registration-format').value||by('new-registration-format').value===data.registrationFormat);
+     if(layoutSource){
+       assisted=true;
+       derived.specifications=layoutSource;
+       if(raw.seatingCapacity===0)derived.trailerZero=true;
+     }
      const scannedIds={...ids};
      if(restoredVin)scannedIds.vin='';
      const observedYear=!conflicts.size&&!restoredVin&&SnoteRegistrationCatalog.printedModelYear?.(data,ids.vin);
@@ -401,11 +425,11 @@
          note:[completion?.note,'차대번호 복원 후보 · 원본과 대조하세요.'].filter(Boolean).join(' ')};
      }
      const match=cross?.blocked?cross:!conflicts.size&&compatible()&&data.registrationFormat?
-       await SnoteRegistrationCatalog.compareFormat({...data,...(completion||derived.registrationFormat||wizardAssisted?{}:ids)},{valid:compatible,official:family}):null;
+       await SnoteRegistrationCatalog.compareFormat({...data,...(layoutSource||completion||derived.registrationFormat||wizardAssisted?{}:ids)},{valid:compatible,official:family}):null;
      if(!valid())return;
      if(controller.signal.aborted)throw new DOMException('Timeout','AbortError');
      if(mismatch(ids,true))return status('기존 차량번호 또는 차대번호가 달라 첨부하지 않았습니다. 사진과 입력값을 확인하세요.','error');
-     if(!completion&&!match?.blocked&&!match?.learned&&!conflicts.size&&compatible()&&ids.vin&&ids.plate&&
+     if(!layoutSource&&!completion&&!match?.blocked&&!match?.learned&&!conflicts.size&&compatible()&&ids.vin&&ids.plate&&
         !wizardAssisted&&!derived.registrationFormat&&!recheckSeat&&!regionConflict){
        try{
          const ctx=window.snoteRegistrationHistory?.();
@@ -428,7 +452,7 @@
      if(controller.signal.aborted)throw new DOMException('Timeout','AbortError');
      // A candidate can be reviewed and kept but may not confirm its own source.
      if(regionConflict||match?.learned||observedYear||derived.registrationFormat||recheckSeat&&!reviewedSeat)assisted=true;
-     if(hasVehicleFields&&sessionLearning&&!conflicts.size&&!wizardAssisted&&!match?.blocked)
+     if(!layoutSource&&hasVehicleFields&&sessionLearning&&!conflicts.size&&!wizardAssisted&&!match?.blocked)
        observation={sessionLearning,before,read:{...raw,vin:ids.vin}};
      write(by('new-plate'),ids.plate);write(by('new-vin'),ids.vin);write(ui.model,data.model);
      write(by('new-registration-format'),data.registrationFormat);
@@ -449,7 +473,7 @@
        }
      }
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
-     if(!crop.hasSpecs&&(!raw.seatingCapacity||!raw.specManagementNumber))ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
+     if(!crop.hasSpecs&&(raw.seatingCapacity==null||!raw.specManagementNumber))ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
      if(regionConflict)status(regionConflict+' 재판독 결과가 다릅니다. 원본과 대조해 직접 확인하세요.','error');
      if(retryOrder.specFirst)ui.status.textContent+=' 확인 표본 '+retryOrder.samples+'대의 판독 결과에 따라 제원관리번호를 먼저 재판독했습니다.';
      updateAddSummary();

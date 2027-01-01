@@ -67,6 +67,14 @@
       : {승용:'passenger', 승합:'van', 화물:'truck', 특수:'special', 이륜:'motorcycle'};
     return types[type[2]] || '';
   }
+  // Display a confirmed trailer marking, but never forward zero as a
+  // passenger count to the tax, bond or training interfaces.
+  let trailerCode='';
+  function displayZero(){
+    return !!trailerCode&&control('category').value==='special'&&
+      control('specManagementNumber').value===trailerCode&&
+      /(?:트레일러|trailer)$/i.test(by('model').value.trim());
+  }
   function note() {
     const data = read();
     if(data.maxPayloadKg!=null)control('zero').hidden=true;
@@ -76,7 +84,8 @@
     let invalid = false;
     for (const key of ['manufactureYear','modelYear','firstRegistrationDate','engineType','specManagementNumber',...Object.keys(ranges)]) {
       const input = control(key);
-      const bad = !!input.value && (data[key] == null || data[key] === '');
+      const mark=key==='seatingCapacity'&&input.value==='0'&&displayZero();
+      const bad = !mark && !!input.value && (data[key] == null || data[key] === '');
       if (bad) invalid = true;
       input.setAttribute('aria-invalid', String(bad));
     }
@@ -106,6 +115,10 @@
       engineType:engine(e.engineType), specManagementNumber:spec(e.specManagementNumber)
     };
     for (const [key, range] of Object.entries(ranges)) values[key] = measured(e[key], range) ?? '';
+    trailerCode=derived.trailerZero===true&&e.seatingCapacity===0&&values.category==='special'&&
+      /^[1-9][A-HJ-NPR-Z]\d-2-\d{5}-\d{4}-4[1-4]\d{2}$/.test(values.specManagementNumber)
+      ? values.specManagementNumber : '';
+    if(trailerCode)values.seatingCapacity=0;
     for (const [key, value] of Object.entries(values)) {
       const input = control(key);
       if (!touched.has(input)) input.value = value;

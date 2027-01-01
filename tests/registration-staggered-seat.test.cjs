@@ -9,7 +9,7 @@ const script=new vm.Script(source.replace('window.SnoteRegistrationCrop=Object.f
 
 // Blank printed row, three long measurements above it and two displaced
 // short overprints below. OCR responses describe only these synthetic blocks.
-async function run({kind='',override={},weak=-1,expire=10}={}){
+async function run({kind='',override={},weak=-1,expire=20,pair}={}){
   const cuts=[24,44,64,84,104],spec={x:10,y:250,width:320,height:138,map:[{}],dividersY:cuts,
     rules:cuts.flatMap(y=>[65,149,235].map(x=>[x,y,4,20]))};
   const sheet={boxes:[null,null,{y:60,height:25},spec],height:500,width:700};
@@ -40,11 +40,15 @@ async function run({kind='',override={},weak=-1,expire=10}={}){
       if(kind==='drift')block(113,108,118,116);
       else block(126,108,131,116);
       if(kind!=='alone')block(287,kind==='misaligned'?111:108,293,117);
+      if(kind==='ring'){
+        for(let j=110*f;j<115*f;j++)pixels.fill(255,4*(w*j+289*f),4*(w*j+291*f));
+      }
       return {data:pixels};
     };
     return true;
   }
   const words=['승차정원','최대적재량','kg','연료의 종류','명','7','명','7'];
+  if(pair&&kind==='ring'){words.splice(6,0,'0');words.push('0');}
   const window={addEventListener(){},SnoteLocalLine:{read:async()=>{
     const i=n++;
     return {text:override[i]??words[i],confidence:.999,minConfidence:i===weak?.4:.998};
@@ -55,7 +59,7 @@ async function run({kind='',override={},weak=-1,expire=10}={}){
     frames.push(frame);
     return frame;
   }}});
-  let result=await window.check({},sheet,cell,()=>n<expire);
+  let result=await window.check({},sheet,cell,()=>n<expire,pair);
   assert.ok(frames.every(a=>!a.width&&!a.height));
   return {result,n,zoom};
 }
@@ -75,5 +79,16 @@ test('one displaced glyph, an occupied row, a neighboring digit or another grid 
     const {result,n}=await run({kind});
     assert.equal(result,undefined,kind);
     assert.equal(n,0,kind);
+  }
+});
+test('only an observed closed zero confirmed twice can accompany the seat',async()=>{
+  const pair={};
+  assert.equal((await run({kind:'ring',pair})).result,7);
+  assert.deepEqual(pair,{offset:true,maxPayloadKg:0});
+  for(const options of [{kind:'solid'},{override:{6:'O'}},{override:{9:'8'}},{weak:9},
+                         {expire:9},{expire:10},{override:{8:'3'}}]){
+    const candidate={};
+    await run({pair:candidate,kind:'ring',...options});
+    assert.equal(candidate.maxPayloadKg,undefined);
   }
 });

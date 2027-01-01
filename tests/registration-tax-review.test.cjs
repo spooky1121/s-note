@@ -191,3 +191,29 @@ test('wizard assistance survives photo removal without making the empty inline r
   assert.equal(doc.facts({forSave:true}),null);
   assert.equal(doc.independent({}),true);
 });
+
+test('printed trailer zero is a review-only mark, never passenger evidence', t => {
+  const {api, type, field}=fixture(t);
+  const seat=field('tax-seatingCapacity');
+  const form={vehicleType:'소형 특수',specManagementNumber:'1R2-2-12345-0000-4123',seatingCapacity:0};
+  type('model','테스트 캠핑 트레일러');
+  api.populate(form);
+  assert.equal(seat.value,'');
+  api.populate(form,false,{trailerZero:true});
+  assert.equal(seat.value,'0');
+  assert.equal(seat.getAttribute('aria-invalid'),'false');
+  assert.equal(api.read().seatingCapacity,null);
+  type('tax-category','passenger');
+  assert.equal(seat.getAttribute('aria-invalid'),'true');
+  type('tax-category','special');
+  type('model','테스트 승용차');
+  assert.equal(seat.getAttribute('aria-invalid'),'true');
+  api.reset();
+  assert.equal(seat.value,'');
+  type('tax-seatingCapacity','0');
+  assert.equal(seat.getAttribute('aria-invalid'),'true');
+  type('tax-seatingCapacity','5');
+  api.populate(form,false,{trailerZero:true});
+  assert.equal(seat.value,'5');
+  assert.equal(api.read().seatingCapacity,5);
+});
