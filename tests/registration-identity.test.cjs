@@ -166,3 +166,16 @@ test('two smaller plate sizes can confirm an otherwise unreadable plate',async()
   assert.equal(new Set(scan.calls.plate).size,4);
   assert.equal((await check({plates:plates.slice(0,3),vins:twice(vin)})).result,'unknown');
 });
+
+test('near-length VINs only trigger retries and never count toward a confirmed value',async()=>{
+  const short=[vin.slice(0,-1),95],long=[vin+'5',95];
+  const attempt=(...last)=>check({fill:true,plates:twice(plate),vinHeight:35,vins:[short,long,short,...last]});
+  const recovered=await attempt(...twice(vin));
+  assert.equal(recovered.calls.vin.length,5);
+  assert.deepEqual(recovered.result,both);
+  assert.deepEqual((await attempt([vin,99])).result,{plate});
+  assert.deepEqual((await attempt([vin,99],[otherVin,99])).result,{plate});
+  assert.deepEqual((await attempt(short,short)).result,{plate});
+  const empty=await check({fill:true,plates:twice(plate),vins:[]});
+  assert.equal(empty.calls.vin.length,3);
+});

@@ -20,7 +20,7 @@
     }
     return true;
   }
-  function balance(ctx,w,h,codeRow){
+  function balance(ctx,w,h,codeRow,normalContrast=1.46){
     const frame=ctx.getImageData(0,0,w,h), pixels=frame.data;
     const soften=codeRow&&inkAtTop(pixels,w,codeRow);
     const step=Math.round(w/48), hist=new Uint32Array(256);
@@ -41,7 +41,7 @@
       const gain=255/Math.max(110,paper);
       for(let j=y;j<bottom;j++)for(let i=x;i<right;i++){
         const p=(j*w+i)*4;
-        const contrast=soften&&j>=codeRow.top&&j<codeRow.bottom&&i<codeRow.right ? .75 : 1.46;
+        const contrast=soften&&j>=codeRow.top&&j<codeRow.bottom&&i<codeRow.right ? .75 : normalContrast;
         for(let k=p;k<p+3;k++)pixels[k]=(pixels[k]*gain-224)*contrast+224;
       }
     }
@@ -190,14 +190,18 @@
             tessedit_char_whitelist:key==='vin'?'ABCDEFGHJKLMNPRSTUVWXYZ0123456789':''});
           // Oversized VIN glyphs can lose the distinction between 5 and S.
           // Start small, then enlarge the same isolated cell if necessary.
-          const vin=key==='vin',heights=vin?[48,56,64,80,96,40,36]:[105,132,88,64,48,80];
-          let candidate='';
+          const vin=key==='vin',heights=vin?[48,56,64,80,96,40,36,60,76]:[105,132,88,64,48,40,80];
+          let candidate='',nearLength=0;
           const balanced=new Set();
           for(const [pass,height] of heights.entries()){
             if(!live())return unknown;
             // Reserve extra retries for consistent readings. Two separate
             // high-confidence passes are still required to return any VIN.
-            if(vin&&pass>=3&&(!candidate||!values.length&&readings.length<2))break;
+            const strong=vin&&pass>=heights.length-2;
+            // Stronger contrast can separate joined strokes. A partial
+            // string may trigger retries but can never count as a match.
+            if(strong&&nearLength<2)break;
+            if(vin&&!strong&&pass>=3&&(!candidate||!values.length&&readings.length<2))continue;
             // On a short row the 4x cap otherwise collapses every VIN pass
             // to the same pixels. Keep the first three scales distinct.
             const scale=vin?Math.min(4,height/Math.max(16,cell.height)):
@@ -211,10 +215,11 @@
             if(!paint(ctx,bitmap,plan,cell,scale,8,8))return unknown;
             // A dark VIN cell against the white margin can be mistaken
             // for an extra letter on the final, lower-resolution pass.
-            if(adjust)balance(ctx,canvas.width,canvas.height);
+            if(adjust)balance(ctx,canvas.width,canvas.height,null,strong ? 2.4 : undefined);
             const result=await worker.recognize(canvas);
             if(!live())return unknown;
             const v=clean(key,result?.data?.text);
+            if(vin&&/^[A-HJ-NPR-Z0-9]{16,18}$/.test(v))nearLength++;
             if(!zc77Valid(key,v))continue;
             if(wanted&&v!==wanted)return 'mismatch';
             if(vin&&candidate&&v!==candidate)break;

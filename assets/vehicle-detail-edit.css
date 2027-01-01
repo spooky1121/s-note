@@ -52,3 +52,7 @@
  #vehicle-overlay[data-design-workflow] .vehicle-header-prices .detail-money-input{font-size:14px}
 }
 @media(max-width:600px){#vehicle-overlay[data-design-workflow] .design-vehicle-summary{flex-wrap:wrap}#vehicle-overlay .vehicle-header-prices{flex:1 0 calc(100% + 36px);width:calc(100% + 36px);margin-left:-36px;gap:8px 12px;margin-top:4px}#vehicle-overlay .vehicle-header-prices .detail-money-input{font-size:14px}#vehicle-overlay .vehicle-vin-field input{font-size:16px}#vehicle-overlay .vehicle-vin-autofill{padding:7px 7px;font-size:10px}}
+@media(max-width:350px){
+ #vehicle-overlay .vehicle-vin-actions{gap:3px}
+ #vehicle-overlay .vehicle-vin-actions .vehicle-vin-autofill{padding-inline:3px}
+}
