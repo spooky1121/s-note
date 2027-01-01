@@ -195,6 +195,9 @@ test('a closed glyph needs two independent spaced reads, preserving the other 16
   const raw=[misread,92,symbols],spaced=[vin.slice(0,pos)+' '+vin.slice(pos),89];
   const scan=async vins=>(await check({fill:true,plates:twice(plate),vins})).result;
   assert.deepEqual(await scan([raw,spaced,raw,spaced]),both);
+  const existing=await check({plates:twice(plate),vins:[raw,spaced,raw,spaced]});
+  assert.equal(existing.result,'mismatch');
+  assert.equal(existing.calls.vin.length,1);
   assert.deepEqual(await scan([raw,spaced]),{plate});
   assert.deepEqual(await scan([raw,[misread,98],raw,[misread,99]]),{plate});
   assert.deepEqual(await scan([raw,[otherVin,99],raw,spaced,raw,spaced]),{plate});

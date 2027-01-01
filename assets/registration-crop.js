@@ -278,6 +278,9 @@
             if(!live())return unknown;
             let v=clean(key,result?.data?.text);
             if(vin&&v.length===17&&v.includes('S')){
+              // Never let a second reading override a conflicting, valid
+              // identifier when attaching to an existing vehicle.
+              if(wanted&&v!==wanted&&zc77Valid(key,v))return 'mismatch';
               const cut=splitVinWord(canvas,ctx,result.data.symbols,split);
               if(cut>=0){
                 if(split<0&&!allowO)await worker.setParameters({tessedit_char_whitelist:alphabet+' '});
