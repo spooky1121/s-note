@@ -34,7 +34,7 @@
       ['discountPercent','할인율 (%)','decimal'], ['feeWon','은행 수수료 (원)','won'], ['bankVerified','당일 은행 조건 확인','checkbox']
     ],'여기에서 계산한 실제 은행 비용은 비교용입니다. 견적서에 반영하려면 공채 매입액을 직접 수정하세요.'],
     ['전기차 감면 대조', [
-      ['registrationCompared','자동 보완한 차명·차대번호·형식을 등록증 원본과 대조함','checkbox'],
+      ['registrationCompared','차명·차대번호·형식을 등록증 원본과 대조함','checkbox'],
       ['efficiency','인증 효율'], ['voltage','전압 (V)'], ['capacity','배터리 용량 (Ah)'], ['rangeKm','1회 충전 주행거리 (km)'],
       ['drive','구동 방식'], ['tires','앞 타이어 규격'], ['fuelCellKw','연료전지 최고출력 (kW)']
     ],'전기차 목록은 고객 취득일, 공채는 이전등록일로 대조합니다. 제원과 적용 기간 및 감면 기준이 모두 확정된 경우에만 차감합니다.']
@@ -353,7 +353,11 @@
   async function start({car = {}, identity = {}, saleWon, onChange}) {
     reset();
     const s = session = {
-      assisted:!!car.registrationEvidence?.assisted,
+      // Shared contract projections omit registration evidence. Require the
+      // original instead of reading private source data. A local comparison
+      // in the open detail form also matters before the vehicle is saved.
+      assisted:/^sc:/i.test(car.id || '') || !!car.registrationEvidence?.assisted ||
+        document.defaultView.SnoteRegistrationDetail?.needsComparison?.(car) === true,
       details:get('quote-transfer-details'), controls:{}, rows:{}, notes:{}, manual:{},
       trim:{grade:identity.grade ?? car.grade, subgrade:identity.subgrade ?? car.subgrade, generation:identity.generation ?? car.generation},
       abort:new document.defaultView.AbortController(), revision:0, manualEV:manualEV(), onChange

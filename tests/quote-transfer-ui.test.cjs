@@ -7,7 +7,7 @@ const createUI = require('../assets/quote-transfer-ui.js');
 function setup(t, options = {}) {
   const rows = ['acquisition','bond'].map(key =>
     '<tr><td></td><td></td><td><input id="quote-' + key + '" aria-label="' + key + '"></td></tr>');
-  const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>');
+  const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>', {runScripts:'outside-only'});
   const {document} = window;
   const registry = {
     regions:['가상도'], versions:{eco:options.ecoVersion || 'eco-v1',bond:'bond-v1'},
@@ -284,4 +284,70 @@ test('an inferred registration needs fresh original comparison before BEV relief
   check(2800000,0);
   await ui.start({saleWon:40000000});
   assert.equal(get('registrationCompared'),null);
+});
+
+test('shared and unsaved assisted quotes need fresh comparison without reading private evidence',async t=>{
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,get,window}=setup(t,{ecoVersion:manifest.eco,matchEco:()=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:'가능',technology:'BEV',source:'합성 제원표'
+  })});
+  const open=async(car,identity=car)=>{
+    await ui.start({car,identity,saleWon:40000000});
+    for (const [key,value] of Object.entries({technology:'BEV',category:'passenger',use:'private',acquiredOn:'2027-01-01'}))
+      input(key,value);
+  };
+  function check(tax){
+    assert.equal(ui.snapshot().taxWon,tax);
+    assert.equal(ui.snapshot().bondWon,444000);
+  }
+  // Shared document projections intentionally omit the registration record.
+  const shared=Object.freeze({id:'sc:00000000-0000-4000-8000-000000000001',make:'테슬라',model:'Model 3 Long Range'});
+  await open(shared);
+  check(2800000);
+  assert.equal(ui.snapshot().eco.pendingComparison,true);
+  input('registrationCompared',true);
+  check(1900000);
+  input('acquiredOn','2027-01-02');
+  check(2800000);
+  await open(shared);
+  check(2800000);
+  assert.equal(get('registrationCompared').checked,false);
+
+  const car=Object.freeze({id:'owned',make:shared.make,model:shared.model,
+    costs:Object.freeze({acquisitionTax:0}),inventoryAcquisitionTax:Object.freeze({mode:'confirmed'})});
+  const detail=window.document.createElement('section');
+  detail.innerHTML='<div id="zc-auto-reg-overlay"><div class="zc71-fields"></div></div>'+
+    ['model','registrationFormat','manufactureYearMonth'].map(k=>'<input id="zc-auto-reg-'+k+'">').join('')+
+    '<div class="vehicle-vin-field"><button id="detail-vin-autofill"></button></div>'+
+    '<input id="detail-registration-format"><input id="detail-manufacture-year-month">';
+  window.document.body.append(detail);
+  const view={car};
+  Object.assign(window,{currentUser:{role:'dealer'},snoteVehicleViewContext:()=>view,
+    snoteVehicleSameView:v=>v===view,canManageCar:row=>row===car,isAccountant:()=>false});
+  for(const script of ['registration-tax-review','registration-detail']){
+    window.eval(require('node:fs').readFileSync(require.resolve('../assets/'+script+'.js'),'utf8'));
+  }
+  const api=window.SnoteRegistrationDetail;
+  api.bind(car);
+  const field=detail.querySelector('#detail-registration-format');
+  field.value='EX-3';
+  // The main form owns the format. The separate review may have no other edits.
+  api.populate({data:{registrationFormat:field.value},assisted:true});
+  await open(car,{...car,registrationFormat:field.value});
+  check(2800000);
+  assert.equal(get('registrationCompared').checked,false);
+  input('registrationCompared',true);
+  check(1900000);
+  const patch=api.patch(car);
+  assert.equal(patch.registrationEvidence.assisted,true);
+  assert.equal(patch.registrationEvidence.format,'EX-3');
+  assert.deepEqual(Object.keys(patch),['registrationEvidence']);
+  api.reset();
+  await open({...car,...patch});
+  check(2800000);
+  await open(car);
+  assert.equal(get('registrationCompared'),null);
+  check(1900000);
+  assert.equal(car.costs.acquisitionTax,0);
+  assert.equal(car.inventoryAcquisitionTax.mode,'confirmed');
 });

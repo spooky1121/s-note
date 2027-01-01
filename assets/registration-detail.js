@@ -75,6 +75,10 @@
     if(toggle.hidden)expand(false);
     return !panel.hidden&&Object.entries(review.read()).some(([key,v])=>key!=='manufactureYear'&&(v===''||v==null));
   }
+  // A quote can open directly from the current draft before patch() runs.
+  function needsComparison(car){
+    return assisted && owner?.car===car && !!allowed();
+  }
   function patch(car){
     if(!allowed()||car!==owner.car||!initial)return null;
     const data=review.read(), changes={};
@@ -89,7 +93,10 @@
       invalid?.focus();
       throw Error('자동차 등록증 추출 항목의 형식과 상충값을 확인해 주세요.');
     }
-    if(!changed.length||!car.registrationEvidence&&!changed.some(k=>inputs[k]))return null;
+    // The shared format control can be the only change on a legacy car.
+    // Preserve its comparison marker without touching the purchase record.
+    if(!changed.length||!car.registrationEvidence&&!changed.some(k=>inputs[k])&&
+       !(assisted&&changes.format))return null;
     const result={...car.registrationEvidence,...changes};
     if(assisted)result.assisted=true;
     // Format and production month are shared with the existing edit form.
@@ -142,5 +149,5 @@
   }
   reset();
   for(const event of ['snote:auth-reset','pagehide'])window.addEventListener(event,reset);
-  window.SnoteRegistrationDetail=Object.freeze({bind,update,reset,populate,patch,prepare,verified,sync});
+  window.SnoteRegistrationDetail=Object.freeze({bind,update,reset,populate,patch,prepare,verified,sync,needsComparison});
 })();
