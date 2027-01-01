@@ -7,7 +7,14 @@ const tick=async()=>{for(let i=0;i<8;i++)await new Promise(done=>setImmediate(do
 const deferred=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return{promise,resolve};};
 function renderer(role='dealer',page='buy'){
  const f={role,page,mobile:true,statusCalls:0,saleCalls:0};const ctx={window:{matchMedia:()=>({matches:f.mobile}),SnoteReceivedVehicleList:{has:()=>false}},route:page,isAccountant:()=>role==='accountant',isPurchaseListRoute:()=>page==='buy',num:n=>Number(n).toLocaleString('ko-KR'),esc:v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),salePrice:c=>{f.saleCalls++;return c.soldPrice;},snote161ContractingClass:()=>'',snoteListPhotoThumb:c=>'<div class="car-thumb"><button data-snote-list-photo="'+c.id+'">사진</button></div>',snote176PurchaseColumn:(name,html)=>html,snote239EncarIcon:()=>'<button class="snote-list-encar">광고</button>',snote177ListQuoteButton:()=>'<button class="snote-purchase-quote">견적</button>',snote221IncomeButton:()=>'<button class="snote221-income-button">소득정산</button>',statusSelect:c=>{f.statusCalls++;return '<select class="status-select" onchange="changeVehicleStatus(event,\''+c.id+'\')"><option>'+c.status+'</option></select>';},snote177PurchaseHeaders:()=>'',snote177PurchaseReadouts:()=>'',snote222VehicleColor:()=>'',inventoryLoanOf:()=>0,snote202FinanceState:()=>'',snote174DocumentCountHtml:()=>'',snote202InventoryAge:()=>12,dealerLabel:()=> '가상 담당',formatKm:()=> '0'};
- vm.createContext(ctx);vm.runInContext(between('function detailYearValue(car){','function detailYearLabel(car){'),ctx);vm.runInContext(between('function accountantCarTable(', 'let snoteListWorkflowCaptured=null;'),ctx);vm.runInContext(between('function snoteMobileWorkflowCards(', 'function snotePurchaseDateSortKey('),ctx);f.ctx=ctx;return f;
+ ctx.currentUser={role,username:'synthetic-owner'};
+ vm.createContext(ctx);
+ vm.runInContext(between('function snote334RegistrationFormat(', 'function snote346ManufactureYearMonth('),ctx);
+ vm.runInContext(between('function snoteListCanSearchFormat(', '/* v1.39 reference image hierarchy:'),ctx);
+ vm.runInContext(between('function detailYearValue(car){','function detailYearLabel(car){'),ctx);
+ vm.runInContext(between('function accountantCarTable(', 'let snoteListWorkflowCaptured=null;'),ctx);
+ vm.runInContext(between('function snoteListRegistrationFormatHtml(', 'function snotePurchaseDateSortKey('),ctx);
+ f.ctx=ctx;return f;
 }
 const car={id:'synthetic-car',model:'가상 긴 차량명 <테스트>',plate:'123가4567',status:'판매중',buy:12345678,sell:98765432,soldPrice:23456789,purchaseAt:'2026-10-01',soldAt:'2026-11-02',year:2020,km:100};
 test('mobile buy uses one original status control and purchase amount/date in two explicit rows',()=>{
@@ -18,6 +25,51 @@ test('mobile sold uses actual sale helper and sold date; existing income action 
 });
 test('accountant sold keeps PC column count and identifiers while swapping only authoritative price/date text',()=>{
  const buy=renderer('accountant','buy'),sold=renderer('accountant','sell'),a=new JSDOM(buy.ctx.accountantCarTable([car])).window.document,b=new JSDOM(sold.ctx.accountantCarTable([{...car,status:'판매완료'}])).window.document;const common=d=>[...d.querySelectorAll('thead th[data-purchase-column]')].map(n=>n.dataset.purchaseColumn);assert.deepEqual(common(a).filter(x=>!['documents','advertising','age'].includes(x)),common(b));assert.equal(b.querySelector('td[data-purchase-column=buyPrice]').textContent,'23,456,789원');assert.equal(b.querySelector('td[data-purchase-column=purchaseDate]').textContent,'2026-11-02');assert.equal(a.querySelector('td[data-purchase-column=buyPrice]').textContent,'12,345,678원');assert.equal(a.querySelector('td[data-purchase-column=purchaseDate]').textContent,'2026-10-01');assert.equal(b.querySelector('th[data-column-priority=soldPrice]').textContent,'판매가');
+});
+test('registration format search respects personal ownership, role, active filters and received projections',()=>{
+ for(const role of ['admin','dealer','accountant']){
+  for(const route of ['buy','sell','companyBuy']){
+   const {ctx}=renderer(role,route),input={value:'ab12'},status={value:'all'},ownerId=ctx.currentUser.username;
+   const own={...car,ownerId,status:route==='sell'?'판매완료':'판매중',registrationFormat:'AB-12 Z'};
+   const shared={...own,id:'received',model:'공유 테스트'},other={...own,id:'other',ownerId:'other'};
+   const sharedRows=ctx.window.SnoteReceivedVehicleList;
+   sharedRows.has=row=>row===shared;sharedRows.rows=()=>[shared];
+   ctx.window.snoteCompanyPurchaseIsReady=()=>true;
+   ctx.window.snoteCompanyPurchaseBridge={carAllowed:()=>true};
+   Object.assign(ctx,{cars:[own,other],$:key=>key.endsWith('-query')?input:status,accountantFilter:()=> 'all',
+    isPurchaseListRoute:()=>route!=='sell',snotePurchaseCarVisible:row=>route==='companyBuy'||row===own,
+    snote226ActiveSalesMonth:()=> 'current',snote226SalesMonthMatches:()=>true});
+   const expected=role!=='accountant'&&route!=='companyBuy';
+   const ids=()=>Array.from(ctx.getFiltered('list'),row=>row.id);
+   assert.deepEqual(ids(),expected?[own.id]:[]);
+   assert.equal(input.placeholder.includes('형식'),expected);
+   assert.equal(ctx.getFiltered('dash').length,0);
+   for(const item of [shared,other])assert.equal(ctx.snoteListRegistrationFormatHtml(item),'');
+   assert.equal(Boolean(ctx.snoteListRegistrationFormatHtml(own)),expected);
+   input.value='１２ ｚ';assert.deepEqual(ids(),expected?[own.id]:[]);
+   status.value='매입취소';assert.deepEqual(ids(),[]);status.value='all';
+   if(route==='sell'){ctx.snote226SalesMonthMatches=()=>false;assert.deepEqual(ids(),[]);ctx.snote226SalesMonthMatches=()=>true;}
+   ctx.window.snoteWorkPriorityFilter={matches:()=>false};assert.deepEqual(ids(),[]);delete ctx.window.snoteWorkPriorityFilter;
+   input.value=car.plate;assert(ids().includes(own.id));
+   input.value='공유';assert.deepEqual(ids(),role!=='accountant'&&route==='buy'?[shared.id]:[]);
+  }
+ }
+});
+test('format stays in the model column and escapes untrusted text in desktop and mobile layouts',()=>{
+ const f=renderer(),{ctx}=f,ownerId=ctx.currentUser.username;
+ const format='AA"<img src=x> & '.padEnd(200,'X');
+ const row={...car,ownerId,registrationFormat:format};
+ const table=ctx.carTable([row],true),mobile=ctx.carMobile([row],true);
+ f.mobile=false;
+ for(const html of [table,mobile,ctx.carMobile([row],true)]){
+  const doc=new JSDOM(html).window.document,field=doc.querySelector('[data-purchase-column="model"].snote-list-registration-format');
+  assert.equal(field.textContent,'형식 '+format);
+  assert.equal(field.title,field.textContent);assert.equal(field.style.textOverflow,'ellipsis');
+  assert.equal(doc.querySelector('img'),null);assert.equal(doc.querySelectorAll('.status-select').length,1);
+ }
+ for(const value of [null,undefined,' ','AA\nZ','0'.repeat(13),'X'.repeat(201)]){
+  assert.equal(ctx.snoteListRegistrationFormatHtml({...row,registrationFormat:value}),'');
+ }
 });
 function navigation(){
  const dom=new JSDOM('<main id="original-list"><input id="list-query" value="유지"></main>',{url:'https://s-note.kr/',runScripts:'outside-only'}),w=dom.window,f={dom,w,commits:[],prepareCalls:[],loaded:new Set(['dashboard']),gates:new Map(),scope:'company-A',lock:false,allowed:true,gatesShown:0};

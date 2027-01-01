@@ -660,6 +660,55 @@ function positionedHeader(row, rows) {
     return name+' '+a.text.replace(/\s*[-‐‑‒–—−﹣]\s*/gu,'-')+suffix;
 }
 
+// Compacting a name such as "Land Rover Defender" can produce exactly
+// 17 letters. Only recognise visibly separated words containing a letter
+// excluded from VINs, or an explicit maker and complete badge. Still run
+// the literal identifier and split-serial checks against the whole name.
+function separatedModelWords(value) {
+  return (/[IOQ]/i.test(value) && /^[A-Z]{2,12}(?: \d{1,2})?(?:[- ][A-Z]{2,12}){1,4}(?: \d)?$/i.test(value)) ||
+    /^Mercedes[- ]Benz (?:AMG )?[A-Z]{1,3} ?\d{2,3}(?: ?[des])?(?: AMG(?: Line)?| CDI| CGI| BlueTEC)?(?: 4 ?MATIC\+?)?$/i.test(value) ||
+    /^BMW [xs]Drive ?\d{2}[dei] xLine$/i.test(value);
+}
+
+// On a registration form an English name may touch either Korean caption.
+// Only split at the printed headings. Keep all badge digits, even a final
+// 5 in X5 or CX-5. Never take a name from the next line.
+function modelHeadings(line, words=[]) {
+  if (!/차\s*명/u.test(line)) return line;
+  // A short title may share a word with 명; a horizontal rule can also
+  // appear as leading underscores. Require both measured box captions.
+  // Keep only printed EV suffixes; never strip internal name characters.
+  const at=words.findIndex((w,i)=>i>=2 && i<=4 && /^[⑤5]\s*형\s*식/u.test(w.original));
+  if (at>=2) {
+    const caption=words[0], title=words[at-1], format=words[at];
+    const prefix=words.slice(0,at).map(w=>w.original).join(' ');
+    const joined=at===2 && /^[④4]\s*차$/u.test(caption.original) &&
+      /^명[가-힣]{2,12}(?:EV|HEV|PHEV|BEV|FCEV)?$/u.test(title.original);
+    const ruled=/^[④4]\s*차\s*명\s*_{2,3}\s*[가-힣]{2,12}$/u.test(prefix);
+    const height=Math.min(caption.h,title.h,format.h);
+    if ((joined||ruled) && title.x0-caption.x1>=.5*height && format.x0-title.x1>=.5*height &&
+        Math.abs(title.cy-caption.cy)<.4*height && Math.abs(title.cy-format.cy)<.4*height)
+      line=line.replace(/^[④4]\s*차\s*명\s*(?:_{2,3}\s*)?(?=[가-힣])/u,'④차명 ');
+  }
+  return line
+    .replace(/^\s*(?:[④⑷⓸❹4４]|[\[(（［]\s*[4４]\s*[)）\]］])\s*(차\s*명)(?=\s|[A-Za-zＡ-Ｚａ-ｚ])/u,'④$1 ')
+    .replace(/^(\s*(?:자\s*동\s*)?차\s*명)(?=[A-Za-zＡ-Ｚａ-ｚ])/u,'$1 ')
+    .replace(/(?:[\[(（［]\s*[5５⑤]\s*[)）\]］]|[⑸⓹❺]|[\[［]\s*⑤)(?=\s*형\s*식)/gu,' ⑤')
+    .replace(/([a-zA-Z0-9Ａ-Ｚａ-ｚ０-９)])(?<!\s[5S])(?=형\s*식\s*(?:및|과)\s*(?:모\s*델\s*[연년]\s*도|제\s*작\s*[연년]\s*월|연\s*식))/gu,'$1 ');
+}
+
+// A separate ASCII 5 is ambiguous. Only drop it across the column gap,
+// directly beside the format caption and after a nonempty name.
+function detachedFormatMark(words,i) {
+  const mark=words[i], left=words[i-1], right=words[i+1];
+  if (i<2 || i>20 || !right || !/^[5５]$/u.test(mark.original) || right.sensitive) return false;
+  const h=Math.min(left.h,right.h);
+  if (mark.x0-left.x1<2*h || right.x0-mark.x1<-.3*h || right.x0-mark.x1>h ||
+      Math.abs(mark.cy-right.cy)>.45*h) return false;
+  return /^\s*[④4４]?\s*차\s*명\s+\S/u.test(words.slice(0,i).map(w=>w.original).join(' ')) &&
+    /^형\s*식(?:\s|및|과|$)/u.test(joinValue(words.slice(i+1,i+4)));
+}
+
 function taxLine(row, rows) {
   const header = positionedHeader(row, rows);
   if (header) return header;
@@ -667,6 +716,7 @@ function taxLine(row, rows) {
   if (isolated) return isolated;
   let line = '';
   for (const [i,w] of row.words.entries()) {
+    if (detachedFormatMark(row.words,i)) continue;
     const prev = row.words[i-1];
     // Vision tokenizes a printed hyphen as a word. Suppress the artificial
     // gaps only for adjoining code tokens, retaining actual word spacing.
@@ -820,7 +870,7 @@ function labelledCells(rows, text) {
   }
   for (const {line,used,fallback} of lines) {
     if (line.length > 1200 || PERSONAL_LABEL.test(line) || TAX_CONTACT.test(line.replace(/\s/g, ''))) continue;
-    const source = printedHeadings(line.normalize('NFC')).replace(/[①-⑳⓪-⓿㉑-㉟㊱-㊿]|[（(]\d{1,2}[）)](?=\s*[가-힣])/gu, ' ')
+    const source = printedHeadings(modelHeadings(line.normalize('NFC'),used)).replace(/[①-⑳⓪-⓿㉑-㉟㊱-㊿]|[（(]\d{1,2}[）)](?=\s*[가-힣])/gu, ' ')
       .replace(/국\s*산\s*[·ㆍ/]\s*외\s*산/gu, '국산외산')
       // OCR may flatten ⑤ into the first character of the combined
       // heading. A separate 5 (as in 아이오닉 5) remains part of the name.
@@ -943,14 +993,20 @@ function taxEvidence(rows, cells, extra, leaks) {
         if (fallback && !printed) continue;
         if (printed) value = value.slice(0,printed.index) + (printed.index ? ' ' : '') + printed.date;
       }
+      const model=key.endsWith('차명');
+      if (model || /^(?:제작사명?|제조사명?|제작자명)$/u.test(key)) {
+        // OCR can split a single printed hyphen into its own token.
+        // Leave type codes, engine codes and unprinted punctuation alone.
+        value=value.replace(/[Ａ-Ｚａ-ｚ０-９]/gu,norm)
+          .replace(/(?<=[A-Za-z0-9])\s*[-‐‑‒–—−﹣－]\s*(?=[A-Za-z0-9])/gu,'-')
+          .replace(/\s+/gu,' ');
+      }
       const compact = norm(value).replace(/\s/g, '');
-      // Removing word boundaries can make "Benz" + a class + "4MATIC"
-      // look like a 17-character VIN. Exclude only the literal brand from
-      // this check for a fully delimited class and drivetrain description.
-      const privacyText = key.endsWith('차명') && /^Mercedes-Benz\s+[A-Z]{1,3}\s*\d{2,3}\s*[de]?\s+4MATIC$/i.test(value)
-        ? compact.slice('Mercedes-Benz'.length) : compact;
+      const privacyText = model && separatedModelWords(value) ? value : compact;
       if (!value || TAX_PRIVATE.test(privacyText) || (!combined && compact.replace(/\D/g, '').length >= 10) || leaks(value)) continue;
       if (!combined && EMBEDDED_VIN.test(norm(value))) continue;
+      // Do not concatenate separate names into a serial (e.g. LP610-4).
+      if (model && /[A-Z0-9]{13}\d{4}(?![A-Z0-9])/iu.test(norm(value).replace(/-/g,''))) continue;
       if (/^(?:(?:최초)?제작[연년일]|모델|연식)/u.test(key)) {
         const made = key.includes('제작');
         const date = /(?:^|[\s/|,])((?:19|20)\d{2})(?:\s*[년./-]\s*(\d{1,2})(?:\s*[월./-]\s*(\d{1,2}))?)?\s*(?:년형|년식|년|월|일|\.)?$/u.exec(value);

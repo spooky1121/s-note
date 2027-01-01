@@ -126,6 +126,43 @@ async function run(db,width){
     assert.equal(await el('new-plate').inputValue(),'872가0348');
     assert.equal(await queued(),false);
     await p.locator('#purchase-doc [data-doc=remove]').click();
+    const catalogueCases=[
+      ['mercedes -benz','벤츠','',''],
+      ['Mercedes -Benz GLC300 e 4MATIC','벤츠','GLC-클래스',''],
+      ['BMW G60 520i M Sport','BMW','5시리즈','5시리즈 (G60)']
+    ];
+    for(const [title,make,group,generation] of catalogueCases){
+      const before=calls;
+      reply={model:title};
+      await select('upright');await state(group?'done':'error');
+      assert.equal(calls,before+1,'One OCR request per masked sample');
+      assert.equal(await el('purchase-doc-model').inputValue(),title);
+      for(const [key,value] of Object.entries({make,group,generation}))
+        assert.equal(await el('new-'+key).inputValue(),value,title);
+      assert.equal(!!(await el('new-grade').inputValue()),!!generation,title);
+      if(generation){
+        const compare=p.locator('.doc-model button');
+        await el('purchase-doc-model').fill('BMW 530i');
+        await compare.click();
+        assert.equal(await el('new-group').inputValue(),group);
+        assert.equal(await el('new-generation').inputValue(),'','Clear an obsolete automatic generation');
+        assert.equal(await el('new-grade').inputValue(),'','Clear an obsolete automatic trim');
+        await el('purchase-doc-model').fill(title);
+        await compare.click();
+        assert.equal(await el('new-generation').inputValue(),generation);
+        const grade=await el('new-grade').inputValue();
+        const other=await el('new-grade').evaluate(n=>[...n.options].find(o=>o.value.startsWith('bravi-')&&o.value!==n.value).value);
+        await el('new-grade').selectOption(other);
+        await el('purchase-doc-model').fill('BMW 530i');
+        await compare.click();
+        assert.equal(await el('new-grade').inputValue(),other,'Protect a manually chosen trim');
+        assert.notEqual(grade,other);
+        await el('new-make').selectOption('');
+        await el('purchase-doc-model').fill('');
+      }
+      assert.equal(await queued(),false);
+      await p.locator('#purchase-doc [data-doc=remove]').click();
+    }
     reply=null;
     await el('new-plate').fill('873가0348');
     await select('upright');await state('error');
@@ -153,7 +190,7 @@ async function run(db,width){
     await select('invalid');await state('error');
     assert.equal(await queued(),false,'Rejected replacement clears the previous attachment');
     assert.equal(await el('purchase-doc-tax-grossWeightKg').inputValue(),'2017','Keep manual specifications');
-    assert.equal(calls,6);
+    assert.equal(calls,6+catalogueCases.length);
     reply=null;
   }else await el('new-registration-format').fill('1003');
   const priorCalls=calls;

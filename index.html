@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko" data-snote-release="2.419" data-snote-ui="2026">
+<html lang="ko" data-snote-release="2.420" data-snote-ui="2026">
 <head>
 <meta charset="utf-8" />
   <script src="assets/service-location.js?v=2.369"></script>
-<meta name="snote-deployment" content="2.419" />
+<meta name="snote-deployment" content="2.420" />
 <script id="snote-runtime-gate">
 (()=>{'use strict';const state={core:false,cloud:false,failed:false};document.documentElement.setAttribute('data-snote-runtime-pending','');
 function fail(){if(state.failed)return;state.failed=true;document.documentElement.setAttribute('data-snote-runtime-failed','');const show=()=>{if(document.getElementById('snote-runtime-error'))return;const panel=document.createElement('section');panel.id='snote-runtime-error';panel.setAttribute('role','alert');const title=document.createElement('h2'),text=document.createElement('p'),retry=document.createElement('button');title.textContent='화면을 준비하지 못했습니다.';text.textContent='연결을 확인한 뒤 다시 불러와 주세요.';retry.type='button';retry.textContent='다시 불러오기';retry.onclick=()=>location.reload();panel.append(title,text,retry);document.body.append(panel);retry.focus();};if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});}
@@ -13,9 +13,9 @@ window.addEventListener('error',event=>{if((!state.core||!state.cloud)&&typeof e
 })();
 </script>
 <style id="snote-runtime-gate-style">html[data-snote-runtime-pending] :is(#auth-screen,#snote-app),html[data-snote-runtime-failed] :is(#auth-screen,#snote-app){visibility:hidden!important;pointer-events:none!important}#snote-runtime-error{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#f7fafc;color:#1c2e3e;font-family:Pretendard,sans-serif;text-align:center}#snote-runtime-error h2{margin:0;font-size:20px}#snote-runtime-error p{margin:0;color:#5b6c7b}#snote-runtime-error button{border:0;border-radius:10px;background:#0784b8;color:#fff;padding:12px 20px;font:inherit;cursor:pointer}#snote-runtime-error button:focus-visible{outline:3px solid #244459;outline-offset:3px}</style>
-<link rel="preload" as="script" href="snote-app-core.js?v=2.416">
+<link rel="preload" as="script" href="snote-app-core.js?v=2.420">
 <link rel="stylesheet" href="assets/manufacturer-icons.css?v=2.316">
-<link rel="preload" as="script" href="snote-app-cloud.js?v=2.407">
+<link rel="preload" as="script" href="snote-app-cloud.js?v=2.420">
 
   <link rel="preload" href="assets/fonts/PretendardVariable-latin.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/PretendardVariable-hangul-common.woff2?v=2.371" as="font" type="font/woff2" crossorigin>
@@ -3431,7 +3431,7 @@ button, input, select, textarea { font-family: inherit; }
 <div class="list-screen" id="list-screen"><section class="panel"><div class="panel-head"><div class="list-heading"><div class="list-title-line"><h2 id="list-title">전체 차량 목록</h2><span id="buy-search-host" hidden></span></div><p id="list-desc">차량별 상태와 금액을 확인할 수 있습니다.</p></div><span id="snote-vehicle-count" role="status" aria-live="polite" aria-label="차량 대수" hidden></span><div class="zc-list-actions"><button id="zc80-buy-scan" type="button" class="zc80-buy-scan" aria-label="등록증으로 자동 등록" title="등록증으로 자동 등록" onclick="openAutoRegistration()" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H5v18h14V9l-6-6ZM13 3v6h6M8 15h8M12 11v8"/></svg></button><button id="snote92-buy-manual" type="button" onclick="openAdd()" aria-label="신규 등록" title="신규 등록" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><input id="zc-import-model-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="importModelPhotoBundle(event)" /></div></div><div id="snote-sales-month-filter" class="snote-sales-month-filter" hidden>
  <div class="snote-sales-month-control"><label for="snote-sales-month">판매 월</label><div class="snote-sales-month-picker"><button id="snote-sales-month-prev" type="button" aria-label="이전 달" onclick="snote226MoveSalesMonth(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg></button><select id="snote-sales-month" aria-label="판매 완료 월" onchange="snote226SetSalesMonth(this.value)"></select><button id="snote-sales-month-next" type="button" aria-label="다음 달" onclick="snote226MoveSalesMonth(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg></button></div><button id="snote-sales-current-month" type="button" onclick="snote226SetSalesMonth('current')">이번 달</button></div>
  <p class="snote-sales-month-summary"><span>판매 완료일 기준</span><strong id="snote-sales-month-count" role="status" aria-live="polite"></strong></p>
- </div><div class="searchrow"><label class="search"><span class="search-icon"></span><input aria-label="차량 검색" type="search" id="list-query" placeholder="차량명 또는 차량번호 검색" oninput="renderCars()" /></label><select aria-label="차량 상태" class="filter" id="list-filter" onchange="renderCars()"><option value="all">전체 상태</option><option value="판매중">판매중</option><option value="계약중">계약중</option><option value="판매완료">판매완료</option></select></div><div class="tablewrap" id="list-table"></div><div class="mobile-list" id="list-mobile"></div><nav id="list-pagination" class="snote-pagination" aria-label="차량 목록 페이지"></nav></section></div>
+ </div><div class="searchrow"><label class="search"><span class="search-icon"></span><input aria-label="차량 검색" type="search" id="list-query" placeholder="차명·차량번호·형식 검색" oninput="renderCars()" /></label><select aria-label="차량 상태" class="filter" id="list-filter" onchange="renderCars()"><option value="all">전체 상태</option><option value="판매중">판매중</option><option value="계약중">계약중</option><option value="판매완료">판매완료</option></select></div><div class="tablewrap" id="list-table"></div><div class="mobile-list" id="list-mobile"></div><nav id="list-pagination" class="snote-pagination" aria-label="차량 목록 페이지"></nav></section></div>
        <div class="alt-screen" id="alt-screen">
          <section id="dealer-finance-overview" aria-label="수익 정산 현황" style="display:none">
            <div class="stats" id="stats"></div>
@@ -3733,7 +3733,7 @@ button, input, select, textarea { font-family: inherit; }
 <script src="assets/vehicle-year-label.js?v=2.316"></script>
 <script src="assets/manufacturer-icons.js?v=2.397"></script>
 <script src="assets/vehicle-model-images.js?v=2.394"></script>
-<script src="snote-app-core.js?v=2.416" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-core.js?v=2.420" data-snote-runtime="core" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('core')</script>
 <script>
 (function(){
@@ -4706,7 +4706,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/remember-login.js?v=2.352"></script>
 <script src="assets/login-autofill.js?v=2.312"></script>
 <script src="assets/login-autofill-form.js?v=2.345"></script>
-<script src="snote-app-cloud.js?v=2.407" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
+<script src="snote-app-cloud.js?v=2.420" data-snote-runtime="cloud" onerror="window.snoteRuntimeFailure?.()"></script>
 <script>window.snoteRuntimeLoaded?.('cloud')</script>
 <script src="assets/snote-customer-intake.js?v=2.384" defer></script>
 <script src="assets/optional-tools.js?v=2.346" defer></script>
@@ -4718,7 +4718,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/workspace-order-store.js?v=2.135" defer></script>
 <script src="assets/workspace-reorder.js?v=2.255" defer></script>
 <script src="assets/vehicle-inspection-route.js?v=2.238" defer></script>
-<script src="assets/release-info.js?v=2.419" defer></script>
+<script src="assets/release-info.js?v=2.420" defer></script>
 <link rel="stylesheet" href="assets/encar-id.css?v=2.362">
 <script src="assets/encar-ad-input.js?v=2.362" defer></script>
 <script src="assets/encar-id.js?v=2.363" defer></script>
@@ -4746,7 +4746,7 @@ document.addEventListener('click',async event=>{
 <link rel="stylesheet" href="assets/purchase-registration-success.css?v=2.120">
 <link rel="stylesheet" href="assets/inventory-acquisition-tax.css?v=2.403">
 <script src="assets/inventory-acquisition-tax.js?v=2.403" defer></script>
-<script src="assets/registration-catalog.js?v=2.419" defer></script>
+<script src="assets/registration-catalog.js?v=2.420" defer></script>
 <script src="assets/vehicle-price-lookup.js?v=2.403" defer></script>
 <script src="assets/vehicle-standard-value.js?v=2.414" defer></script>
 <script src="assets/purchase-valuation.js?v=2.414" defer></script>
@@ -4764,7 +4764,7 @@ document.addEventListener('click',async event=>{
 <script src="assets/registration-batch.js?v=2.407" defer></script>
 <script src="assets/inventory-acquisition-tax-ui.js?v=2.414" defer></script>
 <link rel="stylesheet" href="assets/purchase-document.css?v=2.414">
-<script src="assets/purchase-document.js?v=2.419" defer></script>
+<script src="assets/purchase-document.js?v=2.420" defer></script>
 <link rel="stylesheet" href="assets/registration-detail.css?v=2.414">
 <script src="assets/registration-detail.js?v=2.414" defer></script>
 <script src="assets/purchase-registration.js?v=2.403" defer></script>
