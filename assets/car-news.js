@@ -238,6 +238,23 @@
       row.append(link);
       list.append(row);
     });
+    if (articles.length > 1) {
+      const nav = node('div', 'nav');
+      for (const [step, label] of [[-1, '이전 기사'], [1, '다음 기사']]) {
+        const arrow = node('button', 'arrow');
+        arrow.type = 'button';
+        arrow.setAttribute('aria-label', label);
+        arrow.addEventListener('click', () => {
+          const distance = list.children[1].offsetLeft - list.children[0].offsetLeft;
+          const end = list.scrollWidth - list.clientWidth;
+          const next = list.scrollLeft + step * distance;
+          list.scrollLeft = step < 0 && list.scrollLeft < 1 ? end :
+            step > 0 && list.scrollLeft >= end - 1 ? 0 : next;
+        });
+        nav.append(arrow);
+      }
+      card.querySelector('header').append(nav);
+    }
     card.dataset.board = '';
     const credit = node('div', 'credit');
     credit.append(node('span', 'caption', 'AI 생성 대표 이미지'));
