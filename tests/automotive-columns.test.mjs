@@ -19,6 +19,15 @@ test('plain text, public HTTPS links and editorial automotive headlines are cons
  assert.deepEqual(chosen.map(x=>x.title),['[자동차 칼럼] 전기차와 자동차의 변화 1','자동차 칼럼: 안전한 전기차','[기고] 중고차 점검']);
  assert(chosen.every(x=>Object.keys(x).sort().join(',')==='publishedAt,publisher,title,url'));
 });
+test('only matching Naver article links can supply a preview ID alongside the original publisher',async()=>{
+ const m=await load();
+ const links=['https://n.news.naver.com/mnews/article/119/0003163626?sid=110','https://n.news.naver.com/article/001/0012345678',
+  'https://n.news.naver.com.invalid/article/001/0012345678','https://n.news.naver.com/article/001/0012345678/path','https://n.news.naver.com/article/001/123'];
+ const rows=m.selectAutomotiveColumns([feed(links.map((link,i)=>article(i+1,{link,navId:'999.9999999999'})))]);
+ assert.deepEqual(rows.map(x=>x.navId),['119.0003163626','001.0012345678',undefined,undefined,undefined]);
+ assert.equal(rows[0].url,article(1).originallink);
+ assert.equal(rows[0].publisher,'motor.publicnews.kr');
+});
 test('safe Naver HTTPS link can replace an unsafe original, without fetching either article',async()=>{
  const m=await load();const rows=m.selectAutomotiveColumns([feed([article(1,{originallink:'http://old.publicnews.kr/a',link:'https://n.news.naver.com/article/001/1'})])]);assert.equal(rows[0].url,'https://n.news.naver.com/article/001/1');assert.equal(rows[0].publisher,'n.news.naver.com');
 });
@@ -57,8 +66,43 @@ test('a successful query with valid columns may be marked partial; failed querie
  const other=await load();calls=0;globalThis.fetch=async()=>++calls===1?Response.json(feed([])):new Response('unavailable',{status:503});assert.equal((await other.onRequest({request:request(),env})).status,502);
 }));
 test('edge cache is credential scoped, bounded, and rejects malformed/old content without publishing it',async()=>scoped(async()=>{
- const entries=new Map(),keys=[];globalThis.caches={default:{async match(key){keys.push(key.url);return entries.get(key.url)?.clone();},async put(key,r){assert.equal(r.headers.get('cache-control'),'public, max-age=900');entries.set(key.url,r.clone());}}};let calls=0;globalThis.fetch=async()=>{calls++;return Response.json(feed([article(1)]));};const a=await load();assert.equal((await a.onRequest({request:request(),env})).status,200);assert.equal(calls,2);const b=await load();assert.equal((await b.onRequest({request:request(),env})).status,200);assert.equal(calls,2);assert(keys.every(k=>!k.includes(env.NAVER_NEWS_CLIENT_ID)&&!k.includes(env.NAVER_NEWS_CLIENT_SECRET)));
- const c=await load();await c.onRequest({request:request(),env:{...env,NAVER_NEWS_CLIENT_ID:'other-synthetic-id'}});assert.equal(calls,4);const oldKey=keys[0],old=await entries.get(oldKey).clone().json();old.fetchedAt=new Date(Date.now()-900001).toISOString();entries.set(oldKey,Response.json(old));const d=await load();await d.onRequest({request:request(),env});assert.equal(calls,6);entries.set(oldKey,Response.json({...old,fetchedAt:new Date().toISOString(),items:[{title:'malicious',url:'javascript:evil',publishedAt:new Date().toISOString(),publisher:'bad'}]}));const e=await load();await e.onRequest({request:request(),env});assert.equal(calls,8);
+ const entries=new Map(),keys=[];
+ globalThis.caches={default:{
+  async match(key){keys.push(key.url);return entries.get(key.url)?.clone();},
+  async put(key,r){assert.equal(r.headers.get('cache-control'),'public, max-age=900');entries.set(key.url,r.clone());}
+ }};
+ let calls=0;
+ globalThis.fetch=async()=>{
+  calls++;
+  return Response.json(feed([article(1,{link:'https://n.news.naver.com/mnews/article/119/0003163626'})]));
+ };
+ async function readFresh(bindings=env){
+  const module=await load();
+  const response=await module.onRequest({request:request(),env:bindings});
+  assert.equal(response.status,200);
+  return response.json();
+ }
+ await readFresh();
+ assert.equal(calls,2);
+ assert.equal((await readFresh()).items[0].navId,'119.0003163626');
+ assert.equal(calls,2);
+ assert(keys.every(k=>!k.includes(env.NAVER_NEWS_CLIENT_ID)&&!k.includes(env.NAVER_NEWS_CLIENT_SECRET)));
+ await readFresh({...env,NAVER_NEWS_CLIENT_ID:'other-synthetic-id'});
+ assert.equal(calls,4);
+ const oldKey=keys[0],old=await entries.get(oldKey).clone().json();
+ old.fetchedAt=new Date(Date.now()-900001).toISOString();
+ entries.set(oldKey,Response.json(old));
+ await readFresh();
+ assert.equal(calls,6);
+ entries.set(oldKey,Response.json({...old,fetchedAt:new Date().toISOString(),
+  items:[{title:'malicious',url:'javascript:evil',publishedAt:new Date().toISOString(),publisher:'bad'}]}));
+ await readFresh();
+ assert.equal(calls,8);
+ const forged=await entries.get(oldKey).clone().json();
+ forged.items[0].navId='https://foreign.example/';
+ entries.set(oldKey,Response.json(forged));
+ assert.equal((await readFresh()).items[0].navId,'119.0003163626');
+ assert.equal(calls,10);
 }));
 test('unresponsive cache operations cannot prevent a fresh public feed',async()=>scoped(async()=>{
  globalThis.caches={default:{match:()=>new Promise(()=>{}),put:()=>new Promise(()=>{})}};globalThis.fetch=async()=>Response.json(feed([article(1)]));const m=await load(),started=Date.now();const r=await m.onRequest({request:request(),env});assert.equal(r.status,200);assert(Date.now()-started<1600);

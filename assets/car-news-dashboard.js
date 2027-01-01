@@ -74,10 +74,10 @@
       loading = true;
       const style = document.createElement('link');
       style.rel = 'stylesheet';
-      style.href = 'assets/car-news.css?v=2.415';
+      style.href = 'assets/car-news.css?v=2.417';
       const script = document.createElement('script');
       script.async = true;
-      script.src = 'assets/car-news.js?v=2.415';
+      script.src = 'assets/car-news.js?v=2.417';
       script.onload = script.onerror = () => {
         loading = false;
         if (root.SnoteCarNews) return attach();

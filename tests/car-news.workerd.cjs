@@ -14,7 +14,8 @@ const bindings = {
 const user = '11111111-1111-4111-8111-111111111111';
 const company = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const article = 'https://www.molit.go.kr/USR/NEWS/m_71/dtl.jsp?id=95092825';
-let reads = 0;
+const image = fs.readFileSync(require.resolve('../assets/news/inspection.webp'));
+let reads = 0, metadataReads = 0, imageReads = 0;
 async function outboundService(request) {
   const url = new URL(request.url);
   assert.equal(request.method, 'GET');
@@ -25,6 +26,16 @@ async function outboundService(request) {
     return new WorkerResponse('<rss version="2.0"><channel><item><title><![CDATA[자동차 안전 안내]]></title>' +
       '<link>' + article + '&amp;src=text</link><pubDate>' + published + '</pubDate></item></channel></rss>',
       { headers: { 'Content-Type': 'text/xml; charset=utf-8' } });
+  }
+  if (url.href === article || url.href === 'https://www.molit.go.kr/newsthum/95092825.jpg') {
+    for (const key of ['authorization', 'apikey', 'cookie', 'referer']) assert(!request.headers.has(key));
+    if (url.href === article) {
+      metadataReads++;
+      return new WorkerResponse('<head><meta property="og:image" content="https://www.molit.go.kr/newsthum/95092825.jpg"></head>',
+        { headers: { 'Content-Type': 'text/html' } });
+    }
+    imageReads++;
+    return new WorkerResponse(image, {headers:{'Content-Type':'image/webp'}});
   }
   assert.equal(url.origin, bindings.SUPABASE_URL);
   if (url.pathname === '/auth/v1/user') return WorkerResponse.json({id:user});
@@ -55,7 +66,19 @@ async function check() {
       assert.equal(data.headlines[0].url, article);
     }
     assert.equal(reads, 1);
-    console.log('PASS compiled Pages dashboard route with empty company, no search keys and cached ministry RSS');
+    assert.deepEqual([metadataReads,imageReads], [0,0]);
+    const photo = origin + '/api/news-photo?molit=95092825';
+    assert.equal((await runtime.dispatchFetch(photo,{ headers:{ 'Sec-Fetch-Site':'cross-site' } })).status, 403);
+    assert.equal((await runtime.dispatchFetch(photo+'&extra=true')).status, 400);
+    for (let i = 0; i < 2; i++) {
+      const response = await runtime.dispatchFetch(photo, {headers:{Authorization:'Bearer synthetic.user.token'}});
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Content-Type'), 'image/webp');
+      assert.equal(response.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), image);
+    }
+    assert.deepEqual([metadataReads,imageReads], [1,1]);
+    console.log('PASS compiled Pages dashboard route with cached ministry RSS and separate article images');
   } finally {
     await runtime.dispose();
   }

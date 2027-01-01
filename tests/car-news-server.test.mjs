@@ -143,6 +143,7 @@ test('only verified missing editions may show public headlines, without writing 
   s.columns = (url, options) => {
     requests.push({url, options});
     return Response.json({total: 1, items: [{title: '[칼럼] 전기차 산업', originallink: 'https://auto.example.org/story',
+      link: 'https://n.news.naver.com/mnews/article/119/0003163626?sid=110',
       pubDate: new Date().toISOString()}]});
   };
   s.members = [];
@@ -157,6 +158,7 @@ test('only verified missing editions may show public headlines, without writing 
   assert.deepEqual(empty.items, []);
   assert.equal(empty.columns.length, 1);
   assert.equal(empty.columns[0].publisher, 'auto.example.org');
+  assert.equal(empty.columns[0].navId, '119.0003163626');
   assert.equal(s.files.size, 0);
   assert.equal(requests.length, 2);
   for (const {url, options} of requests) {
