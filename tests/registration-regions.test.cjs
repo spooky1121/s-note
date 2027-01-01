@@ -235,3 +235,49 @@ test('paper proposals locate the off-centre sheet and preserve source pixels',()
     assert.deepEqual(paperFrames(bad,true),[]);
   }
 });
+
+test('tall digits are not extra specification dividers and a complete second divider still fails closed',()=>{
+  for(const full of [false,true]){
+    const image=synthetic({specs:true});
+    const inset=full?0:3;
+    for(let y=452+inset;y<484-inset;y++)image.data[y*image.width+315]=70;
+    const result=plan(image,{specsOnly:true});
+    assert.equal(result.boxes.length,full?3:4);
+    safe(image,result.boxes);
+  }
+});
+
+test('a split owner caption requires a matching address and aligned vehicle columns',()=>{
+  const owner=[.06,.16,.5,.58,.66], address=[.06,.16];
+  const make=(row=owner,addr=address)=>synthetic({specs:true,rows:[...main.slice(0,3),[.16],row,addr]});
+  for(const inset of [false,true]){
+    const image=make();
+    if(inset)image.data.fill(245,332*image.width+81,332*image.width+128);
+    const result=plan(image,{specsOnly:true});
+    assert.equal(result.boxes.length,4);
+    safe(image,result.boxes);
+    assert.ok(result.boxes[2].y+result.boxes[2].height<268);
+    assert.ok(result.boxes[0].x>480&&result.boxes[2].x>480);
+  }
+  for(const image of [make(owner,[.16]),make(owner,[.06,.20]),
+      make([.06,.16,.50,.58,.70]),make([.06,.16,.50,.66,.80])]){
+    assert.equal(plan(image,{specsOnly:true}),null);
+  }
+});
+
+test('crowded specification rows must still have the two outer borders and all measured dividers',()=>{
+  for(const missing of [0,80,280,480]){
+    const image=synthetic({specs:true});
+    // Short repeated glyphs exceed the initial ten line candidates.
+    for(let y=484;y<516;y++){
+      if(y>=488&&y<=512)for(const x of [105,119,137,150,166,212,228,246,263,330,351]){
+        image.data[y*image.width+x]=70;
+      }
+      if(missing)image.data[y*image.width+missing]=245;
+    }
+    const found=plan(image,{specsOnly:true});
+    assert.equal(found.boxes.length,missing?3:4);
+    safe(image,found.boxes);
+    if(!missing)assert.ok(found.boxes[3].x+found.boxes[3].width<480);
+  }
+});

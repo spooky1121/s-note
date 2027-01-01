@@ -501,6 +501,12 @@ function printedHeadings(line) {
     // A blurred ㅜ can resemble ㅗ. Require the full height/weight row
     // with its box number and both measurement units in position.
     .replace(/^(높\s*이\s*\d{3,4}\s*mm)\s+(?:15|16|⑮|⑯)\s*총종량(?=\s+\d{3,5}\s*kg$)/iu,'$1 총중량')
+    // A narrow ⑤ can be read as S. The isolated marker is meaningful
+    // only before a complete combined caption, format and printed month.
+    .replace(/^S(?=형\s*식\s*및\s*제\s*작\s*[연년]\s*월\s+[A-Z0-9-]{1,25}\s+(?:19|20)\d\d-(?:0[1-9]|1[0-2])$)/u,'')
+    // The seat unit remains next to the payload caption when OCR
+    // collapses the gutter. Split only the matching printed box numbers.
+    .replace(/(\d\s*명)\s*(?:[1①]\s*[7⑦]|[2②]\s*[0⓪]|[1270⑰⑳])?\s*(?=최\s*대\s*적\s*재\s*량)/gu,'$1 ')
     .replace(BOX_PREFIX, (match, start, digits, key) =>
       BOX_DIGITS[key.replace(/\s/g,'')].includes(norm(digits)) ? start+' '+key : match);
 }
@@ -643,16 +649,78 @@ function fixedCell(key, value, fallback) {
   }
 }
 
+// A two-line approval caption shares one cell with a single number
+// printed to its right. Positioned OCR may place that number on
+// either line or centre it between them. Never join plain text lines.
+function stackedApproval(rows, i) {
+  const upper = rows[i];
+  if (!/^(?:\d{1,2}\.?)?\s*제\s*원\s*관\s*리/u.test(upper.text)) return;
+  for (const size of [2,3]) {
+    const group = rows.slice(i,i+size);
+    if (group.length!==size) break;
+    const lower = group.at(-1), h = Math.max(upper.h,lower.h);
+    if (lower.cy-upper.cy>1.7*h) continue;
+    const used = group.flatMap(row=>row.words);
+    if (used.length>42 || used.some(w=>w.sensitive) || group.some(row=>TAX_CONTACT.test(row.text.replace(/\s/g,'')))) continue;
+    if (Math.abs(upper.words[0].x0-lower.words[0].x0)>2*h) continue;
+    const ending = lower.words.findIndex(w=>w.text.endsWith(')'));
+    if (ending<0) continue;
+    const caption = lower.words.slice(0,ending+1);
+    if (!/^\(형식승인번?호\)$/u.test(joinValue(caption).replace(/\s/g,''))) continue;
+    const label = upper.words.filter(w=>w.x0<caption.at(-1).x1);
+    if (!/^(?:(?:11|12|1|2)\.?)?제원관리번호$/u.test(joinValue(label).replace(/\s/g,''))) continue;
+    const heading = new Set([...label,...caption]);
+    const values = used.filter(w=>!heading.has(w));
+    const right = Math.max(label.at(-1).x1,caption.at(-1).x1);
+    if (!values.length || values[0].x0-right>12*h ||
+        values.some(w=>w.circled || w.x0<=right || Math.abs(w.cy-values[0].cy)>.55*h)) continue;
+    const value = joinValue(values), key = '제원관리번호', fixed = fixedCell(key,value,false);
+    if (fixed) return {key,value,used,fixed};
+  }
+}
+
+// A second printed value (payload) can move with the count into
+// another OCR row. Anchor the number to both edges of the seat cell.
+function offsetSeatCell(rows, i) {
+  const row = rows[i], text = row.text.replace(/\s/g,'');
+  if (!/^(?:16|19)?승차정원명(?:17|20|[1270])?최대적재량/u.test(text)) return;
+  const unitIndex = row.words.findIndex(w=>w.text.startsWith('명'));
+  if (unitIndex < 1) return;
+  const left = row.words[unitIndex-1], unit = row.words[unitIndex];
+  const near = rows.slice(Math.max(0,i-1),i+2);
+  const candidates = [];
+  for (const other of near) {
+    if (other===row) continue;
+    for (const w of other.words) {
+      if (w.x0<=left.x1 || w.x1>unit.x0+.2*w.h || unit.x0-w.x1>4*w.h) continue;
+      if ([left,unit].every(edge=>Math.abs(w.cy-edge.cy)<=.9*Math.min(w.h,edge.h))) {
+        if (other.words.some(item=>item.sensitive) || TAX_CONTACT.test(other.text.replace(/\s/g,''))) return;
+        candidates.push(w);
+      }
+    }
+  }
+  const [n] = candidates;
+  if (candidates.length!==1 || n.circled || !/^\d{1,2}$/u.test(n.text)) return;
+  const key = '승차정원', value = n.text+'명', fixed = fixedCell(key,value,false);
+  if (fixed) return {key,value,fixed,used:[...row.words,n]};
+}
+
 function labelledCells(rows, text) {
   const cells = [];
   const lines = [], blocked = new Set();
-  for (const row of rows) {
+  for (const [i,row] of rows.entries()) {
+    const approval = stackedApproval(rows,i);
+    if (approval) cells.push(approval);
     const compact = row.text.replace(/\s/g,'');
     if (row.words.some(w => w.sensitive) || TAX_CONTACT.test(compact)) {
       // A line break in fullTextAnnotation must not turn a fragment of
       // a rejected owner/contact row into apparent registration data.
       for (const label of compact.match(/승차정원|제원관리번호|제작[연년]월/gu) || []) blocked.add(label);
-    } else lines.push({line:taxLine(row,rows), used:row.words});
+    } else {
+      const offset = offsetSeatCell(rows,i);
+      if (offset) cells.push(offset);
+      lines.push({line:taxLine(row,rows), used:row.words});
+    }
   }
   // A partially missing word grid can coexist with complete text lines.
   // A second look must not add a model name, code or other free text.

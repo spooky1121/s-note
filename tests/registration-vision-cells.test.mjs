@@ -156,3 +156,54 @@ test('an apparent text fallback cannot override a rejected contact row',()=>{
     assert.equal(result.specManagementNumber,null);
   }
 });
+
+test('the two positioned lines of the approval label share a single complete code',()=>{
+  const grid = (top,lower,values,dy=-58) => read({pages:[page([[top],[[lower,dy],...values.map(v=>[v,dy])]])]});
+  for(const top of ['⑫제원관리번호','①2제원관리번호','11제원관리번호','제원관리번호']){
+    const {e,extra}=grid(top,'(형식승인번호)',[code]);
+    assert.equal(e.specManagementNumber,code);
+    assert.equal(extra.specManagementNumber,code);
+  }
+  for(const [top,caption,values,dy] of [
+    ['제원관리번호','(형식승인번호)',[code],0],
+    ['제원관리번호','(형식승인번호)',[code,code]],
+    ['제원관리번호','(형식승인번호)',[code.slice(1,12)]],
+    ['제원관리번호','(형식승인번호)',[code,'소유자']],
+    ['제원관리번호','(형식승인번호)',[code,'대표자']],
+    ['제원관리번호','(기타)',[code]],
+    ['소유자 제원관리번호','(형식승인번호)',[code]]
+  ]){
+    const {e,extra}=grid(top,caption,values,dy);
+    assert.equal(e.specManagementNumber,null);
+    assert.equal(extra.specManagementNumber,null);
+  }
+  assert.equal(read({text:'제원관리번호\n(형식승인번호) '+code}).e.specManagementNumber,null);
+});
+
+test('a crowded payload caption does not donate digits to the seat count',()=>{
+  for(const marker of ['17','①7','②0','20','7','⑳']){
+    const {e,extra}=read({text:'⑲승차정원 11명'+marker+'최대적재량 0 kg'});
+    assert.equal(e.seatingCapacity,11);
+    assert.equal(extra.seatingCapacity,11);
+    assert.equal(e.maxPayloadKg,0);
+  }
+  assert.equal(read({text:'승차정원 5명39최대적재량 0 kg'}).e.seatingCapacity,null);
+  assert.equal(read({text:'S형식 및 제작연월 ZX-5 2024-03'}).e.manufactureYearMonth,'2024-03');
+  assert.equal(read({text:'S형식 및 제작연월 ZX-5 2024-13'}).e.manufactureYearMonth,null);
+});
+
+test('a displaced seat count and a payload on a second baseline keep their own columns',()=>{
+  for(const dy of [14,-14]){
+    for(const marker of ['명②최대적재량','명최대적재량']){
+      const row = ['19승차정원',['7',dy],marker,['9',dy],'kg'];
+      const {e,extra} = read({pages:[page([row])]});
+      assert.equal(e.seatingCapacity,7);
+      assert.equal(extra.seatingCapacity,7);
+    }
+  }
+  for(const unreadable of [[['⑦',14]],[['7',30]],[['7',14],['8',14]],[['61',14]],[['7',14],['소유자',14]]]){
+    const row = ['19승차정원',...unreadable,'명②최대적재량',['9',14],'kg'];
+    assert.equal(read({pages:[page([row])]}).e.seatingCapacity,null);
+  }
+  assert.equal(read({text:'16승차정원 5명최대적재량 0 kg'}).e.seatingCapacity,5);
+});
