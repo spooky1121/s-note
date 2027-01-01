@@ -145,7 +145,9 @@
    node.value=value;automatic.set(node,node.value);
  }
  function classify(name,make){
-   const row=SnoteRegistrationCatalog.detail(name,make);
+   const detail=SnoteRegistrationCatalog.detail(name,make);
+   const maker=!detail&&make&&SnoteRegistrationCatalog.classify(name,make);
+   const row=detail||(maker&&!maker.group?{make:maker.make}:null);
    if(!row){status('차명과 제조사를 확인하고 목록에서 직접 선택하세요.','error');return;}
    const values=[row.make,row.group,row.generation,row.id];
    for(const [i,f] of catalogFields.entries()){
@@ -158,6 +160,9 @@
      if(![...node.options].some(o=>o.value===value))break;
      write(node,value);
      fillVehicleSelect(['group','model','grade','trim'][i]);
+   }
+   if(!row.group){
+     status('차명과 제조사를 확인하세요. '+row.make+'에서 차종을 직접 선택하세요.','error');return;
    }
    status([row.make,row.group,row.generation,row.grade,row.subgrade].filter(Boolean).join(' · ')+
      (row.id?' · 분류표 일치':' · 미선택 등급과 트림을 확인하세요.'),'done');

@@ -126,6 +126,20 @@ async function run(db,width){
     assert.equal(await el('new-plate').inputValue(),'872가0348');
     assert.equal(await queued(),false);
     await p.locator('#purchase-doc [data-doc=remove]').click();
+    for(const [title,make,group,generation] of [
+      ['mercedes -benz','벤츠','',''],
+      ['Mercedes -Benz GLC300 e 4MATIC','벤츠','GLC-클래스',''],
+      ['BMW G60 520i M Sport','BMW','5시리즈','5시리즈 (G60)']
+    ]){
+      reply={model:title};
+      await select('upright');await state(group?'done':'error');
+      assert.equal(await el('purchase-doc-model').inputValue(),title);
+      for(const [key,value] of Object.entries({make,group,generation}))
+        assert.equal(await el('new-'+key).inputValue(),value,title);
+      assert.equal(!!(await el('new-grade').inputValue()),!!generation,title);
+      assert.equal(await queued(),false);
+      await p.locator('#purchase-doc [data-doc=remove]').click();
+    }
     reply=null;
     await el('new-plate').fill('873가0348');
     await select('upright');await state('error');
