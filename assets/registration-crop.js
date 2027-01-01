@@ -85,6 +85,10 @@
       const localGrid=SnoteRegistrationRegions.localLegacyGrid?.(scene.image,plan);
       if(localGrid)return {...plan,localSheet:{...plan,angle:0,boxes:[...plan.boxes,localGrid],nativeGrid:true}};
       const full=check(read({width,height,cx:scene.cx,cy:scene.cy,tilt:0},1600,true),true);
+      if(full?.boxes.length===3){
+        const darkGrid=SnoteRegistrationRegions.localDarkGrid?.(scene.image,plan);
+        if(darkGrid)return {...plan,localSheet:{...plan,darkGrid}};
+      }
       if(full?.boxes.length!==4||full.boxes[3].dividersY?.length!==5||
          Math.abs(full.angle-plan.angle)>.005)return plan;
       const aligned=plan.boxes.every((r,i)=>['x','y','width','height'].every(key=>
@@ -1574,6 +1578,138 @@
       if(live())return Number(prior);
     }finally{src.width=src.height=line.width=line.height=0;}
   }
+  // The extra grid is local only. Read the code as a single line and
+  // compare the count to its caption, the three earlier dimension rows
+  // and the unit on the same measured side of the cell.
+  async function readDarkGrid(bitmap,grid,live){
+    const {rows,xs}=grid,reader=window.SnoteLocalLine;
+    if(!live()||!reader?.read||rows?.length!==7||xs?.length!==5)return;
+    const [a,b,c,d]=xs,dy=(rows[5].y-rows[1].y)/4,dx=b-a;
+    if(d>bitmap.width*.54||a<=10||dy<14||dy>26||rows[0].y<bitmap.height*.4||
+       rows[6].y>bitmap.height-6||dx<dy*3.7||dx>dy*4.7)return;
+    const src=document.createElement('canvas'),line=document.createElement('canvas');
+    const ctx=src.getContext('2d',{willReadFrequently:true}),out=line.getContext('2d');
+    try{
+      src.width=d;src.height=Math.ceil(rows[6].y)-Math.floor(rows[0].y)+8;
+      const top=Math.floor(rows[0].y)-4;
+      ctx.drawImage(bitmap,0,top,d,src.height,0,0,d,src.height);
+      const pixels=ctx.getImageData(0,0,d,src.height).data,gray=new Uint8Array(d*src.height);
+      for(let i=0;i<gray.length;i++)gray[i]=(pixels[4*i]+2*pixels[4*i+1]+pixels[4*i+2])>>2;
+      const at=(row,x)=>row.y+(x-row.mid)*row.drift-top;
+      function ink(j,lo,hi,level){
+        const runs=[];
+        for(let x=lo;x<hi;x++){
+          const y0=Math.round(at(rows[j],x))+2,y1=Math.round(at(rows[j+1],x))-2;
+          const col=[];
+          for(let y=y0;y<=y1;y++)col.push(gray[y*d+x]);
+          const paper=col.slice().sort((a,b)=>a-b)[Math.floor(col.length*.88)];
+          let n=0,t=1e4,u=-1;
+          for(let i=0;i<col.length;i++)if(paper-col[i]>=level){n++;t=Math.min(t,i);u=i;}
+          if(n<2)continue;
+          let r=runs.at(-1);
+          if(!r||x>r.end+2)runs.push(r={x,y:t,bottom:u});
+          r.end=x;r.y=Math.min(r.y,t);r.bottom=Math.max(r.bottom,u);
+        }
+        return runs;
+      }
+      const code=ink(0,a+Math.round(dx*.25),d-4,16);
+      const dims=[1,2,3,4].map(j=>ink(j,a+3,b-1,10));
+      const candidate=code[0],last=code.at(-1);
+      if(!candidate||candidate.x<a+dx*.32||last.end>d-dx*.25||
+         last.end-candidate.x<dy*5.3||last.end-candidate.x>dy*8.9)return;
+      // Work only inside a measured cell. Estimate the local light
+      // background from highlights in a one-pixel neighbourhood.
+      async function read(j,x,w,cut,h,z,mode){
+        if(!live()||x<0||x+w>d||w<=0||h<=0||cut<0||cut+h>rows[j+1].y-rows[j].y)return;
+        const pad=z*2,W=w*z,H=h*z;
+        line.width=W+2*pad;line.height=H+2*pad;
+        const im=out.createImageData(W,H),p=im.data,q=new Uint8ClampedArray(W*H);
+        // Deterministic bicubic sampling around the measured rule. Browser
+        // interpolation quality varies substantially on eight-pixel glyphs.
+        const cubic=(a,b,c,d,t)=>b+t*((c-a)+t*(2*a-2*b+c-d+t*(d-c-a+b)));
+        const sample=(k,u)=>cubic(gray[k-1],gray[k],gray[k+1],gray[k+2],u);
+        for(let i=0;i<W;i++){
+          const col=x+(i+.5)/z-.5,ix=Math.floor(col),fx=col-ix;
+          const y0=at(rows[j],col+.5)+cut;
+          for(let t=0;t<H;t++){
+            const y=y0+(t+.5)/z-.5,iy=Math.floor(y),k=iy*d+ix;
+            q[t*W+i]=cubic(sample(k-d,fx),sample(k,fx),sample(k+d,fx),sample(k+2*d,fx),y-iy);
+            p[4*(t*W+i)+3]=255;
+          }
+        }
+        if(mode){
+          const tmp=new Uint8Array(q.length),paper=new Float32Array(q.length);
+          for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+            let v=0;
+            for(let i=Math.max(x-z,0);i<=Math.min(x+z,W-1);i++)v=Math.max(v,q[y*W+i]);
+            tmp[y*W+x]=v;
+          }
+          for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+            let v=0;
+            for(let i=Math.max(y-z,0);i<=Math.min(y+z,H-1);i++)v=Math.max(v,tmp[i*W+x]);
+            paper[y*W+x]=v;
+          }
+          for(let i=0;i<q.length;i++){
+            let n=0;
+            for(const k of [-z,0,z])for(const u of [-z,0,z])
+              n+=i%W+u<0||i%W+u>=W?paper[i]:(paper[i+k*W+u]??paper[i]);
+            p[i*4]=p[i*4+1]=p[i*4+2]=255-(n/9-q[i])*mode;
+          }
+        }else{
+          const sorted=q.slice().sort(),lo=sorted[Math.floor(q.length*.01)],hi=sorted[Math.floor(q.length*.99)];
+          if(hi-lo<20)return;
+          for(let i=0;i<q.length;i++)p[i*4]=p[i*4+1]=p[i*4+2]=(q[i]-lo)*255/(hi-lo);
+        }
+        out.fillStyle='#fff';out.fillRect(0,0,line.width,line.height);
+        out.putImageData(im,pad,pad);
+        const value=await reader.read(line);
+        if(live()&&value)return {...value,text:value.text.replace(/\s/g,'')};
+      }
+      const h=Math.round(dy*.87),pad=Math.round(dy*.4),cut=Math.round(rows[1].y-rows[0].y+1)/2-h/2;
+      let codeText;
+      for(const z of [4,6]){
+        for(const gain of [2.5,2.8]){
+          const result=await read(0,candidate.x-pad,last.end-candidate.x+2*pad+2,cut,h,z,gain);
+          if(!live()||!(result?.confidence>=.99&&result.minConfidence>=.95)||
+             !specCode.test(result.text)||codeText&&result.text!==codeText)return;
+          codeText=result.text;
+        }
+      }
+      const confirmed={darkGrid:true,specManagementNumber:codeText};
+      const [digit,unit]=dims[3];
+      if(dims.some(row=>row.length!==2)||unit.end>=b||b-unit.end>dy*.25||
+         digit.x<a+dx*.48||digit.end-digit.x<dy*.12||digit.end-digit.x>dy*.36||
+         unit.end-unit.x<dy*.21||unit.end-unit.x>dy*.51||unit.x-digit.end<dy*.43||
+         digit.bottom-digit.y<dy*.3||digit.bottom-digit.y>dy*.61||
+         unit.bottom-unit.y<dy*.3||unit.bottom-unit.y>dy*.61||
+         Math.abs(unit.y-digit.y)>2||Math.abs(unit.bottom-digit.bottom)>2||
+         dims.slice(0,3).some(([number,mm])=>Math.abs(mm.end-unit.end)>2||
+           Math.abs(number.end-digit.end)>dy*.18||number.end-number.x<dy*.85||
+           mm.end-mm.x<dy*.4||mm.x-number.end<dy*.18))return confirmed;
+      let count,marked=true;
+      for(const z of [4,6]){
+        const inset=Math.round(dy),height=Math.round(dy*.81);
+        const left=await read(4,inset,a-2-inset,1.5,height,z,0);
+        const right=await read(4,b+inset,c-b-3-inset,1.5,height,z,0);
+        if(!live())return;
+        if(left?.text!=='승차정원'||right?.text!=='최대적재량'||
+           ![left,right].every(t=>t.confidence>=.9&&t.minConfidence>=.8))return confirmed;
+        const n=await read(4,digit.x-4,digit.end-digit.x+8,2.5,Math.round(dy*.7),z,0);
+        if(!live())return;
+        if(!(n?.minConfidence>=.99&&n.confidence>=.99)||!/^[1-9]$/.test(n.text)||count&&n.text!==count)return confirmed;
+        count=n.text;
+        // The trailing unit may touch the grid. Its right edge is checked
+        // against the three independent unit marks, not a page percentage.
+        const top=unit.y+2+Math.round(rows[4].y)-rows[4].y;
+        const mark=await read(4,unit.x-3,unit.end-unit.x+5,top,unit.bottom-unit.y+2,z,0);
+        if(!live())return;
+        if(mark?.text!=='명'||!(mark.minConfidence>=.85&&mark.confidence>=.85))marked=false;
+      }
+      if(marked)confirmed.seatingCapacity=Number(count);
+      else confirmed.hint=Number(count);
+      return confirmed;
+    }finally{src.width=src.height=line.width=line.height=0;}
+  }
   // A local code suggestion only. Applicable to a measured compact table
   // after an accepted legacy header, never to an upload or identity check.
   async function compactCodeCandidate(bitmap,spec,live){
@@ -1975,6 +2111,7 @@
           const edge=ctx.getImageData(8*factor,8*factor,Math.floor(cell.width*factor*.82),1).data;
           if(edge.some((v,i)=>!(i%4)&&v<165)){
             const complete=await readBoundarySeat(worker,bitmap,sheet,live,true);
+            if(complete&&staggered)staggered.method='edge';
             if(complete!==null||!live())return complete;
           }
         }
@@ -2022,15 +2159,33 @@
             }
             return Number(previous.slice(0,-1));
           }
+          let triedOffset=false;
           if(staggered&&!code&&!first&&!valid&&sheet.boxes[3]&&live()&&!(data.confidence>=70&&/\d/.test(text))){
+            // Verified local feedback may move a bounded retry earlier.
+            // Never interrupt an existing reading or use history as a value.
+            if(staggered.prefer==='offset'){
+              triedOffset=true;
+              const count=await readStaggeredSeat(bitmap,sheet,cell,live,staggered);
+              if(count&&live())staggered.method='offset';
+              if(count||!live())return count;
+            }else if(staggered.prefer==='edge'&&window.SnoteLocalLine?.read){
+              const count=await readBoundarySeat(worker,bitmap,sheet,live);
+              if(count&&live()){staggered.method='edge';staggered.accelerated=true;}
+              if(count||!live())return count;
+            }
             const seat=await readOverlapSeat(bitmap,sheet,live);
-            if(seat&&live())staggered.overlap=true;
+            if(seat&&live()){staggered.overlap=true;staggered.method='overlap';}
             if(seat||!live())return seat;
           }
           const crossed=!code&&!valid&&sheet.boxes[3]&&!first?
             async shift=>{
               const value=await readBoundarySeat(worker,bitmap,sheet,live,false,shift);
-              if(value==null&&staggered&&!shift&&live()&&!(data.confidence>=70&&/\d/.test(text)))return readStaggeredSeat(bitmap,sheet,cell,live,staggered);
+              if(value&&staggered)staggered.method='edge';
+              if(value==null&&staggered&&!shift&&!triedOffset&&live()&&!(data.confidence>=70&&/\d/.test(text))){
+                const count=await readStaggeredSeat(bitmap,sheet,cell,live,staggered);
+                if(count)staggered.method='offset';
+                return count;
+              }
               return value;
             }:undefined;
           return retrySpecLine(bitmap,sheet,target,code,valid?text:first,live,code||alt?worker:null,crossed,trackedCode);
@@ -2857,7 +3012,13 @@
             }
           }
           if(fill&&plan.localSheet&&ids.vin&&live()){
-            if(plan.localSheet.nativeGrid){
+            if(plan.localSheet.darkGrid){
+              if(!vin&&ids.plate&&!ids.restoredVin&&missingSpecs?.readVin===true){
+                const value=await readDarkGrid(bitmap,plan.localSheet.darkGrid,live);
+                if(!live())return unknown;
+                if(value)ids.localSpecs=value;
+              }
+            }else if(plan.localSheet.nativeGrid){
               if(!vin&&ids.plate&&!ids.restoredVin&&missingSpecs?.readVin===true){
                 const seat=await readOffsetGrid(bitmap,plan.localSheet,live);
                 if(!live())return unknown;
@@ -2917,12 +3078,16 @@
               if(field==='specManagementNumber')await worker.reinitialize?.(['eng'],1);
               else if(first)await worker.reinitialize?.(['kor'],1);
               if(!live())return unknown;
-              const staggered=field==='seatingCapacity'&&ids.plate&&!ids.restoredVin&&missingSpecs.reviewSeat==null?{}:null;
+              const staggered=field==='seatingCapacity'&&ids.plate&&!ids.restoredVin&&missingSpecs.reviewSeat==null?
+                {prefer:missingSpecs.preferredMethod}:null;
               const value=await readLocalCell(worker,bitmap,plan,field,live,null,null,staggered);
               if(!live())return unknown;
               if(value){
                 (ids.localSpecs??={})[field]=value;
-                if(staggered?.overlap||staggered?.offset)Object.assign(ids.localSpecs,staggered);
+                if(staggered?.method){
+                  const {prefer,...details}=staggered;
+                  Object.assign(ids.localSpecs,details);
+                }
               }
             }
             if(ids.plate&&missingSpecs.fuelType===true&&plan.boxes[3].dividersY?.length===5&&live()){

@@ -6,7 +6,7 @@
  let ui,job,active=false,loaded=false,last='',actor,session,recognized,original,verify,attachedIds;
  const permitted=()=>location.origin==='https://s-note.kr';
  let learnedChoice=null,completion=null,assisted=false,wizardAssisted=false;
- let history,forgetReading,restoredSpecs,observation,needsReview=false;
+ let history,forgetReading,restoredSpecs,observation,methodObservation,needsReview=false;
  function reviewPrompt(required,reason=''){
    needsReview=!!required;
    ui.checked.checked=false;
@@ -26,7 +26,7 @@
  function cancel(){
    if(job){job.controller.abort();job=null;}
    recognized=original=verify=attachedIds=learnedChoice=completion=null;assisted=false;
-   restoredSpecs=null;forgetReading=null;observation=null;
+   restoredSpecs=null;forgetReading=null;observation=null;methodObservation=null;
    if(ui)reviewPrompt(false);
    if(ui)disarm();
  }
@@ -300,7 +300,7 @@
      let sessionLearning;
      try{sessionLearning=window.SnoteRegistrationLearning?.begin(crop.layout);}catch{/* Optional. */}
      timer=setTimeout(()=>controller.abort(),60000);
-     const fields=await snote334RecognizeVisionFields(crop.blob,valid,controller.signal,undefined,true);
+     const fields=await snote334RecognizeVisionFields(crop.blob,valid,controller.signal,undefined,true,true);
      if(!valid())return;
      if(!fields)throw Error('등록증 분석 중단');
      const e=fields.taxEvidence||{},conflicts=new Set(e.conflicts||[]);
@@ -310,7 +310,7 @@
        return status('차량번호 또는 차대번호가 불명확해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
      const raw=SnoteRegistrationComparison.reviewFields(fields);
      const before={...raw};
-     let retryOrder={},reviewedSeat=false,regionConflict='',layoutSource='';
+     let retryOrder={},reviewedSeat=false,regionConflict='',layoutSource='',method;
      const recheckSeat=raw.recheckSeat===true&&Number.isInteger(raw.seatingCapacity)&&
        raw.seatingCapacity>0&&raw.seatingCapacity<=60;
      delete raw.recheckSeat;
@@ -330,6 +330,8 @@
        }:null;
        if(sessionLearning&&missingSpecs){
          retryOrder=sessionLearning.order(missingSpecs);
+         const preferred=missingSpecs.seatingCapacity&&sessionLearning.preferredMethod?.();
+         if(preferred)missingSpecs.preferredMethod=preferred;
          if(retryOrder.specFirst)missingSpecs.specFirst=true;
          if(retryOrder.verifyField)missingSpecs.verifyField=retryOrder.verifyField;
        }
@@ -368,6 +370,17 @@
          // Inferred row assignments are local draft candidates. Never let
          // one teach the next scan or replace an existing value.
          const parts=local.localSpecs;
+         if(parts.method&&local.vin&&local.plate&&!local.restoredVin&&before.seatingCapacity==null&&
+            parts.seatingCapacity&&raw.seatingCapacity===parts.seatingCapacity)
+           method={kind:parts.method,vin:local.vin,plate:local.plate,seats:parts.seatingCapacity};
+         if(parts.accelerated&&method?.kind==='edge')layoutSource='표선 경계에서 승차정원을 두 배율로 대조';
+         if(parts.darkGrid&&local.plate&&!local.restoredVin&&!crop.hasSpecs&&
+            before.seatingCapacity==null&&!before.specManagementNumber&&parts.specManagementNumber&&
+            raw.specManagementNumber===parts.specManagementNumber){
+           layoutSource=parts.seatingCapacity?'어두운 표의 정원과 제원관리번호를 두 배율로 대조':
+             '어두운 표의 제원관리번호를 두 배율로 대조'+
+             (parts.hint?' · 정원 '+parts.hint+'명 후보는 단위 미확인으로 입력 보류':'');
+         }
          if(trailer&&parts.trailerZero&&local.plate&&!local.restoredVin&&raw.seatingCapacity==null&&
             raw.specManagementNumber&&raw.specManagementNumber===parts.specManagementNumber){
            layoutSource='피견인 특수차의 인쇄된 0명 대조 · 세액 계산에서 정원 제외';
@@ -389,6 +402,22 @@
            layoutSource='두 자리 정원과 단위를 두 배율로 대조';
          }else if(!ids.vin&&!local.vin&&!by('new-vin').value){
            layoutSource='승차정원 '+local.seatHint+'명 후보 · 차대번호 미확인으로 자동 입력 보류';
+         }
+       }
+       const measures=fields.measureCandidates;
+       if(measures&&local.plate&&local.vin&&!local.restoredVin&&!conflicts.size&&raw.specManagementNumber&&
+          (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)&&
+          (measures.seatingCapacity==null||raw.seatingCapacity==null||measures.seatingCapacity===raw.seatingCapacity)&&
+          (measures.maxPayloadKg==null||raw.maxPayloadKg==null||measures.maxPayloadKg===raw.maxPayloadKg)){
+         if(raw.seatingCapacity==null&&Number.isInteger(measures.seatingCapacity)&&
+            measures.seatingCapacity>=1&&measures.seatingCapacity<=60){
+           raw.seatingCapacity=measures.seatingCapacity;
+           layoutSource='표선과 떨어진 승차정원을 두 배율로 대조';
+         }
+         if(raw.maxPayloadKg==null&&raw.seatingCapacity&&Number.isInteger(measures.maxPayloadKg)&&
+            measures.maxPayloadKg>=0&&measures.maxPayloadKg<raw.grossWeightKg){
+           raw.maxPayloadKg=measures.maxPayloadKg;
+           layoutSource='승차정원과 적재량의 위치 및 숫자 대조';
          }
        }
        // Local overprint recovery is draft-only and cannot override
@@ -468,6 +497,10 @@
      if(regionConflict||match?.learned||observedYear||derived.registrationFormat||recheckSeat&&!reviewedSeat)assisted=true;
      if(!layoutSource&&hasVehicleFields&&sessionLearning&&!conflicts.size&&!wizardAssisted&&!match?.blocked)
        observation={sessionLearning,before,read:{...raw,vin:ids.vin}};
+     if(method&&sessionLearning&&!regionConflict&&!completion&&!conflicts.size&&!wizardAssisted&&
+        !match?.blocked&&!match?.learned&&!recheckSeat&&compatible()&&
+        ids.vin===method.vin&&ids.plate===method.plate&&method.seats===data.seatingCapacity)
+       methodObservation={sessionLearning,method};
      write(by('new-plate'),ids.plate);write(by('new-vin'),ids.vin);write(ui.model,data.model);
      write(by('new-registration-format'),data.registrationFormat);
      write(by('new-manufacture-year-month'),data.manufactureYearMonth);
@@ -500,9 +533,18 @@
    }
  }
  function prepareObservation(row){
-   if(!current()||job||!original||!observation||!ui.checked.checked||!ui.review.confirmed())return;
-   const {sessionLearning,before,read}=observation;
-   try{return sessionLearning.prepare(original,row,before,read,true);}catch{return;}
+   if(!current()||job||!original||!ui.checked.checked||!ui.review.confirmed())return;
+   const callbacks=[];
+   if(observation){
+     const {sessionLearning,before,read}=observation;
+     try{callbacks.push(sessionLearning.prepare(original,row,before,read,true));}catch{}
+   }
+   if(methodObservation&&!wizardAssisted&&!completion){
+     const {sessionLearning,method}=methodObservation;
+     try{callbacks.push(sessionLearning.prepareMethod?.(original,row,method,true));}catch{}
+   }
+   const ready=callbacks.filter(fn=>typeof fn==='function');
+   if(ready.length)return ()=>Promise.allSettled(ready.map(fn=>fn()));
  }
  function facts({forSave=false}={}){
    if(!current())return null;
@@ -511,7 +553,7 @@
    if(!loaded)return forSave&&wizardAssisted?{assisted:true}:null;
    if(needsReview&&!ui.checked.checked)return null;
    const evidence=ui.review.read();
-   if(forSave&&observation)evidence.reviewed=ui.checked.checked;
+   if(forSave&&(observation||methodObservation))evidence.reviewed=ui.checked.checked;
    // Do not let a suggestion count as new independent evidence on reload.
    if(assisted||wizardAssisted)evidence.assisted=true;
    return evidence;

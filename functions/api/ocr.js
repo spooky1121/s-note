@@ -1,5 +1,5 @@
 import { readBoundedBytes, sameOriginRequest, RequestSecurityError, securityResponse } from '../_shared/api-security.js';
-import { payloadGlyphs } from '../_shared/registration-zero.mjs';
+import { payloadGlyphs, measurementHints } from '../_shared/registration-zero.mjs';
 import { parseEncarPrice } from '../_shared/encar-price-ocr.mjs';
 import { createServiceTelemetry } from '../_shared/service-telemetry.mjs';
 import { extractRegistrationReport, fillEmptyRegistrationFields, printedManufactureDate, registrationPage } from '../_shared/registration-extract.mjs';
@@ -997,10 +997,13 @@ export async function onRequestPost(context) {
     }
 
     const zeroCheck=taxEvidence && payloadGlyphs(annotation,taxEvidence);
+    let measureCheck;
+    try { if(taxEvidence)measureCheck=measurementHints(annotation,taxEvidence); }catch{/* Optional. */}
     telemetry.stage('complete');
     return respond(200, {
       ok: true,
       fields,
+      ...(measureCheck ? {measureCheck} : {}),
       ...(zeroCheck ? {zeroCheck} : {}),
       ...(extra ? { extra } : {}),
       ...(taxEvidence ? { taxEvidence } : {}),

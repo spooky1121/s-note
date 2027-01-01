@@ -1204,5 +1204,99 @@
     }
     if(hits.length===1)return hits[0];
   }
-  return Object.freeze({detect,plan,paperFrames,mappedY,localLegacyCells,localLegacyGrid});
+  // Dark legacy prints can retain every table rule but lose the absolute
+  // luminance needed by the bright-page detector. No upload box is added.
+  function localDarkGrid(image,plan){
+    const {width:w,height:h,data}=image||{},boxes=plan?.boxes;
+    if(!Array.isArray(boxes)||boxes.length!==3||!boxes[2]?.legacyHeader||
+       !boxes[0]?.date||!boxes[0]?.numberCell||!boxes[2].numberCell||plan.localSheet||
+       plan.width!==w||plan.height!==h||plan.scale!==1||plan.cx!==w/2||plan.cy!==h/2||
+       !(w>=600&&w<=800&&h>w&&w/h>.62&&w/h<.76&&Math.abs(plan.angle)<.016)||
+       !(data instanceof Uint8Array)||data.length!==w*h)return;
+    const [first,second,third]=boxes,x=second.x,y=first.y,span=second.width,pitch=(third.y-y)/2;
+    if(![x,y,span].every(Number.isInteger)||x<0||x>w*.04||span<w*.92||x+span>w||
+       y<h*.10||y>h*.18||!(pitch>span*.037&&pitch<span*.05)||
+       first.y+first.height>=second.y||second.y+second.height>=third.y||
+       boxes.some(r=>!(r.height>=pitch*.70&&r.height<pitch)))return;
+    // A traced header already carries the measured lower edge of the two
+    // private rows. Never admit an earlier line or use that map for paint.
+    const map=third.map;
+    if(map&&(!Array.isArray(map)||map.length<8||
+       map.some((r,i)=>!Number.isFinite(r.y)||i&&r.y<=map[i-1].y)))return;
+    const from=x+Math.round(span*.014),step=Math.floor(span*.112),to=from+step*4;
+    const start=Math.floor(y+span*.53),end=Math.ceil(y+span*.84);
+    if(start<=third.y+third.height||end>=h-4)return;
+    let light=0;
+    for(let t=start;t<=end;t++)for(let i=from;i<to;i++)light+=data[t*w+i];
+    light/=(end-start+1)*(to-from);
+    if(light<90||light>197)return;
+    function peaks(start,end,score){
+      const lines=[];
+      for(let i=start;i<=end;i++){
+        const n=score(i);
+        if(n<.78)continue;
+        let line=lines.at(-1);
+        if(!line||i>line.end+1)lines.push(line={start:i,at:i,n});
+        line.end=i;
+        if(n>line.n){line.at=i;line.n=n;}
+      }
+      return lines.filter(l=>l.end-l.start<=3).map(l=>l.at);
+    }
+    const bands=[];
+    for(let lo=from;lo<to;lo+=step){
+      bands.push(peaks(start,end,t=>{
+        let n=0;
+        for(let i=lo;i<lo+step;i++){
+          const p=t*w+i;
+          if(data[p-2*w]+data[p+2*w]-2*data[p]>6)n++;
+        }
+        return n/step;
+      }));
+    }
+    const lines=[];
+    for(const t of bands[0]){
+      const hits=[t];
+      for(const band of bands.slice(1)){
+        const q=band.filter(u=>Math.abs(u-hits.at(-1))<=3);
+        if(q.length!==1)break;
+        hits.push(q[0]);
+      }
+      if(hits.length!==4)continue;
+      const mid=from+2*step,drift=(hits[3]-t)/(3*step),cy=hits.reduce((a,b)=>a+b,0)/4;
+      if(Math.abs(drift)<.02&&hits.every((v,j)=>Math.abs(v-cy-(j-1.5)*step*drift)<1.35))lines.push({y:cy,mid,drift});
+    }
+    const grids=[];
+    for(let k=0;k+6<lines.length;k++){
+      const rows=lines.slice(k,k+7),ys=rows.map(r=>r.y),dy=(ys[5]-ys[1])/4;
+      if(map&&ys[0]<=map.at(-1).y+dy||ys[0]-y<span*.53||ys[0]-y>span*.625||dy<pitch*.60||dy>pitch*.78||
+         ys[1]-ys[0]<dy*1.18||ys[1]-ys[0]>dy*1.6||ys[6]-ys[5]<dy*1.62||ys[6]-ys[5]>dy*2.1||
+         ys.slice(2,6).some((t,i)=>Math.abs(t-ys[i+1]-dy)>dy*.09))continue;
+      const first=Math.ceil(ys[1]+2),last=Math.floor(ys[6]-2);
+      function stroke(t,i){
+        const p=t*w+i;
+        return data[p-2]+data[p+2]+data[p-3]+data[p+3]-4*data[p]>12;
+      }
+      const xs=peaks(4,Math.floor(x+span*.54),i=>{
+        let n=0;
+        for(let t=first;t<=last;t++)if(stroke(t,i))n++;
+        return n/(last-first+1);
+      });
+      if(xs.length!==5)continue;
+      const [a,b,c,d,g]=xs;
+      if([a,b,c,d,g].some((u,i)=>Math.abs((u-x)/span-[.10,.225,.35,.485,.51][i])>.016)||
+         g-d<span*.017||g-d>span*.038)continue;
+      let good=true;
+      for(let j=0;j<6;j++){
+        const t0=Math.ceil(ys[j]+3),t1=Math.floor(ys[j+1]-3);
+        for(const u of xs){
+          let n=0;
+          for(let t=t0;t<=t1;t++)if(stroke(t,u)||stroke(t,u-1)||stroke(t,u+1)||stroke(t-1,u)||stroke(t+1,u))n++;
+          if(j===0&&(u===b||u===c)?n>(t1-t0+1)*.65:n<(t1-t0+1)*.60)good=false;
+        }
+      }
+      if(good)grids.push({rows,xs});
+    }
+    if(grids.length===1)return grids[0];
+  }
+  return Object.freeze({localDarkGrid,detect,plan,paperFrames,mappedY,localLegacyCells,localLegacyGrid});
 });
