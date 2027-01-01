@@ -51,12 +51,27 @@ async function checkTiles(panel,width,count,kind) {
     const {left,right,top,bottom,width}=n.getBoundingClientRect();
     return {left,right,top,bottom,width};
   }));
-  const [a,b,c]=positions;
-  if(width>1000&&count>1){
-    assert.ok(b.left>=a.right-1&&Math.abs(a.top-b.top)<2,kind+' desktop columns');
-  }else if(width<=390&&(count===5||count===3)){
-    assert.ok(b.top>=a.bottom-1&&a.width>b.width*1.8,kind+' full-width lead story');
-    assert.ok(c.left>=b.right-1&&Math.abs(b.top-c.top)<2,kind+' two narrow columns');
+  const rail=panel.locator('.snote-car-news-list');
+  await rail.evaluate(el=>el.scrollLeft=0);
+  const first=positions[0];
+  assert.ok(positions.every(tile=>Math.abs(tile.top-first.top)<2 && tile.bottom-tile.top>=44 && tile.bottom-tile.top<=94),kind+' compact news row');
+  const overflow=await rail.evaluate(el=>el.scrollWidth>el.clientWidth+1);
+  const next=panel.getByRole('button',{name:'다음 기사'}),prev=panel.getByRole('button',{name:'이전 기사'});
+  assert.equal(await next.isVisible(),overflow,kind+' navigation when needed');
+  if(overflow){
+    await next.click();
+    await panel.page().waitForFunction(()=>document.querySelector('.snote-car-news-list').scrollLeft>0);
+    await prev.click();
+    await panel.page().waitForFunction(()=>document.querySelector('.snote-car-news-list').scrollLeft===0);
+    await prev.click();
+    assert.ok(await rail.evaluate(el=>Math.abs(el.scrollLeft+el.clientWidth-el.scrollWidth)<=1));
+    await next.click();
+    assert.equal(await rail.evaluate(el=>el.scrollLeft),0);
+  }
+  if (kind==='featured'){
+    const size=await panel.boundingBox();
+    console.log('news box',width,size.width,size.height);
+    assert.ok(size.height<=(width>1000?150:220),'compact dashboard panel');
   }
   if(process.env.NEWS_QA_DIR&&kind!=='featured'){
     await panel.screenshot({path:process.env.NEWS_QA_DIR+'/news-'+kind+'-'+width+'.png',animations:'disabled'});
@@ -121,9 +136,6 @@ async function check(browser,width,role) {
     assert.ok(await panel.evaluate(el=>el.parentElement.lastElementChild===el));
     await p.evaluate(()=>document.fonts.ready);
     await checkTiles(panel,width,3,'tenant-3');
-    const [a,b]=await items.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
-    if(width>1000)assert.ok(b[0]>a[0]&&b[1]===a[1],'desktop horizontal');
-    else assert.ok(b[1]>a[1]&&b[0]===a[0],'narrow stacked');
     assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1),true);
     assert.deepEqual(await p.locator(home).evaluate(el=>[...el.children].filter(e=>e.id!=='snote-car-news').map(e=>e.innerText)),before);
     const top=items.first(),link=top.locator('a');

@@ -92,7 +92,7 @@ test('reads only after mount, coalesces redraws and displays the latest five uni
   assert.deepEqual([...f.host.querySelectorAll('.snote-car-news-title')].map(e => e.textContent), [9, 6, 5, 4, 3].map(n => item(n).title));
   assert.match(f.query('h2').textContent, /오늘의 자동차 뉴스/);
   assert.match(f.query('.snote-car-news-updated').textContent, /2027\.01\.01 02:05 KST/);
-  assert.equal(f.query('button:not([data-car-news-action="refresh"]),form'), null);
+  assert.equal(f.query('button:not([data-car-news-action="refresh"],.snote-car-news-arrow),form'), null);
   const row = f.query('details');
   assert.equal(row.open, false);
   f.query('summary').click();
