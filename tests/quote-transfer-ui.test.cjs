@@ -5,7 +5,7 @@ const {JSDOM} = require('./encar/node_modules/jsdom');
 const createUI = require('../assets/quote-transfer-ui.js');
 
 function setup(t, options = {}) {
-  const rows = ['acquisition','bond-face','bond'].map(key =>
+  const rows = ['acquisition','bond'].map(key =>
     '<tr><td></td><td></td><td><input id="quote-' + key + '" aria-label="' + key + '"></td></tr>');
   const {window} = new JSDOM('<details id="quote-transfer-details"></details><table>' + rows.join('') + '</table>');
   const {document} = window;
@@ -56,17 +56,17 @@ test('draft uses registration evidence only, keeps both customer dates independe
   assert.equal(ui.snapshot().taxWon,1400000);
   input('transferDate','2027-03-04');
   input('technology','BEV');
-  assert.equal(get('quote-ev-status').textContent,'전기차 감면 유력');
+  assert.equal(get('quote-ev-status').hidden,true);
   assert.equal(ui.snapshot().taxWon,1400000);
   input('vatWon','2,000,000');
   assert.equal(ui.snapshot().taxWon,1400000);
   input('vatConfirmed',true);
-  assert.equal(ui.snapshot().taxWon,1260000);
+  assert.equal(ui.snapshot().taxWon,1400000);
   ui.setSale(22000000);
   assert.equal(get('vatConfirmed').checked,false);
   assert.equal(ui.snapshot().taxWon,1540000);
   input('legalException',true);
-  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(ui.snapshot().taxWon,1540000);
   assert.equal(get('standardConfirmed').checked,false);
   assert.equal(ui.snapshot().basis.transferDate,'2027-03-04');
   assert(!JSON.stringify(ui.snapshot()).includes('private-plate'));
@@ -86,12 +86,12 @@ test('editable amounts retain zero and can be restored independently, bank terms
   input('resaleWon','487000');
   input('feeWon','0');
   input('bankVerified',true);
-  assert.equal(ui.snapshot().bondWon,13000);
+  assert.equal(ui.snapshot().comparison.bankCost.costWon,13000);
   input('quote-bond-face','600000');
   assert.equal(get('bankVerified').checked,false);
-  assert.equal(ui.snapshot().bondWon,null);
+  assert.equal(ui.snapshot().comparison.bankCost.costWon,null);
   input('bankVerified',true);
-  assert.equal(ui.snapshot().bondWon,113000);
+  assert.equal(ui.snapshot().comparison.bankCost.costWon,113000);
   input('quote-bond','0');
   input('quote-acquisition','0');
   input('saleWon','12345678');
@@ -128,23 +128,23 @@ test('late results cannot repopulate a closed quote or supersede a newer one', a
   const first = ui.start({saleWon:100000});
   await new Promise(done => setImmediate(done));
   await ui.start({saleWon:150000});
-  assert.equal(ui.snapshot().taxWon,2500);
+  assert.equal(ui.snapshot().comparison.assessment.taxWon,2500);
   resolve({taxWon:3000});
   assert.equal(await first,null);
-  assert.equal(ui.snapshot().taxWon,2500);
+  assert.equal(ui.snapshot().comparison.assessment.taxWon,2500);
   input('format','수정');
-  assert.equal(ui.snapshot().taxWon,null);
+  assert.equal(ui.snapshot().comparison.assessment.taxWon,null);
   input('quote-acquisition','0');
   await new Promise(done => setTimeout(done,350));
   assert.equal(ui.snapshot().taxWon,0);
-  assert.equal(ui.snapshot().estimated.taxWon,2500);
+  assert.equal(ui.snapshot().estimated.taxWon,10500);
 });
 
-test('unavailable engines leave amounts unknown while preserving manual edits', async t => {
+test('unavailable engines keep spreadsheet amounts while preserving manual edits', async t => {
   const unavailable = async () => { throw Error('synthetic offline state'); };
   const {ui,input} = setup(t,{tax:unavailable,rules:unavailable});
   await ui.start({saleWon:10000});
-  assert.deepEqual(ui.snapshot().estimated,{taxWon:null,faceWon:null,bondWon:null});
+  assert.deepEqual(ui.snapshot().estimated,{taxWon:700,faceWon:null,bondWon:7745});
   input('quote-acquisition','1,000');
   input('quote-bond','0');
   assert.equal(ui.snapshot().taxWon,1000);
@@ -165,12 +165,12 @@ test('official valuation arriving after a bank confirmation invalidates proceeds
   await new Promise(resolve => setImmediate(resolve));
   input('bankVerified',true);
   assert.equal(ui.snapshot().faceWon,600000);
-  assert.equal(ui.snapshot().bondWon,12000);
+  assert.equal(ui.snapshot().comparison.bankCost.costWon,12000);
   finish({baseWon:16000000});
   await ready;
   assert.equal(ui.snapshot().faceWon,800000);
   assert.equal(get('bankVerified').checked,false);
-  assert.equal(ui.snapshot().bondWon,null);
+  assert.equal(ui.snapshot().comparison.bankCost.costWon,null);
 });
 
 test('registry periods use acquisition for the tax indicator and registration for the bond',async t=>{

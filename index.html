@@ -3554,15 +3554,14 @@ button, input, select, textarea { font-family: inherit; }
    <section class="q8-section q8-cost-section"><div class="q8-section-title"><span class="q8-index">02</span><h2>항목별 비용</h2></div>
     <table class="q8-prices" aria-label="차량 대금 및 이전 비용 내역"><colgroup><col style="width:29%"/><col style="width:40%"/><col style="width:31%"/></colgroup><thead><tr><th>비용 항목</th><th>안내</th><th>금액 (원)</th></tr></thead><tbody>
      <tr class="q8-vehicle-price"><td>차량대금</td><td>차량 판매금액</td><td id="quote-car-price">0</td></tr>
-     <tr><td>취득세</td><td>과표·세율 확인 필요</td><td><input id="quote-acquisition" type="text" inputmode="numeric" aria-label="예상 이전취득세" maxlength="18" autocomplete="off" placeholder="확인 필요"></td></tr>
-     <tr><td>공채 매입액</td><td>매입액 · 합계 제외</td><td><input id="quote-bond-face" type="text" inputmode="numeric" aria-label="공채 매입액" maxlength="18" autocomplete="off" placeholder="확인 필요"></td></tr>
-     <tr><td>공채 즉시매도 부담액</td><td>은행 조건 확인 필요</td><td><input id="quote-bond" type="text" inputmode="numeric" aria-label="공채 즉시매도 부담액" maxlength="18" autocomplete="off" placeholder="확인 필요"></td></tr>
+     <tr><td>취득세</td><td>차량가 × 7%</td><td><input id="quote-acquisition" type="text" inputmode="numeric" aria-label="예상 이전취득세" maxlength="18" autocomplete="off" placeholder="0"></td></tr>
+     <tr><td>공채 매입액</td><td>(차량가 + 70만 원) ÷ 1.1 × 12% × 10%</td><td><input id="quote-bond" type="text" inputmode="numeric" aria-label="공채 매입액" maxlength="18" autocomplete="off" placeholder="0"></td></tr>
      <tr><td>증지대</td><td>이전 등록 수수료</td><td><input id="quote-stamp" type="text" inputmode="text" maxlength="18" aria-label="증지대" placeholder="0" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>성능보증보험료</td><td>차량 부대비용 반영</td><td><input id="quote-insurance" type="text" inputmode="text" maxlength="18" aria-label="성능보증보험료" value="0" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>번호판 교체비</td><td>교체 시 발생</td><td><input id="quote-platefee" type="text" inputmode="text" maxlength="18" aria-label="번호판 교체비" placeholder="0" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>매도비</td><td>예시 금액 · 수정 가능</td><td><input id="quote-sellingfee" type="text" inputmode="text" maxlength="18" aria-label="매도비" value="440,000" oninput="updateQuoteTotals()" /></td></tr>
      <tr><td>수수료</td><td>발생 시 입력</td><td><input id="quote-fee" type="text" inputmode="text" maxlength="18" aria-label="수수료" placeholder="0" oninput="updateQuoteTotals()" /></td></tr>
-     <tr class="q8-subtotal"><td>이전비용 소계</td><td id="quote-transfer-reference"></td><td id="quote-transfer-subtotal">확인 필요</td></tr>
+     <tr class="q8-subtotal"><td>이전비용 소계</td><td id="quote-transfer-reference"></td><td id="quote-transfer-subtotal">0</td></tr>
     </tbody></table>
    </section>
    <div class="q8-grand"><div><div class="q8-total-label">최종 견적 금액</div><div class="q8-total-desc">차량대금 + 이전비용 합계</div></div><div class="q8-total-value"><strong id="quote-grand-total">0</strong><span>원</span></div></div>

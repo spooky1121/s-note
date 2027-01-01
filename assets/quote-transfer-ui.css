@@ -2,6 +2,7 @@
 #quote-transfer-details:empty,
 #quote-transfer-details [hidden],
 #quote-paper .snote-quote-estimate-reset[hidden],
+#quote-paper .snote-quote-ev-status[hidden],
 #quote-paper .snote-quote-unknown[hidden]{display:none!important}
 #quote-paper .snote-quote-ev-status{display:inline-block;margin-left:6px;border-radius:4px;padding:2px 5px;font-size:9px;font-weight:800;color:#994100;background:#fff0da;white-space:nowrap;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 #quote-paper .snote-quote-ev-status[data-status="확정"]{color:#08623b;background:#e2f5e9}
@@ -16,6 +17,9 @@
  #quote-transfer-details p{margin:5px 0;font-size:12px;color:#526479;word-break:keep-all;overflow-wrap:anywhere}
  #quote-transfer-details .snote-transfer-result{padding:6px 10px;border-radius:6px;background:#f0f7fc}
  #quote-transfer-details .snote-transfer-result p{color:#264968}
+ #quote-transfer-details table{width:100%;font-size:12px;margin-bottom:12px}
+ #quote-transfer-details td{padding:4px;word-break:keep-all}
+ #quote-transfer-details td:last-child{width:42%}
  #quote-transfer-details fieldset{margin:16px 0;padding:0;min-width:0;border:none}
  #quote-transfer-details legend{padding:0;margin-bottom:7px;font-weight:800;color:#173450;font-size:14px}
  #quote-transfer-details .snote-transfer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px 10px;align-items:end}
@@ -29,15 +33,15 @@
  #quote-transfer-details :focus-visible{outline:2px solid #2274ac;outline-offset:1px}
  #quote-paper .snote-quote-unknown{display:none}
  #quote-paper .snote-quote-estimate-reset{display:inline-block;min-height:18px;margin-left:5px;padding:1px 4px;border:1px solid #c6d7e4;border-radius:4px;background:#fff;color:#175681;font-size:9px;line-height:1.35;font-weight:650;cursor:pointer}
- #quote-paper :is(#quote-acquisition,#quote-bond,#quote-bond-face)::placeholder{opacity:1;color:#994100}
- #quote-paper :is(#quote-acquisition,#quote-bond,#quote-bond-face){border-bottom:1px dotted #a3b7ca}
+ #quote-paper :is(#quote-acquisition,#quote-bond)::placeholder{opacity:1;color:#994100}
+ #quote-paper :is(#quote-acquisition,#quote-bond){border-bottom:1px dotted #a3b7ca}
  @container (max-width:260px){
   #quote-transfer-details summary{font-size:11px;padding:5px}
  }
 }
 @media screen and (max-width:680px) {
  #quote-transfer-details :is(input:not([type="checkbox"]),select){font-size:16px}
- #quote-paper :is(#quote-acquisition,#quote-bond,#quote-bond-face):focus{position:relative;font-size:calc(16px / var(--snote-document-scale,1));background:#fff;min-height:calc(32px / var(--snote-document-scale,1))}
+ #quote-paper :is(#quote-acquisition,#quote-bond):focus{position:relative;font-size:calc(16px / var(--snote-document-scale,1));background:#fff;min-height:calc(32px / var(--snote-document-scale,1))}
 }
 @media print{
  #quote-transfer-details,#quote-paper .snote-quote-estimate-reset,#quote-paper input:has(+.snote-quote-unknown:not([hidden])){display:none!important}

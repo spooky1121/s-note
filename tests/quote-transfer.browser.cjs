@@ -33,6 +33,8 @@ async function check(b,width) {
   await p.waitForFunction(()=>document.querySelectorAll('#quote-transfer-regions option').length===16);
   assert.deepEqual((await inspect(p)).totals,['840,000','','138,545','1,542,001','13,542,001','1,542,001']);
   assert.match(await p.locator('#quote-acquisition').locator('xpath=../..').textContent(),/차량가 × 7%/);
+  assert.equal(await p.locator('#quote-paper #quote-bond-face').count(),0);
+  assert.doesNotMatch(await p.locator('#quote-paper').innerText(),/확인 필요|공채 즉시매도|합계 제외/);
   if(process.env.QUOTE_SCREEN_DIR) {
     await toggle.click();
     await p.screenshot({path:process.env.QUOTE_SCREEN_DIR+'/estimate-'+width+'.png'});
@@ -42,12 +44,12 @@ async function check(b,width) {
   await input({acquiredOn:'2027-03-08',transferDate:'2027-03-10',region:'서울',category:'passenger',use:'private',
     cc:1998,seats:5,technology:'ordinary',standardWon:15000000,standardConfirmed:true});
   await p.waitForFunction(()=>SnoteQuoteTransferUI.snapshot()?.faceWon===900000);
-  assert.deepEqual((await inspect(p)).totals,['1,050,000','900,000','138,545','1,752,001','13,752,001','1,752,001']);
+  assert.deepEqual((await inspect(p)).totals,['840,000','900,000','138,545','1,542,001','13,542,001','1,542,001']);
   await input({bankSource:'합성 은행',bankDate:'2027-03-10',resaleWon:820000,feeWon:300,bankVerified:true});
   const normal=await inspect(p);
-  assert.deepEqual(normal,{totals:['1,050,000','900,000','80,300','1,693,756','13,693,756','1,693,756'],base:15000000,eco:'불가능'});
+  assert.deepEqual(normal,{totals:['840,000','900,000','138,545','1,542,001','13,542,001','1,542,001'],base:12000000,eco:'불가능'});
   const evidence=await p.evaluate(()=>snoteQuoteBasis());
-  assert.equal(evidence.final.taxWon,1050000);assert.equal(evidence.calculated.bondRatePercent,6);
+  assert.equal(evidence.final.taxWon,840000);assert.equal(evidence.comparison.bankCostWon,80300);assert.equal(evidence.comparison.bondRatePercent,6);
   assert.equal(evidence.versions.bond.length,64);assert.equal(evidence.versions.eco.length,64);
   assert.ok(!JSON.stringify(evidence).includes('합성 은행'));
   const download=p.waitForEvent('download');await field('save-basis').click();
@@ -61,22 +63,25 @@ async function check(b,width) {
   const pdf=await p.pdf({format:'A4',preferCSSPageSize:true,printBackground:true});
   const text=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'}).replace(/\s/g,'');
   assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,1);
-  for(const amount of new Set(normal.totals))assert.ok(text.includes(amount),'PDF amount missing '+amount);
+  for(const amount of new Set(normal.totals.filter((_,i)=>i!==1)))assert.ok(text.includes(amount),'PDF amount missing '+amount);
   assert.ok(!text.includes('합성은행'));
+  assert.ok(!/확인필요|즉시매도|합계제외|900,000/.test(text));
+  assert.equal(text.match(/공채매입액/g)?.length,1);
+  if(process.env.QUOTE_SCREEN_DIR) require('node:fs').writeFileSync(process.env.QUOTE_SCREEN_DIR+'/quote-'+width+'.pdf',pdf);
   const clearance=await p.evaluate(()=>document.querySelector('#quote-paper .q8-bottom').getBoundingClientRect().top-document.querySelector('#quote-paper .q8-bank-section').getBoundingClientRect().bottom);
   assert.ok(clearance>=0,'A4 footer overlap '+clearance);
   await p.emulateMedia({media:'screen'});
   await p.locator('#quote-acquisition').fill('0');await toggle.click();
   await input({saleWon:24000000,vatWon:1000000,vatConfirmed:true});await toggle.click();
-  assert.equal((await inspect(p)).totals[0],'0');assert.equal((await inspect(p)).base,23000000);
+  assert.equal((await inspect(p)).totals[0],'0');assert.equal((await inspect(p)).base,24000000);
   await p.locator('#quote-acquisition').locator('xpath=../..').locator('.snote-quote-estimate-reset').click();
-  assert.equal((await inspect(p)).totals[0],'1,610,000');
+  assert.equal((await inspect(p)).totals[0],'1,680,000');
   await toggle.click();await input({region:'대구'});
-  assert.equal((await inspect(p)).totals[2],'0');
+  assert.equal((await inspect(p)).totals[2],'269,455');
   await input({region:'제주'});assert.equal((await inspect(p)).totals[2],'269,455');
   await input({technology:'BEV',cc:0,region:'경기'});
   const electric=await inspect(p);assert.equal(electric.eco,'확인 필요');
-  assert.equal(electric.totals[0],'1,610,000');assert.equal(electric.totals[1],'');
+  assert.equal(electric.totals[0],'1,680,000');assert.equal(electric.totals[1],'');
   // Real certified row from the bundled BEV registry. A date or a single
   // missing spec must immediately remove an earlier discount.
   await input({make:'테슬라',name:'Model 3 Long Range',fuel:'전기',efficiency:'5.6',voltage:360,
@@ -94,17 +99,17 @@ async function check(b,width) {
       await toggle.click();
     }
   };
-  await verifyEV('유력','1,610,000',0);
+  await verifyEV('유력','1,680,000',0);
   await input({acquiredOn:'2026-12-31',standardConfirmed:true});
-  await verifyEV('확정','210,000',1400000);
+  await verifyEV('확정','280,000',1400000);
   await input({tires:''});
-  await verifyEV('확인 필요','1,610,000',0);
-  await input({legalException:true});assert.equal((await inspect(p)).totals[0],'');
+  await verifyEV('확인 필요','1,680,000',0);
+  await input({legalException:true});assert.equal((await inspect(p)).totals[0],'1,680,000');
   await toggle.click();
   await p.emulateMedia({media:'print'});
-  assert.ok(await p.locator('#quote-acquisition + .snote-quote-unknown').isVisible());
+  assert.ok(!await p.locator('#quote-acquisition + .snote-quote-unknown').isVisible());
   const pending=await p.pdf({format:'A4',preferCSSPageSize:true,printBackground:true});
-  assert.ok(execFileSync('pdftotext',['-layout','-','-'],{input:pending,encoding:'utf8'}).replace(/\s/g,'').includes('확인필요'));
+  assert.ok(!execFileSync('pdftotext',['-layout','-','-'],{input:pending,encoding:'utf8'}).replace(/\s/g,'').includes('확인필요'));
   await p.emulateMedia({media:'screen'});
   await p.evaluate(()=>closeQuotePreview());
   assert.equal(await p.evaluate(()=>SnoteQuoteTransferUI.snapshot()),null);
@@ -127,8 +132,8 @@ async function check(b,width) {
   await toggle.click();
   await input({category:'passenger',use:'private',origin:'domestic',make:'가상사',name:'시험차',
     format:'TEST',fuel:'전기',manufactureYearMonth:'2024-11',history:'unchanged',acquiredOn:'2027-03-08'});
-  await p.waitForFunction(()=>SnoteQuoteTransferUI.snapshot()?.tax.standardSource==='official');
-  assert.equal((await inspect(p)).totals[0],'979,020');
+  await p.waitForFunction(()=>SnoteQuoteTransferUI.snapshot()?.comparison.assessment.standardSource==='official');
+  assert.equal((await inspect(p)).totals[0],'840,000');
   assert.equal(await p.evaluate(()=>snoteQuoteBasis().sources.price.row),6);
   assert.equal(await source(p),saved);
   console.log('verified new customer quote, fees, override, exemption, receipt & A4',width);

@@ -3708,12 +3708,14 @@ function snoteQuoteBasis(){
   versions,
   sources:{price:q.priceRow,eco:eco.source??null,appliesFrom:eco.effectiveFrom??null,excludedFrom:eco.excludedFrom??null,bond:bond.source??null},
   valuation:q.valuation,
-  calculated:{...estimated,grossWon:tax.grossWon,discountWon:tax.discountWon,taxEstimate:!!tax.formula,bondEstimate:!!cost.formula,vatWon:tax.vatWon,standardWon:tax.standardWon,baseWon:tax.baseWon,
-   ratePercent:tax.ratePercent,bondBaseWon:bond.baseWon,bondRatePercent:bond.ratePercent,
-   resaleWon:cost.resaleWon,discountPercent:cost.discountPercent,feeWon:cost.feeWon,evStatus},
+  calculated:{taxWon:estimated.taxWon,bondWon:estimated.bondWon,grossWon:tax.grossWon,discountWon:tax.discountWon,
+   baseWon:tax.baseWon,ratePercent:tax.ratePercent,bondFormula:cost.reason,evStatus},
+  comparison:{standardWon:q.comparison.assessment.standardWon,standardSource:q.comparison.assessment.standardSource,
+   vatWon:q.comparison.assessment.vatWon,taxWon:q.comparison.assessment.taxWon,faceWon:estimated.faceWon,
+   bondBaseWon:bond.baseWon,bondRatePercent:bond.ratePercent,bankCostWon:q.comparison.bankCost.costWon},
   final:{saleWon,taxWon,faceWon,bondWon,manual},
   basis:{acquiredOn:basis.acquiredOn,transferDate:basis.transferDate,region:basis.region,category:basis.category,
-   use:basis.use,standardSource:tax.standardSource,baseSource:tax.baseSource,bankDate:basis.bankDate,
+   use:basis.use,baseSource:tax.baseSource,bankDate:basis.bankDate,
    taxReason:tax.reason,ecoReason:eco.reason,bondReason:bond.reason,costReason:cost.reason}
  };
 }
@@ -3738,17 +3740,16 @@ function updateQuoteTotals(){
  const q=globalThis.SnoteQuoteTransferUI?.snapshot();
  const amount=q?q.saleWon:quoteVehiclePrice;
  const fees=['quote-stamp','quote-insurance','quote-platefee','quote-sellingfee','quote-fee'].reduce((total,id)=>total+quoteReadInput(id),0);
- // Only the immediate sale cost is payable. The bond face value is displayed
- // for reference. An unresolved line must not masquerade as a zero payment.
+ // Add only the two quoted lines and fees. Reference amounts stay outside the total.
  const transfer=Number.isSafeInteger(q?.taxWon)&&Number.isSafeInteger(q?.bondWon)?q.taxWon+q.bondWon+fees:null;
- const known=Number.isSafeInteger,display=value=>known(value)?quoteComma(value):'확인 필요';
+ const known=Number.isSafeInteger,display=value=>known(value)?quoteComma(value):'—';
  $('quote-car-price').textContent=display(amount);
  $('quote-transfer-subtotal').textContent=display(transfer);
  $('quote-grand-total').textContent=display(known(amount)&&known(transfer)?amount+transfer:null);
  $('quote-bank-car').textContent=display(amount);
  $('quote-bank-transfer').textContent=display(transfer);
  const ref=$('quote-transfer-reference');
- if(ref)ref.textContent=q?.versions?.taxReferenceDate?'세율 기준 '+q.versions.taxReferenceDate+(q.basis?.transferDate?' · 이전 '+q.basis.transferDate:''):'';
+ if(ref)ref.textContent='';
 }
 let snote95DocumentLogoReady=Promise.resolve(false),snote95DocumentLogoRequest=0;
 const snote248PrintLogoSelector='.snote-document-brand img,.snote-document-logo img,img.zc-footer-emblem';

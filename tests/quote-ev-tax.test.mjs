@@ -67,7 +67,7 @@ $('quote-fee').value='';
 checkTotals('3,340,920','43,340,920');
 for(const key of ['taxWon','bondWon']) {
   snapshot={...estimate,[key]:null};
-  checkTotals('확인 필요','확인 필요');
+  checkTotals('—','—');
 }
 snapshot={...estimate,taxWon:0,bondWon:0};
 checkTotals('440,000','40,440,000');
