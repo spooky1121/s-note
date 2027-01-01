@@ -207,3 +207,67 @@ test('a displaced seat count and a payload on a second baseline keep their own c
   }
   assert.equal(read({text:'16승차정원 5명최대적재량 0 kg'}).e.seatingCapacity,5);
 });
+
+test('neighbouring printed box numbers stop at the next heading, not inside a unit',()=>{
+  const grid = lines => read({pages:[page(lines)]}).e;
+  const measures=grid([
+    ['15 높이','1520mm16총중량','2150','kg'],
+    ['17배기량','1846cc18정격출력','180/4500','Ps/rpm'],
+    ['19승차정원','5명20최대적재량','150','kg']
+  ]);
+  assert.equal(measures.grossWeightKg,2150);
+  assert.equal(measures.displacementCc,1846);
+  assert.equal(measures.maxPayloadKg,150);
+  for (const row of [
+    ['15높이','1520mm29총중량','2150','kg'],
+    ['15높이','1520mm16총중량','2150','kW'],
+    ['참조','15높이','1520mm16총중량','2150','kg'],
+    ['15높이','1520mm16총중량','21','50','kg']
+  ]) assert.equal(grid([row]).grossWeightKg,null,JSON.stringify(row));
+  for (const row of [
+    ['17배기량','1846cc18'],
+    ['17배기량','1846cc29정격출력','180/4500'],
+    ['17배기량','1846Ah18정격출력','180/4500'],
+    ['17배기량','18','46cc18정격출력','180/4500'],
+    ['17배기량','1846c18정격출력','180/4500']
+  ]) assert.equal(grid([row]).displacementCc,null,JSON.stringify(row));
+  const conflict=grid([['총중량','3030kg'],['15높이','1520mm16총중량','2150','kg']]);
+  assert.equal(conflict.grossWeightKg,null);
+  assert.ok(conflict.conflicts.includes('grossWeightKg'));
+});
+
+test('a truncated kg requires two aligned cells and cannot turn an O into a zero',()=>{
+  const grid=(unit,load,approval=true)=>{
+    const lines=[['14높이','1540mm15총중량','2030',unit],['16승차정원','5명17최대적재량',load,'ks']];
+    if(approval)lines.unshift(['제원관리번호',code]);
+    return read({pages:[page(lines)]}).e;
+  };
+  const good=grid('ks','0');
+  assert.equal(good.grossWeightKg,2030);
+  assert.equal(good.maxPayloadKg,0);
+  for(const args of [['ks','O'],['ks','0',false],['kW','0'],['ks','3050']]){
+    const held=grid(...args);
+    assert.equal(held.grossWeightKg,null);
+    assert.equal(held.maxPayloadKg,null);
+  }
+});
+
+test('shared displacement and battery legend cannot supply a capacity for an EV',()=>{
+  const value=fuel=>read({pages:[page([
+    ['구동축전지 용량','18배기량또는','1754','cc, (Ah), [Ah'],
+    ['연료의 종류',fuel]
+  ])]}).e.displacementCc;
+  assert.equal(value('경유'),1754);
+  for(const fuel of ['전기','수소','기타',''])assert.equal(value(fuel),null,fuel);
+});
+
+test('a clipped high-roof van badge needs matching body code, seats and fuel',()=>{
+  const badge=(format,seats,fuel='경유')=>read({pages:[page([
+    ['차명','카니발 하이리부진'],['형식',format],['차종','중형 승합'],
+    ['승차정원',seats+'명'],['원동기형식','D4HB'],['연료의 종류',fuel]
+  ])]}).e.model;
+  assert.equal(badge('YPHAB9-Z',11),'카니발 하이리무진');
+  assert.equal(badge('YPHAB9-Z',7),'카니발 하이리부진');
+  assert.equal(badge('YYAB9-Z',11),'카니발 하이리부진');
+  assert.equal(badge('YPHAB9-Z',11,'휘발유'),'카니발 하이리부진');
+});

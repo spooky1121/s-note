@@ -118,6 +118,8 @@ async function run(db,width){
     }
     assert.equal(await el('purchase-doc-model').inputValue(),'Model Y Long Range','Keep useful partial fields');
     await p.evaluate(()=>window.__unreadableIds=false);
+    // A plate-shaped match across masked rows must not override local OCR.
+    reply={model:'Model Y Long Range',plate:'345식2024'};
     // A partial cloud response still has the same locally readable source.
     await select('upright');await state('done');
     assert.equal(await el('new-vin').inputValue(),'KMHTEST12RA123456');

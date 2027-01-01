@@ -193,13 +193,15 @@
      if(!fields)throw Error('등록증 분석 중단');
      const e=fields.taxEvidence||{},conflicts=new Set(e.conflicts||[]);
      const clean=SnoteRegistrationComparison.visionValue;
-     const ids={plate:clean('plate',fields.plate),vin:clean('vin',fields.vin)};
-     if(Object.keys(ids).some(k=>conflicts.has(k)||fields[k]&&(!ids[k]||identifier(k,fields[k])!==ids[k])))
+     const reported={plate:clean('plate',fields.plate),vin:clean('vin',fields.vin)};
+     if(Object.keys(reported).some(k=>conflicts.has(k)||fields[k]&&(!reported[k]||identifier(k,fields[k])!==reported[k])))
        return status('차량번호 또는 차대번호가 불명확해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
      const raw=SnoteRegistrationComparison.reviewFields(fields);
-     // Identifier cells are masked in the upload. The local read is
-     // independent of whether the optional tax report was returned.
-     if(crop.identifiers&&(!ids.plate||!ids.vin)&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
+     // The masked grid contains neither identifier. A number from the
+     // model row, the final syllable of 형식 and a year can resemble a
+     // plate when OCR flattens the rows. Use only the local cells.
+     const ids=crop.identifiers?{plate:'',vin:''}:reported;
+     if(crop.identifiers&&(fields.taxEvidence||raw.model||raw.registrationFormat||raw.manufactureYearMonth)){
        status('이 기기에서 차량번호와 차대번호를 읽고 있습니다.');
        const local=await crop.identifiers(()=>valid()&&!controller.signal.aborted);
        if(!valid())return;
@@ -208,6 +210,15 @@
           (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)){
          raw.seatingCapacity=local.localSpecs.seatingCapacity;
          raw.specManagementNumber=local.localSpecs.specManagementNumber;
+       }
+       // Local overprint recovery is draft-only and cannot override
+       // printed evidence, conflicting identifiers or a production date.
+       const date=local.firstRegistrationDate;
+       if(!raw.firstRegistrationDate&&!conflicts.size&&local.vin&&local.plate&&
+          (!ids.plate||ids.plate===local.plate)&&(!ids.vin||ids.vin===local.vin)&&
+          /^(?:19|20)\d{2}-\d{2}-\d{2}$/.test(date)&&
+          (!raw.manufactureYearMonth||date.slice(0,7)>=raw.manufactureYearMonth)){
+         raw.firstRegistrationDate=date;
        }
        for(const key of ['plate','vin']){
          if(!ids[key]&&local[key])ids[key]=clean(key,local[key]);

@@ -88,7 +88,7 @@ async function check({expected=both,plates=[],vins=[],cancel=false,fill=false,vi
       workerError=options.errorHandler;
       return worker;
     }}),
-    zc77Valid:(k,v)=>k==='plate'?/^\d{3}[가-힣]\d{4}$/.test(v):/^[A-HJ-NPR-Z0-9]{17}$/.test(v)
+    zc77Valid:(k,v)=>k==='plate'?/^\d{2,3}[가-힣]\d{4}$/.test(v):/^[A-HJ-NPR-Z0-9]{17}$/.test(v)
   });
   const api=window.SnoteRegistrationCrop,live=()=>active;
   const scan=await api.purchase({},live);
@@ -198,6 +198,53 @@ test('two smaller plate sizes can confirm an otherwise unreadable plate',async()
   assert.equal(scan.result,'match');
   assert.equal(new Set(scan.calls.plate).size,4);
   assert.equal((await check({plates:plates.slice(0,3),vins:twice(vin)})).result,'unknown');
+});
+
+test('only a new draft can retry a faint plate and two separate scales must agree',async()=>{
+  const initial=Array(7).fill(['',0]);
+  const scan=(last,extra={})=>check({fill:true,faint:true,vins:twice(vin),plates:[...initial,...last],...extra});
+  const {result,calls}=await scan(twice(plate));
+  assert.deepEqual(result,both);
+  assert.notEqual(calls.plate[7],calls.plate[8]);
+  assert.deepEqual((await scan([[plate,91]])).result,{vin});
+  assert.deepEqual((await scan([[plate,95],[plate,77]])).result,{vin});
+  assert.deepEqual((await scan([[plate,98],['112가1111',90],...twice(plate)])).result,{vin});
+  const saved=await scan(twice(plate),{fill:false});
+  assert.equal(saved.result,'unknown');
+  assert.equal(saved.calls.plate.length,7);
+  assert.deepEqual(saved.observed,{vin});
+  assert.deepEqual((await scan(twice(plate),{faint:false})).result,{vin});
+});
+
+test('spacing a split Hangul syllable preserves both digit groups and never counts one scale twice',async()=>{
+  for(const text of [plate,plate.slice(1)]){
+    const initial=Array(7).fill(['',0]);
+    const digits=[text.replace('가','00'),95];
+    const grouped=[text.replace('가',' 가 '),92];
+    const scan=last=>check({fill:true,faint:true,vins:twice(vin),plates:[...initial,...last]});
+    const {result,calls}=await scan([digits,grouped,digits,grouped]);
+    assert.deepEqual(result,{plate:text,vin});
+    assert.ok(calls.plate[8]>calls.plate[7]);
+    assert.deepEqual((await scan([digits,grouped])).result,{vin});
+    assert.deepEqual((await scan([digits,digits,digits,digits])).result,{vin});
+    assert.deepEqual((await scan([[text,65],grouped])).result,{vin});
+    assert.deepEqual((await scan([digits,grouped,digits,[text.replace('가','나'),97]])).result,{vin});
+    const mismatched=[digits[0].replace(/^1/,'2'),91];
+    assert.deepEqual((await scan([mismatched,grouped,mismatched,grouped])).result,{vin});
+  }
+});
+
+test('a conflicting first plate requires three consistent draft retries and never authorizes verification',async()=>{
+  const scan=(first,last,fill=true)=>check({fill,faint:true,vins:twice(vin),plates:[...first,...last]});
+  const mixed=[['112가1111',93],['113가1111',89]];
+  const strong=[...twice(plate),[plate,93]];
+  assert.deepEqual((await scan(mixed,strong)).result,both);
+  assert.deepEqual((await scan(mixed,twice(plate))).result,{vin});
+  assert.deepEqual((await scan(mixed,[...twice(plate),['113가1111',91]])).result,{vin});
+  assert.deepEqual((await scan([['222가1111',84],['333가1111',96]],strong)).result,{vin});
+  const saved=await scan(mixed,strong,false);
+  assert.equal(saved.result,'mismatch');
+  assert.equal(saved.calls.plate.length,1);
 });
 
 test('near-length VINs only trigger retries and never count toward a confirmed value',async()=>{
@@ -388,4 +435,23 @@ test('only aligned local cells with a printed unit and two matching reads can po
   assert.equal(verified.result,'match');
   assert.deepEqual(verified.observed,both);
   assert.equal(verified.passes.length,4);
+});
+
+test('two marginal reads after repeated broken plate strings trigger independent draft confirmation',async()=>{
+  const noise=Array(4).fill(['011000000',77]);
+  const prior=Array(2).fill(['113가1111',82]);
+  const scan=last=>check({fill:true,faint:true,vins:twice(vin),plates:[...noise,...prior,...last]});
+  assert.deepEqual((await scan(twice(plate))).result,{vin});
+  assert.deepEqual((await scan([...twice(plate),[plate,91]])).result,both);
+  const saved=await check({faint:true,vins:twice(vin),plates:[...noise,...prior,...twice(plate)]});
+  assert.equal(saved.result,'mismatch');
+});
+
+test('a faint syllable can be recovered only with fixed digits at three scales',async()=>{
+  const initial=Array(7).fill(['',0]);
+  const scan=last=>check({fill:true,faint:true,vins:twice(vin),plates:[...initial,...last]});
+  const soft=['111나1111',70], good=[plate,92];
+  assert.deepEqual((await scan([soft,good,good])).result,{vin});
+  assert.deepEqual((await scan([soft,good,good,good])).result,both);
+  assert.deepEqual((await scan([['111나1112',70],good,good,good])).result,{vin});
 });
