@@ -16,6 +16,7 @@ const STORAGE = '/storage/v1/object/' + KEY;
 const ARTICLE = { title: '전기차 세제 안내', category: '세제', source: '가상 기관', summary: '합성 자료입니다.', publishedAt: '2024-02-29', url: 'https://news.example.com/story?a=1&b=2', lawStatus: '시행 예정' };
 const EDIT = { updatedAt: null, items: [ARTICLE] };
 const FILE = { ...EDIT, updatedAt: '2024-03-01T02:00:00.000Z' };
+const UNCONFIGURED = { updatedAt: null, items: [], columnsConfigured: false };
 const MISSING = () => Response.json({ statusCode: '404', error: 'not_found', message: 'Object not found' }, { status: 400 });
 const request = ({ body, method = body === undefined ? 'GET' : 'POST', query = '', headers } = {}) => new Request(ORIGIN + PATH + query, {
   method, headers: { Origin: ORIGIN, 'Content-Type': 'application/json', Authorization: 'Bearer ' + JWT, ...headers },
@@ -27,6 +28,8 @@ function server(t) {
   const mock = { calls, files, user: { id: USER }, members: [MEMBER] };
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input), { method, headers, body } = options;
+    if (url.origin === 'https://openapi.naver.com' && mock.columns) return mock.columns(url, options);
+    if (url.origin === 'https://www.molit.go.kr') return mock.rss?.(url,options) || new Response(null,{status:503});
     calls.push({ url, options });
     if (url.pathname === '/auth/v1/user') return mock.auth?.() || Response.json(mock.user);
     if (url.pathname === '/rest/v1/zc_members') return mock.lookup?.() || Response.json(mock.members);
@@ -100,7 +103,7 @@ test('active dealer, accountant and admin read only their own company through a 
   const s = server(t);
   for (const role of ['dealer', 'accountant', 'admin']) {
     s.members = [{ ...MEMBER, role }];
-    assert.deepEqual(await s.call(), { updatedAt: null, items: [] });
+    assert.deepEqual(await s.call(), UNCONFIGURED);
     if (role !== 'admin') await s.call({ body: EDIT }, 403);
   }
   assert.equal(s.calls.filter(c => c.url.pathname === STORAGE).length, 3);
@@ -109,7 +112,7 @@ test('active dealer, accountant and admin read only their own company through a 
   s.files.set(KEY, FILE);
   assert.deepEqual(await s.call(), FILE);
   s.members = [{ ...MEMBER, company_id: OTHER }];
-  assert.deepEqual(await s.call(), { updatedAt: null, items: [] });
+  assert.deepEqual(await s.call(), UNCONFIGURED);
   assert.equal(s.calls.at(-1).url.pathname, STORAGE.replace(COMPANY.replaceAll('-', ''), OTHER.replaceAll('-', '')));
 });
 
@@ -133,6 +136,52 @@ test('invalid Auth, inactive, mismatched or ambiguous membership fail before sto
   assert(!s.calls.some(c => c.url.pathname.startsWith('/storage/')));
 });
 
+test('only verified missing editions may show public headlines, without writing or forwarding private context', async t => {
+  const s = server(t);
+  const env = {...ENV, NAVER_NEWS_CLIENT_ID: 'synthetic-news', NAVER_NEWS_CLIENT_SECRET: 'synthetic-secret'};
+  const requests = [];
+  s.columns = (url, options) => {
+    requests.push({url, options});
+    return Response.json({total: 1, items: [{title: '[칼럼] 전기차 산업', originallink: 'https://auto.example.org/story',
+      pubDate: new Date().toISOString()}]});
+  };
+  s.members = [];
+  await s.call({env}, 403);
+  s.members = [MEMBER];
+  s.read = () => Response.json({code: 'NoSuchBucket'}, {status: 404});
+  await s.call({env}, 502);
+  assert.equal(requests.length, 0);
+  delete s.read;
+  const empty = await s.call({env});
+  assert.equal(empty.updatedAt, null);
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.columns.length, 1);
+  assert.equal(empty.columns[0].publisher, 'auto.example.org');
+  assert.equal(s.files.size, 0);
+  assert.equal(requests.length, 2);
+  for (const {url, options} of requests) {
+    assert.equal(url.pathname, '/v1/search/news.json');
+    assert(['자동차 칼럼', '자동차 기고'].includes(url.searchParams.get('query')));
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'manual');
+    for (const privateValue of [USER, COMPANY, JWT, ENV.SUPABASE_SERVICE_ROLE_KEY, ENV.SUPABASE_PUBLISHABLE_KEY]) {
+      assert(!JSON.stringify([url.href, options.headers]).includes(privateValue));
+    }
+  }
+  s.columns = (url, options) => { requests.push({url, options}); return Response.json({}, {status: 503}); };
+  const outage = {...env, NAVER_NEWS_CLIENT_ID: 'synthetic-outage'};
+  assert.deepEqual(await s.call({env: outage}), {updatedAt: null, items: [], columnsUnavailable: true});
+  assert.equal(requests.length, 4);
+  s.columns = (url, options) => { requests.push({url, options}); return Response.json({total: 0, items: []}); };
+  assert.deepEqual(await s.call({env: {...env, NAVER_NEWS_CLIENT_ID: 'synthetic-empty'}}), {updatedAt: null, items: []});
+  assert.deepEqual(await s.call({env: {...env, NAVER_NEWS_CLIENT_ID: ' '}}), UNCONFIGURED);
+  assert.equal(requests.length, 6);
+  await s.call({env: outage, body: {...EDIT, columns:empty.columns}}, 400);
+  const saved = await s.call({env: outage, body: EDIT});
+  assert.deepEqual(await s.call({env: outage}), saved);
+  assert.equal(requests.length, 6);
+});
+
 test('admin creates and replaces a single file using the server timestamp and newest-first articles', async t => {
   const s = server(t);
   const newer = { ...ARTICLE, title: '자동차 리콜', category: '리콜', summary: '첫째 줄\r\n둘째 줄', lawStatus: '해당 없음',
@@ -153,6 +202,7 @@ test('admin creates and replaces a single file using the server timestamp and ne
   const writes = s.calls.filter(c => c.options.method === 'POST');
   assert.equal(writes.length, 2);
   assert.deepEqual(writes.map(c => c.options.headers['x-upsert']), ['false', 'true']);
+  assert.equal(writes[0].options.headers['If-None-Match'], '*');
   assert.equal(writes[1].options.headers['If-Match'], '"synthetic-version"');
   assert(writes.every(c => c.options.headers['Content-Type'] === 'application/json'));
 });
@@ -187,7 +237,7 @@ test('stored duplicates keep the newest matching title or URL, without rewriting
 test('only a missing object is empty, and failure or corrupt content cannot be silently overwritten', async t => {
   const s = server(t);
   s.read = () => Response.json({ code: 'NoSuchKey' }, { status: 404 });
-  assert.deepEqual(await s.call(), { updatedAt: null, items: [] });
+  assert.deepEqual(await s.call(), UNCONFIGURED);
   for (const read of [
     () => Response.json({ code: 'NoSuchBucket', message: 'Bucket not found' }, { status: 404 }),
     () => Response.json({ message: 'PRIVATE_PROVIDER_ERROR' }, { status: 403 }),
@@ -261,4 +311,35 @@ test('committed Storage RLS permits local reads and denies direct mutation of th
     assert.equal((await db.query('update storage.objects set name=name returning name')).rows.length, 0);
     assert.equal((await db.query('delete from storage.objects returning name')).rows.length, 0);
   }
+});
+
+test('a missing company post can get transport releases without provider keys, private headers or a write', async t => {
+  const s = server(t);
+  const now = Date.now()+3600000;
+  t.mock.timers.enable({apis:['Date'],now});
+  const calls = [];
+  s.rss = (url, options) => {
+    calls.push({url,options});
+    const pubDate = new Date(now-60000).toUTCString();
+    return new Response('<rss version="2.0"><channel><item><title><![CDATA[커넥티드자동차 안전 안내]]></title>' +
+      '<link>https://www.molit.go.kr/USR/NEWS/m_71/dtl.jsp?id=95092825&amp;src=text&amp;kw=000004</link>' +
+      '<pubDate>'+pubDate+'</pubDate></item></channel></rss>',{headers:{'Content-Type':'text/xml; charset=utf-8'}});
+  };
+  s.read = () => Response.json({code:'AccessDenied'}, {status:403});
+  await s.call({},502);
+  assert.equal(calls.length,0);
+  delete s.read;
+  const data = await s.call();
+  assert.equal(calls.length,1);
+  const [{url,options}] = calls;
+  assert.equal(url.href,'https://www.molit.go.kr/dev/board/board_rss.jsp?rss_id=NEWS');
+  assert.equal(options.credentials,'omit');
+  assert.deepEqual([...new Headers(options.headers).keys()],['accept']);
+  assert.deepEqual(data.items,[]);
+  assert.equal(data.headlines.length,1);
+  assert.equal(data.headlines[0].publisher,'국토교통부');
+  assert.equal(data.headlines[0].url,'https://www.molit.go.kr/USR/NEWS/m_71/dtl.jsp?id=95092825');
+  assert.equal(s.files.size,0);
+  await s.call({body:{...EDIT,headlines:data.headlines}},400);
+  assert.equal(s.files.size,0);
 });

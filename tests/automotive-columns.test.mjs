@@ -37,7 +37,13 @@ test('fixed authenticated Naver requests return only five plain headlines and ne
  const r=await m.onRequest({request:request(),env}),body=await r.json();assert.equal(r.status,200);assert.equal(body.ok,true);assert.equal(body.configured,true);assert.equal(body.items.length,5);assert.equal(body.stale,false);assert.equal(body.partial,false);assert.equal(new Date(body.fetchedAt).toISOString(),body.fetchedAt);assert.equal(calls.length,2);assert.deepEqual(calls.map(x=>new URL(x.url).searchParams.get('query')).sort(),['자동차 기고','자동차 칼럼']);const raw=JSON.stringify(body);assert(!raw.includes(env.NAVER_NEWS_CLIENT_SECRET));assert(!raw.includes('description'));assert.equal(r.headers.get('cache-control'),'no-store');
 }));
 test('simultaneous requests share one provider job and subsequent requests reuse the valid fifteen-minute feed',async()=>scoped(async()=>{
- const m=await load();let release,calls=0;const held=new Promise(resolve=>release=resolve);globalThis.fetch=async()=>{calls++;await held;return Response.json(feed([article(1)]));};const a=m.onRequest({request:request(),env}),b=m.onRequest({request:request(),env});await new Promise(resolve=>setTimeout(resolve,30));assert.equal(calls,2);release();assert.equal((await(await a).json()).items.length,1);assert.equal((await(await b).json()).items.length,1);assert.equal((await(await m.onRequest({request:request(),env})).json()).items.length,1);assert.equal(calls,2);
+ const m=await load();let release,started,calls=0;
+ const held=new Promise(resolve=>release=resolve),bothQueries=new Promise(resolve=>started=resolve);
+ globalThis.fetch=async()=>{if(++calls===2)started();await held;return Response.json(feed([article(1)]));};
+ const a=m.onRequest({request:request(),env}),b=m.onRequest({request:request(),env});
+ // Await actual provider calls rather than assuming two asynchronous jobs start within 30 ms.
+ try{await Promise.race([bothQueries,a,b]);assert.equal(calls,2);}finally{release();}
+ assert.equal((await(await a).json()).items.length,1);assert.equal((await(await b).json()).items.length,1);assert.equal((await(await m.onRequest({request:request(),env})).json()).items.length,1);assert.equal(calls,2);
 }));
 test('a genuine empty response is cached as empty and remains distinct from provider failure',async()=>scoped(async()=>{
  const m=await load();let calls=0;globalThis.fetch=async()=>{calls++;return Response.json(feed([article(1,{title:'전기차 판매 일반 뉴스'})]));};const first=await m.onRequest({request:request(),env});assert.equal(first.status,200);assert.deepEqual((await first.json()).items,[]);assert.equal((await m.onRequest({request:request(),env})).status,200);assert.equal(calls,2);
