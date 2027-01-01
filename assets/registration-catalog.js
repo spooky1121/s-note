@@ -28,6 +28,9 @@
       if(key(model)===family+'쿠페')titles.push(family+'쿠페('+english+'COUPE)',english+'COUPE');
       if(key(model)==='그랜드'+family)titles.push('그랜드'+family+'(GRAND'+english+')');
       if(key(model).includes('하이브리드'))titles.push(family+'하이브리드('+english+'HYBRID)');
+      if(/(?:휘발유|가솔린|디젤)\+전기/.test(row.badge_group_value||'')){
+        titles.push(family+'하이브리드',english+'HYBRID');
+      }
       const style=/(?:^| )((?:하이)?리무진)(?=$|[ (])/u.exec(badge);
       if(style)titles.push(family+style[1]);
       for(const alias of familyAliases[group]||[]){
@@ -44,8 +47,14 @@
         }
       }
     }
-    // A compact Mercedes badge must actually exist for this class. A
-    // class letter by itself or a shared numeric prefix is insufficient.
+    if(make==='볼보'&&/^(?:XC|S|V)\d{2}$/.test(family)){
+      const motor=/^([BDT]\d)(?: |$)/.exec(badge)?.[1];
+      if(motor){
+        titles.push(family+motor);
+        if(/4WD/.test(row.badge_group_value||''))titles.push(family+motor+'AWD');
+      }
+    }
+    // A compact Mercedes badge must actually exist for this class.
     if(make==='벤츠'){
       const code=/^(?:AMG )?([A-Z]{1,3}) *(\d{2,3}[A-Z]?)(?: |$)/.exec(badge);
       if(code&&family===code[1]+'클래스'&&english===code[1]+'-CLASS'){
@@ -54,11 +63,15 @@
       }
     }
     if(make==='BMW'){
+      if(/^\d시리즈$/.test(family)&&key(badge).startsWith('액티브하이브리드'))titles.push('ACTIVEHYBRID'+family[0]);
       const code=/^(?:GT )?(M?([1-8])\d{2}[A-Z]{1,2})(?: |$)/.exec(badge);
       if(!code)return;
       const title='BMW'+code[1];
       if(family===code[2]+'시리즈'&&english===code[2]+'-SERIES')titles.push(title,code[1]);
-      if(english==='GRANTURISMO')titles.push(title+english,title+'GT');
+      if(english==='GRANTURISMO'){
+        titles.push(title+english,title+'GT');
+        if(badge.includes('XDRIVE'))titles.push(title+'XDRIVE'+english,title+'XDRIVEGT');
+      }
     }
   }
   // Resolve only catalogue-backed names. These are spellings, not mappings
@@ -70,8 +83,8 @@
     '르노코리아(삼성)':['RENAULT SAMSUNG','르노삼성','르노코리아','RENAULT KOREA','RENAULT'],
     '쉐보레(GM대우)':['CHEVROLET','쉐보레','GM대우','대우'],'시트로엥/DS':['CITROEN','시트로엥']
   };
-  const familyAliases={'카니발':['CARNIVAL'],'쏘렌토':['소렌토','쓰렌토'],'싼타페':['산타페'],
-    '팰리세이드':['펠리세이드'],'쏘나타':['소나타'],'아반떼':['AVANTE']};
+  const familyAliases={'카니발':['CARNIVAL'],'쏘렌토':['소렌토','쓰렌토','스렌토'],'싼타페':['산타페'],
+    '팰리세이드':['펠리세이드','팔리세이드'],'쏘나타':['소나타'],'아반떼':['AVANTE']};
   const dash=x=>clean(x).replace(/[‐‑‒–—−]/gu,'-').toUpperCase();
   const compact=x=>key(dash(x)).replace(/[-_·]/g,'');
   const sameMaker=(brand,make)=>brand.labels.some(x=>compact(x)===compact(make));
@@ -120,14 +133,34 @@
     }
     return '';
   }
+  // Require a complete independent family label before forgiving one
+  // misread Korean syllable in a parallel caption. Model codes are literal.
+  function parallelLabel(body,row){
+    const pair=/^([가-힣]{2,15})\(([A-Z가-힣]{3,24})\)$/.exec(key(body));
+    if(!pair)return false;
+    const group=key(row.group||row.model_group_value),eng=key(row.model_group_eng_name);
+    if(!eng||!group)return false;
+    const [,ko,en]=pair;
+    if(eng===en&&group.length===ko.length&&/^[가-힣]+$/.test(group))
+      return [...ko].filter((c,i)=>group[i]!==c).length===1;
+    if(ko===group+'하이브리드'&&key(row.model||row.model_value).includes('하이브리드'))
+      return en===eng+'HYBRI';
+    return eng.includes('LI')&&(ko===group||familyAliases[group]?.includes(ko))&&
+      [eng.replace('LI','니'),eng.replace('LI','U')].includes(en);
+  }
+  // The provider identifies a family with two codes. Group codes alone
+  // repeat across makes, and leading zeroes are part of the identity.
+  function familyCode(row){
+    return row.manufacturer_code&&row.model_group_code?row.manufacturer_code+'/'+row.model_group_code:'';
+  }
   function create(rows){
-    const names=new Map(),brands=new Map(),prefixes=new Map(),byMaker=new Map();
+    const names=new Map(),brands=new Map(),prefixes=new Map(),byMaker=new Map(),codes=new Map();
     for(const row of rows){
       const make=clean(row.make||row.manufacturer_value);
       if(!make||/^기타/.test(make))continue;
       if(!brands.has(make)){
         brands.set(make,new Set((makerAliases[make]||[]).map(key)));
-        byMaker.set(make,[]);
+        byMaker.set(make,[]);codes.set(make,new Map());
       }
       byMaker.get(make).push(row);
       const labels=brands.get(make);
@@ -135,6 +168,9 @@
       if(make==='지프'&&key(row.manufacturer_eng_name)==='JEEP')labels.add('짚');
       const source=origin(row.origin||row.vehicle_origin);
       const group=row.group||row.model_group_value;
+      const perMake=codes.get(make);
+      if(!perMake.has(group))perMake.set(group,new Set());
+      perMake.get(group).add(familyCode(row));
       const model=row.model||row.model_value;
       const titles=[group,model,row.model_group_eng_name,row.model_eng_name,...(familyAliases[group]||[])];
       if(/-(CLASS|SERIES)$/.test(key(row.model_group_eng_name)))titles.push(compact(row.model_group_eng_name));
@@ -165,10 +201,14 @@
     // Build this smaller, second index lazily. A typical family name
     // resolves in the first map without inspecting any equipment levels.
     const badges=new Map();
-    function lookupVariants(title,makers){
+    function lookupVariants(title,makers,explicit){
       const query=variant(title);
       if(!query||query.length<3||/^\d+(?:\.\d+)?$/.test(query))return [];
       const hits=[];
+      const bmw=explicit&&/^(\d{3}[DI])(?: XDRIVE)?(?: S| M SPORT| LUXURY)?$/.exec(title);
+      const caption=/^([가-힣]+)\(/.exec(key(title));
+      const parallel=caption&&!names.has(caption[1]);
+      const coupe=/^([A-Z]{6,16}) (\d\.\d)L (COUPE|CONVERTIBLE)$/.exec(title);
       const distinct=/^[A-Z]{2,5}\d{2,3}[A-Z]{0,2}$/.test(query)&&!names.has(query);
       for(const make of makers){
         if(!badges.has(make))badges.set(make,byMaker.get(make).map(row=>({row,p:parts(row)})));
@@ -178,14 +218,23 @@
           // occur in a single row by accident. Require a distinct badge.
           const exact=distinct&&(p.grades.includes(query)||p.trims.includes(query)||
             p.grades.some(g=>p.trims.some(t=>g+t===query)));
-          if(!match&&!exact)continue;
+          const series=bmw&&make==='BMW'&&p.grades.some(g=>g.startsWith(bmw[1]));
+          const otherSide=caption&&(parallel||p.groups.includes(caption[1])||
+            caption[1]===p.groups[0]+'하이브리드')&&parallelLabel(title,row);
+          // The displacement AND body style must appear in the same badge.
+          const english=key(row.model_group_eng_name);
+          const bodyStyle=coupe&&english.length===coupe[1].length&&
+            [...english].filter((c,i)=>c!==coupe[1][i]).length===1&&
+            p.grades.some(g=>g.startsWith(coupe[2])&&g.endsWith(coupe[3]==='COUPE'?'쿠페':'컨버터블'));
+          if(!match&&!exact&&!series&&!otherSide&&!bodyStyle)continue;
           hits.push({make,group:row.group||row.model_group_value,source:origin(row.origin||row.vehicle_origin)});
         }
       }
       return hits;
     }
     function match(text,manufacturer=''){
-      const title=dash(text).replace(/\s*-\s*/g,'-');
+      const title=dash(text).replace(/\s*-\s*/g,'-')
+        .replace(/\((?:HIGH|LOW)\.? *[2-9]인승\)$/u,'').trim();
       if(!title||title.length>160)return null;
       const candidates=manufacturer?[...(prefixes.get(compact(manufacturer))||[])]:null;
       if(candidates&&!candidates.length)return null;
@@ -195,6 +244,7 @@
       if(!manufacturer&&soleMaker&&names.has(key(title))&&
          [...names.get(key(title)).keys()].some(m=>!soleMaker.has(m)))return null;
       const starts=[{at:0}];
+      if(words[0]==='3MW'&&/^Z[1-9]$/u.test(words[1])&&allowed('BMW')&&brands.has('BMW'))starts.push({at:1,make:'BMW'});
       for(let i=1;i<Math.min(words.length,6);i++){
         const lead=compact(words.slice(0,i).join(''));
         for(const make of prefixes.get(lead)||[])if(allowed(make))starts.push({at:i,make});
@@ -219,7 +269,9 @@
             if(platforms.length&&!platforms.some(r=>groups.has(r.group||r.model_group_value)))return null;
           }
         }
-        return {make,group:one(groups),origin:one(origins),ambiguousOrigin:origins.size>1,labels:[...brands.get(make)]};
+        const group=one(groups),ids=codes.get(make).get(group);
+        if(ids?.size>1)return null;
+        return {make,group,familyCode:ids?one(ids):'',origin:one(origins),ambiguousOrigin:origins.size>1,labels:[...brands.get(make)]};
       }
       function collect(hits,make,entry){
         if(!hits.has(make))hits.set(make,{origins:new Set(),groups:new Set()});
@@ -235,7 +287,7 @@
           if(!make&&/^\d+$/.test(k)&&end!==words.length)continue;
           if(/^[A-Z]{3}$/.test(k)&&/^\d{2,3}[A-Z]?$/.test(words[end]||'')&&
              names.get(k)?.has('벤츠')&&!names.get(k+words[end])?.has('벤츠'))continue;
-          if(/^(?:BMW)?M?\d{3}[A-Z]{1,2}$/.test(k)&&/^(?:GT|GRAN *TURISMO)(?: |$)/.test(words.slice(end).join(' ')))continue;
+          if(/^(?:BMW)?M?\d{3}[A-Z]{1,2}$/.test(k)&&/^(?:XDRIVE )?(?:GT|GRAN *TURISMO)(?: |$)/.test(words.slice(end).join(' ')))continue;
           for(const [m,entry] of names.get(k)||[]){
             if(!allowed(m)||make&&m!==make)continue;
             collect(hits,m,entry);
@@ -260,7 +312,14 @@
           const entry=names.get(bmw[1]+'0'+bmw[2])?.get(make);
           if(entry&&!/GRAN *TURISMO|\bGT\b/.test(body))collect(hits,make,entry);
         }
-        for(const v of lookupVariants(body,make?[make]:candidates||brands.keys())){
+        // A printed zero may be read as O in the fixed numeric position.
+        // Keep the scan intact and use this evidence for the family alone.
+        let lookup='';
+        if(make==='볼보'&&/^(XC|S|V)\dO[BDT]\d(?: ?AWD)?$/.test(body))lookup=body.replace('O','0');
+        if(make==='렉서스'&&/^[A-Z]{2}\d{2}OH$/.test(body))lookup=body.replace('O','0');
+        const listed=lookup&&names.get(key(lookup))?.get(make);
+        if(listed)collect(hits,make,listed);
+        for(const v of lookupVariants(body,make?[make]:candidates||brands.keys(),!!make)){
           collect(hits,v.make,{origins:v.source?[v.source]:[],groups:[v.group]});
         }
       }
@@ -285,7 +344,8 @@
     if(!db||!clean(name))return null;
     const rows=db.rows(),brand=db===root.SnoteVehicleCatalog?classify(name,manufacturer):create(rows).match(name,manufacturer);
     if(!brand?.group||manufacturer&&!sameMaker(brand,manufacturer))return null;
-    const group=rows.filter(r=>r.make===brand.make&&r.group===brand.group);
+    const group=rows.filter(r=>r.make===brand.make&&r.group===brand.group&&
+      (!brand.familyCode||familyCode(r)===brand.familyCode));
     if(!group.length)return null;
     const norm=value=>{
       let s=variant(value);
@@ -294,6 +354,12 @@
     };
     const titles=new Set([norm(name)]);
     for(const label of brand.labels)if(norm(name).startsWith(norm(label)))titles.add(norm(name).slice(norm(label).length));
+    // A bare powertrain can coincide with the complete grade of the
+    // original generation while also describing several later generations.
+    const powerOnly=parts(group[0]).groups.some(label=>[...titles].some(t=>
+      t.startsWith(label)&&/^(?:하이브리드|EV|HEV|PHEV|BEV|FCEV|디젤|가솔린|LPG)$/.test(t.slice(label.length))));
+    if(powerOnly)return {make:brand.make,group:brand.group,familyCode:brand.familyCode,
+      generation:one(new Set(group.map(r=>r.model))),grade:'',subgrade:'',id:''};
     const exact=[],models=new Set();
     for(const row of group){
       const g=norm(row.model),p=parts(row);
@@ -309,7 +375,7 @@
     const hits=exact.length?exact:group.filter(r=>models.has(r.model));
     const generation=one(new Set((hits.length?hits:group).map(r=>r.model)));
     const trim=exact.length===1?exact[0]:null;
-    return {make:brand.make,group:brand.group,generation,grade:trim?.grade||'',subgrade:trim?.subgrade||'',id:trim?.id||''};
+    return {make:brand.make,group:brand.group,familyCode:brand.familyCode,generation,grade:trim?.grade||'',subgrade:trim?.subgrade||'',id:trim?.id||''};
   }
   function category(type){
     const k=/^(?:경형|소형|중형|대형)?(승용|승합|화물|이륜)(?:자동차|차)?$/.exec(key(type));
@@ -323,6 +389,10 @@
       clean(r.format)===clean(input.format)&&clean(r.name).toUpperCase()===clean(input.name).toUpperCase()&&
       brand.labels.includes(key(r.make))&&(!input.origin||r.origin===input.origin)&&
       (!r.eco||!input.fuel||key(r.fuel)===key(input.fuel)));
+  }
+  function noticeFuel(row,fuel){
+    if(!row.eco)return /^(?:휘발유(?:\(무연\))?|가솔린|경유|디젤|LPG|엘피지)$/u.test(fuel);
+    return key(row.fuel)===fuel||key(row.fuel)==='하이브리드'&&/^하이브리드\((?:휘발유|경유|LPG|엘피지)\+전기\)$/u.test(fuel);
   }
   // The notice often omits the repeated maker or a bilingual caption.
   // This can establish origin only, never a price or an official row ID.
@@ -345,21 +415,51 @@
     }
     const fuel=key(input.fuel);
     const matches=rows.some(r=>brand.labels.includes(key(r.make))&&names.has(key(r.name))&&
-      (r.eco ? !!fuel&&(key(r.fuel)===fuel||key(r.fuel)==='하이브리드'&&/^하이브리드\((?:휘발유|경유|LPG|엘피지)\+전기\)$/u.test(fuel))
-        : !fuel||/^(?:휘발유(?:\(무연\))?|가솔린|경유|디젤|LPG|엘피지)$/u.test(fuel)));
+      (fuel?noticeFuel(r,fuel):!r.eco));
     return matches?country:'';
+  }
+  // Search by the printed type code alone. A complete, unanimous response
+  // can disambiguate the catalogue family, never supply OCR text, an
+  // identifier, a trim, a tax value, or an attachment authorization.
+  async function familyByFormat(data,lookup,search){
+    const type=category(data.vehicleType),format=clean(data.registrationFormat);
+    if(!type||!data.engineType||!format||!/(?=.*\d)(?=.*[A-Z])^[A-Z0-9-]{4,24}$/i.test(format))return null;
+    const result=await search({category:type,year:2027,origin:'',make:'',name:'',format,fuel:''});
+    const rows=result?.candidates;
+    if(result?.strict||result?.formatMissing||!rows?.length||rows.length!==result.total)return null;
+    const families=new Map(),fuel=key(data.fuelType);
+    for(const row of rows){
+      if(row.kind!=='format'||clean(row.format)!==format||row.category!==type||!row.make||!row.name||
+        (fuel&&!noticeFuel(row,fuel))||(data.model&&key(data.model)!==key(row.name))||
+        (data.origin&&origin(data.origin)!==origin(row.origin)))return null;
+      const hit=lookup(row.name,row.make);
+      if(!hit?.group||data.manufacturer&&!sameMaker(hit,data.manufacturer))return null;
+      const {make,group,familyCode}=hit;
+      families.set(familyCode||JSON.stringify([make,group]),{make,group,familyCode});
+    }
+    return families.size===1?families.values().next().value:null;
   }
   async function enrich(fields,options={}){
     const data={...fields},derived={};
-    if(!data.model||data.conflicts?.length)return {data,derived};
+    if((!data.model&&!data.registrationFormat)||data.conflicts?.length)return {data,derived};
     if(!options.index){
       try{
         if(!root.SnoteVehicleCatalog)await root.SnoteFeatures?.load('catalog');
         await root.SnoteVehicleCatalog?.ready;
       }catch{return {data,derived};}
     }
-    const brand=options.index?options.index.match(data.model,data.manufacturer):classify(data.model,data.manufacturer);
-    if(!brand||data.manufacturer&&!sameMaker(brand,data.manufacturer))return {data,derived};
+    const lookup=options.index?options.index.match:classify;
+    const brand=lookup(data.model,data.manufacturer);
+    if(!brand){
+      try{
+        const read=options.search||(query=>root.SnoteVehiclePriceLookup.verifiedSearch(
+          query,root.snoteVehicleTaxonomyBridge,root.SnoteVehicleStandardValue.rules));
+        const family=await familyByFormat(data,lookup,read);
+        if(family)return {data,derived,family};
+      }catch{/* Optional catalogue evidence. Leave the form unchanged. */}
+      return {data,derived};
+    }
+    if(data.manufacturer&&!sameMaker(brand,data.manufacturer))return {data,derived};
     if(!data.manufacturer){data.manufacturer=brand.make;derived.manufacturer='차량분류표';}
     if(!brand.group)return {data,derived};
     if(!data.origin&&brand.origin){data.origin=brand.origin;derived.origin='차량분류표';}

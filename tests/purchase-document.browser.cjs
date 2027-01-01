@@ -140,6 +140,26 @@ async function run(db,width){
       for(const [key,value] of Object.entries({make,group,generation}))
         assert.equal(await el('new-'+key).inputValue(),value,title);
       assert.equal(!!(await el('new-grade').inputValue()),!!generation,title);
+      if(generation){
+        const compare=p.locator('.doc-model button');
+        await el('purchase-doc-model').fill('BMW 530i');
+        await compare.click();
+        assert.equal(await el('new-group').inputValue(),group);
+        assert.equal(await el('new-generation').inputValue(),'','Clear an obsolete automatic generation');
+        assert.equal(await el('new-grade').inputValue(),'','Clear an obsolete automatic trim');
+        await el('purchase-doc-model').fill(title);
+        await compare.click();
+        assert.equal(await el('new-generation').inputValue(),generation);
+        const grade=await el('new-grade').inputValue();
+        const other=await el('new-grade').evaluate(n=>[...n.options].find(o=>o.value.startsWith('bravi-')&&o.value!==n.value).value);
+        await el('new-grade').selectOption(other);
+        await el('purchase-doc-model').fill('BMW 530i');
+        await compare.click();
+        assert.equal(await el('new-grade').inputValue(),other,'Protect a manually chosen trim');
+        assert.notEqual(grade,other);
+        await el('new-make').selectOption('');
+        await el('purchase-doc-model').fill('');
+      }
       assert.equal(await queued(),false);
       await p.locator('#purchase-doc [data-doc=remove]').click();
     }

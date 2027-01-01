@@ -675,16 +675,20 @@ function separatedModelWords(value) {
 // 5 in X5 or CX-5. Never take a name from the next line.
 function modelHeadings(line, words=[]) {
   if (!/차\s*명/u.test(line)) return line;
-  // A single OCR token can contain the second half of 차명 and a
-  // short Korean title. Recover only the exact middle token between
-  // the split ④ caption and a separately positioned ⑤ format cell.
-  const [caption,title,format]=words;
-  if (format && /^[④4]\s*차$/u.test(caption.original) && /^명[가-힣]{2,12}$/u.test(title.original) &&
-      /^[⑤5]\s*형\s*식/u.test(format.original)) {
+  // A short title may share a word with 명; a horizontal rule can also
+  // appear as leading underscores. Require both measured box captions.
+  // Keep only printed EV suffixes; never strip internal name characters.
+  const at=words.findIndex((w,i)=>i>=2 && i<=4 && /^[⑤5]\s*형\s*식/u.test(w.original));
+  if (at>=2) {
+    const caption=words[0], title=words[at-1], format=words[at];
+    const prefix=words.slice(0,at).map(w=>w.original).join(' ');
+    const joined=at===2 && /^[④4]\s*차$/u.test(caption.original) &&
+      /^명[가-힣]{2,12}(?:EV|HEV|PHEV|BEV|FCEV)?$/u.test(title.original);
+    const ruled=/^[④4]\s*차\s*명\s*_{2,3}\s*[가-힣]{2,12}$/u.test(prefix);
     const height=Math.min(caption.h,title.h,format.h);
-    if (title.x0-caption.x1>=.5*height && format.x0-title.x1>=.5*height &&
+    if ((joined||ruled) && title.x0-caption.x1>=.5*height && format.x0-title.x1>=.5*height &&
         Math.abs(title.cy-caption.cy)<.4*height && Math.abs(title.cy-format.cy)<.4*height)
-      line=line.replace(/^[④4]\s*차\s*명(?=[가-힣])/u,'④차명 ');
+      line=line.replace(/^[④4]\s*차\s*명\s*(?:_{2,3}\s*)?(?=[가-힣])/u,'④차명 ');
   }
   return line
     .replace(/^\s*(?:[④⑷⓸❹4４]|[\[(（［]\s*[4４]\s*[)）\]］])\s*(차\s*명)(?=\s|[A-Za-zＡ-Ｚａ-ｚ])/u,'④$1 ')

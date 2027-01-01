@@ -95,3 +95,28 @@ test('a Korean name fused to the split fourth caption needs a measured fifth cap
   assert.equal(read(['명소유자',100,195]).model,null);
   assert.equal(evidence('④차 명레이 5형식 및 모델연도 TEST3 2022').model,null);
 });
+
+test('a printed electric badge and a leading rule stay inside the measured model cell',()=>{
+  const left=['④차',8,58],right=['⑤형식 및 모델연도',400,570];
+  const read=(cells,caption=right)=>evidence(scan([...cells,caption,['QA',635,675],['2021',780,838]]));
+  for(const suffix of ['EV','HEV','PHEV','BEV','FCEV']){
+    const row=read([left,['명쏘울'+suffix,100,230]]);
+    assert.equal(row.model,'쏘울'+suffix);
+    assert.equal(row.registrationFormat,'QA');
+    assert.equal(row.modelYear,'2021');
+  }
+  for(const cells of [
+    [left,['명__스포티지',100,265]],
+    [left,['명',100,118],['__스포티지',122,265]],
+    [['④차명',8,75],['__',110,135],['스포티지',145,265]]
+  ]) assert.equal(read(cells).model,'스포티지');
+  for(const name of ['명쏘울E','명쏘울EV1','명쏘울ABC','명_스포티지','명스포__티지','명__소유자','명__스포티지_']){
+    assert.equal(read([left,[name,100,260]]).model,null);
+  }
+  assert.equal(read([left,['명__스포티지',100,260]],['형식 및 모델연도',400,570]).model,null);
+  assert.equal(read([left,['명__스포티지',100,260]],['⑤형식 및 모델연도',262,432]).model,null);
+  assert.equal(read([left,['명쏘울EV',100,260,20]]).model,null);
+  assert.equal(evidence('④차 명__스포티지 ⑤형식 및 모델연도 QA 2021').model,null);
+  assert.equal(evidence('④차 명쏘울EV ⑤형식 및 모델연도 QA 2021').model,null);
+  assert.equal(evidence('형식 AB__X').registrationFormat,'AB__X');
+});

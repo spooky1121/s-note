@@ -92,7 +92,7 @@
      void analyze(next);
    };
    remove.onclick=()=>{if(current())replace(null);};
-   facts.querySelector('button').onclick=()=>{if(current())classify(ui.model.value,review.read().make);};
+   facts.querySelector('button').onclick=reclassify;
    facts.addEventListener('input',()=>{loaded=true;});
    field('tax-modelYear').addEventListener('input',()=>{by('new-year').value=field('tax-modelYear').value;});
    by('new-year').addEventListener('input',()=>{
@@ -144,10 +144,31 @@
    if(!value||node.value&&node.value!==automatic.get(node))return;
    node.value=value;automatic.set(node,node.value);
  }
- function classify(name,make){
+ // Rechecking a revised title can reduce an exact match to just a
+ // family. Discard stale dependent choices, protecting manual selections
+ // together with the parent choices on which they depend.
+ function reclassify(){
+   if(!current()||job)return;
+   const nodes=catalogFields.map(f=>by('new-'+f));
+   let locked=false,level='';
+   for(let i=nodes.length-1;i>=0;i--){
+     const node=nodes[i];
+     if(node.value&&node.value!==automatic.get(node))locked=true;
+     if(!locked&&node.value){
+       node.value='';
+       level=['group','model','grade','trim'][i];
+     }
+     automatic.delete(node);
+   }
+   if(level)fillVehicleSelect(level);
+   classify(ui.model.value,ui.review.read().make);
+   updateAddSummary();
+ }
+ function classify(name,make,family){
    const detail=SnoteRegistrationCatalog.detail(name,make);
    const maker=!detail&&make&&SnoteRegistrationCatalog.classify(name,make);
-   const row=detail||(maker&&!maker.group?{make:maker.make}:null);
+   const inferred=family&&(!make||make===family.make)?family:null;
+   const row=detail||inferred||(maker&&!maker.group?{make:maker.make}:null);
    if(!row){status('차명과 제조사를 확인하고 목록에서 직접 선택하세요.','error');return;}
    const values=[row.make,row.group,row.generation,row.id];
    for(const [i,f] of catalogFields.entries()){
@@ -164,7 +185,7 @@
    if(!row.group){
      status('차명과 제조사를 확인하세요. '+row.make+'에서 차종을 직접 선택하세요.','error');return;
    }
-   status([row.make,row.group,row.generation,row.grade,row.subgrade].filter(Boolean).join(' · ')+
+   status((row===inferred?'형식표 대조 · ':'')+[row.make,row.group,row.generation,row.grade,row.subgrade].filter(Boolean).join(' · ')+
      (row.id?' · 분류표 일치':' · 미선택 등급과 트림을 확인하세요.'),'done');
  }
  function identifier(key,value){
@@ -234,7 +255,7 @@
      const hasVehicleFields=!!(ids.plate||ids.vin||raw.model&&raw.registrationFormat);
      if(!hasVehicleFields&&!raw.model&&!raw.registrationFormat&&!raw.specManagementNumber&&!raw.manufactureYearMonth)
        return status('차량을 식별하지 못해 첨부하지 않았습니다. 사진을 다시 선택하거나 직접 입력하세요.','error');
-     const {data,derived}=await SnoteRegistrationCatalog.enrich(raw,{wideFormatLetter});
+     const {data,derived,family}=await SnoteRegistrationCatalog.enrich(raw,{wideFormatLetter});
      if(!valid())return;
      if(controller.signal.aborted)throw new DOMException('Timeout','AbortError');
      if(mismatch(ids,true))return status('기존 차량번호 또는 차대번호가 달라 첨부하지 않았습니다. 사진과 입력값을 확인하세요.','error');
@@ -245,7 +266,8 @@
      if(by('new-year').value)data.modelYear=by('new-year').value;
      ui.review.populate(data,fields.payloadZeroCandidate,derived);loaded=true;ui.facts.open=true;
      if(!hasVehicleFields)status('일부 항목만 인식해 사진은 첨부하지 않았습니다. 입력값을 확인하세요.','error');
-     else if(!conflicts.size)classify(ui.model.value,ui.review.read().make);
+     else if(!conflicts.size)classify(ui.model.value,ui.review.read().make,
+       ui.model.value===(raw.model||'')&&by('new-registration-format').value===raw.registrationFormat?family:null);
      else status('상충하는 항목을 원본과 대조해 주세요.','error');
      if(!crop.hasSpecs&&(!raw.seatingCapacity||!raw.specManagementNumber))ui.status.textContent+=' 승차정원과 제원관리번호가 보이도록 등록증 하단 표의 양쪽 테두리까지 촬영해 주세요.';
      updateAddSummary();
