@@ -8,6 +8,7 @@ export const API_POLICIES = Object.freeze({
   '/api/google-calendar-worker': { methods: ['POST'], limit: 60, maximum: 4096, publicPost: true },
   '/api/weather': { methods: ['GET'], limit: 60, maximum: 0 },
   '/api/automotive-columns': { methods: ['GET'], limit: 60, maximum: 0 },
+  '/api/news-photo': { methods: ['GET'], limit: 180, maximum: 0 },
   '/api/news.json': { methods: ['GET', 'POST'], authenticatedGet: true, limit: 60, maximum: 32 * 1024 },
   '/api/ocr': { methods: ['GET', 'POST'], limit: 30, maximum: 6 * 1024 * 1024, image: true },
   '/api/encar': { methods: ['POST'], limit: 60, maximum: 4096 },
@@ -38,7 +39,7 @@ export const API_POLICIES = Object.freeze({
 });
 // Public credential recovery and news never create observed API events.
 // Keep logging policy separate from request authorization and payload limits.
-export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !path.startsWith('/api/google-calendar')&&!['/api/account-recovery', '/api/automotive-columns', '/api/news.json', '/api/office-documents', '/api/company-listing-thumbnail', '/api/company-listing-document', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/scanner-review', '/api/operator-ocr'].includes(path)));
+export const API_OBSERVATION_PATHS = Object.freeze(Object.keys(API_POLICIES).filter(path => !path.startsWith('/api/google-calendar')&&!['/api/account-recovery', '/api/automotive-columns', '/api/news-photo', '/api/news.json', '/api/office-documents', '/api/company-listing-thumbnail', '/api/company-listing-document', '/api/dealer-forms', '/api/scanner', '/api/scanner-analysis', '/api/scanner-registration', '/api/scanner-draft', '/api/scanner-save', '/api/scanner-transfer', '/api/scanner-review', '/api/operator-ocr'].includes(path)));
 const MESSAGES = {
   FORBIDDEN: [403, '허용되지 않은 요청입니다. S-NOTE에서 다시 시도해 주세요.'],
   UNAUTHORIZED: [401, '로그인이 필요합니다. 다시 로그인해 주세요.'],

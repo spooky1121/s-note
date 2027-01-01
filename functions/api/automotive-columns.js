@@ -51,6 +51,18 @@ const AUTOMOTIVE=/(?:자동차|중고차|신차|전기차|수소차|차량|완�
 // Naver has no column/category parameter. Require an explicit editorial title label;
 // ordinary news mentioning a column in its summary is not accepted as a column.
 const EDITORIAL=/(?:^|\[|【|〈|〔|「|『|\(|\||｜)[^\[\]【】〈〉〔〕「」『』()|｜:：]{0,24}(?:칼럼|컬럼|기고|시론|기자수첩)\s*(?:\]|】|〉|〕|」|』|\)|[:：]|\||｜)|^(?:칼럼|컬럼|기고|시론|기자수첩)\s*[-–—]/u;
+// Retain only a fixed Naver article identifier for a same-origin preview.
+// Keep the original publisher URL as the reader's destination.
+function previewId(link){
+ const match=/^https:\/\/n\.news\.naver\.com\/(?:mnews\/)?article\/(\d{3})\/(\d{10})(?:\?.*)?$/.exec(newsURL(link)||'');
+ return match && match[1]+'.'+match[2];
+}
+function columnFields(row){
+ if(!object(row))return false;
+ return Object.hasOwn(row,'navId') ?
+  Object.keys(row).length===5 && typeof row.navId==='string' && /^\d{3}\.\d{10}$/.test(row.navId) :
+  Object.keys(row).length===4;
+}
 export function selectAutomotiveColumns(results,now=Date.now()){
  const rows=[],seenURLs=new Set(),seenTitles=new Set();
  for(const body of results){
@@ -62,13 +74,14 @@ export function selectAutomotiveColumns(results,now=Date.now()){
    const age=now-Date.parse(publishedAt);if(age< -86400000||age>180*86400000)continue;
    const normalized=title.toLocaleLowerCase('ko-KR').replace(/[\s\p{P}\p{S}]/gu,'');
    if(seenURLs.has(url)||seenTitles.has(normalized))continue;seenURLs.add(url);seenTitles.add(normalized);
-   rows.push({title,url,publishedAt,publisher:new URL(url).hostname.replace(/^www\./,'')});
+   const navId=previewId(row.link)||previewId(url);
+   rows.push({title,url,publishedAt,publisher:new URL(url).hostname.replace(/^www\./,''),...(navId?{navId}:{})});
   }
  }
  return rows.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.title.localeCompare(b.title,'ko')).slice(0,MAX_ITEMS);
 }
 function validPayload(payload,now){
- return object(payload)&&Object.keys(payload).length===8&&payload.ok===true&&payload.configured===true&&payload.source===SOURCE&&payload.sourceUrl===SOURCE_URL&&payload.stale===false&&typeof payload.partial==='boolean'&&typeof payload.fetchedAt==='string'&&date(payload.fetchedAt)===payload.fetchedAt&&now-Date.parse(payload.fetchedAt)>=-60000&&now-Date.parse(payload.fetchedAt)<TTL&&Array.isArray(payload.items)&&payload.items.length<=MAX_ITEMS&&payload.items.every(row=>object(row)&&Object.keys(row).length===4&&newsText(row.title)===row.title&&!!row.title&&EDITORIAL.test(row.title)&&AUTOMOTIVE.test(row.title)&&newsURL(row.url)===row.url&&date(row.publishedAt)===row.publishedAt&&now-Date.parse(row.publishedAt)>=-86400000&&now-Date.parse(row.publishedAt)<=180*86400000&&row.publisher===new URL(row.url).hostname.replace(/^www\./,''));
+ return object(payload)&&Object.keys(payload).length===8&&payload.ok===true&&payload.configured===true&&payload.source===SOURCE&&payload.sourceUrl===SOURCE_URL&&payload.stale===false&&typeof payload.partial==='boolean'&&typeof payload.fetchedAt==='string'&&date(payload.fetchedAt)===payload.fetchedAt&&now-Date.parse(payload.fetchedAt)>=-60000&&now-Date.parse(payload.fetchedAt)<TTL&&Array.isArray(payload.items)&&payload.items.length<=MAX_ITEMS&&payload.items.every(row=>columnFields(row)&&newsText(row.title)===row.title&&!!row.title&&EDITORIAL.test(row.title)&&AUTOMOTIVE.test(row.title)&&newsURL(row.url)===row.url&&date(row.publishedAt)===row.publishedAt&&now-Date.parse(row.publishedAt)>=-86400000&&now-Date.parse(row.publishedAt)<=180*86400000&&row.publisher===new URL(row.url).hostname.replace(/^www\./,''));
 }
 async function boundedJSON(response,maximum=MAX_BYTES){
  const reader=response.body?.getReader();if(!reader)throw issue('NEWS_INVALID_RESPONSE');const chunks=[];let total=0;
@@ -110,7 +123,7 @@ export async function onRequest({request,env={}}){
  if(cached)cacheEntries.delete(key);
  if(inflight.has(key))try{return reply(await inflight.get(key));}catch(error){return failure(error?.code);}
  const task=(async()=>{
-  const cache=globalThis.caches?.default,cacheKey=new Request(new URL('/api/_automotive-columns-cache/v1/'+hash,requestURL.origin));
+  const cache=globalThis.caches?.default,cacheKey=new Request(new URL('/api/_automotive-columns-cache/v2/'+hash,requestURL.origin));
   const saved=cache?await cacheOperation(async()=>{const response=await cache.match(cacheKey);return response?boundedJSON(response,32768):null;}):null;
   if(validPayload(saved,Date.now())){cacheEntries.set(key,saved);return saved;}
   const payload=await fetchColumns(conf);if(cacheEntries.size>=8)cacheEntries.delete(cacheEntries.keys().next().value);cacheEntries.set(key,payload);
