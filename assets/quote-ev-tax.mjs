@@ -20,6 +20,9 @@ export function evQuoteListCovers(date,ecoVersion){
  return ecoVersion===EV_QUOTE_LIST.ecoVersion&&validDate(date)&&
   date>=EV_QUOTE_LIST.effectiveFrom&&date<=EV_QUOTE_LIST.verifiedThrough;
 }
+export function evQuoteDateConflict(acquiredOn,transferDate){
+ return validDate(acquiredOn)&&validDate(transferDate)&&transferDate<acquiredOn;
+}
 // A registry lookup must use all certified specifications on the acquisition
 // day. Do not carry a list entry forward to a date outside its validity.
 export function activeQuoteBev(eco,date){
@@ -58,10 +61,11 @@ function modelNorm(make,x){
  if(make==='테슬라')s=s.replace(/^모델\s*([3YSX])(?= |$)/,'MODEL $1').replace(/롱\s*레인지/g,'LONG RANGE').replace(/퍼포먼스/g,'PERFORMANCE').replace(/스탠다드\s*레인지\s*플러스/g,'STANDARD RANGE PLUS').replace(/스탠다드\s*레인지/g,'STANDARD RANGE');
  return s;
 }
-export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,catalog,manualDeduction=false}){
+export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,transferDate=identity?.transferDate,catalog,manualDeduction=false}){
  const fail=status=>({status,discountWon:0,netWon:null});
  if(!Number.isSafeInteger(baseWon)||baseWon<0||baseWon>1e12||!validDate(acquiredOn))return fail('invalid');
  if(manualDeduction)return fail('manual');
+ if(evQuoteDateConflict(acquiredOn,transferDate))return fail('date-review');
  const capWon=evQuoteCapWon(acquiredOn);
  if(!capWon)return fail('law-review');
  if(!evQuoteListCovers(acquiredOn,catalog?.registry?.versions?.eco)||catalog.reviewed!==true||

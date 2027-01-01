@@ -21,7 +21,8 @@
  for(const preset of presets)for(const label of [preset.label,...preset.aliases])lookup.set(normalize(label),preset);
  const states=new Map();
  let committing=false;
- const presetFor=value=>lookup.get(normalize(value))||null;
+ const presetFor=value=>lookup.get(normalize(value))||
+  (window.SnoteQuoteTransferUI?.isEvReliefLabel?.(value)?lookup.get('전기차감면'):null);
  const canonical=value=>presetFor(value)?.label||'custom:'+normalize(value);
  const negative=value=>/^[-−]/u.test(String(value||'').trimStart());
  function bound(control,limit){

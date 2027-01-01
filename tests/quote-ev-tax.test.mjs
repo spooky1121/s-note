@@ -58,6 +58,17 @@ for(const [acquiredOn,cap,applied] of [
 assert.equal(40000000*7/100-relief().discountWon,1900000);
 assert.equal(quoteEvTax({...input,acquiredOn:car.acquiredOn}).netWon,1900000);
 assert.match(relief().eco.source,/제22178호/);
+for(const [transferDate,expected] of [['2026-12-31',0],['2027-01-01',900000],['2027-03-10',900000],['',900000]]){
+ const legacy=quoteEvTax({...input,acquiredOn:car.acquiredOn,transferDate});
+ const actual=relief({transferDate});
+ assert.equal(legacy.discountWon,expected);
+ assert.equal(actual.discountWon,expected);
+ if(!expected){
+  assert.equal(legacy.status,'date-review');
+  assert.equal(actual.eco.status,'확인 필요');
+  assert.equal(quoteEvTax({...input,acquiredOn:car.acquiredOn,identity:{...input.identity,transferDate}}).status,'date-review');
+ }
+}
 for(const amount of [0,700000,900000])assert.equal(amount-relief({},amount).discountWon,0);
 for(const patch of [{capacity:235},{tires:''},{rangeKm:527},{make:''},{cc:100},{fuel:'PHEV'},
  {technology:'HEV'},{category:'truck'},{use:'business'},{legalException:true}]){

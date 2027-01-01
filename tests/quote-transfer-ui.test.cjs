@@ -220,13 +220,30 @@ test('only a confirmed registry row in the verified period reduces tax, with no 
   assert.equal(ui.snapshot().taxWon,1900000);
   assert.equal(ui.snapshot().bondWon,444000);
   assert.equal(ui.snapshot().evStatus,'확정');
-  label.value='전기차 감면';ui.syncDeduction();
+  input('transferDate','2026-12-31');
   assert.equal(ui.snapshot().taxWon,2800000);
-  assert.equal(ui.snapshot().tax.discountWon,0);
-  label.value='증지대';ui.syncDeduction();
+  assert.equal(ui.snapshot().evStatus,'확인 필요');
+  const text = window.document.querySelector('.snote-transfer-result').textContent;
+  assert.match(text,/이전등록일이 고객 취득일보다 빠릅니다/);
+  assert.doesNotMatch(text,/확인 필요/);
+  assert.equal(ui.snapshot().basis.acquiredOn,'2027-01-01');
+  assert.equal(ui.snapshot().bondWon,444000);
+  input('transferDate','2027-01-01');
   assert.equal(ui.snapshot().taxWon,1900000);
+  for(const value of ['전기차 감면','전기차 취득세 감면','전기 자동차 취득세 감면액','ＥＶ 취득세 감면 금액']){
+    label.value=value;ui.syncDeduction();
+    assert.equal(ui.snapshot().taxWon,2800000);
+    assert.equal(ui.snapshot().tax.discountWon,0);
+    label.value='할인';ui.syncDeduction();
+    assert.equal(ui.snapshot().taxWon,1900000);
+  }
+  for(const value of ['차량 할인','취득세 감면','전기차 할인','전기차 감면 확인비','수수료']){
+    assert.equal(ui.isEvReliefLabel(value),false);
+  }
   input('acquiredOn','2027-01-02');
   assert.equal(ui.snapshot().taxWon,2800000);
+  assert.equal(ui.snapshot().evStatus,'확인 필요');
+  input('transferDate','');
   assert.equal(ui.snapshot().evStatus,'유력');
   input('saleWon','');
   assert.equal(ui.snapshot().taxWon,null);

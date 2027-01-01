@@ -116,6 +116,13 @@ async function check(width, confirmedZero) {
     assert.equal(await item('ev-status').innerText(),'전기차 감면 확정');
     assert.equal(await item('grand-total').innerText(),'42,907,456');
     await toggle.click();
+    await edit({transferDate:'2026-12-31'});
+    await checkQuote({sale:40000000,status:'확인 필요'});
+    assert.match(await field('details').locator('.snote-transfer-result').innerText(),/이전등록일이 고객 취득일보다 빠릅니다/);
+    assert.equal(await field('acquiredOn').inputValue(),'2027-01-01');
+    await edit({transferDate:'2027-01-01'});
+    await checkQuote({sale:40000000,status:'확정',discount:900000});
+    await edit({transferDate:'2027-03-10'});
     await edit({acquiredOn:'2027-01-02'});
     await checkQuote({sale:40000000,status:'유력'});
     await edit({acquiredOn:'',transferDate:'2027-01-01'});
@@ -136,16 +143,27 @@ async function check(width, confirmedZero) {
 
     // An explicit tax override survives until reset, including a zero.
     await item('acquisition').fill('0');
-    await item('acquisition').press('Tab');
     await checkQuote({discount:900000,manualTax:0});
-    await item('acquisition').locator('xpath=../..').locator('.snote-quote-estimate-reset').click();
+    const restore=item('acquisition').locator('xpath=../..').locator('.snote-quote-estimate-reset');
+    await restore.click();
     await checkQuote({discount:900000});
+    if(width===390){
+      await item('acquisition').fill('1');
+      await restore.tap();
+      await checkQuote({discount:900000});
+    }
     // A manually itemized relief must never stack with the automatic one.
-    await item('fee-label').fill('전기차 감면');
-    await item('fee-label').press('Enter');
-    await item('fee').fill('900000');
-    assert.equal(await item('fee').inputValue(),'-900,000');
-    await checkQuote({adjustment:-900000});
+    for(const label of ['전기차 감면','전기차 취득세 감면','전기자동차 취득세 감면액','EV 취득세 감면금액']){
+      await item('fee-label').fill(label);
+      await item('fee-label').press('Enter');
+      await item('fee').fill('900000');
+      assert.equal(await item('fee').inputValue(),'-900,000');
+      await checkQuote({adjustment:-900000});
+      await item('fee-label').fill('할인');
+      await item('fee-label').press('Enter');
+      await item('fee').fill('10000');
+      await checkQuote({discount:900000,adjustment:-10000});
+    }
     await item('fee').fill('0');
     await item('fee-label').fill('수수료');
     await item('fee-label').press('Enter');
@@ -166,7 +184,7 @@ async function check(width, confirmedZero) {
 (async()=>{
   const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     args:['--host-resolver-rules=MAP * ~NOTFOUND','--disable-background-networking','--disable-component-update','--no-proxy-server']});
-  setBrowser({newContext:options=>browser.newContext({...options,offline:true,serviceWorkers:'block',acceptDownloads:false})});
+  setBrowser({newContext:options=>browser.newContext({...options,offline:true,serviceWorkers:'block',acceptDownloads:false,hasTouch:options.viewport?.width===390})});
   try {
     await check(1366,false);
     await check(390,true);

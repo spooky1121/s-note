@@ -1,5 +1,5 @@
 // Customer transfer estimates in whole won, before any relief.
-import {EV_QUOTE_LIST,activeQuoteBev,conflictingEvFuel,evQuoteCapWon,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
+import {EV_QUOTE_LIST,activeQuoteBev,conflictingEvFuel,evQuoteCapWon,evQuoteDateConflict,evQuoteListCovers} from './quote-ev-tax.mjs?v=2.421';
 import policy from './quote-rules/tax.mjs';
 const {noncommercial_passenger:passenger, noncommercial_light:light,
   noncommercial_van_truck_special:other, commercial} = policy.ratesBp;
@@ -144,6 +144,10 @@ export function calculateQuoteTransfer(input = {}, lookup = null) {
 // can reduce the customer quote. A reference price match is insufficient.
 export function quoteRelief(input, eco, grossWon, manualEV = false, ecoVersion) {
   const {acquiredOn,technology,category,use} = input;
+  if (technology === 'BEV' && evQuoteDateConflict(acquiredOn,input.transferDate)) {
+    return {eco:{...eco,status:'확인 필요',dateConflict:true,
+      reason:'이전등록일이 고객 취득일보다 빠릅니다. 두 날짜를 확인해 주세요.'},discountWon:0};
+  }
   const capWon = evQuoteCapWon(acquiredOn);
   const eligible = capWon > 0 && evQuoteListCovers(acquiredOn,ecoVersion) &&
     technology === 'BEV' && category === 'passenger' && use === 'private' &&

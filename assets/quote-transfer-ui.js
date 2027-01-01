@@ -162,6 +162,11 @@
         render(s);
       }
       input.addEventListener('input', () => override(number(input.value)), {signal:s.abort.signal});
+      // Keep the focused numeric field in place until the click. Blurring it
+      // on mouse-down can move a scaled mobile sheet away from the pointer.
+      reset.addEventListener('mousedown', event => {
+        if (event.button === 0 && document.activeElement === input) event.preventDefault();
+      });
       reset.addEventListener('click', () => { override(undefined); input.focus(); });
     }
   }
@@ -268,7 +273,8 @@
       (comparison.assessment.ok ? ' · 등록 기준 참고액 ' + money(comparison.assessment.taxWon) : '');
     s.notes.bond.textContent = '공채 매입액 ' + money(values.bondWon) + ' · ' + guides.bondWon +
       (comparison.bankCost.costWon != null ? ' · 은행 비용 참고액 ' + money(comparison.bankCost.costWon) : '');
-    s.notes.eco.textContent = eco.status === unknown ? '' : '전기차 감면 ' + eco.status + ' · ' + eco.reason;
+    s.notes.eco.textContent = eco.dateConflict ? eco.reason :
+      eco.status === unknown ? '' : '전기차 감면 ' + eco.status + ' · ' + eco.reason;
     s.snapshot = {
       ...values, comparison, saleWon:basis.saleWon, evStatus:eco.status, guides, basis, estimated, manual:{...s.manual},
       versions:{...tax.versions,...s.registry?.versions}, valuation:s.lookup?.valuation ?? null,
@@ -301,9 +307,13 @@
     render(s);
   }
 
+  function isEvReliefLabel(value) {
+    const key = String(value || '').normalize('NFKC').replace(/\s+/gu,'');
+    return /^(?:전기(?:자동)?차|EV)(?:취득세)?감면(?:액|금액)?$/iu.test(key);
+  }
   function manualEV() {
     return ['stamp','insurance','platefee','sellingfee','fee'].some(key =>
-      /^전기차감면(?:액|금액)?$/.test((get('quote-'+key+'-label')?.value || '').replace(/\s+/gu,'')));
+      isEvReliefLabel(get('quote-'+key+'-label')?.value));
   }
   function syncDeduction() {
     if (!session || session.manualEV === manualEV()) return;
@@ -363,5 +373,5 @@
     session.controls.saleWon.value = format(won);
     changed(session,'saleWon');
   }
-  return Object.freeze({start,setSale,reset,syncDeduction,snapshot:() => session?.snapshot ?? null});
+  return Object.freeze({start,setSale,reset,isEvReliefLabel,syncDeduction,snapshot:() => session?.snapshot ?? null});
 });
