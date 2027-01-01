@@ -16,7 +16,7 @@ async function draftFromPhoto(p){
    for(const id of ['purchase-doc','purchase-doc-facts'])document.getElementById(id).remove();
    for(const id of ['new-vin','new-plate','new-registration-format','new-make','new-group'])document.getElementById(id).value='';
    const vin='WDDTEST12RA100000',plate='998가1230',model='Mercedes-Benz E 300',registrationFormat='213 048';
-   cars.push({id:'test-record',ownerId:currentUser.username,vin,plate,registrationFormat,registrationEvidence:{name:model,format:registrationFormat}});
+   cars.push({id:'test-record',ownerId:currentUser.username,vin,plate,registrationFormat,registrationEvidence:{reviewed:true,name:model,format:registrationFormat}});
    // Stub only the OCR boundary. Neither this suggestion nor a failed
    // independent verification may queue the selected image or cast a vote.
    const scan={purchase:async file=>({blob:file,hasSpecs:false,
@@ -51,7 +51,7 @@ async function run(width){
    const match=facts.querySelector('button'),status=document.querySelector('#purchase-doc [role=status]');
    const rows=Array.from({length:5},(_,i)=>({
     id:'example-'+i,ownerId:currentUser.username,vin:'WDDTEST12RA10000'+i,plate:'998가123'+i,
-    registrationFormat:'213 048',registrationEvidence:{name:'Mercedes-Benz E 300',format:'213 048'}
+    registrationFormat:'213 048',registrationEvidence:{reviewed:true,name:'Mercedes-Benz E 300',format:'213 048'}
    }));
    const exercise=async()=>{
     await match.onclick();

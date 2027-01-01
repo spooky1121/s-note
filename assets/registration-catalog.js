@@ -543,6 +543,9 @@
   // Two photographs of the *same* car can show different portions of
   // the table. A different serial, plate, title or type is never eligible.
   const unreliable=row=>!!(row?.reviewed===false||row?.assisted||row?.conflicts?.length||row?.recheckSeat||row?.restoredVin);
+  // A fresh scan has no review flag yet. Stored evidence must explicitly
+  // attest to a review before it can inform a different observation.
+  const reviewedRecord=facts=>facts?.reviewed===true&&!unreliable(facts);
   function specPair(data){
     const n=data?.seatingCapacity;
     if(typeof n!=='number'&&!(typeof n==='string'&&/^\d{1,2}$/.test(n)))return;
@@ -564,7 +567,7 @@
     let seats;
     for(const car of records){
       const e=car?.registrationEvidence;
-      if(!car?.id||e?.reviewed!==true||unreliable(e)||e.specManagementNumber!==spec)continue;
+      if(!car?.id||!reviewedRecord(e)||e.specManagementNumber!==spec)continue;
       const v=fullVin(car.vin),p=plateKey(car.plate);
       if(!v||!p||v===vin||p===plate||v.slice(0,8)!==vin.slice(0,8))continue;
       if(titleKey(e.name)!==name||formatKey(e.format)!==format||formatKey(car.registrationFormat)!==format||
@@ -608,7 +611,7 @@
         const e=car.registrationEvidence;
         if(v!==vin||p!==plate||titleKey(e?.name)!==title||formatKey(e?.format||car.registrationFormat)!==format||
            car.registrationFormat&&formatKey(car.registrationFormat)!==format)return reject();
-        const saved=specPair(e);
+        const saved=reviewedRecord(e)&&specPair(e);
         if(!saved||prior&&!agrees(prior,saved))return reject();
         prior=saved;source='같은 차량의 저장 기록';
       }
@@ -655,7 +658,7 @@
       if(!id)continue;
       all.add(id);
       if(id===vin||number&&number===plate||!id.startsWith(wmi)||id.slice(9,11)!==yearPlant||
-         !facts||unreliable(facts)||titleKey(facts.name)!==title||
+         !reviewedRecord(facts)||titleKey(facts.name)!==title||
          formatKey(car.registrationFormat||facts.format)!==format||
          facts.format&&formatKey(facts.format)!==format)continue;
       const option=[car.make,car.group,car.generation,car.grade,car.subgrade||car.trim].map(key);
@@ -729,8 +732,8 @@
         if(exact)return blocked;
         continue;
       }
-      if(exact)matches.push(row);
-      else if(row.title&&row.format&&(!title||title===row.title)&&(!format||format===row.format))cohort.push(row);
+      if(exact)matches.push({...row,reviewed:reviewedRecord(facts)});
+      else if(reviewedRecord(facts)&&row.title&&row.format&&(!title||title===row.title)&&(!format||format===row.format))cohort.push(row);
     }
     const makeFits=model=>{
       if(!input.manufacturer)return true;
@@ -742,7 +745,10 @@
       const row=matches[0],fill={};
       if(vin&&row.id&&vin!==row.id||plate&&row.number&&plate!==row.number||
          title&&row.title&&title!==row.title||format&&row.format&&format!==row.format)return blocked;
-      if(!vin){
+      if(!row.reviewed){
+        // An old record can disprove an identity but cannot supply one.
+        if(!vin||row.id!==vin)return empty;
+      }else if(!vin){
         if(!row.id||row.title!==title||row.format!==format||!makeFits(row.model)||
            !partial.every(v=>supportsVin(row.id,v)))return empty;
         fill.vin=row.id;
@@ -848,7 +854,7 @@
   // the saved vehicle, membership and catalog pair before changing a vote.
   async function confirmFormat(car,ctx){
     const bridge=root.snoteVehicleTaxonomyBridge,format=formatKey(car.registrationFormat);
-    if(unreliable(car.registrationEvidence)||!car.id||!format||!car.make||!car.group||!bridge?.format||!ctx?.canWrite)return false;
+    if(!reviewedRecord(car.registrationEvidence)||!car.id||!format||!car.make||!car.group||!bridge?.format||!ctx?.canWrite)return false;
     try{
       const rows=root.SnoteVehicleCatalog.rows().filter(r=>r.make===car.make&&r.group===car.group);
       const code=one(new Set(rows.map(familyCode)));

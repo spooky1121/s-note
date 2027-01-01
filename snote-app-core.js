@@ -1289,6 +1289,24 @@ function snotePrepareTaxCorrection(context,costs){
  if(costs.acquisitionTax===car.costs?.acquisitionTax)return null;
  return {car,before:base.taxFacts};
 }
+// The source review certifies only the original registration and classification.
+// Stage a fresh evidence object so a failed save or discard can restore the old one.
+function snoteRevokeChangedRegistrationReview(car,patch){
+ const evidence=car.registrationEvidence;
+ if(evidence?.reviewed!==true)return;
+ const next={...car,...patch};
+ if(!next.registrationEvidence)return;
+ const text=v=>String(v??'').normalize('NFKC').trim();
+ const differs=(a,b,keys)=>keys.some(key=>text(a?.[key])!==text(b?.[key]));
+ const vin=v=>text(v).replace(/[\s-]/g,'').toUpperCase();
+ const changed=snote334PlateKey(car.plate)!==snote334PlateKey(next.plate)||vin(car.vin)!==vin(next.vin)||
+   differs(car,next,['model','make','group','generation','grade','subgrade','trim','year','yearMonth','registrationFormat','manufactureYearMonth'])||
+   differs(car.taxonomyCatalogRef,next.taxonomyCatalogRef,['datasetVersion','researchId'])||
+   differs(car.registrationDates,next.registrationDates,['modelYear','manufactureYear','firstRegistrationDate'])||
+   differs(evidence,next.registrationEvidence,['name','format','make','category','origin','fuel','use','manufactureYearMonth','manufactureYear',
+    'modelYear','firstRegistrationDate','engineType','specManagementNumber','seatingCapacity','maxPayloadKg','displacementCc','grossWeightKg','assisted']);
+ if(changed)patch.registrationEvidence={...next.registrationEvidence,reviewed:false};
+}
 function saveVehicleCosts({closeAfterSave=true}={}){
  if(window.SnoteSharedVehicleDetail?.active())return window.SnoteSharedVehicleDetail.save({closeAfterSave});
  if(isAccountant())return saveAccountantVehicle({closeAfterSave});
@@ -1328,6 +1346,7 @@ function saveVehicleCosts({closeAfterSave=true}={}){
  const customCosts=globalThis.SnoteCustomCosts.normalize(costs.customCosts,{strict:true});delete costs.customCosts;const customCostLabels={...globalThis.SnoteCustomCosts.labels(c.customCostLabels),...Object.fromEntries((window.SnoteVehicleCostSettings?.getConfig()?.customFields||[]).map(f=>[f.id,f.label]))};const inventoryLender=$('detail-inventory-lender').value;if(!snote169LenderAllowed(inventoryLender,c.inventoryLender))throw Error('재고금융사를 확인해주세요.');const submitted=snoteVehicleDraftSignature(),backup={...c},patch={...identity,...yearPatch,plate,registrationFormat,manufactureYearMonth,km:keepMileageBlank?'':formatKm(km),color,purchaseAt,vehicleMemo,parkingLocation,extra:$('detail-extra').value.trim(),vin:$('detail-vin').value.trim().toUpperCase(),buy,sell,costs,customCosts,customCostLabels,repairItems,...(vehicleIncomeItems.length||Object.hasOwn(c,'vehicleIncomeItems')?{vehicleIncomeItems}:{}),inventoryLoan,inventoryLender,soldAt,soldPrice};
  const registration=window.SnoteRegistrationDetail?.patch(c);
  if(registration)Object.assign(patch,registration);
+ snoteRevokeChangedRegistrationReview(c,patch);
  const taxCorrection=snotePrepareTaxCorrection(context,costs);
  if(taxCorrection){
   const prior=c.inventoryAcquisitionTax||{};
@@ -4768,6 +4787,7 @@ async function snoteSaveRegistrationEvidence(job){
  if(!car.registrationFormat&&evidence.format)patch.registrationFormat=snote334RegistrationFormat(evidence.format);
  if(!car.manufactureYearMonth&&evidence.manufactureYearMonth)patch.manufactureYearMonth=snote346ManufactureYearMonth(evidence.manufactureYearMonth);
  if(!car.year&&!car.yearMonth)Object.assign(patch,readDetailYearPatch(car));
+ snoteRevokeChangedRegistrationReview(car,patch);
  const submitted=job.expected,save={context,promise:null};
  snoteVehicleSaveTask=save;snoteVehicleSaveBusy(true);
  save.promise=(async()=>{
@@ -4807,7 +4827,7 @@ async function snoteSaveRegistrationEvidence(job){
 }
 const snote334LearnedFamilies=new WeakMap();
 function snote334IndependentFamily(car){
- if(car.registrationEvidence?.assisted)return false;
+ if(car.registrationEvidence?.assisted||car.registrationEvidence?.reviewed===false)return false;
  const learned=snote334LearnedFamilies.get(car);
  return !learned||car.make!==learned.make||car.group!==learned.group;
 }

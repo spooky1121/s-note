@@ -20,7 +20,7 @@ async function main(){
       id:'synthetic-car-'+i,make:e.manufacturer_value,group:e.model_group_value,generation:e.model_value,
       grade:e.badge_value,subgrade:e.badge_detail_value||'',registrationFormat:'zk-03',
       taxonomyCatalogRef:{datasetVersion:version,researchId:e.id},
-      registrationEvidence:{format:'ZK-03',name:'합성 그룹'},
+      registrationEvidence:{reviewed:true,format:'ZK-03',name:'합성 그룹'},
       vin:'ZZZ'+descriptor+(i%10)+yearPlant+String(823400+i)
     };
   }
@@ -82,9 +82,12 @@ async function main(){
 
     for(const patch of [
       {grade:'다른 등급'},{generation:'다른 세대'},{subgrade:'잘못된 옵션'},
-      {registrationEvidence:{format:'다른 형식'}},
-      {registrationEvidence:{format:'ZK-03',assisted:true}},
-      {registrationEvidence:{format:'ZK-03',assisted:'true'}}
+      {registrationEvidence:{reviewed:true,format:'다른 형식'}},
+      {registrationEvidence:{format:'ZK-03'}},
+      {registrationEvidence:{format:'ZK-03',reviewed:'true'}},
+      {registrationEvidence:{format:'ZK-03',reviewed:false}},
+      {registrationEvidence:{reviewed:true,format:'ZK-03',assisted:true}},
+      {registrationEvidence:{reviewed:true,format:'ZK-03',assisted:'true'}}
     ]){
       await putCars([...both.slice(0,-1),{...both.at(-1),...patch}]);
       assert.deepEqual(await summary(),[a]);

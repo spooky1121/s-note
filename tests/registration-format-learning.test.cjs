@@ -64,11 +64,14 @@ test('ineligible scans and stale responses do not populate a family',async()=>{
 });
 test('only identified saved catalog pairs can confirm or correct an observation',async()=>{
   bridge(async()=>({...winner,recorded:true}));
-  const saved={...car,id:'synthetic',make:'BMW',group:'5시리즈'};
+  const saved={...car,registrationEvidence:{reviewed:true},id:'synthetic',make:'BMW',group:'5시리즈'};
   assert.equal(await catalog.confirmFormat({...saved,vin:null,plate:''},ctx),false);
   assert.equal(await catalog.confirmFormat({...saved,make:'테슬라'},ctx),false);
   assert.equal(await catalog.confirmFormat({...saved,id:null},ctx),false);
   assert.equal(calls.length,0);
+  for(const registrationEvidence of [undefined,{}, {reviewed:'true'}, {reviewed:1}]){
+    assert.equal(await catalog.confirmFormat({...saved,registrationEvidence},ctx),false);
+  }
   assert.equal(await catalog.confirmFormat(saved,ctx),true);
   assert.equal(calls[0].p_family_code,'012/003');
   assert.equal(calls[0].p_car_id,'synthetic');

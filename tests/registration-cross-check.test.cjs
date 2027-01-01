@@ -5,7 +5,7 @@ const {crossCheck}=require('../assets/registration-catalog.js');
 const model='Mercedes-Benz E 300',registrationFormat='213 048';
 const records=Array.from({length:5},(_,i)=>({
   id:'car-'+i,vin:'WDDTEST12RA10000'+i,plate:'998가123'+i,
-  registrationFormat,registrationEvidence:{name:model,format:registrationFormat}
+  registrationFormat,registrationEvidence:{reviewed:true,name:model,format:registrationFormat}
 }));
 const current={vin:'WDDTEST19RA654321'};
 const saved=records[0];
@@ -36,9 +36,9 @@ test('VDS plus one independent field requires five distinct cars and a unique fu
   assert.deepEqual(check({...byFormat,vin:'WDDTEST19RA65432Q'}),{});
   assert.deepEqual(check(current),{});
   assert.deepEqual(check(expected),{});
-  const more={id:'extra',vin:'WDDTEST12RA987654',registrationEvidence:{name:model},registrationFormat:'213045'};
+  const more={id:'extra',vin:'WDDTEST12RA987654',registrationEvidence:{reviewed:true,name:model},registrationFormat:'213045'};
   assert.deepEqual(check(byTitle,[...records,more]),{});
-  const mixed=[...records,{...more,registrationFormat,registrationEvidence:{name:model+' e'}}];
+  const mixed=[...records,{...more,registrationFormat,registrationEvidence:{reviewed:true,name:model+' e'}}];
   assert.deepEqual(check(byFormat,mixed),{});
 });
 test('record mismatches, duplicates and ambiguous variants never produce an identity',()=>{
@@ -50,7 +50,7 @@ test('record mismatches, duplicates and ambiguous variants never produce an iden
   ])assert.equal(crossCheck(query,records).blocked,true);
   assert.deepEqual(check({vin:saved.vin},[saved,saved]),{});
   const jeep=records.map((r,i)=>({...r,registrationFormat:'JL74',
-    registrationEvidence:{name:i?'짚 랭글러 사하라':'짚 랭글러 루비콘'}}));
+    registrationEvidence:{reviewed:true,name:i?'짚 랭글러 사하라':'짚 랭글러 루비콘'}}));
   assert.deepEqual(check({...current,registrationFormat:'JL74'},jeep),{});
   assert.deepEqual(check({...current,model:'Jeep 랭글러 Sahara'},jeep),{});
 });
@@ -65,7 +65,7 @@ test('a VIN is never created from a year, a name, a format, a plate or the VIN p
     assert.deepEqual(check({...query,...bad},records,[part,part]),{});
   }
   assert.deepEqual(check(query,[saved,{...saved,id:'duplicate'}],[part,part]),{});
-  assert.deepEqual(check({vin:saved.vin},[{...saved,registrationEvidence:{name:'주소 1234567'}}]),{registrationFormat});
+  assert.deepEqual(check({vin:saved.vin},[{...saved,registrationEvidence:{reviewed:true,name:'주소 1234567'}}]),{registrationFormat});
 });
 test('previously inferred values do not cast new votes or replace conflicting records',()=>{
   const assisted={...saved,registrationEvidence:{...saved.registrationEvidence,assisted:true}};

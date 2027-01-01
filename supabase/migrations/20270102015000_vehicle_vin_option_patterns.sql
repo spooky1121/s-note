@@ -35,7 +35,7 @@ where l.copies = 1
   and v.code collate "C" ~ '^[A-HJ-NPR-Z0-9]{13}[0-9]{4}$' and v.code collate "C" ~ '[A-Z]'
   and l.vin_key = snote_catalog_private.format_key(l.company_id, v.code)
   and pg_catalog.jsonb_typeof(l.item->'registrationEvidence') = 'object'
-  and coalesce(l.item#>'{registrationEvidence,reviewed}', 'true'::jsonb) = 'true'::jsonb
+  and l.item#>'{registrationEvidence,reviewed}' = 'true'::jsonb
   and coalesce(l.item#>'{registrationEvidence,conflicts}', '[]'::jsonb) = '[]'::jsonb
   and coalesce(l.item#>'{registrationEvidence,recheckSeat}', 'false'::jsonb) = 'false'::jsonb
   and coalesce(l.item#>'{registrationEvidence,restoredVin}', 'false'::jsonb) = 'false'::jsonb

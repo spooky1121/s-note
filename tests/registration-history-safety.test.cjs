@@ -38,7 +38,7 @@ const query={...printed,plate:plate(990),vin:vin(990)};
 function car(n,descriptor='ABCDE',grade='표준'){
   return {id:'sample-'+n,vin:vin(n,descriptor),plate:plate(n),
     make:'연습용',group:'연습차',generation:'1세대',grade,registrationFormat:printed.registrationFormat,
-    registrationEvidence:{name:printed.model,format:printed.registrationFormat,...pair}};
+    registrationEvidence:{reviewed:true,name:printed.model,format:printed.registrationFormat,...pair}};
 }
 const cohort=()=>Array.from({length:5},(_,i)=>car(i+1));
 const live=()=>true;
@@ -260,4 +260,17 @@ test('a missing seat can use five independently reviewed cars with matching spec
   assert.match(result.source,/5대/);
   result.forget();
   assert.equal(await compare(rows),undefined);
+});
+
+test('legacy rows without explicit review cannot supply a spec, a title or a fifth VIN vote',async()=>{
+  const {photoHistory,crossCheck,vinPattern}=browser();
+  for(const reviewed of [undefined,null,'true',1]){
+    const rows=cohort(),row=rows[0],saved=car(990);
+    for(const item of [row,saved])item.registrationEvidence.reviewed=reviewed;
+    assert.ok(!(await photoHistory().compare('A',query,[saved],live))?.fill);
+    assert.ok(!crossCheck({vin:row.vin},rows).fill.model);
+    assert.ok(!crossCheck({vin:query.vin,model:query.model},rows).fill.registrationFormat);
+    assert.ok(!vinPattern(missing,rows,twice(drop(query.vin,5))).vin);
+    assert.ok(crossCheck({vin:row.vin,plate:query.plate},rows).blocked);
+  }
 });
