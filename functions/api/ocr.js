@@ -986,9 +986,9 @@ export async function onRequestPost(context) {
     const fields = parseDocument(annotation);
     // v2.365: additional registration fields. Existing six fields are untouched; owner data,
     // raw text and the annotation are never returned or logged.
-    let extra, taxEvidence;
+    let extra, taxEvidence, cellCheck;
     try {
-      ({ extra, taxEvidence } = extractRegistrationReport(annotation, fields, request.headers.get('X-Snote-Tax-Evidence') === '1'));
+      ({ extra, taxEvidence, cellCheck } = extractRegistrationReport(annotation, fields, request.headers.get('X-Snote-Tax-Evidence') === '1'));
     } catch { extra = null; }
     // Only empty registrationFormat / year are filled, from values confirmed in their own cells.
     // Existing values are never changed; a fill is recorded in extra.meta.source.
@@ -1005,6 +1005,7 @@ export async function onRequestPost(context) {
       fields,
       ...(measureCheck ? {measureCheck} : {}),
       ...(zeroCheck ? {zeroCheck} : {}),
+      ...(cellCheck ? {cellCheck} : {}),
       ...(extra ? { extra } : {}),
       ...(taxEvidence ? { taxEvidence } : {}),
       engine: 'google-vision'

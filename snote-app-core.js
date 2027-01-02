@@ -3464,7 +3464,7 @@ function snoteRegistrationHistory(){
   const {id,plate,vin,registrationFormat,make,group,generation,grade,subgrade,trim,registrationEvidence:e}=car;
   return {id,plate,vin,registrationFormat,make,group,generation,grade,subgrade,trim,
     registrationEvidence:e&&{name:e.name,format:e.format,assisted:e.assisted,reviewed:e.reviewed,conflicts:e.conflicts,
-      engineType:e.engineType,grossWeightKg:e.grossWeightKg,
+      engineType:e.engineType,grossWeightKg:e.grossWeightKg,maxPayloadKg:e.maxPayloadKg,displacementCc:e.displacementCc,fuel:e.fuel,category:e.category,
       recheckSeat:e.recheckSeat,restoredVin:e.restoredVin,seatingCapacity:e.seatingCapacity,specManagementNumber:e.specManagementNumber}};
  });
  return {key:ctx?.key||currentUser.username,records};
@@ -3943,6 +3943,7 @@ function updateQuoteTotals(){
  $('quote-bank-transfer').textContent=display(transfer);
  const ref=$('quote-transfer-reference');
  if(ref)ref.textContent='';
+ globalThis.SnoteQuoteCostEditor?.review?.();
 }
 let snote95DocumentLogoReady=Promise.resolve(false),snote95DocumentLogoRequest=0;
 const snote248PrintLogoSelector='.snote-document-brand img,.snote-document-logo img,img.zc-footer-emblem';
@@ -4761,6 +4762,16 @@ async function snote334RecognizeVisionFields(imageBlob,active,signal,onProgress=
    if(!active()||signal.aborted)return null;
    if(candidates)result.measureCandidates=candidates;
   }
+  // Read every accepted cell again on this device and look at the empty ones.
+  // A reader that cannot load simply confirms nothing.
+  if(verifyMeasures&&payload.cellCheck&&result.taxEvidence&&!result.taxEvidence.conflicts?.length){
+   const reader=window.SnoteRegistrationSecondRead,live=()=>active()&&!signal.aborted;
+   const again=await reader?.check?.(ocrFile,payload.cellCheck,result.taxEvidence,live,undefined,{first:verifyMeasures.uncertain?.()||[]});
+   if(!live())return null;
+   const filled=await reader?.fill?.(ocrFile,payload.cellCheck,live);
+   if(!live())return null;
+   result.secondRead={again:again||{},filled:filled||{}};
+  }
   if(payload.zeroCheck&&result.taxEvidence?.maxPayloadKg===null){
    const verified=await window.SnoteRegistrationZero?.check(ocrFile,payload.zeroCheck);
    if(!active()||signal.aborted)return null;
@@ -4870,7 +4881,7 @@ async function snote334RegistrationUploadOCR(file,carId,options={}){
    if(!(file instanceof Blob))throw Error('등록증 이미지를 불러오지 못했습니다.');
    const scan=await SnoteRegistrationCrop.purchase(file,job.current);
    if(!job.current())return false;
-   if(!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))throw Error('등록증을 구분하지 못해 전송하지 않았습니다. 등록증 한 장만 크게 촬영해 주세요.');
+   if(!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))throw Error(SnoteRegistrationCrop.advice?.(file)||'등록증을 구분하지 못해 전송하지 않았습니다. 등록증 한 장만 크게 촬영해 주세요.');
    fields=await snote334RecognizeVisionFields(scan.blob,job.current,controller.signal,undefined,true);
    if(!job.current())return false;
    if(fields&&scan.verify&&(fields.taxEvidence||!fields.plate||!fields.vin)){

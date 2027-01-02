@@ -107,6 +107,10 @@ async function suite(width) {
     await amount(315000);
     await el('new-tax-stock').uncheck();
     await changeDay('2027-01-02');
+    await amount(1200000);
+    await changeDay('2027-12-31');
+    await amount(1200000);
+    await changeDay('2030-01-01');
     await amount(2100000);
     await changeDay('2026-12-30');
     await el('new-tax-stock').check();

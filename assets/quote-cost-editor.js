@@ -37,17 +37,33 @@
  }
  function warnEvRelief(){
   if(!warning)return;
-  let missing=false,charged=0;
+  let missing=false,charged=0,other='';
   for(const {label,amount} of states.values()){
-   if(presetFor(label.value)?.label!=='전기차 감면')continue;
+   if(presetFor(label.value)?.label!=='전기차 감면'){
+    // '취득세 감면' may be another benefit, so its amount is kept. Only one
+    // acquisition-tax benefit applies, and the automatic one is already in.
+    if(/감면/u.test(label.value.normalize('NFKC').replace(/\s+/gu,''))&&!/공채|채권|보험|매도|수수료/u.test(label.value)&&
+       negative(amount.value)&&/[1-9]/u.test(amount.value))other=label.value.trim();
+    continue;
+   }
    if(!/\d/u.test(amount.value))missing=true;
    else if(/[1-9]/u.test(amount.value))charged++;
   }
   const notes=[];
   if(missing)notes.push('전기차 감면액이 비어 있습니다. 자동 감면은 적용되지 않습니다.');
   if(charged>1)notes.push('전기차 감면이 여러 번 차감됩니다. 중복 항목을 확인해 주세요.');
-  if(charged&&Object.hasOwn(window.SnoteQuoteTransferUI?.snapshot?.()?.manual||{},'taxWon'))
+  const quote=window.SnoteQuoteTransferUI?.snapshot?.(),manualTax=Object.hasOwn(quote?.manual||{},'taxWon');
+  if(other&&!manualTax&&quote?.tax?.discountWon>0)
+   notes.push(`취득세에서 전기차 감면 ${quote.tax.discountWon.toLocaleString('ko-KR')}원이 이미 빠졌습니다. ‘${other}’ 금액과 겹치는지 확인해 주세요.`);
+  if(charged&&manualTax)
    notes.push('직접 입력한 취득세에 전기차 감면이 이미 포함됐는지 확인해 주세요.');
+  const gap=window.SnoteQuoteTransferUI?.taxGap?.();
+  if(gap){
+   const won=value=>Math.abs(value).toLocaleString('ko-KR')+'원';
+   notes.push(`등록 기준 취득세는 ${won(gap.registeredWon)}으로 견적의 ${won(gap.quoteWon)}보다 ${won(gap.differenceWon)} ${gap.differenceWon>0?'많습니다':'적습니다'}`+
+    (gap.reliefWon?' (전기차 감면 후 기준)':'')+`. 원인: ${gap.causes.join(', ')}.`+
+    (gap.light?' 경차 감면은 포함하지 않았습니다.':'')+' 고객에게 안내하기 전에 확인하세요.');
+  }
   const text=notes.join(' ');
   if(warning.textContent!==text){warning.textContent=text;warning.hidden=!text;}
  }
@@ -126,7 +142,7 @@
   try{for(const state of states.values())commit(state);totals();}finally{committing=false;}
  }
  function isDeduction(id){install();return !!presetFor(states.get(id)?.label.value)?.deduction;}
- window.SnoteQuoteCostEditor=Object.freeze({reset,commitAll,isDeduction});
+ window.SnoteQuoteCostEditor=Object.freeze({reset,commitAll,isDeduction,review:warnEvRelief});
  window.addEventListener('beforeprint',()=>{if(document.getElementById('quote-overlay')?.classList.contains('open'))commitAll();});
  install();
 })();

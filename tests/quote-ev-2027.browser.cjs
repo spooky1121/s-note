@@ -117,7 +117,10 @@ async function check(width, confirmedZero, assisted=false) {
     }
     assert.equal(await field('registrationCompared').count(),0);
     await edit({acquiredOn:'2027-03-08'});
+    await checkQuote({status:'확정',discount:900000});
+    await edit({acquiredOn:'2030-01-01',transferDate:'2030-01-01'});
     await checkQuote({status:'유력'});
+    await edit({transferDate:'2027-03-10'});
     await edit({acquiredOn:'2026-12-31'});
     await checkQuote({status:'확정',discount:1400000});
     await edit({acquiredOn:'2027-01-01',saleWon:40000000});
@@ -153,10 +156,9 @@ async function check(width, confirmedZero, assisted=false) {
     await checkQuote({sale:40000000,status:'확정',discount:900000});
     await edit({transferDate:'2027-03-10'});
     await edit({acquiredOn:'2027-01-02'});
-    await checkQuote({sale:40000000,status:'유력'});
+    await checkQuote({sale:40000000,status:'확정',discount:900000});
     const details = field('details').locator('.snote-transfer-result');
-    assert.match(await details.innerText(),/고시 목록 기준 감면 후 예상 취득세 1,900,000원.*실제 취득일.*합계에는 감면을 적용하지 않았습니다/);
-    assert.equal(await item('grand-total').innerText(),'43,807,456');
+    assert.equal(await item('grand-total').innerText(),'42,907,456');
     await edit({rangeKm:527});
     await checkQuote({sale:40000000,status:'확인 필요'});
     assert.doesNotMatch(await details.innerText(),/감면 후 예상/);
@@ -188,7 +190,7 @@ async function check(width, confirmedZero, assisted=false) {
       await checkQuote({discount:900000});
     }
     // A manually itemized relief must never stack with the automatic one.
-    for(const label of ['전기차 감면','전기차 취득세 감면','전기자동차 취득세 감면액','EV 취득세 감면금액']){
+    for(const label of ['전기차 감면','전기차 취득세 감면','전기자동차 취득세 감면액','EV 취득세 감면금액','전기차 세금 감면','전기차 감면 90만원','전기차 감면(취득세)']){
       await item('fee-label').fill(label);
       await item('fee-label').press('Enter');
       await item('fee').fill('900000');
@@ -199,6 +201,29 @@ async function check(width, confirmedZero, assisted=false) {
       await item('fee').fill('10000');
       await checkQuote({discount:900000,adjustment:-10000});
     }
+    // An ambiguous name keeps the typed amount and asks for a check.
+    const caution = item('ev-fee-warning');
+    for (const [label,shown] of [['취득세 감면',true],['공채 감면',false],['할인',false]]) {
+      await item('fee').fill('');
+      await item('fee-label').fill(label);
+      await item('fee-label').press('Enter');
+      await item('fee').fill('-900000');
+      await checkQuote({discount:900000,adjustment:-900000});
+      assert.equal(await caution.isVisible(),shown,label);
+    }
+    await item('fee-label').fill('취득세 감면');
+    await item('fee-label').press('Enter');
+    assert.match(await caution.innerText(),/전기차 감면 900,000원이 이미 빠졌습니다/);
+    await item('acquisition').fill('2800000');
+    assert.equal(await caution.isVisible(),false);
+    await restore.click();
+    assert.equal(await caution.isVisible(),true);
+    await toggle.click();
+    await edit({tires:''});
+    assert.equal(await caution.isVisible(),false);
+    await edit({tires:'235/45R18'});
+    await p.getByRole('button',{name:'견적서 보기',exact:true}).click();
+    assert.equal(await caution.isVisible(),true);
     await item('fee').fill('0');
     await item('fee-label').fill('수수료');
     await item('fee-label').press('Enter');
@@ -233,8 +258,13 @@ async function check(width, confirmedZero, assisted=false) {
     await checkQuote({sale:40000000,status:'확정',discount:900000});
     assert.equal(await item('grand-total').innerText(),'42,907,456');
     await edit({acquiredOn:'2027-01-03'});
-    await checkQuote({sale:40000000,status:'유력'});
-    assert.match(await details.innerText(),/2027-01-02 고시 목록 기준 감면 후 예상 취득세 1,900,000원/);
+    await checkQuote({sale:40000000,status:'확정',discount:900000});
+    // The app calls this car by its catalog maker and name, not the listed one.
+    await edit({make:'제네시스',name:'일렉트리파이드 GV70',efficiency:'4.6',voltage:697,capacity:111,rangeKm:400,drive:'AWD',tires:'235/55R19'});
+    await checkQuote({sale:40000000,status:'확정',discount:900000});
+    assert.match(await details.innerText(),/고시 차명 ‘GV70’/);
+    await edit({rangeKm:401});
+    await checkQuote({sale:40000000,status:'확인 필요'});
     await edit({acquiredOn:'2027-01-02',make:'기아',name:'EV6 GT',efficiency:'3.9',voltage:697,
       capacity:111,rangeKm:342,drive:'4륜구동',tires:'255/40R21'});
     await checkQuote({sale:40000000,status:'불가능'});
@@ -243,10 +273,9 @@ async function check(width, confirmedZero, assisted=false) {
     await checkQuote({sale:40000000,status:'확인 필요'});
     receipt={...renewed,ecoVersion:'f'.repeat(64)};
     await reopen();
-    await checkQuote({sale:40000000,status:'유력'});
-    assert.equal(await item('grand-total').innerText(),'43,807,456');
+    await checkQuote({sale:40000000,status:'확정',discount:900000});
     assert.deepEqual(await inventory(p),saved);
-    console.log('PASS projection, Jan 2 simulated review, excluded, unknown and stale version',width);
+    console.log('PASS later sales, catalog names, excluded, unknown and stale receipt',width);
     console.log('PASS quote entry, EV period, cap, overrides, preserved v1 inventory tax',width);
   } finally {
     await finish(f);

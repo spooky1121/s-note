@@ -99,7 +99,12 @@ async function check(b,width) {
       await toggle.click();
     }
   };
+  await verifyEV('확정','780,000',900000);
+  // The statutory period ends after 2029; the same car is then not deducted.
+  await input({transferDate:'2030-01-02',acquiredOn:'2030-01-02',standardConfirmed:true});
   await verifyEV('유력','1,680,000',0);
+  await input({acquiredOn:'2027-03-08',transferDate:'2027-03-10',standardConfirmed:true});
+  await verifyEV('확정','780,000',900000);
   await input({acquiredOn:'2026-12-31',standardConfirmed:true});
   await verifyEV('확정','280,000',1400000);
   await input({tires:''});

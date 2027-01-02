@@ -10,7 +10,9 @@
   const rules = Object.freeze({
     id: 'kr-inventory-2025-v1', reviewedOn: '2027-01-01', from: '2025-01-01',
     inventoryUntil: '2027-12-31', lightUntil: '2027-12-31', electricUntil: '2029-12-31',
-    electricVerifiedThrough: '2027-01-01',
+    // Applied until another ministry notice replaces the list (owner decision,
+    // 2027-01-02). Put that notice's effective day here, as in EV_QUOTE_LIST.
+    electricSupersededFrom: null,
     minimumBaseWon: 500000, exemptionWon: 2000000, remainingPercent: 15,
     lightPassengerCapWon: 750000,
     nonBusiness: Object.freeze({passenger:7, van:5, truck:5, special:5, lightPassenger:4, lightVan:4, lightTruck:4}),
@@ -69,6 +71,10 @@
     if (acquiredOn <= '2026-12-31') return 1400000;
     return acquiredOn <= '2027-12-31' ? 900000 : 700000;
   }
+  function electricApplies(acquiredOn) {
+    return electricCapWon(acquiredOn) > 0 &&
+      (rules.electricSupersededFrom === null || acquiredOn < rules.electricSupersededFrom);
+  }
   function calculate(input) {
     const {category, use, acquiredOn} = input;
     if (!date(acquiredOn)) throw Error('매입 날짜를 확인해 주세요.');
@@ -89,7 +95,7 @@
     if (baseWon <= rules.minimumBaseWon) { best = 0n; relief = 'minimum'; }
     if (input.stock === true && acquiredOn <= rules.inventoryUntil)
       consider(limited, exempt ? 'stockExempt' : 'stock85');
-    if (input.electric === true && acquiredOn <= rules.electricVerifiedThrough)
+    if (input.electric === true && electricApplies(acquiredOn))
       consider(gross - BigInt(electricCapWon(acquiredOn)) * 10000n, 'electric');
     if (input.lightRelief === true && acquiredOn <= rules.lightUntil) {
       if (category === 'lightPassenger' && use === 'private')
@@ -100,5 +106,5 @@
     return Object.freeze({ruleId, acquiredOn, rate, baseWon, standardApplied, gross100:Number(gross100),
       relief, amountWon:Number(best / 100000n * 10n)});
   }
-  return Object.freeze({calculate, electricCapWon, rateFor, date, validWon, categories, exceptions, isLight, rules});
+  return Object.freeze({calculate, electricCapWon, electricApplies, rateFor, date, validWon, categories, exceptions, isLight, rules});
 });

@@ -1,5 +1,6 @@
 // Customer quotes only. Eligibility is an indication, never a tax deduction.
 import manifest from './quote-rules/manifest.mjs';
+import {evFamily} from './quote-ev-names.mjs?v=2.425';
 
 const check = '확인 필요';
 const filenames = { eco: 'environmental_vehicle_registry.csv', bond: 'bond_rules_2027.json' };
@@ -77,13 +78,29 @@ function identity(v) {
   return JSON.stringify(values);
 }
 
+// The same BEV under another name. Maker, family and every certified figure
+// must agree; only spelling of the drive and tyre columns is unified.
+const driveKey = value => {
+  const text = norm(value).replace(/\s/g,'');
+  if (/^(?:4륜|4WD|AWD|4X4|상시4륜)/.test(text)) return '4';
+  if (/^(?:전륜|FWD)|^4[X*]2\(전륜/.test(text)) return 'F';
+  return /^(?:후륜|RWD)/.test(text) ? 'R' : '';
+};
+const tireKey = value => norm(value).replace(/\s/g,'').replace('R/','R');
+function familyKey(v) {
+  const family = v.technology === 'BEV' && evFamily(v.make,v.model);
+  const values = family && [family, measurement(v.efficiency,'KM/KWH'),
+    ...['voltage','capacity','rangeKm'].map(key => measurement(v[key],units[key])), tireKey(v.tires)];
+  return values && values.every(Boolean) ? JSON.stringify(values) : null;
+}
+
 function indexEco(raw) {
   const rows = csvRows(raw);
   const header = rows.next().value;
   if (!header || new Set(header).size !== header.length || ecoColumns.some(k => !header.includes(k))) {
     throw Error('환경친화적 자동차 목록 열 확인 필요');
   }
-  const byIdentity = new Map();
+  const byIdentity = new Map(), byFamily = new Map();
   let count = 0, incomplete = 0;
   for (const row of rows) {
     if (row.length !== header.length) throw Error('CSV 열 수 오류');
@@ -96,11 +113,12 @@ function indexEco(raw) {
       throw Error('인증 제원의 연료·단위 확인 필요');
     }
     const battery = r.battery_voltage_capacity_raw_V_Ah.split('/');
-    const key = identity({
+    const listed = {
       technology, make: r.manufacturer_raw, model: r.model_raw, efficiency: r.certified_efficiency_raw,
       voltage: battery[0], capacity: battery.length === 2 ? battery[1] : '', rangeKm: r.charge_range_km_raw,
       cc: r.cc_raw, fuelCellKw: r.fuel_cell_peak_kW_raw, drive: r.drive_raw, tires: r.front_tire_raw
-    });
+    };
+    const key = identity(listed);
     count++;
     if (!key) { incomplete++; continue; }
     if (!byIdentity.has(key)) byIdentity.set(key, []);
@@ -108,9 +126,16 @@ function indexEco(raw) {
       effectiveFrom, excludedFrom: excludedFrom || null, technology,
       source: filenames.eco + ' · 시트 ' + r.source_sheet_id + ' / 행 ' + r.source_rows
     });
+    const related = familyKey(listed);
+    if (related) {
+      if (!byFamily.has(related)) byFamily.set(related, []);
+      // Two IONIQ 5 rows (199, 200) print the tyre size in the drive column.
+      byFamily.get(related).push({ ...byIdentity.get(key).at(-1), listedName: string(r.model_raw),
+        drive: driveKey(r.drive_raw), noDrive: norm(r.drive_raw) === norm(r.front_tire_raw) });
+    }
   }
   if (!byIdentity.size) throw Error('일치 판정에 필요한 제원이 없습니다.');
-  return { byIdentity, count, incomplete };
+  return { byIdentity, byFamily, count, incomplete };
 }
 
 function matchEco(index, vehicle) {
@@ -123,10 +148,25 @@ function matchEco(index, vehicle) {
     return pending('동력원과 배기량 확인 필요');
   }
   const rows = index.byIdentity.get(key);
-  if (!rows) return pending('인증 제원이 일치하는 차량을 찾지 못했습니다.');
+  if (!rows) {
+    const drive = driveKey(vehicle.drive);
+    const related = drive ? (index.byFamily.get(familyKey(vehicle)) || []).filter(r => r.noDrive || r.drive === drive) : [];
+    if (!related.length) return pending('인증 제원이 일치하는 차량을 찾지 못했습니다.');
+    const valid = related.filter(r => r.effectiveFrom <= vehicle.transferDate && (!r.excludedFrom || r.excludedFrom > vehicle.transferDate));
+    // EV9 (6인승)/(7인승) share every figure. Whichever it is must be listed on
+    // that day; if only some of the differently named rows are, hold.
+    if (valid.length && valid.length < related.length && new Set(related.map(r => r.listedName)).size > 1)
+      return pending('제원이 같은 고시 차명이 여러 개입니다. 고시에 적힌 차명을 정확히 입력하세요.');
+    const { drive: _, noDrive, ...row } = valid[0] || related[0];
+    row.listedName = [...new Set((valid.length ? valid : related).map(r => r.listedName))].join(' · ');
+    return valid.length ? { ...row, status: '가능', reason: '고시 차명 ‘' + row.listedName + '’의 인증 제원과 적용 기간 일치' }
+      : { ...row, status: '불가능', reason: '이전등록일이 적용 기간에 해당하지 않습니다.' };
+  }
   const active = rows.filter(r => r.effectiveFrom <= vehicle.transferDate && (!r.excludedFrom || r.excludedFrom > vehicle.transferDate));
-  if (active.length > 1) return pending('같은 제원이 중복 등록되어 있습니다.');
-  if (active.length === 1) return { ...active[0], status: '가능', reason: '인증 제원과 적용 기간 일치' };
+  // Five Model Y, Polestar 4 and EQS 450 4MATIC SUV entries are printed twice
+  // with one name and one set of figures. Either row names the same ordinary passenger car.
+  if (active.length > 1 && !familyKey(vehicle)) return pending('같은 제원이 중복 등록되어 있습니다.');
+  if (active.length) return { ...active[0], status: '가능', reason: '인증 제원과 적용 기간 일치' };
   return { ...(rows.length === 1 ? rows[0] : { source: filenames.eco, effectiveFrom: null, excludedFrom: null }),
     status: '불가능', reason: '이전등록일이 적용 기간에 해당하지 않습니다.' };
 }

@@ -2,9 +2,14 @@
 // or a determination of the actual taxable base/acquisition date.
 // 지방세특례제한법 제66조제4항, 법률 제22178호 부칙 제1조·제4조.
 // https://www.law.go.kr/LSW/lsRvsDocListP.do?chrClsCd=010102&lsId=011178
-// Statutory amounts and the reviewed vehicle list have separate timelines.
+// Statutory amounts and the vehicle list have separate timelines.
+// The listed notice stays in force until another one replaces it (owner
+// decision, 2027-01-02). When a new notice is issued, put its effective day in
+// supersededFrom first, then add the new reviewed list. verifiedThrough only
+// records the last day the official page was compared. It is not an expiry.
+import {evFamily,evMaker} from './quote-ev-names.mjs?v=2.425';
 export const EV_QUOTE_LIST = Object.freeze({
- notice:'2026-160', effectiveFrom:'2026-12-18', verifiedThrough:'2027-01-01',
+ notice:'2026-160', effectiveFrom:'2026-12-18', verifiedThrough:'2027-01-01', supersededFrom:null,
  officialSha256:'c43593a5ba28eb787181686a9bdbbcda2f80277a5df463d77ac0fdad9ef7e58d',
  source:'https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000289946',
  ecoVersion:'ec215e99a11564f4a2b9ef12d80d1548a623fa2bbdb44dc804aba9975b53065b'
@@ -49,9 +54,9 @@ export function reviewedQuoteDay(ecoVersion,receipt){
  if(ecoVersion!==EV_QUOTE_LIST.ecoVersion)return null;
  return checkedReceipts.has(receipt)?receipt.verifiedThrough:EV_QUOTE_LIST.verifiedThrough;
 }
-export function evQuoteListCovers(date,ecoVersion,receipt){
- const through=reviewedQuoteDay(ecoVersion,receipt);
- return !!through&&validDate(date)&&date>=EV_QUOTE_LIST.effectiveFrom&&date<=through;
+export function evQuoteListCovers(date,ecoVersion,{effectiveFrom,supersededFrom}=EV_QUOTE_LIST){
+ return ecoVersion===EV_QUOTE_LIST.ecoVersion&&validDate(date)&&date>=effectiveFrom&&
+  (supersededFrom===null||date<supersededFrom);
 }
 export function evQuoteDateConflict(acquiredOn,transferDate){
  return validDate(acquiredOn)&&validDate(transferDate)&&transferDate<acquiredOn;
@@ -83,34 +88,10 @@ export function conflictingBevEvidence(vehicle,acquiredOn){
     month>acquiredOn.slice(0,7)||year!=null&&year!==''&&String(year)!==month.slice(0,4)))return true;
  return false;
 }
-const makes=new Map([
- ['테슬라','테슬라'],['TESLA','테슬라'],['현대','현대자동차'],['현대자동차','현대자동차'],['HYUNDAI','현대자동차'],['제네시스','현대자동차'],['GENESIS','현대자동차'],['기아','기아'],['KIA','기아'],
- ['BMW','BMW'],['벤츠','메르세데스벤츠'],['메르세데스벤츠','메르세데스벤츠'],['메르세데스-벤츠','메르세데스벤츠'],['MERCEDES-BENZ','메르세데스벤츠'],['아우디','AUDI'],['AUDI','AUDI'],['폭스바겐','폭스바겐'],['VOLKSWAGEN','폭스바겐'],['폴스타','폴스타'],['POLESTAR','폴스타'],['볼보','볼보'],['VOLVO','볼보'],['포르쉐','포르쉐코리아'],['PORSCHE','포르쉐코리아'],['BYD','BYD'],['비야디','BYD'],['쉐보레','한국GM'],['CHEVROLET','한국GM']
-]);
-// Deliberately limited to recognizable battery-only ordinary passenger models.
-// The government workbook also contains trucks, vans, microcars and names
-// shared with combustion models. Neither model names nor 7% prove eligibility.
-function ordinary(make,model){
- switch(make){
-  case '테슬라':return /^MODEL [3YSX](?: |$)/.test(model);
-  case '현대자동차':return /^(?:더 뉴 )?아이오닉\s*[569](?:N| |$)|^(?:디 올 뉴 )?코나 일렉트릭(?: |$)|^GV60(?: |$)|^GV70 ELECTRIFIED(?: |$)/.test(model);
-  case '기아':return /^(?:더 뉴 )?EV[34569](?: |$)|^니로 EV(?: |$)/.test(model);
-  case 'BMW':return /^I(?:3|4|5|7|X|X1|X2|X3)(?: |$)/.test(model);
-  case '메르세데스벤츠':return /^(?:MERCEDES-BENZ )?EQ[ABES](?:\d| |$)|^MERCEDES-MAYBACH EQS(?: |$)/.test(model);
-  case 'AUDI':return /\bE-TRON\b/.test(model);
-  case '폭스바겐':return /^ID\.[45](?: |$)/.test(model);
-  case '폴스타':return /^POLESTAR [234](?: |$)/.test(model);
-  case '볼보':return /^(?:볼보 )?(?:EX\s?(?:30|40|90)|EX30CC|ES90)(?: |$)|^(?:C40|XC40) RECHARGE TWIN(?: |$)/.test(model);
-  case '포르쉐코리아':return /^타이칸(?: |$)|^카이엔(?: S)?(?: COUPE)? 일렉트릭(?: |$)/.test(model);
-  case 'BYD':return /^BYD (?:ATTO3|DOLPHIN|SEAL)(?: |$)|^SEALION 7(?: |$)/.test(model);
-  case '한국GM':return /^CHEVROLET BOLT (?:EV|EUV)(?: |$)|^쉐보레 이쿼녹스 EV(?: |$)/.test(model);
-  default:return false;
- }
-}
 // Sheet 2 includes light vehicles and trucks. A passenger selection
 // alone must not make them eligible for this 7% quote.
 export function ordinaryQuoteBev(make,model){
- return ordinary(makes.get(norm(make))||norm(make),norm(model));
+ return !!evFamily(make,model);
 }
 function modelNorm(make,x){
  let s=norm(x);
@@ -124,11 +105,11 @@ export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,transfer
  if(evQuoteDateConflict(acquiredOn,transferDate))return fail('date-review');
  const capWon=evQuoteCapWon(acquiredOn);
  if(!capWon)return fail('law-review');
- if(!evQuoteListCovers(acquiredOn,catalog?.registry?.versions?.eco,catalog?.renewal)||catalog.reviewed!==true||
+ if(!evQuoteListCovers(acquiredOn,catalog?.registry?.versions?.eco)||catalog.reviewed!==true||
     catalog.notice!==EV_QUOTE_LIST.notice||catalog.sha256!==EV_QUOTE_LIST.officialSha256||catalog.powertrain!=='BEV'||catalog.effectiveFrom!==EV_QUOTE_LIST.effectiveFrom||
     catalog.verifiedThrough!==EV_QUOTE_LIST.verifiedThrough||!Array.isArray(catalog.rows)||
     typeof catalog.registry.matchEco!=='function')return fail('catalog-review');
- const make=makes.get(norm(identity?.make));
+ const make=evMaker(identity?.make);
  if(!make)return fail('identity-review');
  if(identity.technology&&identity.technology!=='BEV'||identity.category&&identity.category!=='passenger'||
     identity.use&&identity.use!=='private'||identity.legalException||conflictingBevEvidence(identity,acquiredOn))return fail('scope-review');
@@ -143,7 +124,7 @@ export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,transfer
    candidates.add([base,grade,subgrade].filter(Boolean).join(' '));
   }else if(!subgrade)candidates.add(base);
  }
- const matched=catalog.rows.filter(r=>norm(r.make)===make&&candidates.has(norm(r.model))&&ordinary(make,norm(r.model)));
+ const matched=catalog.rows.filter(r=>norm(r.make)===make&&candidates.has(norm(r.model))&&evFamily(make,r.model));
  if(matched.length===0)return fail('not-listed');
  const names=new Set(matched.map(r=>norm(r.model)));
  if(names.size!==1||matched.some(r=>!validDate(r.from)||r.from>acquiredOn||r.until!==null&&(!validDate(r.until)||r.until<=acquiredOn)))return fail('identity-review');
@@ -158,7 +139,7 @@ export function quoteEvTax({baseWon,quoteOn,acquiredOn=quoteOn,identity,transfer
 export async function loadQuoteEvCatalog(){
  const r=await fetch(new URL('./quote-ev-catalog.json?v=20270101',import.meta.url),{cache:'no-cache'});
  if(!r.ok)throw Error('EV catalog unavailable');
- const {loadQuoteRegistry}=await import('./quote-registry.mjs');
+ const {loadQuoteRegistry}=await import('./quote-registry.mjs?v=2.425');
  const [catalog,registry,renewal]=await Promise.all([r.json(),loadQuoteRegistry(),loadQuoteRenewal()]);
  return {...catalog,registry,renewal};
 }

@@ -44,6 +44,9 @@
   const printedYear = () => year(by('manufactureYearMonth').value.slice(0,4));
   const text = (raw, size) => typeof raw === 'string' && raw.length <= size ? raw.trim() : '';
   const touched = new Set();
+  const compared = {category:'차종', origin:'국산/외산', use:'용도', manufactureYear:'최초 제작연도', modelYear:'모델연도',
+    firstRegistrationDate:'최초등록일', specManagementNumber:'제원관리번호', seatingCapacity:'승차정원',
+    maxPayloadKg:'최대적재량', displacementCc:'배기량', grossWeightKg:'총중량'};
   const ranges = {seatingCapacity:[1,60], maxPayloadKg:[0,60000], displacementCc:[50,20000], grossWeightKg:[300,60000]};
   function measured(value, [min,max]) {
     if (typeof value === 'string' && /^\d{1,5}$/.test(value)) value = Number(value);
@@ -119,11 +122,20 @@
       /^[1-9][A-HJ-NPR-Z]\d-2-\d{5}-\d{4}-4[1-4]\d{2}$/.test(values.specManagementNumber)
       ? values.specManagementNumber : '';
     if(trailerCode)values.seatingCapacity=0;
+    // A typed value always stays. Report where the photo reads differently so
+    // the caller can ask for the original. Names and fuels have many accepted
+    // spellings, so only codes, dates, counts and fixed choices are compared.
+    const kept=[];
     for (const [key, value] of Object.entries(values)) {
       const input = control(key);
-      if (!touched.has(input)) input.value = value;
+      if (!touched.has(input)) { input.value = value; continue; }
+      if (key==='manufactureYear' && !year(e.manufactureYear)) continue;
+      const label=compared[key], same=x=>String(x).normalize('NFKC').replace(/\s/g,'').toUpperCase();
+      if (label && value!=='' && input.value.trim() && same(input.value)!==same(value))
+        kept.push({input, label, read:input.tagName==='SELECT' ? [...input.options].find(o=>o.value===value)?.textContent||value : String(value)});
     }
     note();
+    return kept;
   }
   function reset({keepEdits=false}={}) {
     if(!keepEdits)touched.clear();

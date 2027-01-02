@@ -141,7 +141,7 @@
       (fuel && !evFuel) || printed?.displacementCc>0 ||
       (printed?.manufactureYearMonth && printed.manufactureYearMonth>acquiredOn.slice(0,7)) ||
       (printed?.manufactureYear && printed.manufactureYear>acquiredOn.slice(0,4)));
-    const evOutOfRange=mode==='auto' && input.electric && acquiredOn>tax.rules.electricVerifiedThrough;
+    const evOutOfRange=mode==='auto' && input.electric && !tax.electricApplies(acquiredOn);
     if(evConflict || evOutOfRange) input.electric=false;
     const evReview=mode==='auto' && (evFuel || get('electric').checked) && (likely ||
       (valuation?.requiresReview && !valuation.standardSource && !valuation.calculation));
@@ -196,7 +196,7 @@
     if (basis === 'supply' && !input.vatConfirmed && !standardOnly) notes.push('부가세 미확인으로 차대금 전액 적용');
     if (input.stock && input.acquiredOn > tax.rules.inventoryUntil) notes.push('상품용 감면 기간 종료');
     if (evConflict) notes.push('연료·배기량·제작일과 일치하지 않아 전기차 감면을 적용하지 않았습니다.');
-    else if (evOutOfRange) notes.push('취득일이 고시 검증 범위를 벗어나 전기차 감면을 적용하지 않았습니다.');
+    else if (evOutOfRange) notes.push('취득일이 전기차 감면 적용 기간이 아니어서 감면을 적용하지 않았습니다.');
     if (input.lightRelief && input.acquiredOn > tax.rules.lightUntil) notes.push('경형 감면 기간 종료');
     if (!field.value && !s.error) notes.push('금액을 입력하지 않으면 미확인으로 남습니다.');
     setText(hint,notes.join(' · '));
