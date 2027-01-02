@@ -325,7 +325,22 @@
       }
       return resolve(hits);
     }
-    return Object.freeze({match});
+    // The whole printed name, not a prefix of it, as one listed family.
+    function exact(text){
+      const title=key(dash(text)),hits=names.get(title);
+      if(hits?.size!==1)return null;
+      const [make,{groups}]=[...hits][0];
+      return groups.size===1?{make,group:[...groups][0]}:null;
+    }
+    // Korean and English names that the catalogue prints for one family.
+    const pairs=new Map();
+    for(const row of rows){
+      const make=clean(row.make||row.manufacturer_value),group=clean(row.group||row.model_group_value),english=key(row.model_group_eng_name);
+      if(!make||!/^[가-힣]{2,15}$/.test(key(group))||!/^[A-Z]{3,24}$/.test(english))continue;
+      const id=key(group)+'('+english+')';
+      pairs.set(id,pairs.has(id)&&pairs.get(id)!==make+'/'+group?'':make+'/'+group);
+    }
+    return Object.freeze({match,exact,pair:text=>pairs.get(key(text))||''});
   }
   let source,version,index;
   function classify(name,manufacturer=''){
@@ -337,6 +352,68 @@
       index=create(rows);source=db;version=db.version();
     }
     return index.match(name,manufacturer);
+  }
+  // Development codes that open a domestic type code. One family each. The
+  // VIN's maker must agree, because other makers reuse the same letters.
+  const platforms=Object.freeze({
+    현대:{그랜저:['GN','IG','HG','TG'],쏘나타:['DN','LF','YF','NF'],아반떼:['CN','AD','MD'],싼타페:['MX','TM','DM','CM'],투싼:['NX','TL','LM'],
+      팰리세이드:['LX'],코나:['OS','SX'],베뉴:['QX'],스타리아:['US'],스타렉스:['TQ'],포터:['HR'],아이오닉5:['NE'],아이오닉6:['CE']},
+    기아:{카니발:['KA','YP','VQ'],쏘렌토:['MQ','UM','XM'],스포티지:['NQ','QL','SL'],셀토스:['SP'],K5:['DL','JF','TF'],K7:['YG','VG'],K8:['GL'],K9:['RJ','KH'],
+      모닝:['JA'],레이:['TAM'],니로:['SG','DE'],EV6:['CV'],EV9:['MV'],스팅어:['CK'],봉고:['PU']},
+    제네시스:{G70:['IK'],G80:['RG'],G90:['RS'],GV60:['JW'],GV70:['JK'],GV80:['JX']}
+  });
+  // Light trucks and buses that the used-car table leaves out.
+  const work={'포터(PORTER)':'현대/포터','포터II(PORTERII)':'현대/포터','마이티(MIGHTY)':'현대/마이티','카운티(COUNTY)':'현대/카운티','봉고III(BONGOIII)':'기아/봉고'};
+  const workNames={포터:['현대','포터'],포터II:['현대','포터'],봉고III:['기아','봉고'],봉고III1톤:['기아','봉고'],'봉고III1.2톤':['기아','봉고']};
+  const builders={현대:/^KM/,제네시스:/^KM/,기아:/^KN/};
+  const familyOf=name=>{
+    const plain=clean(name).replace(/^(?:현대|기아|제네시스)\s+/u,'');
+    return Object.hasOwn(workNames,key(plain))?workNames[key(plain)].join('/'):work[key(plain)]||'';
+  };
+  // Every family whose development code opens this type code, in any make.
+  function platformOwners(format){
+    const type=key(format||''),owners=[];
+    for(const [make,groups] of Object.entries(platforms))for(const [group,list] of Object.entries(groups))
+      if(list.some(c=>type.startsWith(c)&&type.length>c.length))owners.push(make+'/'+group);
+    return owners;
+  }
+  // The printed name and the printed type code belong to different families.
+  // Only families listed above are judged. Nothing is corrected, only asked.
+  function nameClash(data){
+    if(!data?.model||!data.registrationFormat||data.conflicts?.length)return false;
+    const owners=platformOwners(data.registrationFormat);
+    if(!owners.length)return false;
+    const hit=familyOf(data.model)?null:classify(data.model,data.manufacturer||'')||classify(data.model);
+    const family=familyOf(data.model)||hit?.group&&platforms[hit.make]?.[hit.group]&&hit.make+'/'+hit.group;
+    return !!family&&!owners.includes(family);
+  }
+  // Does a second, separately printed fact support this vehicle name? Returns
+  // false whenever the name is not listed as a whole or the facts disagree.
+  // It never corrects a name and never chooses between similar names.
+  function nameEvidence(data,vin=''){
+    const db=root.SnoteVehicleCatalog,name=data?.model;
+    if(!name||data.conflicts?.length||!db)return false;
+    classify(name,data.manufacturer||'');
+    if(!index||nameClash(data))return false;
+    const number=key(vin),type=key(data.registrationFormat||'');
+    const maker=make=>!!builders[make]&&builders[make].test(number)&&number.length===17&&
+      (!data.manufacturer||key(data.manufacturer)===key(make)||(makerAliases[make]||[]).some(a=>key(a)===key(data.manufacturer)));
+    // Two spellings without digits. One misread letter breaks the pair.
+    const pair=index.pair?.(name)||work[key(name)];
+    if(pair&&maker(pair.split('/')[0]))return true;
+    const plain=name.replace(/^(?:현대|기아|제네시스)\s+/u,''),listed=Object.hasOwn(workNames,key(plain))&&workNames[key(plain)];
+    const found=listed?{make:listed[0],group:listed[1]}:index.exact?.(plain);
+    if(!found||!maker(found.make))return false;
+    const codes=platforms[found.make]?.[found.group]||[],owners=[];
+    for(const [make,groups] of Object.entries(platforms))for(const [group,list] of Object.entries(groups))
+      if(builders[make].test(number)&&list.some(c=>type.startsWith(c)&&type.length>c.length))owners.push(make+'/'+group);
+    return codes.length>0&&owners.length===1&&owners[0]===found.make+'/'+found.group;
+  }
+  // BMW and Mercedes-Benz repeat the type code inside the VIN.
+  function formatInVin(format,vin){
+    // The code as it was read. A mark or a space inside it is a difference.
+    const type=clean(format||''),number=key(vin||'');
+    return /^(?:WB[AS]|WD[BCD]|W1[KNV])/.test(number)&&number.length===17&&/^(?=.*\d)[A-Z0-9]{4,6}$/.test(type)&&number.slice(3,3+type.length)===type;
   }
   // Only a unique catalogue row may supply a trim. No first-row default,
   // manufacture-year inference, or number substitution in a model code.
@@ -636,6 +713,127 @@
     }
     return {reset,compare};
   }
+  // Characters that share an outline at print size. Used only to choose among
+  // values already confirmed on other vehicles, never to rewrite a reading.
+  const outline=text=>key(text).replace(/[.,]+$/,'').replace(/[OQD]/g,'0').replace(/[IL|]/g,'1').replace(/Z/g,'2').replace(/S/g,'5').replace(/G/g,'6').replace(/B/g,'8');
+  function oneApart(a,b){
+    const x=[...a],y=[...b];
+    if(Math.abs(x.length-y.length)>1)return false;
+    let i=0,j=0;
+    while(i<x.length&&x[i]===y[i])i++;
+    while(j<Math.min(x.length,y.length)-i&&x[x.length-1-j]===y[y.length-1-j])j++;
+    return Math.max(x.length,y.length)-i-j===1;
+  }
+  const shapes={
+    seatingCapacity:v=>Number.isInteger(Number(v))&&Number(v)>=1&&Number(v)<=60?Number(v):null,
+    grossWeightKg:v=>Number.isInteger(Number(v))&&Number(v)>=300&&Number(v)<=60000?Number(v):null,
+    maxPayloadKg:v=>Number.isInteger(Number(v))&&Number(v)>=0&&Number(v)<=60000?Number(v):null,
+    displacementCc:v=>Number.isInteger(Number(v))&&Number(v)>=50&&Number(v)<=20000?Number(v):null,
+    fuelType:v=>clean(v).replace(/\s/g,'')||null
+  };
+  const present=v=>v!=null&&v!=='';
+  // Compare one reading with other vehicles of the same approved type. Every
+  // vote is a vehicle this user saved after comparing the original, so an edit,
+  // a withdrawal or a deletion changes the next answer at once. Returns values
+  // to suggest and values to question. It never decides anything by itself.
+  function typeEvidence(input,records){
+    const none={fill:{},replace:{},dispute:[],known:{},count:0};
+    if(!input||input.conflicts?.length||input.restoredVin||!Array.isArray(records))return none;
+    const vin=fullVin(input.vin),plate=plateKey(input.plate),code=clean(input.specManagementNumber||'');
+    const title=titleKey(input.model||''),format=formatKey(input.registrationFormat||''),engine=key(input.engineType||'');
+    const people=new Map(),plates=new Map(),ids=new Set();
+    for(const car of records){
+      const e=car?.registrationEvidence;
+      if(!car?.id||ids.has(car.id)||!reviewedRecord(e))continue;
+      const v=fullVin(car.vin),p=plateKey(car.plate);
+      if(!v||!p||v===vin||p===plate)continue;
+      // One car recorded twice, or two cars sharing a number, prove nothing.
+      if(people.has(v)||plates.has(p)&&plates.get(p)!==v){people.set(v,null);if(plates.has(p))people.set(plates.get(p),null);continue;}
+      ids.add(car.id);plates.set(p,v);
+      people.set(v,{vin:v,code:clean(e.specManagementNumber||''),name:clean(e.name||''),spelled:key(dash(e.name||'')),title:titleKey(e.name||''),
+        printed:clean(car.registrationFormat||e.format||''),format:formatKey(car.registrationFormat||e.format||''),
+        engine:key(e.engineType||''),values:{seatingCapacity:e.seatingCapacity,grossWeightKg:e.grossWeightKg,
+          maxPayloadKg:e.maxPayloadKg,displacementCc:e.displacementCc,fuelType:e.fuel}});
+    }
+    const all=[...people.values()].filter(Boolean);
+    const agreed=(list,read,least=3)=>{
+      const values=list.map(read);
+      return list.length>=least&&values.every(v=>present(v))&&new Set(values.map(v=>String(v))).size===1?values[0]:null;
+    };
+    const result={fill:{},replace:{},dispute:[],known:{},count:0};
+    const reading=code||clean(input.specReading||'');
+    // Two independent printed facts must name the same type. The VIN prefix is
+    // read twice on the device and is required whenever it is available.
+    const same=all.filter(r=>{
+      if(vin&&r.vin.slice(0,8)!==vin.slice(0,8))return false;
+      const sure=(reading&&r.code===reading?1:0)+(format&&r.format===format?1:0)+(title&&r.title===title?1:0);
+      const odd=(format&&r.format!==format?1:0)+(title&&r.title!==title?1:0);
+      return vin?sure>=1&&odd<=1:sure===3;
+    });
+    // An approval number fixes the specification. Without one, only identical
+    // names, formats and VIN prefixes are compared, and only to fill a blank.
+    const exact=reading?same.filter(r=>r.code===reading):[];
+    const alike=same.filter(r=>title&&format&&r.title===title&&r.format===format);
+    const group=exact.length>=3?exact:!code?alike:[];
+    result.count=group.length;
+    for(const [name,shape] of Object.entries(shapes)){
+      const list=group.map(r=>({value:shape(r.values[name])}));
+      const value=agreed(list,r=>r.value),mine=present(input[name])?shape(input[name]):null;
+      if(value==null)continue;
+      if(!present(input[name]))result.fill[name]=value;
+      else if(mine===value)result.known[name]=true;
+      else result.dispute.push({name,value,read:input[name],count:group.length});
+    }
+    if(exact.length>=3){
+      const printed=agreed(exact,r=>r.format),name=agreed(exact,r=>r.title);
+      if(printed){
+        const show=exact[0].printed;
+        if(!present(input.registrationFormat))result.fill.registrationFormat=show;
+        else if(format===printed)result.known.registrationFormat=true;
+        else if(outline(format||input.registrationFormat)===outline(printed))result.replace.registrationFormat=show;
+        else result.dispute.push({name:'registrationFormat',value:show,read:input.registrationFormat,count:exact.length});
+      }
+      if(name&&format&&format===printed){
+        if(!present(input.model))result.fill.model=exact[0].name;
+        // Titles are matched without marks, but only the same spelling, with
+        // every bracket and mark, confirms what was read.
+        else if(agreed(exact,r=>r.spelled)===key(dash(input.model)))result.known.model=true;
+        else if(oneApart(title,name)||oneApart(key(input.model),key(exact[0].name)))result.replace.model=exact[0].name;
+      }
+    }else if(!code&&vin&&title&&format){
+      // Same name, format, VIN prefix and measured values, and one shared code.
+      const near=alike.filter(r=>['grossWeightKg','displacementCc','seatingCapacity'].every(k=>
+        !present(input[k])||shapes[k](r.values[k])===shapes[k](input[k])));
+      const value=near.length===alike.length?agreed(near,r=>r.code):null;
+      if(value&&(!reading||outline(reading)===outline(value)))result.fill.specManagementNumber=value;
+      if(value)result.count=near.length;
+    }else if(code&&!exact.length&&title&&format&&vin){
+      // A code one character away from the only confirmed one, with everything
+      // else identical, is more often a misread digit than a new approval.
+      const value=agreed(alike,r=>r.code);
+      const matches=alike.every(r=>['grossWeightKg','displacementCc','seatingCapacity'].every(k=>
+        shapes[k](r.values[k])===shapes[k](input[k]??null)));
+      if(value&&matches&&oneApart(code,value))result.dispute.push({name:'specManagementNumber',value,read:code,count:alike.length});
+    }
+    // One wrongly confirmed car must not vouch for the next misreading. The
+    // number and the format support each other only when three vehicles of the
+    // same approval agree on both.
+    const agreedFormat=exact.length>=3?agreed(exact,r=>r.format):null;
+    result.codeSeen=!!code&&!!agreedFormat&&(!format||format===agreedFormat);
+    result.formatSeen=!!format&&!!agreedFormat&&format===agreedFormat;
+    // Engine designations fix the displacement across body types.
+    if(/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{4,10}$/.test(engine)){
+      const list=all.filter(r=>r.engine===engine).map(r=>({value:shapes.displacementCc(r.values.displacementCc)}));
+      const value=agreed(list,r=>r.value);
+      if(value!=null&&!result.fill.displacementCc&&!result.dispute.some(d=>d.name==='displacementCc')){
+        if(!present(input.displacementCc)){if(!/^(?:전기|수소)/.test(input.fuelType||''))result.fill.displacementCc=value;}
+        else if(shapes.displacementCc(input.displacementCc)===value)result.known.displacementCc=true;
+        else if(!result.known.displacementCc)
+          result.dispute.push({name:'displacementCc',value,read:input.displacementCc,count:list.length});
+      }
+    }
+    return result;
+  }
   // Rebuild on each comparison from the current user's visible, saved
   // records. Edits, revocations, and deletions cannot leave stale votes.
   // Positions 4–8 describe the vehicle. Position 9 may be a check digit.
@@ -870,5 +1068,5 @@
       /^(?:(?:현대|기아)(?:자동차)?\s*)?(?:포터\s*(?:2|II)|봉고\s*(?:3|III))(?![A-Z0-9])/i.test(clean(name))
       &&!/미니버스|승합/.test(clean(name)));
   }
-  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat,crossCheck,vinPattern,printedModelYear,photoHistory});
+  return Object.freeze({create,classify,detail,enrich,exactRows,excludedTruck,compareFormat,confirmFormat,crossCheck,vinPattern,printedModelYear,photoHistory,typeEvidence,nameEvidence,nameClash,formatInVin});
 });

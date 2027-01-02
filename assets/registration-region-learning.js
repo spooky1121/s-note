@@ -43,6 +43,15 @@
       !seats||!spec||spec.retry<3||spec.score-seats.score<.25)return {};
    return {specFirst:true,samples:Math.min(spec.total,seats.total)};
  }
+ function uncertain(layout,stats){
+   if(layoutOf(layout)==='unknown')return [];
+   const list=[];
+   for(const [cell,key] of [['seats','seatingCapacity'],['spec','specManagementNumber']]){
+     const metric=counts(stats?.[layout]?.[cell]);
+     if(metric&&metric.corrected>=2&&metric.corrected*5>=metric.total)list.push([metric.corrected/metric.total,key]);
+   }
+   return list.sort((a,b)=>b[0]-a[0]).map(([,key])=>key);
+ }
  function same(bridge,ctx){
    const now=bridge?.context?.();
    return !!(ctx?.key&&ctx.canWrite&&ctx.company_id&&ctx.user_id&&now?.canWrite&&
@@ -167,6 +176,8 @@
    return {
      ...methodSession(layout,bridge,ctx),
      order(missing){return same(bridge,ctx)?plan(layout,stats,missing):{};},
+     // Cells this user corrected often enough to deserve a stricter reading.
+     uncertain(){return same(bridge,ctx)?uncertain(layout,stats):[];},
      // Capture only categorical outcomes. The raw image stays on this device.
      // The caller invokes the returned callback only after the car save ACK.
      prepare(file,row,before,read,confirmed){
@@ -191,5 +202,5 @@
      }
    };
  }
- return Object.freeze({begin,plan,outcome});
+ return Object.freeze({begin,plan,uncertain,outcome});
 });

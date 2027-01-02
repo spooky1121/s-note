@@ -52,41 +52,8 @@ async function run(){
   assert.equal(await count(),1,'Saving an inferred family cannot cast another vote');
   await p.evaluate(()=>{window.__readPlate=cars[1].plate;return snote334AnalyzeSavedRegistration();});
   assert.equal(await count(),1,'A conflicting identifier cannot record a sample');
-  await p.evaluate(async()=>{
-   await closeVehicle({discard:true,animate:false});
-   await navigate('buy');
-   window.__readPlate='';
-  });
-  const wizard=async()=>{
-   await p.evaluate(()=>{
-    openAutoRegistration();
-    const dt=new DataTransfer(),el=document.getElementById('zc-auto-reg-file');
-    dt.items.add(new File([syntheticDocument],'mock.png',{type:'image/png'}));
-    el.files=dt.files;
-    el.dispatchEvent(new Event('change',{bubbles:true}));
-   });
-   await p.waitForFunction(()=>!zc77Busy&&snote200LastMode==='google');
-  };
-  await wizard();
-  await p.evaluate(()=>continueAutoRegistration());
-  assert.deepEqual(await values('new'),['현대','그랜저','','']);
-  assert.equal(await count(),2,'Proceeding must reuse the comparison');
-  assert.deepEqual(await p.evaluate(()=>__formatChecks[1]),['QA20-X',false,null,false]);
-  await p.evaluate(()=>closeAdd());
-  title='쏘렌토';
-  await wizard();
-  await p.evaluate(()=>continueAutoRegistration());
-  assert.deepEqual(await values('new'),['','','',''],'Conflicting family evidence blocks a name-only fallback');
-  assert.equal(await count(),3);
-  await p.evaluate(()=>closeAdd());
-  title='';
-  await wizard();
-  await p.locator('#zc-auto-reg-registrationFormat').fill('QA20-Y');
-  await p.evaluate(()=>continueAutoRegistration());
-  assert.deepEqual(await values('new'),['','','',''],'Edited format invalidates the previous answer');
-  assert.equal(await count(),4);
-  assert.equal(calls,5);
-  console.log('PASS verified detail draft, save without feedback, identifier mismatch, wizard reuse, conflict and edited format');
+  assert.equal(calls,2);
+  console.log('PASS verified detail draft, save without feedback, identifier mismatch');
  }finally{await finish(f);}
 }
 (async()=>{

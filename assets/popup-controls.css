@@ -21,11 +21,11 @@
  #snote-calculator-panel{overflow:visible!important;max-width:calc(100vw - 56px)!important}
  #zoom-overlay.snote-popup-overlay .snote-popup-frame{width:min(1100px,100%)}
  .snote-zoom-body{position:relative;max-height:calc(100dvh - 56px);overflow:auto}
- #snote201-image-zoom .snote201-zoom-toolbar, #zoom-overlay .zoom-toolbar{position:sticky;inset:auto;top:0;display:flex;justify-content:flex-end}
+ #zoom-overlay .zoom-toolbar{position:sticky;inset:auto;top:0;display:flex;justify-content:flex-end}
  #zoom-overlay #zoom-image{max-height:calc(100dvh - 110px);max-width:100%}
 }
 @media print{.snote-popup-close,.snote-pagination{display:none!important}.snote-popup-frame{display:contents}}
 
-@media screen{.mobile-drawer-header button.snote-popup-close{inset:14px 14px auto auto!important}#snote201-image-zoom img{max-width:100%;max-height:calc(100dvh - 110px)}.snote-popup-native-body>iframe{min-height:100%}}
+@media screen{.mobile-drawer-header button.snote-popup-close{inset:14px 14px auto auto!important}.snote-popup-native-body>iframe{min-height:100%}}
 
 @media screen{.snote-calculator-content{max-height:var(--snote-calculator-body-height,calc(100dvh - 150px));overflow:auto}}

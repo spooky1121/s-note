@@ -56,7 +56,9 @@ async function install(p){
      await new Promise(requestAnimationFrame);
      return {model:'Model Y Long Range',registrationFormat:'003',manufactureYearMonth:'2024-11',
        taxEvidence:{...(state.orders.length===3?{seatingCapacity:5,specManagementNumber:'070-2-00006-0015-1221'}:{}),
-         modelYear:'2025',vehicleType:'중형 승용',fuelType:'전기',usage:'자가용'}};
+         // One consistent year on the whole page: made, model and first
+         // registration in 2024, as the tenth VIN character (R) says too.
+         modelYear:'2024',firstRegistrationDate:'2024-12-03',vehicleType:'중형 승용',fuelType:'전기',usage:'자가용'}};
    };
    new Function('location','SnoteRegistrationCrop','snote334RecognizeVisionFields',source)(
      {origin:'https://s-note.kr'},crop,vision);

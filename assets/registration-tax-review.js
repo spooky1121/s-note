@@ -1,49 +1,50 @@
-// The existing registration controls own the editable name, format and date.
+// The form that opens this review owns the editable name, format and date.
 // Keep only the extra vehicle attributes in memory until the file changes.
 (() => {
   'use strict';
-  const by = id => document.getElementById('zc-auto-reg-' + id);
-  const fields = by('overlay')?.querySelector('.zc71-fields');
-  if (!fields || window.SnoteRegistrationTaxReview) return;
+  if (window.SnoteRegistrationTaxReview) return;
 
   function create(fields,by,prefix) {
   const panel = document.createElement('section');
   panel.id = prefix+'tax-review';
   panel.setAttribute('aria-labelledby',prefix+'tax-title');
   panel.innerHTML = [
-    '<h3 id="zc-auto-reg-tax-title">매입취득세 대조 <span>수동 확인 필요</span></h3>',
-    '<p id="zc-auto-reg-tax-sources"></p>',
-    '<p id="zc-auto-reg-tax-count"  role="status"></p>',
+    '<h3 id="@@tax-title">매입취득세 대조 <span>수동 확인 필요</span></h3>',
+    '<p id="@@tax-sources"></p>',
+    '<p id="@@tax-count"  role="status"></p>',
     '<p>기준가격 조회에는 차종·국산/외산·제작사·차명·형식·연료원을 사용합니다. 등록증에 없는 정보는 비워 두세요.</p>',
     '<div class="tax-review-fields">',
-    '<label>차종<select id="zc-auto-reg-tax-category"><option value="">선택</option>',
+    '<label>차종<select id="@@tax-category"><option value="">선택</option>',
     '<option value="passenger">승용</option><option value="lightPassenger">경승용</option>',
     '<option value="van">승합</option><option value="lightVan">경승합</option>',
     '<option value="truck">화물</option><option value="lightTruck">경화물</option>',
     '<option value="special">특수</option><option value="motorcycle">이륜</option></select></label>',
-    '<label>국산/외산<select id="zc-auto-reg-tax-origin"><option value="">선택</option>',
+    '<label>국산/외산<select id="@@tax-origin"><option value="">선택</option>',
     '<option value="domestic">국산</option><option value="imported">외산</option></select></label>',
-    '<label>제작사<input id="zc-auto-reg-tax-make" maxlength="70" autocomplete="off"></label>',
-    '<label>연료원<input id="zc-auto-reg-tax-fuel" maxlength="40" autocomplete="off"></label>',
-    '<label>용도<select id="zc-auto-reg-tax-use"><option value="">선택</option>',
+    '<label>제작사<input id="@@tax-make" maxlength="70" autocomplete="off"></label>',
+    '<label>연료원<input id="@@tax-fuel" maxlength="40" autocomplete="off"></label>',
+    '<label>용도<select id="@@tax-use"><option value="">선택</option>',
     '<option value="private">비영업용</option><option value="business">영업용</option></select></label>',
-    '<label>최초 제작연도<input id="zc-auto-reg-tax-manufactureYear" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>',
-    '<label>모델연도<input id="zc-auto-reg-tax-modelYear" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>',
-    '<label class="tax-review-wide">최초등록일<input type="date" id="zc-auto-reg-tax-firstRegistrationDate" min="1900-01-01" max="2099-12-31" autocomplete="off"></label>',
-    '<label>원동기 형식<input id="zc-auto-reg-tax-engineType" maxlength="20" autocomplete="off"></label>',
-    '<label>승차정원 (명)<input id="zc-auto-reg-tax-seatingCapacity" inputmode="numeric" maxlength="2" autocomplete="off"></label>',
-    '<label>최대적재량 (kg)<input id="zc-auto-reg-tax-maxPayloadKg" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
-    '<label>배기량 (cc)<input id="zc-auto-reg-tax-displacementCc" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
-    '<label>차량총중량 (kg)<input id="zc-auto-reg-tax-grossWeightKg" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
-    '<label class="tax-review-wide">제원관리번호<input id="zc-auto-reg-tax-specManagementNumber" maxlength="22" autocomplete="off" spellcheck="false"></label>',
-    '</div><label id="zc-auto-reg-tax-conflict" hidden><input id="zc-auto-reg-tax-resolved" type="checkbox"> 등록증에서 서로 다른 값이 감지됐습니다. 원본 대조와 직접 수정을 마쳤습니다.</label><p id="zc-auto-reg-tax-zero" hidden>최대적재량이 0kg으로 보입니다. 원본을 확인하고 직접 입력하세요.</p><p id="zc-auto-reg-tax-note"  role="status"></p>'
-  ].join('').replaceAll('zc-auto-reg-',prefix);
+    '<label>최초 제작연도<input id="@@tax-manufactureYear" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>',
+    '<label>모델연도<input id="@@tax-modelYear" inputmode="numeric" maxlength="4" placeholder="YYYY" autocomplete="off"></label>',
+    '<label class="tax-review-wide">최초등록일<input type="date" id="@@tax-firstRegistrationDate" min="1900-01-01" max="2099-12-31" autocomplete="off"></label>',
+    '<label>원동기 형식<input id="@@tax-engineType" maxlength="20" autocomplete="off"></label>',
+    '<label>승차정원 (명)<input id="@@tax-seatingCapacity" inputmode="numeric" maxlength="2" autocomplete="off"></label>',
+    '<label>최대적재량 (kg)<input id="@@tax-maxPayloadKg" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
+    '<label>배기량 (cc)<input id="@@tax-displacementCc" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
+    '<label>차량총중량 (kg)<input id="@@tax-grossWeightKg" inputmode="numeric" maxlength="5" autocomplete="off"></label>',
+    '<label class="tax-review-wide">제원관리번호<input id="@@tax-specManagementNumber" maxlength="22" autocomplete="off" spellcheck="false"></label>',
+    '</div><label id="@@tax-conflict" hidden><input id="@@tax-resolved" type="checkbox"> 등록증에서 서로 다른 값이 감지됐습니다. 원본 대조와 직접 수정을 마쳤습니다.</label><p id="@@tax-zero" hidden>최대적재량이 0kg으로 보입니다. 원본을 확인하고 직접 입력하세요.</p><p id="@@tax-note"  role="status"></p>'
+  ].join('').replaceAll('@@',prefix);
   fields.after(panel);
   const control = key => by('tax-' + key);
   const year = raw => /^(?:19|20)\d{2}$/.test(raw) ? String(raw) : '';
   const printedYear = () => year(by('manufactureYearMonth').value.slice(0,4));
   const text = (raw, size) => typeof raw === 'string' && raw.length <= size ? raw.trim() : '';
   const touched = new Set();
+  const compared = {category:'차종', origin:'국산/외산', use:'용도', manufactureYear:'최초 제작연도', modelYear:'모델연도',
+    firstRegistrationDate:'최초등록일', specManagementNumber:'제원관리번호', seatingCapacity:'승차정원',
+    maxPayloadKg:'최대적재량', displacementCc:'배기량', grossWeightKg:'총중량'};
   const ranges = {seatingCapacity:[1,60], maxPayloadKg:[0,60000], displacementCc:[50,20000], grossWeightKg:[300,60000]};
   function measured(value, [min,max]) {
     if (typeof value === 'string' && /^\d{1,5}$/.test(value)) value = Number(value);
@@ -119,11 +120,20 @@
       /^[1-9][A-HJ-NPR-Z]\d-2-\d{5}-\d{4}-4[1-4]\d{2}$/.test(values.specManagementNumber)
       ? values.specManagementNumber : '';
     if(trailerCode)values.seatingCapacity=0;
+    // A typed value always stays. Report where the photo reads differently so
+    // the caller can ask for the original. Names and fuels have many accepted
+    // spellings, so only codes, dates, counts and fixed choices are compared.
+    const kept=[];
     for (const [key, value] of Object.entries(values)) {
       const input = control(key);
-      if (!touched.has(input)) input.value = value;
+      if (!touched.has(input)) { input.value = value; continue; }
+      if (key==='manufactureYear' && !year(e.manufactureYear)) continue;
+      const label=compared[key], same=x=>String(x).normalize('NFKC').replace(/\s/g,'').toUpperCase();
+      if (label && value!=='' && input.value.trim() && same(input.value)!==same(value))
+        kept.push({input, label, read:input.tagName==='SELECT' ? [...input.options].find(o=>o.value===value)?.textContent||value : String(value)});
     }
     note();
+    return kept;
   }
   function reset({keepEdits=false}={}) {
     if(!keepEdits)touched.clear();
@@ -165,5 +175,5 @@
   }
   return Object.freeze({panel,reset,populate,read,confirmed});
   }
-  window.SnoteRegistrationTaxReview = Object.freeze({...create(fields,by,'zc-auto-reg-'),create});
+  window.SnoteRegistrationTaxReview = Object.freeze({create});
 })();

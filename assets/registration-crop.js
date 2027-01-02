@@ -3214,13 +3214,25 @@
     return {canvas,cols,shift,step};
   }
 
+  // A photo stopped before transmission. The table lines decide both where the
+  // vehicle cells are and where the owner's cells begin, so one picture fixes it.
+  const issues=new WeakMap();
+  function advice(file){
+    const size=file&&typeof file==='object'&&issues.get(file);
+    if(!size)return '';
+    return '등록증 표의 선과 개인정보 경계를 확인하지 못해 사진을 전송하지 않았습니다. 등록증을 한 장만 펴 놓고 네 모서리와 표의 선이 모두 보이게, 그림자 없이 다시 찍거나 직접 입력하세요.'+
+      (size<1000?' 사진이 작습니다. 화면을 캡처한 것이면 원본 사진을 선택하세요.':'');
+  }
   async function compose(file,audit,active){
     const bitmap=await createImageBitmap(file), canvas=document.createElement('canvas');
     try{
       if(!active())return null;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});
       const plan=locate(bitmap,canvas,ctx,true,!audit);
-      if(!plan||!active())return null;
+      if(!active())return null;
+      // Kept until a masked crop exists, so any stop below can be explained.
+      if(file&&typeof file==='object')issues.set(file,Math.max(bitmap.width,bitmap.height));
+      if(!plan)return null;
 
       // Keep each labelled row intact. Stack with white gutters so Vision
       // cannot read a neighbouring cell from another strip on the same line.
@@ -3321,6 +3333,7 @@
       }
       if(audit)return {blob};
       masked.add(blob);
+      issues.delete(file);
       return {blob,hasSpecs:!!spec,layout:spec?.layout||(spec?.dividersY?.length===5?'legacy':'unknown'),identifiers:(live,format,missing)=>verifyIdentity(file,plan,null,live,null,format,missing),
         verify:(expected,live,observed)=>verifyIdentity(file,plan,expected||{},live,observed)};
     }finally{bitmap.close();canvas.width=canvas.height=0;}
@@ -3435,7 +3448,7 @@
   window.SnoteRegistrationCrop=Object.freeze({choose,checkDigit:vinDigitAgrees,
     // Geometry only. Local recognition never grants OCR transmission permission.
     layout:blob=>proposed.has(blob)?layouts.get(blob):undefined,
-    purchase:(file,active)=>compose(file,false,active),
+    purchase:(file,active)=>compose(file,false,active),advice,
     masked:blob=>masked.delete(blob),
     async propose(file){
       const ticket=epoch;

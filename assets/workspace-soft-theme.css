@@ -144,7 +144,7 @@
  #snote-profile-dialog .snote-profile-panel,#snote-purchase-columns,#snote-vehicle-sharing {border-radius:14px!important}
  #vehicle-overlay .vehicle-modal>.vehicle-header,#overlay .modal>.modal-top,
  #zc72-sale-modal .zc72-head,#snote-profile-dialog .snote-profile-head {border-color:#edf0f3!important;box-shadow:none!important}
- #overlay,#vehicle-overlay,#zc-auto-reg-overlay,#status-overlay,#zc72-sale-modal {background-color:#192c4138!important;backdrop-filter:blur(2px)}
+ #overlay,#vehicle-overlay,#status-overlay,#zc72-sale-modal {background-color:#192c4138!important;backdrop-filter:blur(2px)}
  #snote-purchase-columns::backdrop,#snote-vehicle-sharing::backdrop {background:#192c4138!important;backdrop-filter:blur(2px)}
  #overlay .btn-primary:not(:disabled),#status-overlay .status-confirm-card:not(.cancel-mode) .btn-primary:not(:disabled) {background:#0096fe!important;border-color:#0096fe!important;color:#192c41!important;border-radius:10px;box-shadow:none!important}
  #overlay .btn-ghost,#status-overlay .btn-ghost {border-color:#e7ecf1!important;border-radius:10px;box-shadow:none!important}

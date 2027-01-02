@@ -3,8 +3,8 @@
   'use strict';
   if (typeof module === 'object' && module.exports) module.exports = create;
   else window.SnoteQuoteTransferUI = create(document,
-    () => import('./quote-transfer.mjs?v=2.421'),
-    () => import('./quote-registry.mjs'));
+    () => import('./quote-transfer.mjs?v=2.425'),
+    () => import('./quote-registry.mjs?v=2.425'));
 })(function createQuoteTransferUI(document, loadTax, loadRules) {
   'use strict';
   const get = id => document.getElementById(id);
@@ -40,6 +40,7 @@
     ],'전기차 목록은 고객 취득일, 공채는 이전등록일로 대조합니다. 제원과 적용 기간 및 감면 기준이 모두 확정된 경우에만 차감합니다.']
   ];
   const lookupFields = new Set(['acquiredOn','category','use','origin','make','name','format','model','fuel','manufactureYearMonth','manufactureYear','modelYear','history','priorUse','annualUses','legalException']);
+  const costKeys = ['stamp','insurance','platefee','sellingfee','fee'];
   let session = null;
 
   function prefill(car, identity, saleWon) {
@@ -282,11 +283,7 @@
       (comparison.assessment.ok ? ' · 등록 기준 참고액 ' + money(comparison.assessment.taxWon) : '');
     s.notes.bond.textContent = '공채 매입액 ' + money(values.bondWon) + ' · ' + guides.bondWon +
       (comparison.bankCost.costWon != null ? ' · 은행 비용 참고액 ' + money(comparison.bankCost.costWon) : '');
-    const projection = !Object.hasOwn(s.manual,'taxWon') && eco.projection;
-    s.notes.eco.textContent = projection ?
-      projection.asOf+' 고시 목록 기준 감면 후 예상 취득세 '+money(projection.taxWon)+
-      ' · 실제 취득일에 다시 확인하세요. 견적 합계에는 감면을 적용하지 않았습니다.' :
-      eco.dateConflict || eco.pendingComparison ? eco.reason :
+    s.notes.eco.textContent = eco.dateConflict || eco.pendingComparison ? eco.reason :
       eco.status === unknown ? '' : '전기차 감면 ' + eco.status + ' · ' + eco.reason;
     s.snapshot = {
       ...values, comparison, saleWon:basis.saleWon, evStatus:eco.status, guides, basis, estimated, manual:{...s.manual},
@@ -324,12 +321,45 @@
   }
 
   function isEvReliefLabel(value) {
-    const key = String(value || '').normalize('NFKC').replace(/\s+/gu,'');
-    return /^(?:전기(?:자동)?차|EV)(?:취득세)?감면(?:액|금액)?$/iu.test(key);
+    // Ignore brackets and an amount written into the name, such as
+    // '전기차 감면 90만원' or '전기차 감면(취득세)'.
+    const key = String(value || '').normalize('NFKC').replace(/[\s()[\]·:]+/gu,'')
+      .replace(/[-−]?\d[\d,.]*(?:만|천)?원?$/u,'');
+    return /^(?:전기(?:자동|승용)?차|EV)(?:취득세|세금|세액)?감면(?:액|금액|분|세액|취득세)?$/iu.test(key);
   }
   function manualEV() {
-    return ['stamp','insurance','platefee','sellingfee','fee'].some(key =>
+    return costKeys.some(key =>
       isEvReliefLabel(get('quote-'+key+'-label')?.value));
+  }
+  // Editing aid only. The printed 7% line and every total stay as they are.
+  // Both sides carry the same EV relief, so only the rate and base differ.
+  function taxGap() {
+    const q = session?.snapshot, registered = q?.comparison?.assessment;
+    if (!registered?.ok || !Number.isSafeInteger(q.tax.grossWon) || Object.hasOwn(q.manual,'taxWon')) return null;
+    let reliefWon = q.tax.discountWon ? session.engine.evQuoteCapWon(q.basis.acquiredOn) : 0;
+    if (session.manualEV) {
+      reliefWon = 0;
+      for (const key of costKeys) {
+        if (!isEvReliefLabel(get('quote-'+key+'-label')?.value)) continue;
+        const digits = String(get('quote-'+key)?.value || '').replace(/\D/g,'');
+        if (!digits) return null; // The missing amount has its own notice.
+        reliefWon += Number(digits);
+      }
+    }
+    const after = won => Math.max(0,won-reliefWon);
+    const quoteWon = after(q.tax.grossWon), registeredWon = after(registered.taxWon);
+    const differenceWon = registeredWon-quoteWon;
+    // The quote rounds to 1 won and the tax drops amounts under 10 won. Skip
+    // that step alone, by applying the tax rounding to the quote's own 7%.
+    const rounded = Number(BigInt(q.saleWon)*BigInt(q.tax.ratePercent)/1000n*10n);
+    if (!differenceWon || after(rounded) === registeredWon) return null;
+    const causes = [];
+    if (registered.ratePercent !== q.tax.ratePercent)
+      causes.push((use[q.basis.use] || '')+' '+(categories[q.basis.category] || '')+' 세율 '+registered.ratePercent+'%');
+    if (registered.baseSource === 'standard') causes.push('매매가보다 높은 시가표준액 '+format(registered.baseWon)+'원');
+    else if (registered.vatWon) causes.push('증빙 부가세 '+format(registered.vatWon)+'원 제외');
+    return Object.freeze({quoteWon,registeredWon,differenceWon,reliefWon,causes:Object.freeze(causes),
+      light:String(q.basis.category).startsWith('light')});
   }
   function syncDeduction() {
     if (!session || session.manualEV === manualEV()) return;
@@ -401,5 +431,5 @@
     session.controls.saleWon.value = format(won);
     changed(session,'saleWon');
   }
-  return Object.freeze({start,setSale,reset,isEvReliefLabel,syncDeduction,snapshot:() => session?.snapshot ?? null});
+  return Object.freeze({start,setSale,reset,isEvReliefLabel,taxGap,syncDeduction,snapshot:() => session?.snapshot ?? null});
 });

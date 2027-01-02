@@ -79,7 +79,7 @@ async function overlayRoots(f){
  const p=f.page;
  // Mount each existing overlay in its empty/clean state. Its actual X handler
  // must be reached even when popup-controls moved that X outside the role card.
- for(const id of ['overlay','zc-dashboard-gate','zc-auto-reg-overlay','zc182-finance-overlay','zc80-unlock','status-overlay','ps-confirm-overlay','quote-overlay','contract-overlay','zc76-receipt-overlay','zc72-sale-modal','zoom-overlay','snote201-image-zoom']){
+ for(const id of ['overlay','zc-dashboard-gate','zc182-finance-overlay','zc80-unlock','status-overlay','ps-confirm-overlay','quote-overlay','contract-overlay','zc76-receipt-overlay','zc72-sale-modal','zoom-overlay']){
   await p.evaluate(async id=>{if(id==='zoom-overlay'){await SnoteVehicleImageViewer.open({src:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="80" height="60" fill="green"/></svg>',isCurrent:()=>true});return;}const e=document.getElementById(id);e.hidden=false;e.classList.add('open');e.setAttribute('aria-hidden','false');},id);await depth(p,1);
   await back(p);await depth(p,0);await current(p,'buy');
   await p.locator('#'+id).waitFor({state:'hidden'});

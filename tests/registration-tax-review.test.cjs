@@ -5,28 +5,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('./encar/node_modules/jsdom');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const html = read('index.html');
-const dialog = html.slice(html.indexOf('<div id="zc-auto-reg-overlay"'), html.indexOf('<div id="snote201-image-zoom"'));
+// The form that opens a review owns these fields.
+const dialog = '<div class="fields">' + ['plate','model','year','vin','registrationFormat','manufactureYearMonth']
+  .map(key => '<input data-field id="form-' + key + '"' + (key === 'manufactureYearMonth' ? ' type="month"' : '') + '>').join('') + '</div>';
 const script = read('assets/registration-tax-review.js');
 
-// Existing dialog markup only. No uploads, calls, storage or embedded scripts.
+// Plain form markup only. No uploads, calls, storage or embedded scripts.
 function fixture(t, url) {
   const {window} = new JSDOM(dialog, {url, runScripts:'outside-only'});
   t.after(() => window.close());
   window.eval(script);
-  const field = key => window.document.getElementById('zc-auto-reg-' + key);
+  const field = key => window.document.getElementById('form-' + key);
   const type = (key, value) => {
     field(key).value = value;
     field(key).dispatchEvent(new window.Event('input', {bubbles:true}));
   };
-  return {window, api:window.SnoteRegistrationTaxReview, field, type};
+  const api = window.SnoteRegistrationTaxReview.create(window.document.querySelector('.fields'), field, 'form-');
+  return {window, api, field, type};
 }
 
 test('the original controls provide current model and format, and no extra copies are added', t => {
   const {api, type, window} = fixture(t);
   window.eval(script);
-  assert.equal(window.document.querySelectorAll('#zc-auto-reg-tax-review').length, 1);
-  assert.equal(window.document.querySelectorAll('[data-zc-ocr-field]').length, 6);
+  assert.equal(window.document.querySelectorAll('#form-tax-review').length, 1);
+  assert.equal(window.document.querySelectorAll('[data-field]').length, 6);
   api.populate({vehicleType:'중형 승용', origin:'외산', manufacturer:'TESLA', model:'RWD', registrationFormat:'03',
     modelYear:'2025', manufactureYear:'2024', firstRegistrationDate:'2026-01-03', fuelType:'전기',
     usage:'자가용', engineType:'3D3', seatingCapacity:5, maxPayloadKg:0, unrelated:'excluded'});
@@ -151,45 +153,6 @@ test('a third-position importer letter survives review without converting simila
     assert.equal(api.read().specManagementNumber,'');
     assert.equal(field('tax-specManagementNumber').getAttribute('aria-invalid'),'true');
   }
-});
-
-test('wizard assistance survives photo removal without making the empty inline review tax evidence', t => {
-  const {window} = fixture(t, 'https://s-note.kr');
-  const panel = window.document.createElement('div');
-  panel.id = 'overlay';
-  panel.className = 'open';
-  panel.innerHTML = '<div class="purchase-registration-vehicle-grid"></div>' +
-    ['year','plate','vin','registration-format','manufacture-year-month'].map(id => '<input id="new-'+id+'">').join('');
-  window.document.body.append(panel);
-  Object.assign(window, {
-    currentUser:{role:'dealer'}, snote220RegistrationSession:1, zcAutoRegPendingFile:null,
-    SnotePurchaseRegistration:{mode:()=>'purchase', isPending:()=>false, isSaving:()=>false},
-    snote98Choice:()=>'', updateAddSummary(){},
-    SnotePurchaseTax:{prefill(){assert.fail('an empty inline review must preserve wizard valuation');}}
-  });
-  window.eval(read('assets/purchase-document.js'));
-  const doc = window.SnotePurchaseDocument;
-  doc.start(panel,true);
-  doc.offer({size:1},true);
-  const format = panel.querySelector('#new-registration-format');
-  format.value = 'TEST';
-  for (const remove of [false,true]) {
-    if (remove) panel.querySelector('[data-doc="remove"]').click();
-    assert.equal(format.value,'TEST');
-    assert.equal(doc.validate(),undefined);
-    assert.equal(doc.facts(),null);
-    assert.deepEqual({...doc.facts({forSave:true})},{assisted:true});
-    assert.equal(doc.independent({}),false);
-  }
-  const fuel = panel.querySelector('#purchase-doc-tax-fuel');
-  fuel.value = '전기';
-  fuel.dispatchEvent(new window.Event('input',{bubbles:true}));
-  assert.equal(doc.facts({forSave:true}).assisted,true);
-  assert.equal(doc.facts({forSave:true}).fuel,'전기');
-  doc.start(panel,true);
-  doc.offer({size:1},false);
-  assert.equal(doc.facts({forSave:true}),null);
-  assert.equal(doc.independent({}),true);
 });
 
 test('printed trailer zero is a review-only mark, never passenger evidence', t => {

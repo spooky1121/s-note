@@ -396,7 +396,10 @@ test('the opt-in response uses the same authorized Vision call and never changes
   const ordinary = await invoke();
   assert.equal(Object.hasOwn(ordinary, 'taxEvidence'), false);
   assert.deepEqual(await invoke('0'), ordinary);
-  const {taxEvidence, ...existing} = await invoke('1');
+  const {taxEvidence, cellCheck, ...existing} = await invoke('1');
+  // A text-only answer has no positions. The device is told so explicitly.
+  assert.deepEqual(cellCheck, {cells:{}, blanks:{}});
+  assert.equal(Object.hasOwn(ordinary, 'cellCheck'), false);
   assert.deepEqual(existing, ordinary);
   assert.deepEqual(taxEvidence, expected);
   assert.equal(calls.length, 9);

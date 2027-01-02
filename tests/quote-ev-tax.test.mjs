@@ -27,18 +27,18 @@ for(let pass=0;pass<5;pass++){
   }
  }
  for(const [patch,status] of [
-  [{quoteOn:'2028-01-01'},'catalog-review'],[{quoteOn:'2026-12-17'},'catalog-review'],
-  [{quoteOn:'2027-01-02'},'catalog-review'],[{quoteOn:'2029-12-31'},'catalog-review'],[{quoteOn:'2030-01-01'},'law-review'],[{quoteOn:'2026-02-30'},'invalid'],[{catalog:null},'catalog-review'],[{catalog:{...catalog,reviewed:false}},'catalog-review'],
+  [{quoteOn:'2028-01-01'},'estimate'],[{quoteOn:'2026-12-17'},'catalog-review'],
+  [{quoteOn:'2027-01-02'},'estimate'],[{quoteOn:'2029-12-31'},'estimate'],[{quoteOn:'2030-01-01'},'law-review'],[{quoteOn:'2026-02-30'},'invalid'],[{catalog:null},'catalog-review'],[{catalog:{...catalog,reviewed:false}},'catalog-review'],
   [{identity:{...specs,make:'테슬라',group:'Model 3',grade:'롱레인지'}},'estimate'],[{identity:{...specs,make:'테슬라',group:'모델 Y',grade:'Long Range',efficiency:5.4,rangeKm:511,tires:'255/45R19'}},'estimate'],[{identity:{make:'기아',model:'EV3 롱레인지 2WD',efficiency:5.4,voltage:343,capacity:237,rangeKm:501,drive:'전륜구동',tires:'215/60R17'}},'estimate'],
-  [{identity:{make:'기아',model:'니로'}},'not-listed'],[{identity:{make:'기아',model:'레이 EV (4인승)'}},'not-listed'],[{identity:{make:'현대',model:'포터II 일렉트릭'}},'not-listed'],[{identity:{make:'현대',model:'G80'}},'not-listed'],[{identity:{make:'테슬라',model:'Model S 90D'}},'identity-review'],[{identity:{make:'테슬라',model:'Model S Plaid'}},'identity-review'],[{identity:{...input.identity,vehicleType:'화물'}},'scope-review'],[{identity:{make:'BMW',model:'320i'}},'not-listed'],[{identity:{make:'테슬라',model:'Model 3'}},'not-listed'],[{manualDeduction:true},'manual'],[{baseWon:-1},'invalid']
+  [{identity:{make:'기아',model:'니로'}},'identity-review'],[{identity:{make:'기아',model:'레이 EV (4인승)'}},'not-listed'],[{identity:{make:'현대',model:'포터II 일렉트릭'}},'not-listed'],[{identity:{make:'현대',model:'G80'}},'identity-review'],[{identity:{make:'테슬라',model:'Model S 90D'}},'identity-review'],[{identity:{make:'테슬라',model:'Model S Plaid'}},'identity-review'],[{identity:{...input.identity,vehicleType:'화물'}},'scope-review'],[{identity:{make:'BMW',model:'320i'}},'not-listed'],[{identity:{make:'테슬라',model:'Model 3'}},'not-listed'],[{manualDeduction:true},'manual'],[{baseWon:-1},'invalid']
  ]){
   const r=quoteEvTax({...input,...patch});check(()=>{assert.equal(r.status,status,Object.keys(patch).join(','));if(status!=='estimate'){assert.equal(r.netWon,null);assert.equal(r.discountWon,0);}});
  }
 }
 console.log('PASS',n,'case groups; official catalog, repeated arithmetic and matching');
 
-// The statute is verified through 2029. A future legal cap by itself does
-// not prove that this vehicle will be in the applicable ministry notice.
+// The listed notice applies until another one replaces it, within the
+// statutory caps through 2029.
 const car={...specs,make:'테슬라',name:'Model 3 Long Range',category:'passenger',use:'private',
   fuel:'전기',technology:'BEV',cc:0,acquiredOn:'2027-01-01',transferDate:'2027-03-15'};
 const lookup=v=>registry.matchEco({...v,model:v.name,transferDate:v.acquiredOn});
@@ -47,12 +47,12 @@ function relief(patch={},gross=2800000,manual=false,version=manifest.eco){
  return quoteRelief(v,lookup(v),gross,manual,version);
 }
 for(const [acquiredOn,cap,applied] of [
- ['2026-12-31',1400000,1400000],['2027-01-01',900000,900000],['2027-01-02',900000,0],
- ['2027-12-31',900000,0],['2028-01-01',700000,0],['2029-12-31',700000,0],['2030-01-01',0,0],
+ ['2026-12-31',1400000,1400000],['2027-01-01',900000,900000],['2027-01-02',900000,900000],
+ ['2027-12-31',900000,900000],['2028-01-01',700000,700000],['2029-12-31',700000,700000],['2030-01-01',0,0],
  ['2027-02-29',0,0],['',0,0]
 ]){
  assert.equal(engine.evQuoteCapWon(acquiredOn),cap);
- assert.equal(relief({acquiredOn}).discountWon,applied);
+ assert.equal(relief({acquiredOn,transferDate:acquiredOn}).discountWon,applied);
  assert.equal(quoteEvTax({...input,acquiredOn}).discountWon,applied);
 }
 assert.equal(40000000*7/100-relief().discountWon,1900000);

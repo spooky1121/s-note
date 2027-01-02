@@ -12,11 +12,9 @@
  button.snote-chat-close::before{display:none!important}
  .snote-popup-overlay .snote-popup-frame>button.snote-popup-close,
  #vehicle-overlay .vehicle-detail-frame>button.detail-close,
- :is(#overlay,#zc-auto-reg-overlay,#zc182-finance-overlay) .snote-popup-frame>button.snote-popup-close,
+ :is(#overlay,#zc182-finance-overlay) .snote-popup-frame>button.snote-popup-close,
  #snote-calculator-panel>button.snote-popup-close{inset:4px auto auto 4px!important}
  #overlay .snote-popup-card .modal-top,
- #zc-auto-reg-overlay .zc71-modal-header,
- #zc-auto-reg-overlay .zc71-wizard-header,
  #zc182-finance-overlay .zc182-modal-head{padding-left:52px!important;padding-right:16px!important}
  #snote-calculator-panel .snote-calculator-heading{padding-left:40px}
  #mobile-drawer .mobile-drawer-header{position:relative;padding-left:52px}
@@ -25,9 +23,9 @@
  html:not([data-embedded="true"]) .income-heading{padding-left:44px}
  .search-header{padding-left:52px}
  #zc85-postcode-overlay .zc85-postcode-head{padding-right:52px!important}
- :is(#zoom-overlay .zoom-toolbar,#snote201-image-zoom .snote201-zoom-toolbar){min-height:50px;box-sizing:border-box;padding:10px 52px 10px 12px!important;align-items:center;background:#fff!important;color:#4b4b50!important}
+ #zoom-overlay .zoom-toolbar{min-height:50px;box-sizing:border-box;padding:10px 52px 10px 12px!important;align-items:center;background:#fff!important;color:#4b4b50!important}
  /* Keep each centered popup's existing right-hand close inside its own frame. */
- :is(#vin-select-overlay,#status-overlay,#ps-confirm-overlay,#zc-dashboard-gate,#zc80-unlock,#zc85-postcode-overlay,#zoom-overlay,#snote201-image-zoom) .snote-popup-frame>button.snote-popup-close,
+ :is(#vin-select-overlay,#status-overlay,#ps-confirm-overlay,#zc-dashboard-gate,#zc80-unlock,#zc85-postcode-overlay,#zoom-overlay) .snote-popup-frame>button.snote-popup-close,
  #zc72-sale-modal .snote-sale-frame>button.snote-popup-close,
  dialog.snote-popup-native>button.snote-popup-close,
  #snote-vehicle-sharing.snote-popup-native>button.snote-popup-close{inset:4px 4px auto auto!important}
@@ -50,11 +48,11 @@
  #zc72-sale-modal .zc72-head{padding-left:16px!important;padding-right:52px!important}
  .snote-popup-overlay .snote-popup-frame>button.snote-popup-close,
  #vehicle-overlay .vehicle-detail-frame>button.detail-close,
- :is(#overlay,#zc-auto-reg-overlay,#zc182-finance-overlay) .snote-popup-frame>button.snote-popup-close,
+ :is(#overlay,#zc182-finance-overlay) .snote-popup-frame>button.snote-popup-close,
  #snote-calculator-panel>button.snote-popup-close,
  #mobile-drawer .mobile-drawer-header>button.snote-popup-close,
  #income-close,#close-search{inset:calc(4px + env(safe-area-inset-top,0px)) auto auto max(4px,env(safe-area-inset-left,0px))!important}
- :is(#vin-select-overlay,#status-overlay,#ps-confirm-overlay,#zc-dashboard-gate,#zc80-unlock,#zc85-postcode-overlay,#zoom-overlay,#snote201-image-zoom) .snote-popup-frame>button.snote-popup-close,
+ :is(#vin-select-overlay,#status-overlay,#ps-confirm-overlay,#zc-dashboard-gate,#zc80-unlock,#zc85-postcode-overlay,#zoom-overlay) .snote-popup-frame>button.snote-popup-close,
  #zc72-sale-modal .snote-sale-frame>button.snote-popup-close,
  dialog.snote-popup-native>button.snote-popup-close,
  #snote-vehicle-sharing.snote-popup-native>button.snote-popup-close{inset:calc(4px + env(safe-area-inset-top,0px)) max(4px,env(safe-area-inset-right,0px)) auto auto!important}

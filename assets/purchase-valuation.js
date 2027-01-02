@@ -11,7 +11,7 @@
     section.className='purchase-valuation';
     section.hidden=true;
     section.innerHTML=`
-      <strong>2027년 시가표준액 대조</strong>
+      <strong>2027년 고시 기준가격 대조</strong>
       <div class="purchase-tax-row">
         <label>국산·외산<select id="pv-origin"><option value="">선택</option><option value="domestic">국산</option><option value="imported">외산</option></select></label>
         <label>최초 제작연도<input id="pv-year" type="text" inputmode="numeric" maxlength="4" placeholder="예) 2024"></label>
@@ -38,7 +38,7 @@
       <div id="pv-value"></div>
       <button type="button" id="pv-override" hidden aria-controls="new-tax-standard">확인한 시가표준액 직접 입력</button>
       <small>행정안전부 고시 제2026-87호 · 훈령 제477호</small>`;
-    s.panel.querySelector('details').before(section);
+    s.panel.querySelector('.purchase-tax-standard').before(section);
     const el=id=>by('pv-'+id), standard=get('standard'), choices=el('candidates');
     let key='',timer,seq=0,waiting=false,decision={},rows=[],match=null,selected=null,autoStandard=false,override=false,year=null,evidence={};
     const originals=new Map();
@@ -50,7 +50,7 @@
       originals.set('name',snote98UsingOcrTitle()?by('new-model').value:snote98Choice('group'));
       originals.set('format',by('new-registration-format').value);
       originals.set('year',by('new-manufacture-year-month').value.slice(0,4));
-      for (const k of ['category','use']) if(Object.hasOwn(evidence,k))get(k).value=evidence[k]||'';
+      for (const k of ['category','use']) if(Object.hasOwn(evidence,k))s.assign(k,evidence[k]||'');
       for (const k of ['make','name','format','fuel','origin']) el(k).value=evidence[k]||'';
       originals.set('model-year',by('new-year').value);
       el('model-year').value=evidence.modelYear||'';
@@ -148,7 +148,7 @@
     function sync(acquiredOn,category,use){
       const activeYear=acquiredOn.slice(0,4);
       if(year!==activeYear){
-        if(year!==null){standard.value=standard.dataset.lastValidMoney='';get('exception').value='';override=false;}
+        if(year!==null){standard.value=standard.dataset.lastValidMoney='';override=false;}
         resetLookup();key='';year=activeYear;
       }
       section.hidden=year!=='2027';

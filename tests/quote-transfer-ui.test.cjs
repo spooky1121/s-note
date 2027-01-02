@@ -231,21 +231,26 @@ test('only a confirmed registry row in the verified period reduces tax, with no 
   assert.equal(ui.snapshot().bondWon,444000);
   input('transferDate','2027-01-01');
   assert.equal(ui.snapshot().taxWon,1900000);
-  for(const value of ['전기차 감면','전기차 취득세 감면','전기 자동차 취득세 감면액','ＥＶ 취득세 감면 금액']){
+  for(const value of ['전기차 감면','전기차 취득세 감면','전기 자동차 취득세 감면액','ＥＶ 취득세 감면 금액',
+    '전기차 세금 감면','전기차 감면 90만원','전기차 감면 -900,000원','전기차 감면(취득세)','전기차(취득세) 감면','전기차 감면분']){
     label.value=value;ui.syncDeduction();
     assert.equal(ui.snapshot().taxWon,2800000);
     assert.equal(ui.snapshot().tax.discountWon,0);
     label.value='할인';ui.syncDeduction();
     assert.equal(ui.snapshot().taxWon,1900000);
   }
-  for(const value of ['차량 할인','취득세 감면','전기차 할인','전기차 감면 확인비','수수료']){
+  for(const value of ['차량 할인','취득세 감면','전기차 할인','전기차 감면 확인비','전기차 감면 2회 확인','하이브리드 감면','공채 감면','감면','수수료']){
     assert.equal(ui.isEvReliefLabel(value),false);
   }
   input('acquiredOn','2027-01-02');
   assert.equal(ui.snapshot().taxWon,2800000);
   assert.equal(ui.snapshot().evStatus,'확인 필요');
   input('transferDate','');
+  assert.equal(ui.snapshot().evStatus,'확정');
+  assert.equal(ui.snapshot().taxWon,1900000);
+  input('acquiredOn','2030-01-01');
   assert.equal(ui.snapshot().evStatus,'유력');
+  assert.equal(ui.snapshot().taxWon,2800000);
   input('saleWon','');
   assert.equal(ui.snapshot().taxWon,null);
   assert.equal(ui.snapshot().bondWon,null);
@@ -307,7 +312,7 @@ test('shared and unsaved assisted quotes need fresh comparison without reading p
   assert.equal(ui.snapshot().eco.pendingComparison,true);
   input('registrationCompared',true);
   check(1900000);
-  input('acquiredOn','2027-01-02');
+  input('acquiredOn','2030-01-01');
   check(2800000);
   await open(shared);
   check(2800000);
@@ -316,9 +321,7 @@ test('shared and unsaved assisted quotes need fresh comparison without reading p
   const car=Object.freeze({id:'owned',make:shared.make,model:shared.model,
     costs:Object.freeze({acquisitionTax:0}),inventoryAcquisitionTax:Object.freeze({mode:'confirmed'})});
   const detail=window.document.createElement('section');
-  detail.innerHTML='<div id="zc-auto-reg-overlay"><div class="zc71-fields"></div></div>'+
-    ['model','registrationFormat','manufactureYearMonth'].map(k=>'<input id="zc-auto-reg-'+k+'">').join('')+
-    '<div class="vehicle-vin-field"><button id="detail-vin-autofill"></button></div>'+
+  detail.innerHTML='<div class="vehicle-vin-field"><button id="detail-vin-autofill"></button></div>'+
     '<input id="detail-registration-format"><input id="detail-manufacture-year-month">';
   window.document.body.append(detail);
   const view={car};
@@ -350,4 +353,63 @@ test('shared and unsaved assisted quotes need fresh comparison without reading p
   check(1900000);
   assert.equal(car.costs.acquisitionTax,0);
   assert.equal(car.inventoryAcquisitionTax.mode,'confirmed');
+});
+
+test('the editing notice compares both sides after the same EV relief and never changes the quote',async t=>{
+  const {default:manifest}=await import('../assets/quote-rules/manifest.mjs');
+  const {ui,input,window}=setup(t,{ecoVersion:manifest.eco,matchEco:v=>({
+    effectiveFrom:'2026-12-18',excludedFrom:null,status:v.tires||'확인 필요',technology:'BEV',source:'합성 제원표'})});
+  const fee=key=>{for(const part of ['-label','']){const e=window.document.createElement('input');e.id='quote-'+key+part;window.document.body.append(e);}
+    return (label,amount)=>{window.document.getElementById('quote-'+key+'-label').value=label;window.document.getElementById('quote-'+key).value=amount;ui.syncDeduction();};};
+  const stamp=fee('stamp'),other=fee('fee');
+  await ui.start({saleWon:20000000});
+  assert.equal(ui.taxGap(),null);
+  const standard=won=>{input('standardWon',String(won));input('standardConfirmed',true);};
+  input('category','passenger');input('use','private');input('technology','ordinary');input('acquiredOn','2027-01-02');
+  const gap=()=>{const g=ui.taxGap();return g&&[g.quoteWon,g.registeredWon,g.differenceWon];};
+  const printed=()=>[ui.snapshot().taxWon,ui.snapshot().bondWon];
+  standard(20000000);assert.equal(gap(),null);
+  for(const [category,use,won,cause] of [['truck','private',1000000,'비영업용 화물 세율 5%'],['van','private',1000000,'비영업용 승합 세율 5%'],
+    ['passenger','business',800000,'법정 영업용 승용 세율 4%'],['lightPassenger','private',800000,'비영업용 경승용 세율 4%']]){
+    input('category',category);input('use',use);standard(1000000);
+    assert.deepEqual(gap(),[1400000,won,won-1400000]);
+    assert.deepEqual([...ui.taxGap().causes],[cause]);
+    assert.equal(ui.taxGap().light,category==='lightPassenger');
+    assert.deepEqual(printed(),[1400000,225818]);
+  }
+  input('category','passenger');input('use','private');
+  // Any real difference is shown. Dropping amounts under 10 won is not one.
+  standard(20000001);assert.equal(gap(),null);
+  standard(20000143);assert.deepEqual(gap(),[1400000,1400010,10]);
+  for(const sale of [12857150,12857279,19999999,20000136]){
+    ui.setSale(sale);standard(1);assert.equal(gap(),null,String(sale));
+  }
+  ui.setSale(20000000);
+  input('technology','BEV');input('make','테슬라');input('name','Model 3 Long Range');input('tires','가능');
+  standard(30000000);
+  assert.deepEqual(printed(),[500000,225818]);
+  assert.deepEqual(gap(),[500000,1200000,700000]);
+  assert.equal(ui.taxGap().reliefWon,900000);
+  assert.deepEqual([...ui.taxGap().causes],['매매가보다 높은 시가표준액 30,000,000원']);
+  input('vatWon','1818182');input('vatConfirmed',true);standard(1000000);
+  assert.deepEqual(gap(),[500000,372720,-127280]);
+  assert.deepEqual([...ui.taxGap().causes],['증빙 부가세 1,818,182원 제외']);
+  // A standard price above the net price replaces the VAT reason.
+  standard(30000000);assert.equal(ui.taxGap().causes.length,1);
+  // Manual relief replaces the automatic one on both sides, also when split.
+  stamp('전기차 감면','-900,000');assert.deepEqual(printed(),[1400000,225818]);assert.deepEqual(gap(),[500000,1200000,700000]);
+  stamp('전기차 세금 감면','-400,000');other('EV 감면','-500,000');assert.deepEqual(gap(),[500000,1200000,700000]);
+  other('EV 감면','');assert.equal(gap(),null);
+  other('할인','-500,000');assert.deepEqual(gap(),[1000000,1700000,700000]);
+  stamp('증지대','');
+  input('tires','유력');assert.deepEqual(gap(),[1400000,2100000,700000]);assert.equal(ui.taxGap().reliefWon,0);
+  input('tires','가능');input('acquiredOn','2028-03-01');standard(30000000);assert.deepEqual(gap(),[700000,1400000,700000]);
+  // A manual tax, including zero, is the person's own figure.
+  for(const value of ['0','1900000']){input('quote-acquisition',value);assert.equal(ui.taxGap(),null);}
+  await ui.start({saleWon:20000000});assert.equal(ui.taxGap(),null);
+  input('category','passenger');input('use','private');input('acquiredOn','2027-01-02');standard(30000000);
+  assert.equal(ui.taxGap().differenceWon,700000);
+  input('legalException',true);assert.equal(ui.taxGap(),null);
+  input('legalException',false);standard(30000000);input('saleWon','');assert.equal(ui.taxGap(),null);
+  ui.reset();assert.equal(ui.taxGap(),null);
 });

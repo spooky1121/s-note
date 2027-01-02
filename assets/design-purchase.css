@@ -24,7 +24,6 @@
  #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-add-slot>button,
  #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-view-toggle>button,
  #snote-app #list-screen[data-design-purchase=true] #snote-vehicle-view-toolbar>.snote-purchase-columns-trigger{box-sizing:border-box;display:inline-grid;place-items:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;margin:0;padding:12px;translate:none!important;transform:none!important}
- #snote-app #list-screen[data-design-purchase=true] .zc-list-actions>#zc80-buy-scan{flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:12px}
  #snote-app #list-screen[data-design-purchase=true]>.panel>.snote-mobile-sort{grid-column:3;grid-row:1;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:8px;width:176px;min-width:0;max-width:none;margin:0}
  #snote-app #list-screen[data-design-purchase=true]>.panel>.snote-mobile-sort label{display:flex;align-items:center;flex:1;gap:0;min-width:0;font-size:0!important}
  #snote-app #list-screen[data-design-purchase=true]>.panel>.snote-mobile-sort select{box-sizing:border-box;width:100%;min-width:0;max-width:none;height:44px;min-height:44px;margin:0;padding:7px 8px;font-size:13px;line-height:1.4;border-radius:9px}
@@ -41,8 +40,7 @@
  #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-add-slot>#snote92-buy-manual.snote-step-circle::before{inset:-4px}
  #snote-app #list-screen[data-design-purchase=true] .zc-list-actions>button,
  #snote-app #list-screen[data-design-purchase=true] .snote-vehicle-view-toggle>button,
- #snote-app #list-screen[data-design-purchase=true] #snote-vehicle-view-toolbar>.snote-purchase-columns-trigger,
- #snote-app #list-screen[data-design-purchase=true] .zc-list-actions>#zc80-buy-scan{width:36px;min-width:36px;height:36px;min-height:36px;flex-basis:36px;padding:8px}
+ #snote-app #list-screen[data-design-purchase=true] #snote-vehicle-view-toolbar>.snote-purchase-columns-trigger{width:36px;min-width:36px;height:36px;min-height:36px;flex-basis:36px;padding:8px}
  #snote-app #list-screen[data-design-purchase=true][data-vehicle-view=cards]>.panel{grid-template-columns:auto minmax(140px,1fr) 176px auto}
  #snote-app #list-screen[data-design-purchase=true][data-vehicle-view=cards] .snote-vehicle-heading-actions{grid-column:4}
 }

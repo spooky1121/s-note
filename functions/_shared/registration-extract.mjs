@@ -2,6 +2,7 @@
 // Pure function: no network, no logging. Owner name, resident/corporate number and address are
 // never read into the result. Unrecognised fields are null; callers keep the existing six fields.
 
+import { completeCells, valueBoxes } from './registration-cells.mjs';
 const CIRCLED = /[①-⑳⓪-⓿㉑-㉟㊱-㊿]/u;
 const HANGUL = /[가-힣]/u;
 const UNIT_WORDS = new Set(['명', '기통', '통', '원', 'mm', '㎜', 'kg', '㎏', 'cc', '㏄']);
@@ -74,7 +75,11 @@ export function registrationWords(annotation) {
     const pts = w.v.map(p => ({ x: p.x * cos - p.y * sin, y: p.x * sin + p.y * cos }));
     const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    return { original: w.original, ...(w.intactCode?{intactCode:true}:w.weakerInitial?{weakerInitial:true}:{}), ...(w.yearGap ? {yearGap:true} : {}), text: norm(w.original), circled: CIRCLED.test(w.original), sensitive: false, x0, x1, y0, y1, cy: (y0 + y1) / 2, h: Math.max(6, y1 - y0), confidence: w.confidence };
+    return { original: w.original, ...(w.intactCode?{intactCode:true}:w.weakerInitial?{weakerInitial:true}:{}), ...(w.yearGap ? {yearGap:true} : {}), text: norm(w.original), circled: CIRCLED.test(w.original), sensitive: false, x0, x1, y0, y1, cy: (y0 + y1) / 2, h: Math.max(6, y1 - y0), confidence: w.confidence,
+      // Where the word lies on the submitted picture, before any rotation.
+      box: [Math.min(...w.v.map(p => p.x)), Math.min(...w.v.map(p => p.y)), Math.max(...w.v.map(p => p.x)), Math.max(...w.v.map(p => p.y))],
+      // The middle of its left and right edges, and the height between them.
+      line: [(w.v[0].x + w.v[3].x) / 2, (w.v[0].y + w.v[3].y) / 2, (w.v[1].x + w.v[2].x) / 2, (w.v[1].y + w.v[2].y) / 2, Math.hypot(w.v[3].x - w.v[0].x, w.v[3].y - w.v[0].y)] };
   }).filter(w => w.x1 > w.x0 && w.y1 > w.y0);
 }
 
@@ -586,6 +591,9 @@ export function extractRegistrationReport(annotation, base = {}, includeTaxEvide
             evidence.printedYearCandidate = last.text;
         }
       }
+      // Without positions the device cannot read a cell again. Say so, so that a
+      // value with no other support is compared with the original once.
+      if (!evidence.conflicts) report.cellCheck = valueBoxes(annotation, rows, evidence) || { cells: {}, blanks: {} };
       // The row's minimum includes the circled heading and neighbouring
       // labels. Only a weak numeral immediately before 명 needs review.
       const seat = entries.get('seatingCapacity');
@@ -2044,5 +2052,7 @@ function taxEvidence(rows, cells, extra, leaks, voltageCell) {
     result.conflicts = [...conflicts];
   }
   if (!result.manufactureYear || !result.manufactureYearMonth?.startsWith(result.manufactureYear + '-')) result.manufactureYearMonth = null;
+  // A battery cell is not an engine. Otherwise look once more at empty cells.
+  if (!voltageCell) { try { completeCells(rows, result, leaks); } catch { /* Optional second look. */ } }
   return result;
 }
