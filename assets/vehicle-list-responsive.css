@@ -11,7 +11,7 @@
   min-width:0;white-space:nowrap;word-break:normal;
  }
  html body #snote-app #list-screen #list-table :is(th,td):first-child {
-  width:18%;
+  width:30%;
  }
  html body #snote-app #list-screen #list-table .car-cell {
   min-width:0;gap:7px;
@@ -121,7 +121,7 @@
  html body #snote-app #list-screen #list-table[data-snote-list-flow=true] td[data-purchase-column=buyPrice] {order:-3}
  html body #snote-app #list-screen #list-table[data-snote-list-flow=true] td[data-purchase-column=expectedSellPrice] {order:-2}
  html body #snote-app #list-screen #list-table[data-snote-list-flow=true] td[data-purchase-column=status] {order:-1}
- html body #snote-app #list-screen #list-table[data-snote-list-flow=true][data-snote-list-flow-columns=eight] td[data-purchase-column=model] {grid-column:span 3}
+ html body #snote-app #list-screen #list-table[data-snote-list-flow=true]:is([data-snote-list-flow-columns=eight],[data-snote-list-flow-columns=six]) td[data-purchase-column=model] {grid-column:span 3}
  html body #snote-app #list-screen #list-table[data-snote-list-flow=true][data-snote-list-flow-columns=eight] td:is([data-purchase-column=status],[data-purchase-column=vin]) {grid-column:span 2}
  html body #snote-app #list-screen #list-table[data-snote-list-flow=true] td.snote-money-column {
   white-space:nowrap;

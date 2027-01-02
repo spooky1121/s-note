@@ -6,7 +6,7 @@
  const screen=document.getElementById('list-screen'),host=document.getElementById('list-table');
  if(!screen||!host)return;
  const desktop=matchMedia('(min-width:761px)'),roles=new WeakMap();
- const widths={model:210,owner:90,color:36,plate:84,year:50,mileage:80,purchaseDate:84,buyPrice:94,expectedSellPrice:94,expectedProfit:94,totalInvestment:94,additionalCosts:94,inventoryLoan:94,inventoryInterest:88,vin:130,lender:100,documents:44,quote:48,advertising:64,status:100,age:64};
+ const widths={model:250,owner:90,color:36,plate:84,year:50,mileage:80,purchaseDate:84,buyPrice:94,expectedSellPrice:94,expectedProfit:94,totalInvestment:94,additionalCosts:94,inventoryLoan:94,inventoryInterest:88,vin:130,lender:100,documents:44,quote:48,advertising:64,status:100,age:64};
  let queued=false;
  function rememberRole(node,value){
   if(!roles.has(node))roles.set(node,node.getAttribute('role'));

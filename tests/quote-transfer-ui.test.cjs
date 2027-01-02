@@ -321,9 +321,7 @@ test('shared and unsaved assisted quotes need fresh comparison without reading p
   const car=Object.freeze({id:'owned',make:shared.make,model:shared.model,
     costs:Object.freeze({acquisitionTax:0}),inventoryAcquisitionTax:Object.freeze({mode:'confirmed'})});
   const detail=window.document.createElement('section');
-  detail.innerHTML='<div id="zc-auto-reg-overlay"><div class="zc71-fields"></div></div>'+
-    ['model','registrationFormat','manufactureYearMonth'].map(k=>'<input id="zc-auto-reg-'+k+'">').join('')+
-    '<div class="vehicle-vin-field"><button id="detail-vin-autofill"></button></div>'+
+  detail.innerHTML='<div class="vehicle-vin-field"><button id="detail-vin-autofill"></button></div>'+
     '<input id="detail-registration-format"><input id="detail-manufacture-year-month">';
   window.document.body.append(detail);
   const view={car};

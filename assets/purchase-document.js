@@ -5,7 +5,7 @@
  const by=id=>document.getElementById(id);
  let ui,job,active=false,loaded=false,last='',actor,session,recognized,original,verify,attachedIds;
  const permitted=()=>location.origin==='https://s-note.kr';
- let learnedChoice=null,completion=null,assisted=false,wizardAssisted=false;
+ let learnedChoice=null,completion=null,assisted=false;
  let differing=[],history,photos,forgetReading,restoredSpecs,observation,methodObservation,needsReview=false;
  function reviewPrompt(required,reason=''){
    needsReview=!!required;
@@ -23,7 +23,15 @@
    ui.file.value='';ui.file.disabled=true;
    ui.pick.disabled=!permitted();
  }
+ // The scan picture belongs to one running analysis. Every way out of it,
+ // including closing the form or signing out, goes through cancel or finally.
+ function scanning(on){
+   if(!ui)return;
+   ui.scan.hidden=!on;
+   ui.box.setAttribute('aria-busy',String(on));
+ }
  function cancel(){
+   scanning(false);
    if(job){job.controller.abort();job=null;}
    recognized=original=verify=attachedIds=learnedChoice=completion=null;assisted=false;
    restoredSpecs=null;forgetReading=null;observation=null;methodObservation=null;differing=[];
@@ -31,7 +39,7 @@
    if(ui)disarm();
  }
  function stop(){
-   cancel();active=false;actor=null;automatic.clear();last='';loaded=wizardAssisted=false;
+   cancel();active=false;actor=null;automatic.clear();last='';loaded=false;
    if(ui){ui.model.value='';ui.review.reset();ui.facts.open=false;}
  }
  function picture(file){
@@ -47,8 +55,8 @@
    box.id='purchase-doc';facts.id='purchase-doc-facts';
    box.innerHTML=`<input type="file" hidden disabled accept="image/jpeg,image/png,image/webp" aria-label="자동차 등록증 이미지">
    <div class="doc-main"><strong>자동차 등록증 자동 분석</strong>
-   <div class="doc-tools"><button type="button" data-doc="pick" aria-describedby="purchase-doc-notice" disabled>이미지 등록</button><button type="button" data-doc="attach" hidden>원본도 첨부</button><button type="button" data-doc="remove" hidden>삭제</button></div></div>
-   <p id="purchase-doc-notice">사진을 선택하면 차량 정보와 제원만 잘라 S-NOTE를 통해 Google Vision으로 보냅니다. 차량번호와 차대번호는 이 기기에서 읽습니다. 같은 상사에서 형식을 대조할 때 형식·차종 코드와 중복 확인용 식별값을 기록합니다. 원본을 대조하고 저장하면 내 계정에 양식별 판독 결과와 중복 확인용 식별값을 기록합니다. 원본 첨부는 선택 사항입니다.</p>
+   <div class="doc-tools"><button type="button" data-doc="pick" disabled>이미지 등록</button><button type="button" data-doc="attach" hidden>원본도 첨부</button><button type="button" data-doc="remove" hidden>삭제</button></div></div>
+   <div class="doc-scan" aria-hidden="true" hidden><div class="doc-scan-page"><i></i><i></i><i></i><i></i><i></i><i></i><b></b></div></div>
    <p role="status"></p>`;
    facts.innerHTML=`<summary>등록증 인식값 확인 및 수정</summary><div class="doc-model"><label>등록증 차명<input maxlength="85" autocomplete="off" id="purchase-doc-model"></label><button type="button">분류표 대조</button></div><label class="doc-confirm" hidden><input type="checkbox" id="purchase-doc-reviewed"><span></span></label>`;
    panel.prepend(box);panel.querySelector('.purchase-registration-vehicle-grid').after(facts);
@@ -57,7 +65,7 @@
    const button=k=>box.querySelector('[data-doc="'+k+'"]');
    const prompt=facts.querySelector('.doc-confirm'),checked=by('purchase-doc-reviewed');
    ui={box,facts,review,prompt,checked,explanation:prompt.querySelector('span'),model:field('model'),file:box.querySelector('[type=file]'),attach:button('attach'),
-     pick:button('pick'),remove:button('remove'),status:box.querySelector('[role=status]')};
+     pick:button('pick'),remove:button('remove'),status:box.querySelector('[role=status]'),scan:box.querySelector('.doc-scan')};
    const {file,pick,remove,attach}=ui;
    // An edit invalidates any earlier approval, including manual corrections.
    panel.addEventListener('input',event=>{
@@ -157,21 +165,6 @@
    picture(zcAutoRegPendingFile);
    status(!permitted()?'자동 분석은 운영 S-NOTE에서만 가능합니다.':zcAutoRegPendingFile?'등록증 1장 첨부됨':'');
  }
- // Keep a legacy wizard photo local until the same explicit ID check as
- // inline registration succeeds. Opening or closing the form never queues it.
- function offer(file,fromComparison=false){
-   if(!current()||!permitted()||job||!file?.size||original)return;
-   // The wizard writes the main form directly. Its suggestions can outlive
-   // the optional photo, so retain the warning until this draft closes.
-   original=file;recognized={};wizardAssisted||=fromComparison;
-   verify=async(expected,live)=>{
-     const scan=await SnoteRegistrationCrop.purchase(file,live);
-     if(!live()||!scan?.blob?.size||!SnoteRegistrationCrop.masked(scan.blob))return 'unknown';
-     return scan.verify(expected,live);
-   };
-   picture(file);
-   status('인식값을 가져왔습니다. 원본은 번호를 대조한 뒤 별도로 첨부할 수 있습니다.');
- }
  function replace(file){
    cancel();
    // Only a completed, matching scan may enter the save queue.
@@ -253,7 +246,7 @@
    if(completion)ui.status.textContent+=' '+completion.note;
  }
  function independent(car){
-   return !assisted&&!wizardAssisted&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
+   return !assisted&&(!learnedChoice||car.make!==learnedChoice.make||car.group!==learnedChoice.group);
  }
  function classify(name,make,family,learned){
    const detail=SnoteRegistrationCatalog.detail(name,make);
@@ -298,6 +291,7 @@
    if(!permitted()||!current()||job)return;
    const controller=new AbortController(),task=job={controller};
    const valid=()=>job===task&&permitted()&&current()&&!zcAutoRegPendingFile;
+   scanning(true);
    status('등록증을 분석하고 있습니다.');
    let timer;
    try{
@@ -526,12 +520,12 @@
        ...typedOver(by('new-manufacture-year-month'),'제작연월',data.manufactureYearMonth),
        ...typedOver(by('new-year'),'연식',clean('year',data.modelYear))];
      const match=cross?.blocked?cross:!conflicts.size&&compatible()&&data.registrationFormat?
-       await SnoteRegistrationCatalog.compareFormat({...data,...(questioned||layoutSource||completion||derived.registrationFormat||wizardAssisted?{}:ids)},{valid:compatible,official:family}):null;
+       await SnoteRegistrationCatalog.compareFormat({...data,...(questioned||layoutSource||completion||derived.registrationFormat?{}:ids)},{valid:compatible,official:family}):null;
      if(!valid())return;
      if(controller.signal.aborted)throw new DOMException('Timeout','AbortError');
      if(mismatch(ids,true))return status('기존 차량번호 또는 차대번호가 달라 첨부하지 않았습니다. 사진과 입력값을 확인하세요.','error');
      if(!questioned&&!layoutSource&&!completion&&!match?.blocked&&!match?.learned&&!conflicts.size&&compatible()&&ids.vin&&ids.plate&&
-        !wizardAssisted&&!derived.registrationFormat&&!recheckSeat&&!regionConflict){
+        !derived.registrationFormat&&!recheckSeat&&!regionConflict){
        try{
          const ctx=window.snoteRegistrationHistory?.();
          history??=SnoteRegistrationCatalog.photoHistory?.();
@@ -578,9 +572,9 @@
      }
      // A candidate can be reviewed and kept but may not confirm its own source.
      if(regionConflict||match?.learned||observedYear||derived.registrationFormat||recheckSeat&&!reviewedSeat)assisted=true;
-     if(!questioned&&!layoutSource&&hasVehicleFields&&sessionLearning&&!conflicts.size&&!wizardAssisted&&!match?.blocked)
+     if(!questioned&&!layoutSource&&hasVehicleFields&&sessionLearning&&!conflicts.size&&!match?.blocked)
        observation={sessionLearning,before,read:{...raw,vin:ids.vin}};
-     if(!questioned&&method&&sessionLearning&&!regionConflict&&!completion&&!conflicts.size&&!wizardAssisted&&
+     if(!questioned&&method&&sessionLearning&&!regionConflict&&!completion&&!conflicts.size&&
         !match?.blocked&&!match?.learned&&!recheckSeat&&compatible()&&
         ids.vin===method.vin&&ids.plate===method.plate&&method.seats===data.seatingCapacity)
        methodObservation={sessionLearning,method};
@@ -636,7 +630,7 @@
      if(valid())status(error.name==='AbortError'?'분석 시간이 초과됐습니다. 다시 시도하세요.':'이미지를 분석하지 못했습니다. 사진과 로그인 상태를 확인하세요.','error');
    }finally{
      clearTimeout(timer);
-     if(job===task){job=null;picture(original||zcAutoRegPendingFile);}
+     if(job===task){job=null;scanning(false);picture(original||zcAutoRegPendingFile);}
    }
  }
  function prepareObservation(row){
@@ -646,7 +640,7 @@
      const {sessionLearning,before,read}=observation;
      try{callbacks.push(sessionLearning.prepare(original,row,before,read,true));}catch{}
    }
-   if(methodObservation&&!wizardAssisted&&!completion){
+   if(methodObservation&&!completion){
      const {sessionLearning,method}=methodObservation;
      try{callbacks.push(sessionLearning.prepareMethod?.(original,row,method,true));}catch{}
    }
@@ -657,14 +651,14 @@
    if(!current())return null;
    // A handoff marker is not evidence for a tax estimate or a reason to
    // overwrite the wizard's existing valuation with an empty review.
-   if(!loaded)return forSave&&wizardAssisted?{assisted:true}:null;
+   if(!loaded)return null;
    if(needsReview&&!ui.checked.checked)return null;
    const evidence=ui.review.read();
    // A reading that was questioned, corrected and compared with the original is
    // as good as a clean one. A suggested value stays marked as assisted below.
    if(forSave&&(observation||methodObservation||!ui.prompt.hidden))evidence.reviewed=ui.checked.checked;
    // Do not let a suggestion count as new independent evidence on reload.
-   if(assisted||wizardAssisted)evidence.assisted=true;
+   if(assisted)evidence.assisted=true;
    return evidence;
  }
  function validate(){
@@ -692,5 +686,5 @@
    if(key!==last){SnotePurchaseTax.prefill(evidence);last=key;}
  }
  for(const event of ['snote:auth-reset','pagehide'])addEventListener(event,()=>{history?.reset();photos?.clear();if(active)zcAutoRegPendingFile=null;stop();});
- window.SnotePurchaseDocument=Object.freeze({start,stop,offer,validate,facts,independent,prepareObservation});
+ window.SnotePurchaseDocument=Object.freeze({start,stop,validate,facts,independent,prepareObservation});
 })();

@@ -1,28 +1,28 @@
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) {
+#purchase-doc-tax-review {
   flex:none; min-width:0; margin:0 22px 18px; padding:14px;
   border:1px solid #dce6f5; border-radius:12px; background:#f5f8fd;
   color:#27415f; word-break:keep-all; overflow-wrap:anywhere;
 }
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) h3 {display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14px; margin:0}
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) h3 span {font-size:11px; font-weight:600; color:#854900; background:#fff0ce; border-radius:5px; padding:3px 6px}
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) p {margin:6px 0 0; font-size:12px; line-height:1.55; color:#52637a}
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) .tax-review-fields {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0 8px}
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) label {display:flex; min-width:0; flex-direction:column; gap:4px; font-size:12px; font-weight:550}
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) :is(input,select) {
+#purchase-doc-tax-review h3 {display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14px; margin:0}
+#purchase-doc-tax-review h3 span {font-size:11px; font-weight:600; color:#854900; background:#fff0ce; border-radius:5px; padding:3px 6px}
+#purchase-doc-tax-review p {margin:6px 0 0; font-size:12px; line-height:1.55; color:#52637a}
+#purchase-doc-tax-review .tax-review-fields {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:12px 0 8px}
+#purchase-doc-tax-review label {display:flex; min-width:0; flex-direction:column; gap:4px; font-size:12px; font-weight:550}
+#purchase-doc-tax-review :is(input,select) {
   width:100%; min-width:0; box-sizing:border-box; height:36px; padding:6px 8px;
   border:1px solid #d5dfec; border-radius:7px; color:#243954; background:white; font-size:13px;
 }
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) :is(input,select):focus-visible {outline:2px solid #396ac5; outline-offset:1px}
+#purchase-doc-tax-review :is(input,select):focus-visible {outline:2px solid #396ac5; outline-offset:1px}
 @media(max-width:760px) {
-  :is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) {margin:0 16px 16px; padding:12px}
-  :is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) .tax-review-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-  :is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) :is(input,select) {height:42px; font-size:16px}
+  #purchase-doc-tax-review {margin:0 16px 16px; padding:12px}
+  #purchase-doc-tax-review .tax-review-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #purchase-doc-tax-review :is(input,select) {height:42px; font-size:16px}
 }
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) [aria-invalid="true"] {border-color:#b62633; background:#fff5f5}
-:is(#zc-auto-reg-tax-count,#purchase-doc-tax-count) {font-weight:650}
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) .tax-review-wide {grid-column:span 2}
+#purchase-doc-tax-review [aria-invalid="true"] {border-color:#b62633; background:#fff5f5}
+#purchase-doc-tax-count {font-weight:650}
+#purchase-doc-tax-review .tax-review-wide {grid-column:span 2}
 @media(max-width:380px) {
-  :is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) .tax-review-fields {grid-template-columns:1fr}
-  :is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) .tax-review-wide {grid-column:auto}
+  #purchase-doc-tax-review .tax-review-fields {grid-template-columns:1fr}
+  #purchase-doc-tax-review .tax-review-wide {grid-column:auto}
 }
-:is(#zc-auto-reg-tax-review,#purchase-doc-tax-review) [hidden] {display:none!important}
+#purchase-doc-tax-review [hidden] {display:none!important}

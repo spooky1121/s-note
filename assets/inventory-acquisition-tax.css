@@ -6,9 +6,13 @@
 }
 #overlay .purchase-tax :is([hidden],input[type=hidden]){display:none!important}
 .purchase-tax-head{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
-#overlay.snote-registration-wizard .purchase-tax-head .formitem{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px;flex:1 1 150px}
+#overlay.snote-registration-wizard .purchase-tax-head .formitem{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:4px 9px;flex:1 1 300px}
 #overlay.snote-registration-wizard .purchase-tax-head .formitem>label{font-weight:700;color:#27415f}
-#new-tax-badge{justify-self:start}
+#new-tax-badge{justify-self:start;margin-left:0}
+.purchase-tax-invoice{display:flex;min-width:0}
+#overlay .purchase-tax .purchase-tax-invoice .purchase-tax-check{align-items:center;gap:6px;min-height:28px;padding:2px 4px;font-weight:600;color:#27415f;white-space:nowrap}
+#overlay .purchase-tax .purchase-tax-invoice input[type=checkbox]{margin:0!important}
+#overlay .purchase-tax .purchase-tax-supply{margin:0 0 9px}
 #overlay #new-acquisitionTax{grid-column:1/-1;font-weight:650;color:#224cab;background:white}
 #new-tax-guide{margin:6px 0 9px}
 #new-tax-summary{font-size:13px;color:#27415f;font-weight:600;line-height:1.5;margin:16px 0 0}
@@ -25,7 +29,10 @@
   flex:none;appearance:auto!important;width:16px!important;height:16px!important;min-height:0!important;min-width:0!important;
   margin:1px 0 0!important;padding:0!important;accent-color:#315cf5
 }
+.purchase-tax details{margin-top:8px;border-top:1px solid #dce6f5;padding-top:4px}
 .purchase-tax summary{cursor:pointer;padding:5px 0;font-weight:600;color:#425c82}
+.purchase-tax summary>span{margin-left:4px;font-weight:500;color:#55677f;font-variant-numeric:tabular-nums}
+#overlay .purchase-tax .purchase-tax-standard{margin-top:6px}
 .purchase-tax small{display:block;font-size:11px;color:#55677f;margin-top:3px}
 .purchase-tax-result{padding-top:7px;margin-top:5px;border-top:1px solid #dce6f5;color:#1c4cba;font-weight:650;font-variant-numeric:tabular-nums}
 .purchase-tax-result.is-error{color:#aa3614}
@@ -35,14 +42,17 @@
   #overlay .purchase-tax{padding:10px}
   .purchase-tax details .purchase-tax-row{grid-template-columns:minmax(0,1fr)}
   #overlay .purchase-tax-head button{padding:7px 8px}
+  #overlay.snote-registration-wizard .purchase-tax-head .formitem{flex-basis:100%;column-gap:6px}
+  #overlay .purchase-tax .purchase-tax-invoice .purchase-tax-check{min-height:36px}
 }
 /* C-NOTE uses the same controls with its existing green accent. */
 html.cnote #overlay .purchase-tax{background:#f6faf7;border-color:#d9e7df;color:#234c41}
+html.cnote #overlay .purchase-tax details{border-color:#d9e7df}
 html.cnote #overlay .purchase-tax-head button{color:#185947;border-color:#bad6ca}
 html.cnote .purchase-tax :is(summary,.purchase-tax-result:not(.is-error)){color:#195847;border-color:#d9e7df}
 html.cnote .purchase-tax-badge.is-auto{background:#e4f1eb;color:#1b5948}
 html.cnote #overlay .purchase-tax label input[type=checkbox]{accent-color:#205d4d}
-#overlay .purchase-valuation{border-top:1px solid #dce6f5;margin-top:6px;padding:10px 0;line-height:1.6}
+#overlay .purchase-valuation{margin-top:2px;padding:6px 0 10px;border-bottom:1px solid #dce6f5;line-height:1.6}
 #pv-match,#pv-value{margin-top:5px;color:#254da1;overflow-wrap:anywhere}
 #pv-retry{background:white;border:1px solid #b8c7de;border-radius:6px;color:#2145ac;padding:6px}
 #overlay .purchase-valuation strong{font-size:13px}

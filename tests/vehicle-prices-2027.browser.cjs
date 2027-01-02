@@ -1,5 +1,5 @@
 'use strict';
-// Real registration, image region picker, parsers and PostgreSQL lookup.
+// Real registration, certificate parser, review and PostgreSQL lookup.
 // No network, production images, remote OCR, paid quota or live writes.
 const {chromium}=require('./encar/node_modules/playwright');
 const {finish,setBrowser}=require('./encar/browser-smoke.cjs');
@@ -24,36 +24,17 @@ async function run(db,width) {
       const client=__encarFixtureState.client, prior=client.rpc;
       client.rpc=async(name,args)=>name==='snote_vehicle_price_lookup'?{data:await fixtureDb(args.q),error:null}:prior(name,args);
     });
-    await p.route('**/api/ocr',async r=>{
-      const request=r.request();calls++;
-      assert.equal(request.headers()['x-snote-tax-evidence'],'1');
-      assert.equal(request.headers()['content-type'],'image/jpeg');
-      const {taxEvidence}=extractRegistrationReport({text},{},true);
-      await r.fulfill({json:{ok:true,engine:'google-vision',taxEvidence,fields:{model:'Model Y Long Range',registrationFormat:'3 2025',year:'2025',manufactureYearMonth:'2024-11'}}});
-    });
+    await p.route('**/api/ocr',r=>{calls++;return r.abort();});
     if(width===1440){
-      await p.evaluate(async text=>{
-        await closeAdd();openAutoRegistration();
-        const canvas=document.createElement('canvas');canvas.width=1100;canvas.height=1600;
-        const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1100,1600);
-        ctx.fillStyle='black';ctx.font='30px sans-serif';
-        text.split('\n').forEach((line,i)=>ctx.fillText(line,80,80+i*40));
-        const blob=await new Promise(resolve=>canvas.toBlob(resolve));
-        const file=new File([blob],'fixture.png',{type:'image/png'});
-        handleAutoRegistrationFile({target:{files:[file]}});
-      },text);
-      await el('registration-crop').waitFor();
-      assert.equal(calls,0);
-      const canvas=p.locator('#registration-crop canvas').first(),box=await canvas.boundingBox();
-      await p.mouse.move(box.x+1,box.y+1);await p.mouse.down();
-      await p.mouse.move(box.x+box.width-1,box.y+box.height*.35);await p.mouse.up();
-      await p.locator('#registration-crop [data-crop=confirm]').click();
-      await p.waitForFunction(()=>!zc77Busy&&document.getElementById('zc-auto-reg-tax-make').value==='TESLA');
-      assert.equal(calls,1);
-      const e=await p.evaluate(()=>SnoteRegistrationTaxReview.read());
+      // The parsed certificate reaches the comparison through the real review.
+      const {taxEvidence}=extractRegistrationReport({text},{},true);
+      const e=await p.evaluate(data=>{
+        const host=document.createElement('div');host.innerHTML='<div></div>'+['model','registrationFormat','manufactureYearMonth'].map(k=>'<input id="probe-'+k+'">').join('');document.body.append(host);
+        const review=SnoteRegistrationTaxReview.create(host.firstElementChild,key=>document.getElementById('probe-'+key),'probe-');
+        document.getElementById('probe-model').value=data.model;document.getElementById('probe-registrationFormat').value='3';document.getElementById('probe-manufactureYearMonth').value='2024-11';
+        review.populate(data);const facts=review.read();host.remove();SnotePurchaseTax.prefill(facts);return facts;
+      },taxEvidence);
       assert.deepEqual([e.category,e.origin,e.make,e.name,e.format,e.fuel],['passenger','imported','TESLA','Model Y Long Range','3','전기']);
-      await p.evaluate(()=>continueAutoRegistration());
-      await el('overlay').waitFor({state:'visible'});
     }
     await W.identity(p,'Model Y Long Range');
     await el('snote98-make-input').fill('TESLA');
@@ -63,9 +44,9 @@ async function run(db,width) {
     await el('purchase-registration-next').click();
     await W.currentStep(p,2);
     await el('new-buy').fill('27000000');
-    await el('new-tax-category').selectOption('passenger');
-    await el('new-tax-use').selectOption('private');
-    await el('new-tax-stock').check();
+    assert.equal(await el('new-tax-category').inputValue(),'passenger');
+    assert.equal(await el('new-tax-use').inputValue(),'private');
+    await el('new-tax-standard-box').locator('summary').click();
     assert.equal(await el('pv-origin').isVisible(),false);
     assert.equal(queries,0);
     await el('purchase-registration-previous').click();
@@ -118,18 +99,16 @@ async function run(db,width) {
     await change({'model-year':''});
     assert.equal(await el('pv-candidates').inputValue(),'');
     await change({make:'기아',origin:'domestic',name:'레이',format:'TAM52CW-B-4-G7A',fuel:'전기',year:'2026','model-year':'2026'});
-    // Existing stock relief still applies to the stated price. No EV subtraction.
+    // No standard value, so the stated price decides. No EV subtraction.
     assert.equal(await el('new-acquisitionTax').inputValue(),'0');
-    assert.match(await el('new-tax-badge').textContent(),/전기차 감면 미적용/);
-    await el('new-tax-stock').uncheck();
-    assert.equal(await el('new-acquisitionTax').inputValue(),'1,890,000');
-    assert.equal((await p.evaluate(()=>SnotePurchaseTax.read())).relief,'none');
-    await el('new-tax-stock').check();
+    assert.match(await el('new-tax-hint').textContent(),/시가표준액 미입력/);
+    assert.equal((await p.evaluate(()=>SnotePurchaseTax.read())).relief,'stockExempt');
     assert.match(await el('pv-comparisons').textContent(),/26,040,000원.*27,120,000원.*27,740,000원/);
     assert.equal(await el('pv-candidates').inputValue(),'');
     await change({make:'벤츠',origin:'imported',fuel:'휘발유',name:'구형 시험차',format:'NO-SUCH-FORMAT',year:'2000','model-year':'2000'});
-    assert.equal(await el('new-tax-badge').textContent(),'확인 필요');
-    assert.equal(await el('new-acquisitionTax').inputValue(),'');
+    assert.equal(await el('new-tax-badge').textContent(),'자동계산');
+    assert.equal(await el('new-acquisitionTax').inputValue(),'0');
+    assert.equal(await p.evaluate(()=>SnotePurchaseTax.read().provisional),true);
     assert.equal(await el('pv-fallback').isVisible(),true);
     await el('pv-initial').fill('50000001');
     await el('pv-initial-ok').check();
@@ -153,7 +132,7 @@ async function run(db,width) {
     await p.waitForFunction(()=>document.getElementById('pv-match').textContent.includes('확인 필요'));
     assert.equal(await el('new-tax-standard').inputValue(),'');
     assert.equal(await el('pv-candidates').inputValue(),'');
-    assert.match(await el('new-tax-hint').textContent(),/잠정·과표 확인 필요/);
+    assert.match(await el('new-tax-hint').textContent(),/시가표준액 미입력/);
     await el('pv-name').fill('Model Y Long Range');
     await p.waitForFunction(()=>document.getElementById('new-acquisitionTax').value==='357,000');
     await el('new-acquisitionTax').fill('0');
@@ -166,7 +145,7 @@ async function run(db,width) {
     await el('purchase-registration-next').click();
     await W.currentStep(p,3);
     const {row}=await W.completeAndWait(p);
-    assert.equal(await p.evaluate(()=>registrationUploads.length),0,'A manual crop without verified IDs cannot attach an original');
+    assert.equal(await p.evaluate(()=>registrationUploads.length),0,'No photo was chosen, so none is attached');
     assert.equal(row.costs.acquisitionTax,357000);assert.equal(row.inventoryAcquisitionTax.appliedBaseWon,34000000);
     const meta=row.inventoryAcquisitionTax.valuation;
     assert.equal(row.registrationDates.acquiredOn,'2027-01-01');
@@ -178,10 +157,10 @@ async function run(db,width) {
     assert.equal(meta.calculation.yearSource,'manufactureYear');
     assert.equal(meta.selection.row,495);assert.equal(meta.standardSource,'db');
     assert.equal(meta.calculation.rateText,'0.500');assert.equal(meta.identity.manufactureYear,'2024');
-    assert.equal((await W.writes(p)).writes.length,1);
+    assert.equal(calls,0);assert.equal((await W.writes(p)).writes.length,1);
     console.log('PASS',width,{calls,queries,amount:row.costs.acquisitionTax});
   }catch(error){
-    console.error(await p.evaluate(()=>['pv-match','pv-value','new-tax-result','new-tax-hint','purchase-registration-message','zc-auto-reg-status','toast'].map(k=>document.getElementById(k)?.textContent)),f.errors);
+    console.error(await p.evaluate(()=>['pv-match','pv-value','new-tax-result','new-tax-hint','purchase-registration-message','toast'].map(k=>document.getElementById(k)?.textContent)),f.errors);
     await p.screenshot({path:output+'/fail-'+width+'.png'});throw error;
   }finally{await finish(f);}
 }

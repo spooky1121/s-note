@@ -197,3 +197,45 @@ test('the EV limits agree with retail law, separately from stock eligibility and
     assert.equal(calc(false,'likely'),calc(false,false));
   }
 });
+
+const fresh = overrides => tax.purchaseEstimate(Object.freeze({priceWon:34_790_000, category:'passenger', use:'private', acquiredOn:'2027-01-02', ...overrides}));
+
+test('a new purchase is estimated from its price, or from its supply price with a tax invoice', () => {
+  const plain = fresh(), invoiced = fresh({invoice:true});
+  assert.deepEqual([plain.amountWon, plain.baseWon, plain.supplySource], [365_290, 34_790_000, null]);
+  assert.deepEqual([invoiced.amountWon, invoiced.baseWon, invoiced.supplySource], [332_080, 31_627_273, 'estimated']);
+  // The printed supply price comes first, and only with an invoice.
+  assert.deepEqual([fresh({invoice:true, supplyWon:30_000_000}).amountWon, fresh({invoice:true, supplyWon:30_000_000}).supplySource], [315_000, 'actual']);
+  assert.equal(fresh({supplyWon:30_000_000}).amountWon, 365_290);
+  assert.equal(fresh({invoice:true, supplyWon:34_790_000}).amountWon, 365_290);
+  for (const supplyWon of [0, -1, 1.5, 34_790_001, NaN]) assert.throws(() => fresh({invoice:true, supplyWon}), /공급가액/);
+  for (const priceWon of [0, null, -1, NaN]) assert.throws(() => fresh({priceWon}), /매입가/);
+  // Price / 1.1 to the nearest won, for every remainder.
+  for (let priceWon = 1_000_000; priceWon < 1_000_022; priceWon++) assert.equal(tax.supplyOf(priceWon), Math.round(priceWon / 1.1));
+});
+
+test('the standard value is the floor of both new-purchase bases', () => {
+  for (const [input, base, applied] of [[{standardWon:30_000_000}, 34_790_000, false], [{standardWon:36_000_000}, 36_000_000, true],
+    [{invoice:true, standardWon:33_000_000}, 33_000_000, true], [{invoice:true, standardWon:31_627_273}, 31_627_273, false],
+    [{invoice:true, supplyWon:20_000_000, standardWon:25_000_000}, 25_000_000, true]]) {
+    const quote = fresh(input);
+    assert.deepEqual([quote.baseWon, quote.standardApplied], [base, applied], JSON.stringify(input));
+  }
+  assert.throws(() => fresh({standardWon:0}), /시가표준액/);
+});
+
+test('each offered type and use keeps its statutory rate, edge and 15 percent rule', () => {
+  assert.deepEqual([...tax.purchaseCategories], ['passenger','lightPassenger','van','truck']);
+  for (const [category, use, rate] of [['passenger','private',7],['lightPassenger','private',4],['van','private',5],['truck','private',5],
+    ['passenger','business',4],['lightPassenger','business',4],['van','business',4],['truck','business',4]]) {
+    const edge = Math.floor(200_000_000 / rate);
+    const last = fresh({category, use, priceWon:edge}), next = fresh({category, use, priceWon:edge + 1});
+    assert.deepEqual([last.rate, last.amountWon, last.relief, next.amountWon, next.relief], [rate, 0, 'stockExempt', 300_000, 'stock85'], category + use);
+  }
+  // The same edge reached through price / 1.1.
+  assert.equal(fresh({invoice:true, priceWon:31_428_571}).amountWon, 0);
+  assert.equal(fresh({invoice:true, priceWon:31_428_572}).amountWon, 300_000);
+  for (const category of ['special','lightVan','lightTruck','motorcycle','',undefined]) assert.throws(() => fresh({category}), /차종/);
+  // Only the last step drops the amount below ten won.
+  assert.equal(fresh({priceWon:28_572_381}).amountWon, 300_010);
+});

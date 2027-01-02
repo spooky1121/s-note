@@ -10,7 +10,6 @@
   ['#status-overlay','.status-confirm-card','.close','520px'],
   ['#ps-confirm-overlay','.modal','.close','520px'],
   ['#zc-dashboard-gate','.zc71-dialog','.zc71-x','480px'],
-  ['#zc-auto-reg-overlay','.zc71-dialog','.zc71-x','1100px'],
   ['#zc182-finance-overlay','.zc182-modal','.zc182-close','760px'],
   ['#zc80-unlock','.zc80-unlock-card','button[onclick*="zc80DismissUnlock"]','480px'],
   ['#zc85-postcode-overlay','.zc85-postcode-dialog','#zc85-postcode-close','560px'],
@@ -38,7 +37,7 @@
    const content=document.createElement('div');content.className='snote-popup-native-body';content.append(...dialog.childNodes);dialog.append(content,button);dialog.classList.add('snote-popup-native');mark(button);
   }
   const calculator=document.getElementById('snote-calculator-close');if(calculator&&!calculator.classList.contains('snote-popup-close')){const panel=document.getElementById('snote-calculator-panel'),content=document.createElement('div');content.className='snote-calculator-content';content.append(...panel.childNodes);panel.append(content,calculator);mark(calculator);}
-  for(const [id,handler] of [['zoom-overlay','closeZoom()'],['snote201-image-zoom','snote201CloseImageZoom()']]){
+  for(const [id,handler] of [['zoom-overlay','closeZoom()']]){
    const zoom=document.getElementById(id),zoomClose=zoom?.querySelector('button[onclick="'+handler+'"]');
    if(zoom?.hasAttribute('data-snote-image-viewer'))continue;
    if(zoomClose&&!zoomClose.classList.contains('snote-popup-close')){const frame=document.createElement('div'),body=document.createElement('div');frame.className='snote-popup-frame';body.className='snote-zoom-body';body.append(...zoom.childNodes);frame.append(body,zoomClose);zoom.append(frame);zoom.classList.add('snote-popup-overlay');mark(zoomClose);}

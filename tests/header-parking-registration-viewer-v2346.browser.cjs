@@ -23,17 +23,8 @@ const settleAnimations=p=>p.evaluate(()=>Promise.all(document.getAnimations().fi
    await parking.focus();assert.equal((await style()).background,'rgb(255, 255, 255)');await parking.fill('B1 A-03');await p.locator('#detail-year').focus();assert.deepEqual(await style(),before);
    assert.equal(await p.evaluate(()=>saveVehicleCosts({closeAfterSave:false})),true);await p.evaluate(()=>hideVehicleSaveSuccess());assert.equal(await p.evaluate(()=>__encarFixtureCars[0].parkingLocation),'B1 A-03');
    await p.evaluate(async()=>{const id=activeCarId;await closeVehicle({discard:true});openVehicle(id);});assert.equal(await parking.inputValue(),'B1 A-03');await p.screenshot({path:path.join(OUT,'parking-'+width+'.png')});results.push({case:'parking-click-edit-save-reopen-'+width,passed:true});
-   await p.evaluate(async()=>{await closeVehicle({discard:true});openAutoRegistration();});
-   await p.route('**/api/ocr',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,engine:'google-vision',fields:{plate:'123가4567',model:'합성 등록증 차량',year:'2024',vin:'KMHXX00XXEU000001',registrationFormat:'DN8N-J35',manufactureYearMonth:'2020-03'}})}));
-   const image=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=800;c.height=1100;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,800,1100);x.fillStyle='#234';x.font='40px sans-serif';x.fillText('SYNTHETIC REGISTRATION',70,120);x.strokeRect(60,170,680,800);return c.toDataURL('image/png').split(',')[1];});
-   await p.locator('#zc-auto-reg-file').setInputFiles({name:'synthetic-registration.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});await p.locator('#zc-auto-reg-preview').waitFor({state:'visible'});await p.locator('#zc-auto-reg-drop').click();
-   await p.waitForFunction(()=>document.getElementById('zoom-overlay').dataset.imageState==='ready');
-   assert.equal(await p.locator('#snote201-image-zoom').isVisible(),false,'Original upload uses the same image viewer as other menus');await settleAnimations(p);
-   const rail=await p.evaluate(()=>{const ids=['zoom-print','zoom-download','zoom-close'],b=ids.map(id=>{const r=document.getElementById(id).getBoundingClientRect();return{id,x:r.x,right:r.right,y:r.y,height:r.height};});return{b,hit:ids.every(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===e;})};});assert(rail.hit);assert(Math.max(...rail.b.map(x=>x.y))-Math.min(...rail.b.map(x=>x.y))<2);
-   await p.screenshot({path:path.join(OUT,'registration-original-'+width+'.png')});await p.locator('#zoom-close').click();await p.locator('#zoom-overlay').waitFor({state:'hidden'});assert(await p.locator('#zc-auto-reg-preview').isVisible());
-   await p.locator('#zc-auto-reg-drop').click();await p.waitForFunction(()=>document.getElementById('zoom-overlay').dataset.imageState==='ready');await p.evaluate(()=>snote201DeleteImage());await p.locator('#zoom-overlay').waitFor({state:'hidden'});assert.equal(await p.locator('#zoom-image').getAttribute('src'),null,'Removing the upload cancels the viewer');
-   results.push({case:'registration-common-viewer-actions-and-upload-removal-'+width,passed:true,rail});await finish(f);
+   await finish(f);
   }catch(error){await p.screenshot({path:path.join(OUT,'failure-'+width+'.png')}).catch(()=>{});await f.context.close();throw error;}
- }fs.writeFileSync(path.join(OUT,'results.json'),JSON.stringify({ok:true,syntheticOnly:true,productionWrites:0,results},null,2)+'\n');console.log('PASS '+results.length+' centered-header, parking and registration viewer groups');}
+ }fs.writeFileSync(path.join(OUT,'results.json'),JSON.stringify({ok:true,syntheticOnly:true,productionWrites:0,results},null,2)+'\n');console.log('PASS '+results.length+' centered-header, and parking groups');}
  finally{await browser.close();}
 })().catch(error=>{console.error(error.stack||error);process.exitCode=1;});

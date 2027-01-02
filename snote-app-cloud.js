@@ -1746,64 +1746,6 @@ function snoteResetLoginMedia(){
 }
 function snoteMediaScope(){return {client:S.client,user:S.user,actor:currentUser,role:currentUser?.role,companyId:S.company?.id,epoch:snote220CatalogEpoch};}
 function snoteMediaCurrent(base){return !!base.client&&!!base.user&&!!base.actor&&base.actor.username===ownerAlias(base.user.id)&&!!base.companyId&&S.client===base.client&&S.user===base.user&&currentUser===base.actor&&currentUser.role===base.role&&['dealer','admin','accountant'].includes(base.role)&&S.members.some(member=>member.user_id===base.user.id&&member.company_id===base.companyId&&member.active===true&&member.role===base.role)&&S.company?.id===base.companyId&&snote220CatalogEpoch===base.epoch;}
-// Review only. Use the active company administrator's RLS-filtered session.
-// Neither object paths nor document identifiers leave this closure.
-(()=>{
- let base=null,records=[];
- function valid(scope=snoteMediaScope()){return location.origin==='https://s-note.kr'&&S.ready&&!S.loading&&scope?.role==='admin'&&snoteMediaCurrent(scope);}
- function check(scope){if(!scope||scope!==base||!valid(scope))throw snoteMediaScopeError();}
- window.addEventListener('snote:auth-reset',()=>{records=[];base=null;window.SnoteRegistrationAudit?.reset();});
- window.SnoteRegistrationAuditBridge=Object.freeze({
-  valid:()=>valid(),
-  finish(){records=[];},
-  release(){base=null;records=[];},
-  // Consent screen needs a count only. No object keys or originals here.
-  async count(){
-   const scope=base=snoteMediaScope();records=[];check(scope);
-   const result=await scope.client.from('zc_media').select('id',{head:true,count:'exact'})
-    .eq('company_id',scope.companyId).eq('group_name','registration');
-   check(scope);
-   if(result.error||!Number.isSafeInteger(result.count)||result.count<0)throw snoteMediaScopeError();
-   return result.count;
-  },
-  current:()=>!!base&&valid(base),
-  async list(){
-   const scope=base=snoteMediaScope();records=[];check(scope);
-   const response=await scope.client.from('zc_media').select('owner_id,car_id,file_path,mime_type',{count:'exact'})
-    .eq('company_id',scope.companyId).eq('group_name','registration').order('id',{ascending:true});
-   check(scope);
-   if(response.error||!Array.isArray(response.data)||response.count!==response.data.length)throw Error('등록증 목록 전체를 확인할 수 없습니다.');
-   records=response.data;
-   return records.map((row,index)=>{
-    const matches=cars.filter(c=>c.ownerId===ownerAlias(row.owner_id)&&String(c.id)===String(row.car_id));
-    const car=matches.length===1?matches[0]:null;
-    return {index,...window.SnoteRegistrationComparison.reference(car)};
-   });
-  },
-  async image(index,{consent=false}={}){
-   const scope=base;check(scope);
-   if(consent!==true)throw Error('등록증을 읽으려면 먼저 동의하세요.');
-   const row=Number.isInteger(index)&&records[index];
-   if(!row||!['image/jpeg','image/webp','image/png'].includes(row.mime_type))throw Error('이미지를 확인해 주세요.');
-   const response=await scope.client.storage.from(BUCKET).download(row.file_path);check(scope);
-   if(response.error||!(response.data instanceof Blob))throw Error('등록증에 접근할 수 없습니다.');
-   return response.data;
-  },
-  async recognize(blob,signal){
-   const scope=base;check(scope);
-   if(signal?.aborted||!window.SnoteRegistrationCrop?.consume(blob))throw Error('개인정보 제외를 먼저 확인해 주세요.');
-   const timeout=AbortSignal.timeout(60000);
-   const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
-   const fields=await snote334RecognizeVisionFields(blob,()=>base===scope&&valid(scope)&&!requestSignal.aborted,requestSignal,undefined,true);
-   check(scope);
-   const fallback={};
-   for(const key of ['model','registrationFormat','manufactureYearMonth']){
-    fallback[key]=window.SnoteRegistrationComparison.visionValue(key,fields[key]);
-   }
-   return {fields:fallback,taxEvidence:fields.taxEvidence,payloadZeroCandidate:fields.payloadZeroCandidate===true};
-  }
- });
-})();
 function snoteMediaScopeError(){const error=new Error('로그인 또는 상사가 변경되었습니다.');error.code='CONTEXT_CHANGED';return error;}
 async function snote315BoundedRead(query){
  const controller=new AbortController();let timer;
@@ -2483,7 +2425,7 @@ function snoteIdleClearPrivateUi(){
  call(()=>snote221ResetIncome());call(()=>snote220InvalidateCatalog());call(()=>snote216ResetMonthly());
  call(()=>window.SnoteDocumentImage?.cancel?.());call(()=>window.SnotePurchaseConfirmationEntry?.reset?.());call(()=>window.snoteResetWorkspaceUi?.());call(()=>window.snoteResetDocumentMms?.());call(()=>window.snoteResetCalculator?.());call(()=>window.snoteResetVehicleTaxonomy?.());
  call(()=>window.SnoteTutorial?.close(false,false));call(()=>window.SnoteChatbot?.reset());
- call(()=>closeSaleProgress());call(()=>snoteVehicleCloseNow());call(()=>closeAutoRegistration());call(()=>closeAdd());call(()=>closeQuotePreview());
+ call(()=>closeSaleProgress());call(()=>snoteVehicleCloseNow());call(()=>closeAdd());call(()=>closeQuotePreview());
  call(()=>window.snote250ReceiptSignature?.clear?.());call(()=>window.snote215ReceiptSignature?.(null));
  for(const id of ['contract-overlay','quote-overlay','zc76-receipt-overlay','zc72-sale-modal','vehicle-overlay','overlay']){const host=byId(id);if(!host)continue;host.classList.remove('open');host.setAttribute('aria-hidden','true');if(id==='zc76-receipt-overlay'||id==='zc72-sale-modal')host.hidden=true;for(const el of host.querySelectorAll('input,textarea')){if(el.type!=='button'&&el.type!=='submit'){el.value='';if(el.type==='checkbox')el.checked=false;}}for(const el of host.querySelectorAll('img'))el.removeAttribute('src');}
  for(const dialog of document.querySelectorAll('dialog[open]'))call(()=>dialog.close());
@@ -4702,50 +4644,6 @@ async function snoteRecycleWriteMedia(records,removeIds,assertCurrent=()=>{}){
   throw snoteRecycleMapError(error);
  }
 }
-// OCR duplicate registration uses the same private media transaction and CAS receipts.
-function snoteRegistrationDuplicatePlate(value){
- const plate=String(value||'').normalize('NFKC').replace(/[\s.\-·\u200b-\u200d\ufeff]/g,'');
- return zc77Valid('plate',plate)?plate:'';
-}
-function snoteRegistrationDuplicateSnapshot(){
- if(!currentUser||isAccountant()||zc77Busy||!zcAutoRegFile||$('zc-auto-reg-overlay')?.hidden!==false||window.snoteDrawerMotion?.pending($('zc-auto-reg-overlay')))return null;
- const plate=snoteRegistrationDuplicatePlate($('zc-auto-reg-plate')?.value);if(!plate)return null;
- const matches=cars.filter(car=>car.ownerId===currentUser.username&&car.status!=='판매완료'&&snoteRegistrationDuplicatePlate(car.plate)===plate);
- const scope=snoteRecycleContext();
- const fields=Object.fromEntries(zc77Fields.map(key=>[key,String($('zc-auto-reg-'+key)?.value||'').trim()]));
- return {actor:currentUser,file:zcAutoRegFile,serial:zc77OcrSerial,plate,fields,fieldsKey:JSON.stringify(fields),scopeKey:scope?.key||null,scope,
-  carId:matches.length===1?String(matches[0].id):null,count:matches.length,
-  signature:JSON.stringify(matches.map(car=>[String(car.id),car.ownerId,snoteRegistrationDuplicatePlate(car.plate),car.status]).sort((a,b)=>a[0].localeCompare(b[0])))};
-}
-function snoteRegistrationDuplicateCurrent(snapshot){
- const now=snoteRegistrationDuplicateSnapshot();return !!snapshot&&snapshot.invalidated!==true&&!!now&&now.actor===snapshot.actor&&now.file===snapshot.file&&now.serial===snapshot.serial&&now.plate===snapshot.plate&&now.fieldsKey===snapshot.fieldsKey&&now.scopeKey===snapshot.scopeKey&&now.signature===snapshot.signature;
-}
-window.snoteRegistrationDuplicateBridge={snapshot:snoteRegistrationDuplicateSnapshot,current:snoteRegistrationDuplicateCurrent,
- async attach(snapshot){
-  const conflict=()=>snoteRecycleError('RECYCLE_CONFLICT','차량의 서버 정보가 변경되었습니다. 최신 매입재고를 확인한 뒤 등록증을 다시 첨부해 주세요.');
-  const matches=rows=>{if(!Array.isArray(rows))return false;const found=rows.filter(row=>String(row?.id)===snapshot.carId);return found.length===1&&found[0].status!=='판매완료'&&snoteRegistrationDuplicatePlate(found[0].plate)===snapshot.plate&&(!found[0].ownerId||found[0].ownerId===snapshot.actor.username||found[0].ownerId===snapshot.scope?.userId);};
-  const check=before=>{
-   if(!snoteRegistrationDuplicateCurrent(snapshot)||snapshot.count!==1)throw snoteRecycleError('RECYCLE_CONTEXT_CHANGED','등록증 또는 차량 정보가 변경되었습니다. 현재 이미지와 차량번호를 다시 확인해 주세요.');
-   if(before){let rows;try{rows=JSON.parse(before.carsRaw);}catch{}if(!matches(rows))throw conflict();}
-  };
-  check();if(!snapshot.scope||!snoteRecycleCurrent(snapshot.scope))throw snoteRecycleError('RECYCLE_ONLINE_REQUIRED','등록증 저장은 온라인 로그인 후 이용해 주세요.');
-  const settled=await flush();check();if(settled?.ok!==true||S.conflict||S.saving||S.queue.size)throw conflict();
-  let image=snapshot.file;
-  if(image.size>10485760){image=await snote201OcrImage(image,()=>snoteRegistrationDuplicateCurrent(snapshot));check();if(!image)throw snoteRecycleError('RECYCLE_INVALID','등록증 이미지를 저장 가능한 크기로 준비하지 못했습니다.');}
-  await serverMediaRefresh({afterPending:true});check();
-  const remote=await S.client.from('zc_datasets').select('payload,revision').eq('company_id',snapshot.scope.companyId).eq('owner_id',snapshot.scope.userId).eq('dataset','cars').maybeSingle();check();
-  if(remote.error||!matches(remote.data?.payload)||!Number.isSafeInteger(remote.data?.revision)||remote.data.revision!==Number(S.revisions.get(cloudKey('cars',snapshot.scope.userId))||0))throw conflict();
-  const previous=carFiles(snapshot.carId).filter(row=>row.group==='registration').map(row=>row.id);
-  const row={id:'image-auto-'+crypto.randomUUID(),carId:snapshot.carId,ownerId:snapshot.actor.username,group:'registration',filename:image.name,createdAt:Date.now(),blob:image};
-  await snoteRecycleWriteMedia([row],previous,check);
-  snapshot.attachedRecordId=row.id;
-  // The transaction may already have committed while this view was closed.
-  // Its canonical result remains authoritative, but a stale view gets no success UI.
-  return {current:snoteRegistrationDuplicateCurrent(snapshot)};
- },
- complete(snapshot){if(!snoteRegistrationDuplicateCurrent(snapshot))return false;const analysis={actor:snapshot.actor,carId:snapshot.carId,recordId:snapshot.attachedRecordId,fields:snapshot.fields,file:snapshot.file};closeAutoRegistration();toast('자동차 등록증을 저장했습니다.');if(analysis.recordId)void snote334ReceiveRegistrationAnalysis(analysis).catch(()=>{});return true;},
- notify(message){if($('zc-auto-reg-overlay')?.hidden===false)$('zc-auto-reg-status').textContent=message;}
-};
 window.snoteRecycleBinBridge={
  context:()=>snoteRecycleContext(),current:base=>snoteRecycleCurrent(base),
  async list(base,query={}){

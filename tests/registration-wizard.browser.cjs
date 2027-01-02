@@ -168,9 +168,11 @@ if(require.main===module)(async()=>{const before=sourceHashes(),browser=await ch
   }
   {
    const f=await setup(390),p=f.page;try{
-    const expected=await p.evaluate(async()=>{closeAdd();openAutoRegistration();const match=snote201BestCatalog('그랜저');if(!match)throw Error('Expected known OCR model');zcAutoRegFile=new File([new Uint8Array([137,80,78,71])],'synthetic-registration.png',{type:'image/png'});document.getElementById('zc-auto-reg-plate').value='999가9999';document.getElementById('zc-auto-reg-model').value='그랜저';document.getElementById('zc-auto-reg-year').value='2025';document.getElementById('zc-auto-reg-vin').value='KMHXX000000000001';await continueAutoRegistration();return match;});
-    await currentStep(p,1);assert.equal(await p.locator('#new-make').inputValue(),expected.make);assert.equal(await p.locator('#new-group').inputValue(),expected.group);assert.equal(await p.locator('#new-plate').inputValue(),'999가9999');assert.equal(await p.locator('#new-year').inputValue(),'2025');assert.equal(await p.locator('#new-vin').inputValue(),'KMHXX000000000001');assert.equal(await p.evaluate(()=>zcAutoRegPendingFile),null,'wizard prefill cannot enqueue an unverified photo');assert.equal((await writes(p)).writes.length,0);await p.evaluate(()=>closeAdd());
-    results.push({name:'the existing registration-document prefill enters wizard part1 with vehicle fields retained and no automatic original upload',ocrPrefillRetained:true,noOcrOrServerCall:true});await finish(f);console.log('PASS '+results.at(-1).name);
+    // The purchase list has one way in. The separate photo popup is gone.
+    const gone=await p.evaluate(async()=>{closeAdd();await navigate('buy');return [typeof openAutoRegistration,typeof closeAutoRegistration,document.querySelectorAll('#zc80-buy-scan,#zc-auto-reg-overlay,#snote201-image-zoom').length,document.body.innerText.includes('등록증으로 자동 등록'),!document.getElementById('snote92-buy-manual').hidden];});
+    assert.deepEqual(gone,['undefined','undefined',0,false,true]);
+    await p.evaluate(()=>openAdd());await currentStep(p,1);assert.equal(await p.locator('#purchase-doc').isVisible(),true);assert.equal(await p.evaluate(()=>zcAutoRegPendingFile),null);await p.evaluate(()=>closeAdd());
+    results.push({name:'the purchase list opens one registration form, which reads the certificate itself',separatePopupRemoved:true});await finish(f);console.log('PASS '+results.at(-1).name);
    }catch(error){await f.context.close();throw error;}
   }
   }
