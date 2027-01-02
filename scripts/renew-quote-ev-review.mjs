@@ -44,11 +44,43 @@ async function lawPage(url){
       url=new URL(frame[0][1].replaceAll('&amp;','&'),url);
       continue;
     }
+    if(pages.length===1&&url.href===current.href){
+      checkedTitlePage(html);
+      url=new URL(source);
+      continue;
+    }
     const ids=pages.flatMap(page=>new URL(page).searchParams.getAll('admRulSeq'));
     requireCheck(ids.length && ids.every(id=>id==='2100000289946'),'현행 고시 변경 또는 버전 확인 실패');
     return html;
   }
   throw Error('법제처 이동 횟수 초과');
+}
+
+// The undated route also serves an HTML shell. Its desktop, mobile and
+// print headings must agree. Only follow the pinned official permalink
+// after independently checking both revision keys and the publication data.
+function checkedTitlePage(html){
+  const clean=html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
+  const fields=new Map();
+  const expected={
+    admRulSeq:'2100000289946',frm_admRulSeq:'2100000289946',admRulId:'41919',
+    prmlNo:notice,prmlYd:'20261218',efYd:'20261218'
+  };
+  for(const [tag] of clean.matchAll(/<input\b[^>]*>/gi)){
+    const parts=[...tag.matchAll(/\s(id|name|type|value)\s*=\s*"([^"]*)"/gi)];
+    const attrs=Object.fromEntries(parts.map(([,key,v])=>[key.toLowerCase(),v]));
+    if(!Object.hasOwn(expected,attrs.id)&&!Object.hasOwn(expected,attrs.name))continue;
+    const id=attrs.id;
+    requireCheck(parts.length===4&&attrs.type==='hidden'&&Object.hasOwn(expected,id)&&
+      attrs.name===(id==='frm_admRulSeq'?'admRulSeq':id)&&attrs.value===expected[id]&&!fields.has(id),
+      '현행 고시의 문서번호·발령 정보가 다르거나 중복됩니다.');
+    fields.set(id,attrs.value);
+  }
+  requireCheck(fields.size===Object.keys(expected).length,'현행 고시의 식별 정보 누락');
+  const text=clean.replace(/<[^>]+>|&nbsp;|&#160;|\s/gi,'').normalize('NFKC');
+  const heading=title+'[시행2026.12.18.][산업통상부고시제'+notice+'호,2026.12.18.,일부개정]';
+  requireCheck(text.split(heading).length===4&&text.split('[시행').length===4&&
+    text.split('[산업통상부고시제').length===4,'현행 고시 표제 누락 또는 불일치');
 }
 
 function verifyNotice(html){

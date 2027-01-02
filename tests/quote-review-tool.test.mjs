@@ -41,14 +41,14 @@ test('현행 고시 및 별표 재검토 도구는 실패 시 이전 영수증�
   const html='<h2>환경친화적 자동차의 요건 등에 관한 규정</h2>[시행 2026. 12. 18.] [산업통상부고시 제2026-160호, 2026. 12. 18., 일부개정] 별표 5 전기자동차';
   const args=['--xlsx','annex.xlsx','--confirm-current-notice-and-annex'];
   const checkedAt='2027-01-02T15:01:00.000Z';
-  function run({cliArgs=args,document=html,current=source,status=200,age=0,offline=false}={}){
-    const responses={document,current,status,age,offline,source,checkedAt};
+  function run({shell=null,cliArgs=args,document=html,current=source,status=200,age=0,offline=false}={}){
+    const responses={shell,document,current,status,age,offline,source,checkedAt};
     put('offline.mjs','const cfg='+JSON.stringify(responses)+';\n'+
       'Date.now=()=>Date.parse(cfg.checkedAt);\n'+
       'globalThis.fetch=async(url,opt)=>{\n'+
       ' if(cfg.offline || url.origin!=="https://www.law.go.kr" || opt.redirect!=="manual")throw Error("offline");\n'+
       ' const h={date:new Date(Date.now()-cfg.age).toUTCString(),"content-type":"text/html"};\n'+
-      ' if(decodeURI(url.pathname).startsWith("/행정규칙/"))return new Response(null,{status:302,headers:{...h,location:cfg.current}});\n'+
+      ' if(decodeURI(url.pathname).startsWith("/행정규칙/"))return cfg.shell!==null?new Response(cfg.shell,{headers:h}):new Response(null,{status:302,headers:{...h,location:cfg.current}});\n'+
       ' if(url.href!==cfg.source)throw Error("unexpected URL");\n'+
       ' return new Response(cfg.document,{status:cfg.status,headers:h});};\n');
     const log=file('stderr.log'),fd=openSync(log,'w');
@@ -69,6 +69,25 @@ test('현행 고시 및 별표 재검토 도구는 실패 시 이전 영수증�
   const good=readFileSync(file(output),'utf8');
   assert.deepEqual(JSON.parse(good),{schema:1,notice,effectiveFrom,source,officialSha256,ecoVersion,checkedAt,
     verifiedThrough:'2027-01-03',reviewed:true});
+  // Real title shortcuts can show desktop, mobile and print headers while
+  // the actual rule (including Annex 5) is loaded separately.
+  const keys={admRulSeq:'2100000289946',frm_admRulSeq:'2100000289946',admRulId:'41919',
+    prmlNo:'2026-160',prmlYd:'20261218',efYd:'20261218'};
+  const shell=Object.entries(keys).map(([id,value])=>
+    '<input type="hidden" name="'+id.replace(/^frm_/,'')+'" id="'+id+'" value="'+value+'" />'
+  ).join('')+html.slice(0,html.indexOf(' 별표')).repeat(3);
+  assert.equal(run({shell}).status,0);
+  for(const [id,value] of Object.entries(keys)){
+    const marker='id="'+id+'" value="'+value+'"';
+    assert.equal(run({shell:shell.replace(marker,marker.replace(value,'0'))}).status,1,id);
+  }
+  for(const bad of [
+    '<!--'+shell+'-->','<script>'+shell+'</script>',
+    shell+shell.split('/>')[0]+'/>',shell.replace('2026. 12. 18.','2027. 1. 1.'),
+    shell.replace('일부개정','전부개정'),shell+html,shell.replace('frm_admRulSeq','other')
+  ])assert.equal(run({shell:bad}).status,1);
+  assert.equal(run({shell,document:html.replace('별표 5','별표 4')}).status,1);
+  assert.equal(readFileSync(file(output),'utf8'),good);
   for(const [name,mutate,options] of [
     ['원본 바이트',()=>put('annex.xlsx','changed')],
     ['CSV 바이트',()=>put(csvPath,csv+'\n')],

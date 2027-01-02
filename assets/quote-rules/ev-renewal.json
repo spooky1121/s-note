@@ -1,1 +1,11 @@
-{"schema":1,"reviewed":false}
+{
+  "schema": 1,
+  "notice": "2026-160",
+  "effectiveFrom": "2026-12-18",
+  "source": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000289946",
+  "officialSha256": "c43593a5ba28eb787181686a9bdbbcda2f80277a5df463d77ac0fdad9ef7e58d",
+  "ecoVersion": "ec215e99a11564f4a2b9ef12d80d1548a623fa2bbdb44dc804aba9975b53065b",
+  "checkedAt": "2027-01-02T01:13:31.614Z",
+  "verifiedThrough": "2027-01-02",
+  "reviewed": true
+}
